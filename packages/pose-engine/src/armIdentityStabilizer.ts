@@ -1,4 +1,5 @@
 import type { PoseLandmark } from './types';
+import { wasmStabilizeArmIdentity } from './rustPoseWasm';
 
 /**
  * Prevents left/right elbow (13, 14), wrist (15, 16), and attached palm extremity
@@ -9,6 +10,12 @@ export function stabilizeArmIdentity(
   current: readonly PoseLandmark[],
   previous: readonly PoseLandmark[] | null,
 ): PoseLandmark[] {
+  if (previous && current.length >= 17 && previous.length >= 17) {
+    const wasmResult = wasmStabilizeArmIdentity(current, previous);
+    if (wasmResult) {
+      return wasmResult.landmarks;
+    }
+  }
   const cloned = current.map((lm) => ({ ...lm }));
   if (!previous || cloned.length < 17 || previous.length < 17) return cloned;
 

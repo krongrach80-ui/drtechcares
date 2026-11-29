@@ -53,6 +53,25 @@ import {
   normalizeVector,
   warmupBiometricEngine,
 } from '../lib/biometricEngine';
+import {
+  APPLE_FACE_ID_SECTOR_COUNT,
+  APPLE_FACE_ID_TICKS_PER_SECTOR,
+  AppleFaceId360RingTracker,
+  analyzeWebcamTrueDepth3D,
+  drawAppleTrueDepthMeshOverlay,
+  evaluateFaceIdAttention,
+  playAppleFaceIdSectorTick,
+  playAppleFaceIdUnlockChime,
+  type FaceIdAttentionReport,
+  type WebcamTrueDepthReport,
+} from '../lib/appleFaceIdEngine';
+import { AppleFaceIdGlyph } from './AppleFaceIdGlyph';
+import {
+  RustParallax3DTracker,
+  RustRppgHeartbeatMonitor,
+  analyzeLiveVideoFaceAntiSpoofWasm,
+  initRustBiometricsWasm,
+} from '../lib/rustBiometricsWasm';
 
 export type Bucket5Key = keyof AngleEmbeddings5D; // 'center' | 'left' | 'right' | 'up' | 'down'
 export type AngleSnapshots5D = Record<Bucket5Key, string>;
@@ -795,8 +814,10 @@ export default function FaceID120Scanner({
   langRef.current = lang;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const meshCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const workCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const snapshotCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ringTrackerRef = useRef<AppleFaceId360RingTracker>(new AppleFaceId360RingTracker());
   const streamRef = useRef<MediaStream | null>(null);
   const landmarkerRef = useRef<FaceLandmarker | null>(null);
   const roiLandmarkerRef = useRef<FaceLandmarker | null>(null);
@@ -813,6 +834,16 @@ export default function FaceID120Scanner({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(() => !readStoredKioskVoiceMuted());
   const [phase, setPhase] = useState<'scanning' | 'computing' | 'completed'>('scanning');
+  const [appleSweepPhase, setAppleSweepPhase] = useState<'FRAMING' | 'CIRCLE_SWEEP' | 'COMPLETE'>('FRAMING');
+  const [sectorsLit, setSectorsLit] = useState<boolean[]>(() =>
+    new Array<boolean>(APPLE_FACE_ID_SECTOR_COUNT).fill(false),
+  );
+  const [pointerClockDeg, setPointerClockDeg] = useState<number | null>(null);
+  const [activeSectorIndex, setActiveSectorIndex] = useState<number | null>(null);
+  const [trueDepthReport, setTrueDepthReport] = useState<WebcamTrueDepthReport | null>(null);
+  const [attentionReport, setAttentionReport] = useState<FaceIdAttentionReport | null>(null);
+  const [flatSpoofWarning, setFlatSpoofWarning] = useState(false);
+  const [neuralSamplesCount, setNeuralSamplesCount] = useState(0);
 
   const [capturedCount, setCapturedCount] = useState(0);
   const [bucketCounts, setBucketCounts] = useState<Record<Bucket5Key, number>>({
@@ -1414,10 +1445,26 @@ export default function FaceID120Scanner({
         const doneLang = langRef.current;
         const doneCopy = FACE_ID_120_UI_COPY[doneLang] ?? FACE_ID_120_UI_COPY.th;
         setPhase('completed');
-        setGuidanceText(doneCopy.completedHeading(samples.length));
+        setAppleSweepPhase('COMPLETE');
+        setSectorsLit(new Array<boolean>(APPLE_FACE_ID_SECTOR_COUNT).fill(true));
+        setCapturedCount(TOTAL_TICKS);
+        setGuidanceText(
+          doneLang === 'en'
+            ? 'Face ID 3D Setup Complete'
+            : doneLang === 'cn'
+              ? '3D 面容 ID 采集已完成'
+              : 'สแกน Face ID 3 มิติครบ 360° แล้ว!',
+        );
         setSubCueText(doneCopy.completedSub(pct));
-        playSuccessChime();
-        speakGuidanceRef.current(doneCopy.completedVoice, { force: true, speakLang: doneLang });
+        playAppleFaceIdUnlockChime(voiceEnabledRef.current);
+        speakGuidanceRef.current(
+          doneLang === 'en'
+            ? '3D Face ID setup is complete. You can now save and activate the kiosk.'
+            : doneLang === 'cn'
+              ? '3D 面容 ID 采集已完成，现在可以保存并启用自助机了。'
+              : 'สแกนใบหน้าแบบ Face ID สามมิติครบ 360 องศาแล้วครับ กรุณากดปุ่มบันทึกบัญชีด้านล่างครับ',
+          { force: true, speakLang: doneLang },
+        );
 
         stopCameraHardware();
 
@@ -1457,6 +1504,15 @@ export default function FaceID120Scanner({
     };
     bucketCountsRef.current = emptyBucket;
     setBucketCounts(emptyBucket);
+    ringTrackerRef.current.reset();
+    setAppleSweepPhase('FRAMING');
+    setSectorsLit(new Array<boolean>(APPLE_FACE_ID_SECTOR_COUNT).fill(false));
+    setPointerClockDeg(null);
+    setActiveSectorIndex(null);
+    setTrueDepthReport(null);
+    setAttentionReport(null);
+    setFlatSpoofWarning(false);
+    setNeuralSamplesCount(0);
     setCapturedCount(0);
     setPhase('scanning');
     setGuidanceText(copy.placeFaceCircle);
@@ -1604,6 +1660,7 @@ export default function FaceID120Scanner({
         const [humanReady, vision] = await Promise.all([
           humanWarmupPromise,
           getCachedVisionResolver(),
+          initRustBiometricsWasm(),
         ]);
         if (cancelled) return;
         if (!humanReady) {
@@ -1623,8 +1680,8 @@ export default function FaceID120Scanner({
               minFaceDetectionConfidence: 0.36,
               minFacePresenceConfidence: 0.36,
               minTrackingConfidence: 0.36,
-              outputFaceBlendshapes: false,
-              outputFacialTransformationMatrixes: false,
+              outputFaceBlendshapes: true,
+              outputFacialTransformationMatrixes: true,
             });
             break;
           } catch {
@@ -1670,13 +1727,31 @@ export default function FaceID120Scanner({
 
         const readyLang = langRef.current;
         const readyCopy = FACE_ID_120_UI_COPY[readyLang] ?? FACE_ID_120_UI_COPY.th;
-        const firstCue = getFaceId120TargetGuidance(readyLang, 'center');
         setModelProgressMsg(readyCopy.readyWeb);
         setModelStatus('ready');
-        setGuidanceText(`${firstCue.stepTitle} (0/120)`);
-        setSubCueText(firstCue.turnCue);
+        setGuidanceText(
+          readyLang === 'en'
+            ? 'Position your face inside the frame'
+            : readyLang === 'cn'
+              ? '请将面部置于圆框内'
+              : 'วางใบหน้าให้อยู่ในกรอบวงกลม',
+        );
+        setSubCueText(
+          readyLang === 'en'
+            ? 'Look straight into the camera to lock 3D depth'
+            : readyLang === 'cn'
+              ? '请正视摄像头以锁定 3D 面部深度'
+              : 'มองตรงเข้ากล้องนิ่งๆ สักครู่ เพื่อล็อกโครงหน้า 3 มิติ',
+        );
         lastGuidedTargetRef.current = 'center';
-        speakGuidanceRef.current(firstCue.voice, { force: true, interrupt: true, speakLang: readyLang });
+        speakGuidanceRef.current(
+          readyLang === 'en'
+            ? 'Position your face inside the circle and look straight at the camera.'
+            : readyLang === 'cn'
+              ? '请将面部置于圆框内并正视摄像头。'
+              : 'วางใบหน้าให้อยู่ในกรอบวงกลม แล้วมองตรงเข้าหากล้องนิ่งๆ ครับ',
+          { force: true, interrupt: true, speakLang: readyLang },
+        );
 
         const workCanvas = workCanvasRef.current || document.createElement('canvas');
         workCanvas.width = 112;
@@ -1691,35 +1766,19 @@ export default function FaceID120Scanner({
         let lastSharpnessAt = 0;
         let lastSharpnessVal = 68;
         let lastAngleSnapAt = 0;
-        let latestRealAnchor: {
-          bucket: Bucket5Key;
-          yawDeg: number;
-          pitchDeg: number;
-          sharpness: number;
-          embedding: number[];
-          geom?: GeometricAnthropometricRatios;
-          arrivedAt: number;
-          companionsUsed: number;
-        } | null = null;
+        let lastTelemetryUiAt = 0;
+        let lastRustRgbaAt = 0;
+        let lastRustScreenSpoof = false;
+        const rustParallaxTracker = new RustParallax3DTracker(32);
+        const rustRppgMonitor = new RustRppgHeartbeatMonitor();
+        let announcedSweepPhase = false;
         let lastRegRoiBox: { x: number; y: number; width: number; height: number } | null = null;
         let regSweepIdx = 0;
 
-        const recordAcceptedSample = (sample: CapturedSample, isRealNeural = false) => {
+        const recordAppleFaceSample = (sample: CapturedSample) => {
           if (cancelled || completedRef.current || unmountedRef.current) return false;
           if (samplesRef.current.length >= TOTAL_TICKS) return false;
-          const nowRec = performance.now();
-          if (nowRec < stageTransitionLockUntilRef.current) return false;
-          // Never discard a genuine async neural embedding because a companion frame recently recorded
-          if (!isRealNeural && nowRec - lastCaptureAtRef.current < 70) return false;
-          const activeStageNow = getActiveEnrollmentStage(bucketCountsRef.current);
-          if (!activeStageNow || sample.bucket !== activeStageNow.key) {
-            return false;
-          }
-          if (bucketCountsRef.current[sample.bucket] >= BUCKET_TARGETS[sample.bucket]) {
-            return false;
-          }
-          lastCaptureAtRef.current = nowRec;
-          if (sample.bucket === 'center') {
+          if (sample.bucket === 'center' && centerPoseSamplesRef.current.count < 12) {
             centerPoseSamplesRef.current.yawSum += sample.rawYawDeg ?? sample.yawDeg;
             centerPoseSamplesRef.current.pitchSum += sample.rawPitchDeg ?? sample.pitchDeg;
             if (typeof sample.noseBoxRatio === 'number') {
@@ -1736,48 +1795,13 @@ export default function FaceID120Scanner({
           samplesRef.current.push(sample);
           bucketCountsRef.current = {
             ...bucketCountsRef.current,
-            [sample.bucket]: bucketCountsRef.current[sample.bucket] + 1,
+            [sample.bucket]: (bucketCountsRef.current[sample.bucket] ?? 0) + 1,
           };
-          const nextTotalCount = samplesRef.current.length;
-          setCapturedCount(nextTotalCount);
           setBucketCounts({ ...bucketCountsRef.current });
-
-          const allFilled = (Object.keys(BUCKET_TARGETS) as Bucket5Key[]).every(
-            (k) => bucketCountsRef.current[k] >= BUCKET_TARGETS[k],
-          );
-          if (allFilled || nextTotalCount >= TOTAL_TICKS) {
+          setNeuralSamplesCount(samplesRef.current.length);
+          if (ringTrackerRef.current.isComplete() && samplesRef.current.length >= 6) {
             readyNotifiedRef.current = true;
             void finalizeScanRef.current();
-            return true;
-          }
-
-          const nextStageAfter = getActiveEnrollmentStage(bucketCountsRef.current);
-          if (
-            bucketCountsRef.current[activeStageNow.key] >= activeStageNow.target &&
-            nextStageAfter &&
-            nextStageAfter.key !== activeStageNow.key
-          ) {
-            stageTransitionLockUntilRef.current = nowRec + 350;
-            latestRealAnchor = null;
-            if (activeStageNow.key === 'center' && centerPoseSamplesRef.current.count > 0) {
-              baselineCenterYawRef.current =
-                centerPoseSamplesRef.current.yawSum / centerPoseSamplesRef.current.count;
-              baselineCenterPitchRef.current =
-                centerPoseSamplesRef.current.pitchSum / centerPoseSamplesRef.current.count;
-              baselineCenterNoseRatioRef.current =
-                centerPoseSamplesRef.current.noseRatioSum / centerPoseSamplesRef.current.count;
-              baselineNoseToEyeRatioRef.current =
-                centerPoseSamplesRef.current.eyeToNoseSum / centerPoseSamplesRef.current.count;
-            }
-            const transLang = langRef.current;
-            const nextCue = getFaceId120TargetGuidance(transLang, nextStageAfter.key);
-            lastGuidedTargetRef.current = nextStageAfter.key;
-            setTargetBucketHint(nextStageAfter.key);
-            setWrongDirCue(null);
-            setTransitionBanner(nextCue.turnCue);
-            setGuidanceText(`${nextCue.stepTitle} (${nextTotalCount}/120)`);
-            setSubCueText(nextCue.turnCue);
-            speakGuidanceRef.current(nextCue.voice, { force: true, interrupt: true, speakLang: transLang });
           }
           return true;
         };
@@ -1812,6 +1836,8 @@ export default function FaceID120Scanner({
           }
 
           let rawFaces = result?.faceLandmarks ?? [];
+          const rawBlendshapes = result?.faceBlendshapes?.[0]?.categories ?? null;
+          const rawMatrix4x4 = result?.facialTransformationMatrixes?.[0]?.data ?? null;
           let selection = selectPrimaryFace(rawFaces);
           const coarseH = selection.primaryBox?.height ?? 0;
           if (roiLandmarker && (!selection.primaryFace || coarseH < 0.11)) {
@@ -1858,9 +1884,18 @@ export default function FaceID120Scanner({
           const activeLang = langRef.current;
           const activeCopy = FACE_ID_120_UI_COPY[activeLang] ?? FACE_ID_120_UI_COPY.th;
 
+          // Clear live 3D TrueDepth mesh canvas when no face is visible
+          const meshCanvas = meshCanvasRef.current;
           if (!selection.primaryFace && rawFaces.length === 0) {
+            if (meshCanvas) {
+              const mCtx = meshCanvas.getContext('2d');
+              mCtx?.clearRect(0, 0, meshCanvas.width, meshCanvas.height);
+            }
             lastRegRoiBox = null;
             setLivePose((p) => ({ ...p, faceDetected: false }));
+            setPointerClockDeg(null);
+            setActiveSectorIndex(null);
+            setFlatSpoofWarning(false);
             setGuidanceText(activeCopy.placeFaceCircle);
             setSubCueText(activeCopy.noFaceDetectedSub);
             prevLandmarksRef.current = null;
@@ -1885,21 +1920,66 @@ export default function FaceID120Scanner({
           );
           prevLandmarksRef.current = [...landmarks3D];
 
-          // Baseline-calibrated 3D pose estimation (-55°..+55° yaw, -50°..+50° pitch) combining eyes, bounding box & mouth geometry
           const aspectRatio =
             vid.videoWidth > 0 && vid.videoHeight > 0 ? vid.videoWidth / vid.videoHeight : 1;
+          const depthReport = analyzeWebcamTrueDepth3D(landmarks3D, aspectRatio, rawMatrix4x4);
+          const attnReport = evaluateFaceIdAttention(landmarks3D, rawBlendshapes);
+          if (now - lastRustRgbaAt >= 85) {
+            lastRustRgbaAt = now;
+            const rgbaRep = analyzeLiveVideoFaceAntiSpoofWasm(vid, landmarks3D);
+            lastRustScreenSpoof = Boolean(rgbaRep?.screenSpoofSuspected);
+            if (rgbaRep && !rgbaRep.screenSpoofSuspected) {
+              rustRppgMonitor.pushSample(rgbaRep.rppgGreenSignal, now);
+            }
+          }
+
+          // Render translucent Apple TrueDepth 3D mesh & depth-dot topology at 60FPS
+          if (meshCanvas) {
+            const cw = meshCanvas.clientWidth || 236;
+            const ch = meshCanvas.clientHeight || 236;
+            const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+            const tw = Math.round(cw * dpr);
+            const th = Math.round(ch * dpr);
+            if (meshCanvas.width !== tw || meshCanvas.height !== th) {
+              meshCanvas.width = tw;
+              meshCanvas.height = th;
+            }
+            const mCtx = meshCanvas.getContext('2d');
+            if (mCtx) {
+              mCtx.save();
+              mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+              mCtx.clearRect(0, 0, cw, ch);
+              drawAppleTrueDepthMeshOverlay({
+                ctx: mCtx,
+                width: cw,
+                height: ch,
+                landmarks3D,
+                mirrored: true,
+                videoWidth: vid.videoWidth,
+                videoHeight: vid.videoHeight,
+                tone: depthReport.flatPlaneSuspected
+                  ? 'spoof'
+                  : ringTrackerRef.current.isComplete()
+                    ? 'verified'
+                    : !attnReport.eyesOpen
+                      ? 'attention'
+                      : 'scanning',
+                nowMs: now,
+                showContourLines: true,
+              });
+              mCtx.restore();
+            }
+          }
+
           const normBox: PoseBoundingBoxHint | null = lastRegRoiBox;
           const normPose = computeNormalizedMirroredHeadPoseDeg(landmarks3D, aspectRatio, normBox);
-          const stageAtFrame = getActiveEnrollmentStage(bucketCountsRef.current);
-          const stageKey = stageAtFrame?.key ?? 'center';
-          const isCenterStage = stageKey === 'center';
           const faceCx = selection.primaryCenter?.x ?? landmarks3D[1].x;
           const faceCy = selection.primaryCenter?.y ?? landmarks3D[1].y;
           const inCircleGuide = Math.hypot(faceCx - 0.5, faceCy - 0.48) <= 0.38;
 
+          // Lock natural center baseline during initial FRAMING lock
           if (
-            isCenterStage &&
-            centerPoseSamplesRef.current.count < 6 &&
+            ringTrackerRef.current.getCenterFramesCount() < 8 &&
             inCircleGuide &&
             Math.abs(normPose.normYawRatio) <= 0.16 &&
             Math.abs(normPose.pitchDeg) <= 18
@@ -1922,7 +2002,6 @@ export default function FaceID120Scanner({
           );
           const rollDeg = normPose.rollDeg;
 
-          // Throttle CPU getImageData sharpness inspection (~90ms) so 60 FPS video capture never stalls
           if (now - lastSharpnessAt >= 90 || !hasSnapshotFrameRef.current) {
             const crop = alignFaceTo112(vid, landmarks3D, workCanvas);
             if (crop) {
@@ -1957,10 +2036,29 @@ export default function FaceID120Scanner({
                 },
           );
 
+          const rustParallax = rustParallaxTracker.pushFrame(
+            landmarks3D,
+            yawDeg,
+            pitchDeg,
+            aspectRatio,
+          );
+          const rustSpoofTriggered = Boolean(
+            depthReport.flatPlaneSuspected ||
+              rustParallax?.flatHomographySuspected ||
+              lastRustScreenSpoof,
+          );
+
+          if (now - lastTelemetryUiAt >= 120) {
+            lastTelemetryUiAt = now;
+            setTrueDepthReport(depthReport);
+            setAttentionReport(attnReport);
+            setFlatSpoofWarning(rustSpoofTriggered);
+          }
+
           const displayBucket = classifyDisplayBucket(yawDeg, pitchDeg);
           setActiveBucket((prev) => (prev === displayBucket ? prev : displayBucket));
 
-          // Draw crispest frontal snapshot onto offscreen snapCanvas ONLY while looking centered
+          // Save crispest frontal snapshot while looking straight
           if (
             !hasSnapshotFrameRef.current ||
             (displayBucket === 'center' &&
@@ -1983,190 +2081,170 @@ export default function FaceID120Scanner({
             }
           }
 
-          const inTransitionLock = now < stageTransitionLockUntilRef.current;
-          const gateCtx: CaptureGateContext = {
-            inCircleGuide,
-          };
-          const captureBucket = inTransitionLock
-            ? null
-            : chooseCaptureBucket(yawDeg, pitchDeg, bucketCountsRef.current, gateCtx);
-          const totalSoFar = samplesRef.current.length;
-          const meanEar = (liveness.earLeft + liveness.earRight) * 0.5;
-          const minOpenEar =
-            captureBucket === 'down'
-              ? 0.08
-              : lastRegRoiBox && lastRegRoiBox.height < 0.22
-                ? 0.11
-                : 0.13;
+          // Block flat 2D photo, tilted-screen homography, and LCD/OLED Moire attacks (Rust WASM)
+          if (rustSpoofTriggered) {
+            setWrongDirCue(
+              activeLang === 'en'
+                ? 'Flat 2D image suspected — please use a real live face'
+                : activeLang === 'cn'
+                  ? '检测到平面图像 — 请使用真实人脸进行 3D 扫描'
+                  : 'ตรวจพบภาพแบน 2 มิติ — กรุณาใช้ใบหน้าจริงหน้ากล้อง',
+            );
+            rafRef.current = requestAnimationFrame(tickLoop);
+            return;
+          }
 
-          // Capture peak-pose thumbnail ONLY when strict angle gate for current active step passes!
-          if (!inTransitionLock && captureBucket && meanEar >= minOpenEar) {
+          // Advance iPhone-style 360-degree Head-Roll Tracker
+          const sweep = ringTrackerRef.current.step({
+            deltaYawDeg: yawDeg,
+            deltaPitchDeg: pitchDeg,
+            inCircleGuide,
+            lang: activeLang,
+          });
+
+          setAppleSweepPhase((prev) => (prev === sweep.phase ? prev : sweep.phase));
+          setPointerClockDeg(sweep.pointerClockDeg);
+          setActiveSectorIndex(sweep.activeSectorIndex);
+          setCapturedCount(sweep.equivalentFrames120);
+          setTargetBucketHint(sweep.nextGuidanceBucket);
+
+          if (sweep.newlyLitSector) {
+            setSectorsLit(sweep.sectorsLit);
+            playAppleFaceIdSectorTick(sweep.activeSectorIndex ?? 0, voiceEnabledRef.current);
+          }
+
+          // Announce transition into Apple 360-degree head-roll phase once center depth locks
+          if (sweep.phase === 'CIRCLE_SWEEP' && !announcedSweepPhase) {
+            announcedSweepPhase = true;
+            const rollVoice =
+              activeLang === 'en'
+                ? 'Great! Now move your head slowly in a circle to complete the green ring.'
+                : activeLang === 'cn'
+                  ? '3D 深度已锁定，请缓慢转动头部画圈，点亮全部绿色光环。'
+                  : 'ล็อกโครงหน้าสามมิติแล้ว ค่อยๆ หมุนศีรษะเป็นวงกลมช้าๆ ให้ขีดสีเขียวขึ้นครบวงครับ';
+            speakGuidanceRef.current(rollVoice, { force: true, interrupt: true, speakLang: activeLang });
+          }
+
+          const captureBucket: Bucket5Key | null = sweep.canonicalBucket;
+          const meanEar = (liveness.earLeft + liveness.earRight) * 0.5;
+          const minOpenEar = captureBucket === 'down' ? 0.08 : 0.11;
+
+          // Capture distinct peak-pose thumbnail per canonical angle as the user rolls around 360°
+          if (captureBucket && meanEar >= minOpenEar) {
             const peakScore = computePeakAngleScoreForStep(captureBucket, yawDeg, pitchDeg);
             const prevBest = bestAngleScoresRef.current[captureBucket];
             const needsInitialOrPeak =
               !angleCanvasesRef.current[captureBucket] ||
-              (peakScore > prevBest && (now - lastAngleSnapAt >= 160 || peakScore > prevBest + 2));
+              (peakScore > prevBest && (now - lastAngleSnapAt >= 150 || peakScore > prevBest + 2));
             if (needsInitialOrPeak) {
               captureAngleFrameToCanvasRef.current(vid, captureBucket, peakScore, normBox);
               lastAngleSnapAt = now;
             }
           }
 
-          // Strict sequential capture ONLY when captureBucket passes angle gate (ZERO auto-pass fallback!)
-          if (!inTransitionLock && captureBucket && meanEar >= minOpenEar && totalSoFar < TOTAL_TICKS) {
-            const shouldDispatchNeural =
-              !neuralExtractInFlight &&
-              (!latestRealAnchor ||
-                latestRealAnchor.bucket !== captureBucket ||
-                now - lastExtractDispatchedAt >= 95);
-            if (shouldDispatchNeural) {
-              const snapBundle = captureCanonicalFaceSnapshotWithMetrics(
-                vid,
-                lastRegRoiBox,
-                neuralExtractCanvas,
+          // Extract real 1024-D Deep FaceRes + 3D Craniofacial + Ocular Iris descriptors continuously across the 360° sweep
+          if (
+            captureBucket &&
+            meanEar >= minOpenEar &&
+            !neuralExtractInFlight &&
+            now - lastExtractDispatchedAt >= 120
+          ) {
+            const snapBundle = captureCanonicalFaceSnapshotWithMetrics(
+              vid,
+              lastRegRoiBox,
+              neuralExtractCanvas,
+              landmarks3D,
+            );
+            if (snapBundle) {
+              neuralExtractInFlight = true;
+              lastExtractDispatchedAt = now;
+              const dispatchedBucket = captureBucket;
+              const snapYaw = yawDeg;
+              const snapPitch = pitchDeg;
+              const snapRawYaw = normPose.yawDeg;
+              const snapRawPitch = normPose.pitchDeg;
+              const snapEyeToNoseRatio = normPose.eyeToNoseRatio;
+              const snapSharpness = currentSharpness;
+              const rawSnapGeom = extractGeometricAnthropometricRatios(landmarks3D);
+              const snapPatch384 = snapBundle.patch384;
+              const snapRatios12 = computeCraniofacialRatios12(
                 landmarks3D,
+                (vid.videoWidth || 1280) / (vid.videoHeight || 720),
               );
-              if (snapBundle) {
-                const snapInput = snapBundle.canvas;
-                neuralExtractInFlight = true;
-                lastExtractDispatchedAt = now;
-                const dispatchedStageKey = captureBucket;
-                const snapYaw = yawDeg;
-                const snapPitch = pitchDeg;
-                const snapRawYaw = normPose.yawDeg;
-                const snapRawPitch = normPose.pitchDeg;
-                const snapEyeToNoseRatio = normPose.eyeToNoseRatio;
-                const snapSharpness = currentSharpness;
-                const snapGateCtx = { ...gateCtx };
-                const rawSnapGeom = extractGeometricAnthropometricRatios(landmarks3D);
-                const snapPatch384 = snapBundle.patch384;
-                const snapRatios12 = computeCraniofacialRatios12(
-                  landmarks3D,
-                  (vid.videoWidth || 1280) / (vid.videoHeight || 720),
-                );
-                const snapOcularIris = captureAndExtractOcularIris256(
-                  vid,
-                  landmarks3D,
-                  irisLeftCanvas,
-                  irisRightCanvas,
-                );
-                const snapGeom: GeometricAnthropometricRatios | undefined =
-                  rawSnapGeom || snapPatch384 || snapRatios12 || snapOcularIris
-                    ? {
-                        eyeToNoseRatio: rawSnapGeom?.eyeToNoseRatio ?? 1,
-                        faceWidthToUpperHeight: rawSnapGeom?.faceWidthToUpperHeight ?? 1,
-                        mouthToEyeRatio: rawSnapGeom?.mouthToEyeRatio ?? 1,
-                        noseToChinRatio: rawSnapGeom?.noseToChinRatio ?? 1,
-                        ...(snapPatch384 ? { appearancePatch384: snapPatch384 } : {}),
-                        ...(snapRatios12 ? { craniofacialRatios12: snapRatios12 } : {}),
-                        ...(snapOcularIris?.patch256 ? { ocularIrisPatch256: snapOcularIris.patch256 } : {}),
-                        ...(snapOcularIris?.ratios8 ? { irisOcularRatios8: snapOcularIris.ratios8 } : {}),
-                      }
-                    : undefined;
-                void extractCanonicalFaceDescriptor(snapInput)
-                  .then((desc) => {
-                    if (cancelled || completedRef.current || unmountedRef.current) return;
-                    if (!desc.embedding || desc.embedding.length < 128) return;
-                    const resolvedAt = performance.now();
-                    if (resolvedAt < stageTransitionLockUntilRef.current) return;
-                    const activeAtResolve = getActiveEnrollmentStage(bucketCountsRef.current);
-                    if (!activeAtResolve || activeAtResolve.key !== dispatchedStageKey) return;
-                    const targetBkt = chooseCaptureBucket(
-                      snapYaw,
-                      snapPitch,
-                      bucketCountsRef.current,
-                      snapGateCtx,
-                    );
-                    if (!targetBkt || targetBkt !== activeAtResolve.key) return;
-                    latestRealAnchor = {
-                      bucket: targetBkt,
-                      yawDeg: snapYaw,
-                      pitchDeg: snapPitch,
-                      sharpness: snapSharpness,
-                      embedding: desc.embedding,
-                      geom: snapGeom,
-                      arrivedAt: resolvedAt,
-                      companionsUsed: 0,
-                    };
-                    recordAcceptedSample(
-                      {
-                        yawDeg: snapYaw,
-                        pitchDeg: snapPitch,
-                        rawYawDeg: snapRawYaw,
-                        rawPitchDeg: snapRawPitch,
-                        noseBoxRatio: snapEyeToNoseRatio,
-                        sharpness: snapSharpness,
-                        bucket: targetBkt,
-                        embedding: desc.embedding,
-                        geometricRatios: snapGeom,
-                      },
-                      true,
-                    );
-                  })
-                  .catch(() => {})
-                  .finally(() => {
-                    neuralExtractInFlight = false;
+              const snapOcularIris = captureAndExtractOcularIris256(
+                vid,
+                landmarks3D,
+                irisLeftCanvas,
+                irisRightCanvas,
+              );
+              const snapGeom: GeometricAnthropometricRatios | undefined =
+                rawSnapGeom || snapPatch384 || snapRatios12 || snapOcularIris
+                  ? {
+                      eyeToNoseRatio: rawSnapGeom?.eyeToNoseRatio ?? 1,
+                      faceWidthToUpperHeight: rawSnapGeom?.faceWidthToUpperHeight ?? 1,
+                      mouthToEyeRatio: rawSnapGeom?.mouthToEyeRatio ?? 1,
+                      noseToChinRatio: rawSnapGeom?.noseToChinRatio ?? 1,
+                      ...(snapPatch384 ? { appearancePatch384: snapPatch384 } : {}),
+                      ...(snapRatios12 ? { craniofacialRatios12: snapRatios12 } : {}),
+                      ...(snapOcularIris?.patch256 ? { ocularIrisPatch256: snapOcularIris.patch256 } : {}),
+                      ...(snapOcularIris?.ratios8 ? { irisOcularRatios8: snapOcularIris.ratios8 } : {}),
+                    }
+                  : undefined;
+
+              void extractCanonicalFaceDescriptor(snapBundle.canvas)
+                .then((desc) => {
+                  if (cancelled || completedRef.current || unmountedRef.current) return;
+                  if (!desc.embedding || desc.embedding.length < 128) return;
+                  recordAppleFaceSample({
+                    yawDeg: snapYaw,
+                    pitchDeg: snapPitch,
+                    rawYawDeg: snapRawYaw,
+                    rawPitchDeg: snapRawPitch,
+                    noseBoxRatio: snapEyeToNoseRatio,
+                    sharpness: snapSharpness,
+                    bucket: dispatchedBucket,
+                    embedding: desc.embedding,
+                    geometricRatios: snapGeom,
                   });
-              }
-            }
-            if (
-              latestRealAnchor &&
-              latestRealAnchor.bucket === captureBucket &&
-              now - lastCaptureAtRef.current >= 90 &&
-              now - latestRealAnchor.arrivedAt <= 650 &&
-              latestRealAnchor.companionsUsed < 2 &&
-              Math.abs(yawDeg - latestRealAnchor.yawDeg) <= 5 &&
-              Math.abs(pitchDeg - latestRealAnchor.pitchDeg) <= 5
-            ) {
-              latestRealAnchor.companionsUsed += 1;
-              recordAcceptedSample({
-                yawDeg,
-                pitchDeg,
-                rawYawDeg: normPose.yawDeg,
-                rawPitchDeg: normPose.pitchDeg,
-                noseBoxRatio: normPose.eyeToNoseRatio,
-                sharpness: currentSharpness,
-                bucket: captureBucket,
-                embedding: latestRealAnchor.embedding,
-                geometricRatios: latestRealAnchor.geom,
-              });
+                })
+                .catch(() => {})
+                .finally(() => {
+                  neuralExtractInFlight = false;
+                });
             }
           }
 
-          // Dynamic strict 5-stage sequential guidance & wrong-direction coaching
-          const bc = bucketCountsRef.current;
-          const nextTotal = samplesRef.current.length;
-          const nextTarget = findNextMissingBucket(bc);
-          setTargetBucketHint(nextTarget);
-          const cue = getFaceId120TargetGuidance(activeLang, nextTarget);
-
-          if (lastGuidedTargetRef.current !== nextTarget) {
-            lastGuidedTargetRef.current = nextTarget;
-            speakGuidanceRef.current(cue.voice, { force: true, speakLang: activeLang });
-          } else if (!captureBucket && !inTransitionLock) {
-            speakGuidanceRef.current(cue.voice, { speakLang: activeLang });
+          // Finalize immediately once full 360° ring is complete and real neural vectors are secured
+          if (sweep.phase === 'COMPLETE' && samplesRef.current.length >= 6) {
+            readyNotifiedRef.current = true;
+            void finalizeScanRef.current();
+            return;
           }
 
-          if (inTransitionLock) {
-            setWrongDirCue(null);
-            setGuidanceText(`${cue.stepTitle} (${nextTotal}/120)`);
-            setSubCueText(cue.turnCue);
-          } else if (captureBucket) {
-            setWrongDirCue(null);
-            setTransitionBanner(null);
-            const capCue = getFaceId120TargetGuidance(activeLang, captureBucket);
-            setGuidanceText(`${capCue.stepTitle} (${nextTotal}/120)`);
-            setSubCueText(
-              `${capCue.holdCue} • ${bc[captureBucket]}/${BUCKET_TARGETS[captureBucket]} ${activeCopy.angleFrameUnit}`,
+          // Clean Apple Face ID guidance copy
+          setWrongDirCue(null);
+          if (!inCircleGuide) {
+            setGuidanceText(activeCopy.placeFaceCircle);
+            setSubCueText(activeCopy.noFaceDetectedSub);
+          } else if (sweep.phase === 'FRAMING') {
+            setGuidanceText(
+              activeLang === 'en'
+                ? 'Locking 3D Facial Depth...'
+                : activeLang === 'cn'
+                  ? '正在锁定 3D 面部深度...'
+                  : 'กำลังล็อกโครงหน้า 3 มิติ...',
             );
+            setSubCueText(sweep.directionPrompt);
           } else {
-            const wrongCue = buildWrongDirectionCue(nextTarget, yawDeg, pitchDeg, activeLang);
-            setWrongDirCue(wrongCue);
-            setGuidanceText(`${cue.stepTitle} (${nextTotal}/120)`);
-            setSubCueText(
-              wrongCue ??
-                `${cue.turnCue} (${bc[nextTarget]}/${BUCKET_TARGETS[nextTarget]} ${activeCopy.angleFrameUnit})`,
+            const pctNow = Math.round(sweep.overallProgress01 * 100);
+            setGuidanceText(
+              activeLang === 'en'
+                ? `Move your head slowly in a circle (${pctNow}%)`
+                : activeLang === 'cn'
+                  ? `缓慢画圈转动头部 (${pctNow}%)`
+                  : `ค่อยๆ หมุนศีรษะเป็นวงกลมช้าๆ (${pctNow}%)`,
             );
+            setSubCueText(sweep.directionPrompt);
           }
 
           rafRef.current = requestAnimationFrame(tickLoop);
@@ -2195,48 +2273,57 @@ export default function FaceID120Scanner({
     };
   }, [active, retryNonce]);
 
-  // Compute which of the 120 ticks are lit based on 5-angle capture progress (40+20+20+20+20)
-  const tickStates = useMemo(() => {
-    const lit = new Array<boolean>(TOTAL_TICKS).fill(false);
-    const activeTargetTicks = new Set(BUCKET_TICK_INDICES[targetBucketHint] ?? []);
-    (Object.keys(BUCKET_TICK_INDICES) as Bucket5Key[]).forEach((bucketKey) => {
-      const indices = BUCKET_TICK_INDICES[bucketKey];
-      const filled = Math.min(indices.length, bucketCounts[bucketKey] ?? 0);
-      for (let i = 0; i < filled; i++) {
-        lit[indices[i]] = true;
-      }
-    });
-    return { lit, activeTargetTicks };
-  }, [bucketCounts, targetBucketHint]);
-
+  // Map 120 radial ticks cleanly across the 24 continuous 15° Apple Face ID clock sectors
+  const completedSectorsCount = useMemo(
+    () => sectorsLit.filter(Boolean).length,
+    [sectorsLit],
+  );
   const progressPct = Math.round((capturedCount / TOTAL_TICKS) * 100);
-  const circumferenceSize = 248;
+  const circumferenceSize = 284;
   const cx = circumferenceSize / 2;
   const cy = circumferenceSize / 2;
+  const glyphState =
+    phase === 'completed'
+      ? 'verified'
+      : flatSpoofWarning
+        ? 'error'
+        : livePose.faceDetected
+          ? 'scanning'
+          : 'idle';
 
   return (
-    <div className="rounded-3xl border-2 border-emerald-200 bg-gradient-to-b from-[#F0FDF9] via-[#EFF6FF] to-white p-3.5 sm:p-4 text-[#0F4C81] shadow-xl">
-      {/* Top Status & Voice Toggle */}
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-gradient-to-r from-emerald-50 to-sky-50 px-3 py-1 text-xs font-extrabold text-emerald-700 shadow-xs">
-            <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-            Deep FaceRes 1024-D • 120 เฟรม
-          </span>
-          {patientName && (
-            <span className="text-xs font-bold text-[#0F4C81]">
-              {patientName} {hn ? `(${hn})` : ''}
-            </span>
-          )}
+    <div
+      data-testid="apple-faceid-360-scanner"
+      className="rounded-3xl border border-slate-700/80 bg-[#090D16] p-4 sm:p-5 text-white shadow-[0_24px_60px_rgba(2,6,23,0.65)]"
+    >
+      {/* Apple Face ID Top Bar + Voice & Language Controls */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <AppleFaceIdGlyph state={glyphState} size={28} />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black tracking-tight text-white">
+                Face ID 3D (Webcam TrueDepth)
+              </span>
+              <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                360° 478-pt Mesh
+              </span>
+            </div>
+            {patientName && (
+              <div className="text-xs font-semibold text-slate-400 truncate">
+                {patientName} {hn ? `(${hn})` : ''}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex items-center rounded-lg border border-sky-200 bg-white p-0.5 text-[11px] font-bold shadow-xs">
+          <div className="inline-flex items-center rounded-lg border border-white/15 bg-white/5 p-0.5 text-[11px] font-bold">
             {(
               [
-                { code: 'th', label: '1. ไทย' },
-                { code: 'en', label: '2. EN' },
-                { code: 'cn', label: '3. 中文' },
+                { code: 'th', label: 'ไทย' },
+                { code: 'en', label: 'EN' },
+                { code: 'cn', label: '中文' },
               ] as const
             ).map((opt) => (
               <button
@@ -2248,15 +2335,21 @@ export default function FaceID120Scanner({
                   const nextText =
                     phase === 'completed'
                       ? nextCopy.completedVoice
-                      : getFaceId120TargetGuidance(opt.code, targetBucketHint).voice;
+                      : appleSweepPhase === 'CIRCLE_SWEEP'
+                        ? opt.code === 'en'
+                          ? 'Move your head slowly in a circle to complete the ring.'
+                          : opt.code === 'cn'
+                            ? '请缓慢转动头部画圈，点亮全部绿色光环。'
+                            : 'ค่อยๆ หมุนศีรษะเป็นวงกลมช้าๆ ให้ขีดสีเขียวขึ้นครบวงครับ'
+                        : getFaceId120TargetGuidance(opt.code, targetBucketHint).voice;
                   if (opt.code === lang) {
                     speakGuidance(nextText, { force: true, interrupt: true, speakLang: opt.code });
                   }
                 }}
                 className={`rounded-md px-2 py-0.5 transition cursor-pointer ${
                   lang === opt.code
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-[#0F4C81] hover:bg-sky-50'
+                    ? 'bg-emerald-500 text-slate-950 font-black'
+                    : 'text-slate-300 hover:bg-white/10'
                 }`}
               >
                 {opt.label}
@@ -2269,7 +2362,13 @@ export default function FaceID120Scanner({
               const phrase =
                 phase === 'completed'
                   ? ui.completedVoice
-                  : getFaceId120TargetGuidance(lang, targetBucketHint).voice;
+                  : appleSweepPhase === 'CIRCLE_SWEEP'
+                    ? lang === 'en'
+                      ? 'Move your head slowly in a circle to complete the green ring.'
+                      : lang === 'cn'
+                        ? '请缓慢转动头部画圈，直至绿色光环全部点亮。'
+                        : 'ค่อยๆ หมุนศีรษะเป็นวงกลมช้าๆ ให้ขีดสีเขียวขึ้นครบวงครับ'
+                    : getFaceId120TargetGuidance(lang, targetBucketHint).voice;
               if (!voiceEnabled) {
                 setVoiceEnabled(true);
                 voiceEnabledRef.current = true;
@@ -2277,9 +2376,9 @@ export default function FaceID120Scanner({
               }
               speakGuidance(phrase, { force: true, interrupt: true, speakLang: lang });
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0F4C81] shadow-xs hover:bg-sky-50 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-slate-100 hover:bg-white/15 cursor-pointer"
           >
-            <Volume2 className="h-3.5 w-3.5 text-[#0284C7]" />
+            <Volume2 className="h-3.5 w-3.5 text-sky-300" />
             {ui.replayBtn}
           </button>
           <button
@@ -2292,58 +2391,64 @@ export default function FaceID120Scanner({
               if (!next) {
                 stopVoicePlayback(true);
                 cancelAllKioskVoiceSpeech(audioRef.current);
-              } else {
-                const phrase =
-                  phase === 'completed'
-                    ? ui.completedVoice
-                    : getFaceId120TargetGuidance(lang, targetBucketHint).voice;
-                speakGuidance(phrase, { force: true, interrupt: true, speakLang: lang });
               }
             }}
             aria-pressed={!voiceEnabled}
-            className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold shadow-xs transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition-all cursor-pointer ${
               voiceEnabled
-                ? 'border-emerald-400 bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
-                : 'border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200'
+                ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                : 'border-amber-400/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
             }`}
           >
-            {voiceEnabled ? <Volume2 className="h-3.5 w-3.5 text-emerald-700" /> : <VolumeX className="h-3.5 w-3.5 text-amber-700" />}
+            {voiceEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
             <span>{getSeniorVoiceToggleLabel(lang, !voiceEnabled)}</span>
           </button>
           <button
             type="button"
             onClick={() => setRetryNonce((n) => n + 1)}
-            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0F4C81] shadow-xs hover:bg-sky-50 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-slate-100 hover:bg-white/15 cursor-pointer"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-[#0284C7]" />
-            {ui.resetBtn}
+            <RefreshCw className="h-3.5 w-3.5 text-sky-300" />
+            <span>เริ่มใหม่</span>
           </button>
         </div>
       </div>
 
-      {/* Compact Circular 208x208 Viewfinder + 120-Tick Radial Ring (fits cleanly without clipping head) */}
-      <div className="relative mx-auto flex h-[248px] w-[248px] items-center justify-center">
-        {/* 120-Tick Radial SVG */}
+      {/* Authentic iPhone Face ID 360° Radial Tick Ring + Live 3D TrueDepth Webcam Viewfinder */}
+      <div className="relative mx-auto flex h-[284px] w-[284px] items-center justify-center">
         <svg
           width={circumferenceSize}
           height={circumferenceSize}
           viewBox={`0 0 ${circumferenceSize} ${circumferenceSize}`}
           className="pointer-events-none absolute inset-0"
-          aria-label="120 radial biometric scan progress ring"
+          aria-label="iPhone-style 360-degree radial Face ID progress ring"
         >
           {Array.from({ length: TOTAL_TICKS }).map((_, idx) => {
             const deg = idx * 3 - 90; // 0 tick at 12 o'clock
             const rad = (deg * Math.PI) / 180;
-            const isLit = phase === 'completed' || tickStates.lit[idx];
-            const isHint = !isLit && phase === 'scanning' && tickStates.activeTargetTicks.has(idx);
-            const innerR = 109;
-            const outerR = isLit ? 121 : isHint ? 118 : 115;
+            const sectorIdx = Math.floor(idx / APPLE_FACE_ID_TICKS_PER_SECTOR) % APPLE_FACE_ID_SECTOR_COUNT;
+            const isLit = phase === 'completed' || Boolean(sectorsLit[sectorIdx]);
+            const isCurrentBeam =
+              !isLit &&
+              phase === 'scanning' &&
+              activeSectorIndex !== null &&
+              Math.min(
+                Math.abs(sectorIdx - activeSectorIndex),
+                APPLE_FACE_ID_SECTOR_COUNT - Math.abs(sectorIdx - activeSectorIndex),
+              ) <= 1;
+            const innerR = 122;
+            const outerR = isLit ? 139 : isCurrentBeam ? 135 : 131;
             const x1 = cx + innerR * Math.cos(rad);
             const y1 = cy + innerR * Math.sin(rad);
             const x2 = cx + outerR * Math.cos(rad);
             const y2 = cy + outerR * Math.sin(rad);
-            const stroke = isLit ? '#10B981' : isHint ? '#0284C7' : '#93C5FD';
-            const opacity = isLit ? 1 : isHint ? 0.85 : 0.55;
+            const stroke = flatSpoofWarning
+              ? '#FF453A'
+              : isLit
+                ? '#30D158'
+                : isCurrentBeam
+                  ? '#38BDF8'
+                  : 'rgba(255,255,255,0.22)';
 
             return (
               <line
@@ -2353,16 +2458,40 @@ export default function FaceID120Scanner({
                 x2={x2}
                 y2={y2}
                 stroke={stroke}
-                strokeWidth={isLit ? 2.8 : 1.9}
+                strokeWidth={isLit ? 3.2 : isCurrentBeam ? 2.6 : 2}
                 strokeLinecap="round"
-                opacity={opacity}
+                style={{ transition: 'stroke 160ms ease, stroke-width 160ms ease' }}
               />
             );
           })}
+
+          {/* Smooth Live Head-Tilt Direction Beacon on the Ring Rim */}
+          {phase === 'scanning' &&
+            appleSweepPhase === 'CIRCLE_SWEEP' &&
+            pointerClockDeg !== null &&
+            !flatSpoofWarning && (() => {
+              const pRad = ((pointerClockDeg - 90) * Math.PI) / 180;
+              const bx = cx + 116 * Math.cos(pRad);
+              const by = cy + 116 * Math.sin(pRad);
+              return (
+                <g>
+                  <circle cx={bx} cy={by} r="7" fill="rgba(56,189,248,0.32)" />
+                  <circle cx={bx} cy={by} r="3.8" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1.2" />
+                </g>
+              );
+            })()}
         </svg>
 
-        {/* Exact 208px x 208px Circular Live Webcam Feed */}
-        <div className="relative h-[208px] w-[208px] overflow-hidden rounded-full border-4 border-sky-200 bg-gradient-to-br from-sky-100 to-emerald-50 shadow-[0_0_32px_rgba(2,132,199,0.2)]">
+        {/* Circular Live Webcam Feed + Real-Time 478-pt TrueDepth 3D Mesh Canvas */}
+        <div
+          className={`relative h-[236px] w-[236px] overflow-hidden rounded-full border-2 bg-slate-950 transition-colors duration-200 ${
+            flatSpoofWarning
+              ? 'border-rose-500 shadow-[0_0_32px_rgba(255,69,58,0.4)]'
+              : phase === 'completed'
+                ? 'border-emerald-400 shadow-[0_0_40px_rgba(48,209,88,0.45)]'
+                : 'border-white/20 shadow-[0_0_30px_rgba(56,189,248,0.18)]'
+          }`}
+        >
           <video
             ref={videoRef}
             muted
@@ -2370,53 +2499,35 @@ export default function FaceID120Scanner({
             className="h-full w-full -scale-x-100 object-cover object-center"
           />
 
-          {/* Subtle Inner Reticle */}
-          <div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-white/60" />
+          {/* Live 60FPS 3D TrueDepth Topology Mesh & Depth-Dot Matrix */}
+          <canvas
+            ref={meshCanvasRef}
+            className="pointer-events-none absolute inset-0 h-full w-full z-10"
+          />
 
-          {/* Directional Visual Guide Arrows on Circle Border (Mirror-Aware) */}
-          {phase === 'scanning' && cameraReady && !cameraError && (
-            <>
-              {targetBucketHint === 'left' && (
-                <div className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-amber-500/95 px-2.5 py-1 text-[11px] font-black text-white shadow-lg animate-pulse">
-                  ← หันซ้าย
-                </div>
-              )}
-              {targetBucketHint === 'right' && (
-                <div className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-amber-500/95 px-2.5 py-1 text-[11px] font-black text-white shadow-lg animate-pulse">
-                  หันขวา →
-                </div>
-              )}
-              {targetBucketHint === 'up' && (
-                <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 rounded-full bg-amber-500/95 px-2.5 py-1 text-[11px] font-black text-white shadow-lg animate-pulse whitespace-nowrap">
-                  ↑ เงยหน้าขึ้น
-                </div>
-              )}
-              {targetBucketHint === 'down' && (
-                <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-10 rounded-full bg-amber-500/95 px-2.5 py-1 text-[11px] font-black text-white shadow-lg animate-pulse whitespace-nowrap">
-                  ↓ ก้มหน้าลง
-                </div>
-              )}
-            </>
+          {/* Subtle Framing Reticle while aligning */}
+          {phase === 'scanning' && appleSweepPhase === 'FRAMING' && (
+            <div className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-sky-300/55 z-10" />
           )}
 
           {/* Model Loading / Camera Error Overlay */}
           {(modelStatus === 'loading' || (!cameraReady && !cameraError)) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/95 p-5 text-center">
-              <Loader2 className="mb-2 h-8 w-8 animate-spin text-emerald-600" />
-              <div className="text-xs font-extrabold text-[#0F4C81]">{modelProgressMsg}</div>
-              <div className="mt-1 text-[11px] text-[#0284C7]">{ui.waitMoment}</div>
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/92 p-5 text-center">
+              <Loader2 className="mb-2 h-8 w-8 animate-spin text-emerald-400" />
+              <div className="text-xs font-extrabold text-white">{modelProgressMsg}</div>
+              <div className="mt-1 text-[11px] text-slate-400">{ui.waitMoment}</div>
             </div>
           )}
 
           {cameraError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/95 p-5 text-center">
-              <Camera className="mb-2 h-8 w-8 text-rose-500" />
-              <div className="text-xs font-extrabold text-rose-700">{ui.camErrTitle}</div>
-              <div className="mt-1 text-[11px] text-slate-600">{cameraError}</div>
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/95 p-5 text-center">
+              <Camera className="mb-2 h-8 w-8 text-rose-400" />
+              <div className="text-xs font-extrabold text-rose-300">{ui.camErrTitle}</div>
+              <div className="mt-1 text-[11px] text-slate-300">{cameraError}</div>
               <button
                 type="button"
                 onClick={() => setRetryNonce((n) => n + 1)}
-                className="mt-3 rounded-lg bg-gradient-to-r from-[#0284C7] to-[#10B981] px-3 py-1.5 text-xs font-bold text-white"
+                className="mt-3 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-black text-slate-950 cursor-pointer"
               >
                 {ui.camRetryBtn}
               </button>
@@ -2425,23 +2536,21 @@ export default function FaceID120Scanner({
 
           {/* Computing Phase Overlay */}
           {phase === 'computing' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/95 p-4 text-center">
-              <Loader2 className="mb-2 h-9 w-9 animate-spin text-[#0284C7]" />
-              <div className="text-sm font-black text-[#0F4C81]">{ui.computingTitle}</div>
-              <div className="mt-1 text-[11px] text-[#0284C7]">{ui.computingSub}</div>
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/90 p-4 text-center">
+              <Loader2 className="mb-2 h-9 w-9 animate-spin text-emerald-400" />
+              <div className="text-sm font-black text-white">กำลังสร้างแม่แบบ Face ID 3 มิติ...</div>
+              <div className="mt-1 text-[11px] text-emerald-300">ประมวลผล Neural 1024-D + 3D Depth Mesh</div>
             </div>
           )}
 
-          {/* Apple Face ID Checkmark Burst on Completion */}
+          {/* Iconic Apple Face ID Checkmark Burst on Completion */}
           {phase === 'completed' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-emerald-50/95 p-4 text-center animate-popup-spring">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#10B981] to-[#0284C7] shadow-[0_0_32px_rgba(16,185,129,0.5)] animate-rep-pop">
-                <CheckCircle2 className="h-12 w-12 text-white" />
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/88 p-4 text-center animate-popup-spring">
+              <AppleFaceIdGlyph state="verified" size={76} />
+              <div className="mt-2.5 text-sm font-black text-emerald-300">
+                สแกน Face ID 360° สำเร็จ
               </div>
-              <div className="mt-3 text-sm font-black text-emerald-800">
-                {ui.completedBadge}
-              </div>
-              <div className="mt-0.5 text-xs font-bold text-[#0F4C81]">
+              <div className="mt-0.5 text-xs font-bold text-slate-300">
                 {ui.qualityLabel(finalQualityPct)}
               </div>
             </div>
@@ -2449,145 +2558,81 @@ export default function FaceID120Scanner({
         </div>
       </div>
 
-      {/* Live Counter & Dynamic Multi-Language Guidance */}
-      <div className="mt-3 text-center">
-        <div className="inline-flex items-baseline gap-2 rounded-full border border-emerald-300 bg-white px-4 py-1 shadow-xs">
-          <span className="font-mono text-2xl font-black text-emerald-600">{capturedCount}</span>
-          <span className="text-xs font-bold text-[#0F4C81]">/ 120 {ui.framesUnit} ({progressPct}%)</span>
+      {/* Minimalist Apple Face ID Setup Prompt */}
+      <div className="mt-3 text-center space-y-1">
+        <h4 className="text-base sm:text-lg font-black tracking-tight text-white">
+          {guidanceText}
+        </h4>
+        <p className="text-xs sm:text-sm font-semibold text-sky-300">
+          {subCueText}
+        </p>
+
+        <div className="pt-1 flex flex-wrap items-center justify-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-extrabold text-emerald-300 tabular-nums">
+            <span>วงกลม 360°:</span>
+            <span>{completedSectorsCount}/{APPLE_FACE_ID_SECTOR_COUNT}</span>
+            <span>({progressPct}%)</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-bold text-slate-300 tabular-nums">
+            <span>3D Depth:</span>
+            <span className={trueDepthReport?.is3DSurfaceVerified ? 'text-emerald-300 font-black' : 'text-sky-300'}>
+              {trueDepthReport ? `${trueDepthReport.estimatedReliefMm} mm` : 'กำลังวัด'}
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-bold text-slate-300">
+            <span>Attention:</span>
+            <span className={attentionReport?.attentionVerified ? 'text-emerald-300 font-black' : 'text-amber-300'}>
+              {attentionReport?.attentionVerified ? 'มองกล้อง' : 'มองเข้ากล้อง'}
+            </span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-bold text-slate-300 tabular-nums">
+            <span>Neural 1024-D:</span>
+            <span className="text-emerald-300 font-black">{neuralSamplesCount}</span>
+          </span>
         </div>
 
-        <h4 className="mt-2 text-base font-black text-[#0F4C81]">{guidanceText}</h4>
-        <p className="mt-0.5 text-xs font-semibold text-[#0284C7]">{subCueText}</p>
         {phase === 'scanning' && wrongDirCue && (
           <div
             role="status"
-            className="mx-auto mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-50 px-3 py-1 text-xs font-extrabold text-rose-700 animate-toast-in animate-gentle-shake"
+            className="mx-auto mt-2 inline-flex items-center gap-1.5 rounded-full border border-rose-400/50 bg-rose-500/20 px-3.5 py-1 text-xs font-extrabold text-rose-200 animate-toast-in"
           >
             {wrongDirCue}
           </div>
         )}
-        {phase === 'scanning' && !wrongDirCue && transitionBanner && (
-          <div
-            role="status"
-            className="mx-auto mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 animate-toast-in"
-          >
-            {transitionBanner}
-          </div>
-        )}
       </div>
 
-      {/* Strict 5-Stage Sequential Step Cards (Done -> Active -> Locked Queue) */}
-      <div className="mt-4 grid grid-cols-5 gap-1.5 text-center text-[11px]">
-        {(() => {
-          const activeStage = getActiveEnrollmentStage(bucketCounts);
-          const activeStageStep = activeStage?.step ?? 6;
-          return ENROLLMENT_SEQUENCE.map((stage) => {
-            const itemLabel =
-              lang === 'th' ? stage.labelTh : getFaceId120TargetGuidance(lang, stage.key).label;
-            const count = bucketCounts[stage.key] ?? 0;
-            const target = stage.target;
-            const ok = count >= target;
-            const isActiveStep = phase === 'scanning' && !ok && activeStage?.key === stage.key;
-            const isLockedQueue = phase === 'scanning' && !ok && stage.step > activeStageStep;
-            const isActivelyCapturing = isActiveStep && activeBucket === stage.key;
-
-            return (
-              <div
-                key={stage.key}
-                className={`rounded-xl border px-1.5 py-2 font-bold transition-all ${
-                  ok
-                    ? 'border-emerald-400 bg-emerald-50 text-emerald-800 shadow-xs'
-                    : isActivelyCapturing
-                      ? 'scale-[1.03] border-[#0284C7] bg-sky-50 text-[#0F4C81] ring-2 ring-[#0284C7]/60 shadow-sm'
-                      : isActiveStep
-                        ? 'scale-[1.03] border-amber-400 bg-amber-50 text-amber-950 ring-2 ring-amber-400/70 shadow-sm'
-                        : isLockedQueue
-                          ? 'border-slate-200 bg-slate-100/90 text-slate-400 opacity-80'
-                          : 'border-sky-200 bg-white text-slate-600'
-                }`}
-              >
-                <div className="flex items-center justify-center gap-0.5 truncate">
-                  {isLockedQueue ? (
-                    <Lock className="h-3 w-3 shrink-0 text-slate-400" />
-                  ) : isActiveStep ? (
-                    <span className="inline-block w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                  ) : null}
-                  <span className="truncate">
-                    {stage.step}. {itemLabel}
-                  </span>
-                </div>
-                <div className="mt-0.5 inline-flex items-center justify-center gap-1 font-mono text-xs font-black">
-                  <span>{count}/{target}</span>
-                  {ok ? (
-                    <Check className="h-3 w-3 text-emerald-600 shrink-0" />
-                  ) : isLockedQueue ? (
-                    <Lock className="h-3 w-3 text-slate-400 shrink-0" />
-                  ) : null}
-                </div>
-                <div className="mt-0.5 text-[10px] font-bold">
-                  {ok
-                    ? 'เสร็จสิ้น'
-                    : isActiveStep
-                      ? '(กำลังสแกน...)'
-                      : isLockedQueue
-                        ? '(รอคิว)'
-                        : ''}
-                </div>
+      {/* Subtle 5-Axis Neural Coverage Pills & Thumbnails */}
+      <div className="mt-3.5 grid grid-cols-5 gap-1.5 text-center text-[11px]">
+        {ENROLLMENT_SEQUENCE.map((stage) => {
+          const count = bucketCounts[stage.key] ?? 0;
+          const ok = count > 0 || phase === 'completed';
+          const thumb = count > 0 ? (stepThumbnails[stage.key] ?? completedAngleSnapshots[stage.key] ?? null) : null;
+          const itemLabel =
+            lang === 'th' ? stage.labelTh : getFaceId120TargetGuidance(lang, stage.key).label;
+          return (
+            <div
+              key={stage.key}
+              className={`rounded-xl border p-1.5 transition-all ${
+                ok
+                  ? 'border-emerald-400/50 bg-emerald-500/12 text-emerald-200'
+                  : 'border-white/10 bg-white/5 text-slate-400'
+              }`}
+            >
+              {thumb && (
+                <img
+                  src={thumb}
+                  alt={itemLabel}
+                  className="mx-auto mb-1 h-10 w-10 rounded-lg object-cover border border-emerald-400/50"
+                />
+              )}
+              <div className="flex items-center justify-center gap-1 font-bold truncate">
+                {ok ? <Check className="h-3 w-3 text-emerald-400 shrink-0" /> : <Sparkles className="h-2.5 w-2.5 opacity-50 shrink-0" />}
+                <span className="truncate">{itemLabel}</span>
               </div>
-            );
-          });
-        })()}
-      </div>
-
-      {/* Captured 5-Angle Distinct Peak-Pose Thumbnails (only shown per step once real frames are captured) */}
-      {(BUCKET_ORDER.some((k) => Boolean(stepThumbnails[k])) || phase === 'completed') && (
-        <div className="mt-3 grid grid-cols-5 gap-2">
-          {BUCKET_ORDER.map((bucketKey) => {
-            const hasRealFrames = (bucketCounts[bucketKey] ?? 0) > 0;
-            const thumb = hasRealFrames
-              ? (stepThumbnails[bucketKey] ?? completedAngleSnapshots[bucketKey] ?? null)
-              : null;
-            const itemLabel = getFaceId120TargetGuidance(lang, bucketKey).label;
-            return (
-              <div
-                key={`thumb-${bucketKey}`}
-                className={`overflow-hidden rounded-xl border bg-white shadow-xs card-hover-lift animate-card-enter ${
-                  thumb ? 'border-emerald-400' : 'border-slate-200'
-                }`}
-              >
-                {thumb ? (
-                  <img
-                    src={thumb}
-                    alt={itemLabel}
-                    className="aspect-square w-full object-cover"
-                  />
-                ) : (
-                  <div className="aspect-square w-full flex flex-col items-center justify-center bg-slate-100/90 text-slate-400">
-                    <Camera className="h-5 w-5 opacity-60" />
-                  </div>
-                )}
-                <div className="truncate px-1 py-1 text-center text-[10px] font-bold text-[#0F4C81]">
-                  {itemLabel}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Live Head Pose Diagnostics */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-gradient-to-r from-emerald-50/80 via-sky-50/80 to-white px-3 py-2 text-[11px] text-[#0F4C81]">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className={`h-3.5 w-3.5 ${livePose.faceDetected ? 'text-emerald-600' : 'text-amber-500'}`} />
-          <span>
-            Yaw: <strong className="font-mono text-[#0F4C81]">{livePose.yaw}°</strong> • Pitch:{' '}
-            <strong className="font-mono text-[#0F4C81]">{livePose.pitch}°</strong> • Angle:{' '}
-            <strong className="font-mono text-emerald-700">{activeBucket}</strong>
-          </span>
-        </div>
-        <span>
-          Sharpness: <strong className="font-mono text-[#0F4C81]">{livePose.sharpness}</strong>
-        </span>
+              <div className="font-mono text-[10px] opacity-80">{count} เฟรม</div>
+            </div>
+          );
+        })}
       </div>
 
       {onCancel && phase === 'scanning' && (
@@ -2598,7 +2643,7 @@ export default function FaceID120Scanner({
               stopHardware();
               onCancel();
             }}
-            className="rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-bold text-[#0F4C81] hover:bg-sky-50"
+            className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/15 cursor-pointer"
           >
             {ui.pauseCamBtn}
           </button>

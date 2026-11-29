@@ -1288,5 +1288,121 @@ describe('Post-Deploy Biometric Persistence & Cold-Start Verification', () => {
     expect(kioskSrc).toContain('MAX_TRANSIENT_VERIFY_RETRIES');
     expect(kioskSrc).toContain('Optional mirror probe failed transiently');
   });
+
+  it('never wipes local 120-frame accounts on cold-start /api/biometrics/index outage and recovers via durable outbox', async () => {
+    const faceVec = makeRelu6Face1024(77);
+    const dbCfg: SimulatedDbConfig = {
+      schema: {
+        patients: new Set([
+          'id',
+          'hn',
+          'full_name',
+          'age',
+          'phone',
+          'diagnosis',
+          'registration_status',
+          'assigned_pt_id',
+          'delegated_to_pt_id',
+          'delegation_note',
+          'next_appointment_date',
+          'face_biometric_status',
+          'face_frames_count',
+          'face_image_url',
+          'biometric_updated_at',
+          'history',
+          'created_at',
+          'updated_at',
+        ]),
+        patient_biometrics: new Set([
+          'patient_id',
+          'hn',
+          'master_embedding',
+          'angle_embeddings',
+          'exemplar_embeddings',
+          'geometric_ratios',
+          'biometric_engine',
+          'model_version',
+          'frames_captured',
+          'quality_score',
+          'updated_at',
+        ]),
+        face_templates: new Set(['patient_id', 'pose', 'embedding', 'quality_score']),
+      },
+      tables: { patients: [], patient_biometrics: [], face_templates: [] },
+    };
+
+    const baseFetch = createSimulatedPostgrestFetch(dbCfg);
+    let failAllReads = true;
+    const outageFetch: typeof fetch = async (input, init) => {
+      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (failAllReads && urlStr.includes('/rest/v1/patients')) {
+        return new Response(JSON.stringify({ message: 'supabase cold outage 503' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return baseFetch(input, init);
+    };
+
+    const outageRouter = createCloudRouter({
+      supabaseUrl: 'https://test-index-outage.supabase.co',
+      supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiJ9.signature1234567890',
+      customSupabaseFetch: outageFetch,
+    });
+
+    // 1. Cold-start /api/biometrics/index during Supabase outage MUST return authoritative: false and NO activePatients
+    const outageRes = await outageRouter(new Request('https://kiosk.local/api/biometrics/index'));
+    expect(outageRes.status).toBe(200);
+    const outageJson = (await outageRes.json()) as {
+      index: unknown[];
+      activePatients?: unknown[];
+      authoritative?: boolean;
+    };
+    expect(outageJson.authoritative).toBe(false);
+    expect(outageJson.activePatients).toBeUndefined();
+
+    // 2. When Supabase comes back online with a 120-frame enrolled patient stored ONLY in patients.history,
+    //    /api/biometrics/index recovers it immediately on the first query with authoritative: true!
+    failAllReads = false;
+    dbCfg.tables.patients.push({
+      id: '88888888-8888-4888-8888-888888888888',
+      hn: 'HN-POSTDEPLOY-120',
+      full_name: 'คุณยายสมศรี รอดดีพลอย',
+      age: 72,
+      phone: '0891112222',
+      diagnosis: 'Frozen Shoulder',
+      registration_status: 'active',
+      face_biometric_status: 'VERIFIED',
+      face_frames_count: 120,
+      history: {
+        faceBiometricStatus: 'VERIFIED',
+        faceFramesCount: 120,
+        biometricEngine: 'human-faceres-1024d',
+        masterEmbedding: faceVec,
+        angleEmbeddings: {
+          center: faceVec,
+          left: faceVec,
+          right: faceVec,
+          up: faceVec,
+          down: faceVec,
+        },
+      },
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+
+    const recoveredRes = await outageRouter(
+      new Request('https://kiosk.local/api/biometrics/index?refresh=1'),
+    );
+    expect(recoveredRes.status).toBe(200);
+    const recoveredJson = (await recoveredRes.json()) as {
+      index: Array<{ hn: string; masterEmbedding: number[] }>;
+      activePatients?: Array<{ hn: string }>;
+      authoritative?: boolean;
+    };
+    expect(recoveredJson.authoritative).toBe(true);
+    expect(recoveredJson.index.some((e) => e.hn === 'HN-POSTDEPLOY-120' && e.masterEmbedding.length === 1024)).toBe(true);
+    expect(recoveredJson.activePatients?.some((p) => p.hn === 'HN-POSTDEPLOY-120')).toBe(true);
+  });
 });
 

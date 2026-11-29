@@ -1,4 +1,5 @@
-import { mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -7,6 +8,13 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'dist-worker');
 
 await mkdir(outDir, { recursive: true });
+
+const wasmSrc = path.join(root, 'public', 'wasm', 'drtech_face_wasm.wasm');
+const wasmDest = path.join(outDir, 'drtech_face_wasm.wasm');
+if (existsSync(wasmSrc)) {
+  await copyFile(wasmSrc, wasmDest);
+  console.log(`[build-worker] Copied Rust SIMD128 WASM module -> ${wasmDest}`);
+}
 
 await build({
   entryPoints: [path.join(root, 'scripts', 'worker.js')],
@@ -19,6 +27,7 @@ await build({
   sourcemap: false,
   minify: true,
   legalComments: 'none',
+  external: ['./drtech_face_wasm.wasm'],
   alias: {
     '@drtechcares/smart-biometric-core': path.join(root, 'packages/smart-biometric-core/src/index.ts'),
     '@drtechcares/api-client': path.join(root, 'packages/api-client/src/index.ts'),

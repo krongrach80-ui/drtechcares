@@ -1,0 +1,22 @@
+[package]
+name = "drtech-edge-vision-native"
+version = "4.0.0"
+edition = "2021"
+description = "100% Native Rust Edge Vision Service replacing Python FastAPI edge-vision with zero GIL, Axum WebSocket /ws/kiosk, Huber 1024-D Face ID, and 180-deg 3D Pose Biomechanics."
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.6", features = ["cors"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.11", features = ["v4"] }
+drtech-face-wasm = { path = "../drtech-face-wasm" }
+drtech-pose-wasm = { path = "../drtech-pose-wasm" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "symbols"
+

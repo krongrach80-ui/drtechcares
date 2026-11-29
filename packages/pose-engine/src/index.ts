@@ -9,5 +9,6 @@ export * from './exercises.config';
 export * from './clinicalBiomechanicsAgent';
 export * from './handFingerTracker';
 export * from './elderlySolver';
+export * from './rustPoseWasm';
 
 

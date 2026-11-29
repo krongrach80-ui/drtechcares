@@ -1,0 +1,26 @@
+[package]
+name = "drtech-kiosk-desktop"
+version = "4.0.0"
+edition = "2021"
+description = "Dr.Tech.Care Rust Tauri 2.0 Clinic Kiosk Shell & AES-256-GCM Offline Encrypted Biometric Vault."
+
+[features]
+default = []
+tauri-app = ["dep:tauri"]
+
+[dependencies]
+aes-gcm = "0.10"
+base64 = "0.22"
+rand = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+drtech-face-wasm = { path = "../drtech-face-wasm" }
+tauri = { version = "2", optional = true }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "symbols"
+

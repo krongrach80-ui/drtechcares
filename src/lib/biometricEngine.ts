@@ -9,11 +9,29 @@ import {
 } from '@drtechcares/api-client';
 import { notifyBiometricIndexChanged } from './faceMatcher';
 import {
+  deriveBrowserVaultKey32,
+  initRustBiometricsWasm,
+  wasmComputeRgbaSharpness,
+  wasmCosineSimilarity,
+  wasmEnhanceBacklightRgba,
+  wasmEuclideanDistanceNormalized,
+  wasmFuseQualityWeightedTemplate,
+  wasmVaultAeadDecryptJson,
+  wasmVaultAeadEncryptJson,
+} from './rustBiometricsWasm';
+import {
   buildPatientDualWriteColumns,
   inspectPatientRecordHydration,
   normalizePatientRecord,
   schedulePatientTopLevelRepairInBackground,
 } from './patientHydration';
+import {
+  compressProfileToQ8,
+  decompressProfileFromQ8,
+  deleteProfileFromPermanentIdb,
+  loadAllProfilesFromPermanentIdb,
+  saveProfileToPermanentIdb,
+} from './permanentBiometricVault';
 import {
   REQUIRED_MATCH_STREAK,
   STRICT_CENTERED_COSINE_THRESHOLD,
@@ -28,12 +46,15 @@ import {
   extractFacePatchSignature384FromRgba,
   extractOcularIrisPatch256FromRgba,
   normalizeOcularIrisPatch256,
+  parseEmbeddingVector,
   type GeometricAnthropometricRatios,
 } from '@drtechcares/smart-biometric-core';
 
 export { REQUIRED_MATCH_STREAK };
 
 export const BIOMETRIC_VAULT_STORAGE_KEY = 'drtech_biometric_vault_v3';
+export const BIOMETRIC_VAULT_AEAD_STORAGE_KEY = 'drtech_biometric_vault_aead_v1';
+const BIOMETRIC_VAULT_AEAD_AAD = 'drtechcares:pdpa-vault:v1';
 export const BIOMETRIC_ENGINE_ID = 'human-faceres-1024d' as const;
 export const BIOMETRIC_MIN_EMBEDDING_DIM = 128;
 export const BIOMETRIC_EXPECTED_DIM = 1024;
@@ -267,6 +288,8 @@ export function isValidNeuralEmbedding(
 
 export function cosineSimilarityNormalized(a: readonly number[], b: readonly number[]): number {
   if (a.length === 0 || b.length === 0 || a.length !== b.length) return 0;
+  const wasmSim = wasmCosineSimilarity(a, b);
+  if (wasmSim !== null) return wasmSim;
   let dot = 0;
   for (let i = 0; i < a.length; i += 1) {
     dot += a[i] * b[i];
@@ -276,6 +299,8 @@ export function cosineSimilarityNormalized(a: readonly number[], b: readonly num
 
 export function euclideanDistanceNormalized(a: readonly number[], b: readonly number[]): number {
   if (a.length === 0 || b.length === 0 || a.length !== b.length) return Number.POSITIVE_INFINITY;
+  const wasmDist = wasmEuclideanDistanceNormalized(a, b);
+  if (wasmDist !== null) return wasmDist;
   let sumSq = 0;
   for (let i = 0; i < a.length; i += 1) {
     const d = a[i] - b[i];
@@ -459,6 +484,7 @@ export async function getSharedHuman(): Promise<Human> {
 
 export async function warmupBiometricEngine(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
+  void initRustBiometricsWasm();
   try {
     await getSharedHuman();
     return true;
@@ -621,6 +647,11 @@ export function normalizeImageDataLuminance(
   const { data, width, height } = imageData;
   const pixelCount = data.length >>> 2;
   if (pixelCount === 0) return imageData;
+
+  // Accelerate via SIMD128 Rust WebAssembly v5.0 Backlight CLAHE/Retinex kernel when ready
+  if (wasmEnhanceBacklightRgba(data, width, height, targetMean, targetStd) !== null) {
+    return imageData;
+  }
 
   const useInnerEllipse = width >= 48 && height >= 48;
   const useSideLightEqualizer = width >= 96 && height >= 96;
@@ -835,6 +866,8 @@ export function computeImageDataSharpness(
   if (!imageData || imageData.width < 24 || imageData.height < 24) return 0;
   const { width: w, height: h, data } = imageData;
   if (data.length < w * h * 4) return 0;
+  const wasmSharp = wasmComputeRgbaSharpness(data, w, h);
+  if (wasmSharp !== null) return wasmSharp;
   const luma = (x: number, y: number) => {
     const idx = (y * w + x) * 4;
     return 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
@@ -1262,6 +1295,14 @@ export function captureCanonicalFaceSnapshot(
 }
 
 function qualityWeightedCentroid(samples: readonly NeuralSampleInput[], dim: number): number[] {
+  if (samples.length >= 2) {
+    const vectors = samples.map((s) => s.embedding);
+    const weights = samples.map((s) => 1 + Math.min(1, Math.max(0, s.sharpness) / 150));
+    const fused = wasmFuseQualityWeightedTemplate(vectors, weights);
+    if (fused && fused.vector.length === dim) {
+      return fused.vector;
+    }
+  }
   const sum = new Array<number>(dim).fill(0);
   for (const s of samples) {
     const w = 1 + Math.min(1, Math.max(0, s.sharpness) / 150);
@@ -1568,18 +1609,44 @@ export function buildBiometricProfileFromSamples(
 
 export function readLocalBiometricVault(): BiometricProfile[] {
   if (typeof globalThis.localStorage === 'undefined') return [];
+  const filterValid = (items: unknown): BiometricProfile[] => {
+    if (!Array.isArray(items)) return [];
+    const out: BiometricProfile[] = [];
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.patientId !== 'string' || !rec.patientId) continue;
+      if (isValidNeuralEmbedding(rec.master_embedding)) {
+        out.push(rec as unknown as BiometricProfile);
+        continue;
+      }
+      // Seamlessly unpack compact Q8 Int8 compressed vault entries if saved under quota pressure
+      if (typeof rec.master_embedding === 'string' && rec.master_embedding.startsWith('q8:')) {
+        const unpacked = decompressProfileFromQ8(rec as unknown as Parameters<typeof decompressProfileFromQ8>[0]);
+        if (unpacked) out.push(unpacked);
+      }
+    }
+    return out;
+  };
   try {
+    // 1. Prefer authenticated Rust ChaCha20-Poly1305 AEAD PDPA Vault when WASM v6.0+ is active
+    const rawAead = globalThis.localStorage.getItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+    if (rawAead && rawAead.startsWith('drtech-aead-v1:')) {
+      const key32 = deriveBrowserVaultKey32();
+      if (key32) {
+        const decrypted = wasmVaultAeadDecryptJson<unknown[]>(
+          key32,
+          BIOMETRIC_VAULT_AEAD_AAD,
+          rawAead,
+        );
+        const validAead = filterValid(decrypted);
+        if (validAead.length > 0) return validAead;
+      }
+    }
     const raw = globalThis.localStorage.getItem(BIOMETRIC_VAULT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is BiometricProfile =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        typeof (item as BiometricProfile).patientId === 'string' &&
-        isValidNeuralEmbedding((item as BiometricProfile).master_embedding),
-    );
+    return filterValid(parsed);
   } catch {
     return [];
   }
@@ -1618,10 +1685,36 @@ export function saveProfileToLocalBiometricVault(profile: BiometricProfile): voi
         (!cleanProfile.hn || item.hn !== cleanProfile.hn),
     );
     filtered.unshift(cleanProfile);
-    globalThis.localStorage.setItem(
-      BIOMETRIC_VAULT_STORAGE_KEY,
-      JSON.stringify(filtered.slice(0, 100)),
-    );
+    const trimmedVault = filtered.slice(0, 100);
+    // 0. Always persist permanently into IndexedDB (Q8 compressed + Rust AEAD, survives deploys/restarts forever)
+    void saveProfileToPermanentIdb(cleanProfile);
+
+    try {
+      globalThis.localStorage.setItem(
+        BIOMETRIC_VAULT_STORAGE_KEY,
+        JSON.stringify(trimmedVault),
+      );
+    } catch {
+      // Under tight 5MB localStorage quota, automatically fall back to ~88% smaller Rust Q8 Int8 format
+      const compactVault = trimmedVault.map((p) => compressProfileToQ8(p));
+      globalThis.localStorage.setItem(
+        BIOMETRIC_VAULT_STORAGE_KEY,
+        JSON.stringify(compactVault),
+      );
+    }
+    // Mirror into Rust ChaCha20-Poly1305 AEAD encrypted PDPA Vault when WASM v6.0+ is active
+    const vaultKey = deriveBrowserVaultKey32();
+    if (vaultKey) {
+      const compactForAead = trimmedVault.map((p) => compressProfileToQ8(p));
+      const envelope = wasmVaultAeadEncryptJson(vaultKey, BIOMETRIC_VAULT_AEAD_AAD, compactForAead);
+      if (envelope) {
+        try {
+          globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, envelope);
+        } catch {
+          // IndexedDB already holds the permanent encrypted copy
+        }
+      }
+    }
 
     // Mirror biometric vectors directly into drtech_patients so Kiosk reads from BOTH storage layers reliably
     try {
@@ -1695,7 +1788,9 @@ export function saveProfileToLocalBiometricVault(profile: BiometricProfile): voi
 }
 
 export function removeProfileFromLocalBiometricVault(patientIdOrHn: string): void {
-  if (typeof globalThis.localStorage === 'undefined' || !patientIdOrHn) return;
+  if (!patientIdOrHn) return;
+  void deleteProfileFromPermanentIdb(patientIdOrHn);
+  if (typeof globalThis.localStorage === 'undefined') return;
   try {
     const existing = readLocalBiometricVault();
     const next = existing.filter(
@@ -1703,8 +1798,16 @@ export function removeProfileFromLocalBiometricVault(patientIdOrHn: string): voi
     );
     if (next.length === 0) {
       globalThis.localStorage.removeItem(BIOMETRIC_VAULT_STORAGE_KEY);
+      globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
     } else {
       globalThis.localStorage.setItem(BIOMETRIC_VAULT_STORAGE_KEY, JSON.stringify(next));
+      const vaultKey = deriveBrowserVaultKey32();
+      if (vaultKey) {
+        const env = wasmVaultAeadEncryptJson(vaultKey, BIOMETRIC_VAULT_AEAD_AAD, next);
+        if (env) globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
+      } else {
+        globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+      }
     }
   } catch {
     // Ignore storage errors
@@ -1742,10 +1845,32 @@ export function replaceLocalBiometricVaultFromSupabase(
         updatedAt: new Date().toISOString(),
       });
     }
-    globalThis.localStorage.setItem(
-      BIOMETRIC_VAULT_STORAGE_KEY,
-      JSON.stringify(cleanProfiles.slice(0, 150)),
-    );
+    const trimmed = cleanProfiles.slice(0, 150);
+    for (const p of trimmed) {
+      void saveProfileToPermanentIdb(p);
+    }
+    try {
+      globalThis.localStorage.setItem(
+        BIOMETRIC_VAULT_STORAGE_KEY,
+        JSON.stringify(trimmed),
+      );
+    } catch {
+      globalThis.localStorage.setItem(
+        BIOMETRIC_VAULT_STORAGE_KEY,
+        JSON.stringify(trimmed.map((p) => compressProfileToQ8(p))),
+      );
+    }
+    const vaultKey = deriveBrowserVaultKey32();
+    if (vaultKey && trimmed.length > 0) {
+      const env = wasmVaultAeadEncryptJson(
+        vaultKey,
+        BIOMETRIC_VAULT_AEAD_AAD,
+        trimmed.map((p) => compressProfileToQ8(p)),
+      );
+      if (env) globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
+    } else {
+      globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+    }
   } catch {
     // Ignore storage quota errors
   }
@@ -2031,6 +2156,9 @@ export async function syncPatientBiometricEverywhere(input: {
           `ไม่สามารถยืนยันข้อมูลใบหน้าใน Supabase หลังการบันทึก (Read-After-Write embedding_dim=${reportedDim})`,
         );
       }
+      if (typeof DrTechCaresApiClient.removePendingBiometricSync === 'function') {
+        DrTechCaresApiClient.removePendingBiometricSync(input.patient.id);
+      }
     } catch (err) {
       if (input.requireSupabase) {
         removeProfileFromLocalBiometricVault(input.patient.id);
@@ -2040,11 +2168,16 @@ export async function syncPatientBiometricEverywhere(input: {
   }
 
   saveProfileToLocalBiometricVault(profile);
+  await saveProfileToPermanentIdb(profile);
   notifyBiometricIndexChanged();
   return profile;
 }
 
 function parseVectorLoose(raw: unknown): number[] | undefined {
+  if (typeof raw === 'string' && raw.trim().startsWith('q8:')) {
+    const unpacked = parseEmbeddingVector(raw);
+    return unpacked && unpacked.length >= BIOMETRIC_MIN_EMBEDDING_DIM ? unpacked : undefined;
+  }
   let candidate = raw;
   if (candidate && typeof candidate === 'object' && !Array.isArray(candidate) && !ArrayBuffer.isView(candidate)) {
     const obj = candidate as Record<string, unknown>;
@@ -2608,9 +2741,10 @@ export async function loadEnrolledPatientsWithBiometrics(
     }
   }
 
-  // Always merge active, non-deleted local candidates from drtech_biometric_vault_v3 AND drtech_patients
-  // so newly enrolled patients (e.g. during Supabase HTTP 544 outage) are immediately available at Kiosk.
-  const vaultEntries = readLocalBiometricVault();
+  // Always merge active, non-deleted local candidates from Permanent IndexedDB, drtech_biometric_vault_v3,
+  // and drtech_patients so enrolled 120-frame accounts NEVER vanish after deploy, restart, or Supabase outage.
+  const idbEntries = await loadAllProfilesFromPermanentIdb();
+  const vaultEntries = [...idbEntries, ...readLocalBiometricVault()];
   for (const v of vaultEntries) {
     const pidLo = v.patientId.trim().toLowerCase();
     const hnLo = v.hn.trim().toLowerCase();

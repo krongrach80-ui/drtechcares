@@ -1,0 +1,16 @@
+[package]
+name = "drtech-pose-wasm"
+version = "5.0.0"
+edition = "2021"
+description = "Zero-copy SIMD128 Rust WebAssembly 3D Pose & Clinical Safety Engine v5.0: Predictive 3D Kalman, Arm Anti-Swap, 15-Exercise Elderly Solver, 4-12 Hz Tremor FFT, Motion Smoothness (LDLJ), Fatigue & Asymmetry, Elderly Rapid Vertical-Drop / Fall Safety Guard, 21-pt Hand, One-Euro Bank, and Subject-Lock."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+

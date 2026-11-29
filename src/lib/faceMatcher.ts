@@ -3,6 +3,10 @@ import type {
   PatientBiometricIndexEntry,
 } from '@drtechcares/api-client';
 import {
+  wasmCosineSimilarity,
+  wasmEuclideanDistanceNormalized,
+} from './rustBiometricsWasm';
+import {
   CANONICAL_HUMAN_FACE_BASELINE_512,
   COMMON_MODE_ALPHA,
   FACE_EMBEDDING_DIM,
@@ -137,6 +141,8 @@ export interface TemporalMatchResult {
  */
 export function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
   if (a.length === 0 || b.length === 0 || a.length !== b.length) return 0;
+  const wasmSim = wasmCosineSimilarity(a, b);
+  if (wasmSim !== null) return wasmSim;
   if (a.length === FACE_EMBEDDING_DIM) {
     return coreCosineSimilarity(a, b);
   }
@@ -166,6 +172,8 @@ export function euclideanDistanceNormalized(
   b: readonly number[],
 ): number {
   if (a.length === 0 || b.length === 0 || a.length !== b.length) return Number.POSITIVE_INFINITY;
+  const wasmDist = wasmEuclideanDistanceNormalized(a, b);
+  if (wasmDist !== null) return wasmDist;
   const na = l2Normalize(a);
   const nb = l2Normalize(b);
   let sumSq = 0;
@@ -1193,8 +1201,12 @@ export function subscribeBiometricIndex(
       return;
     }
     lastRefreshedAt = now;
-    apiClient
-      .getBiometricIndex()
+    const flushPromise =
+      typeof apiClient.flushPendingBiometricOutbox === 'function'
+        ? apiClient.flushPendingBiometricOutbox().catch(() => 0)
+        : Promise.resolve(0);
+    flushPromise
+      .then(() => apiClient.getBiometricIndex())
       .then((entries) => {
         if (active) onUpdate(entries);
       })
@@ -1205,6 +1217,7 @@ export function subscribeBiometricIndex(
 
   const onExplicitChange = () => refresh(true);
   const onFocusRefresh = () => refresh(false);
+  const onOnlineRefresh = () => refresh(true);
   const onVisibilityChange = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
       refresh(false);
@@ -1214,6 +1227,7 @@ export function subscribeBiometricIndex(
   if (typeof window !== 'undefined') {
     window.addEventListener(BIOMETRIC_INDEX_CHANGED_EVENT, onExplicitChange);
     window.addEventListener('focus', onFocusRefresh);
+    window.addEventListener('online', onOnlineRefresh);
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -1229,6 +1243,7 @@ export function subscribeBiometricIndex(
     if (typeof window !== 'undefined') {
       window.removeEventListener(BIOMETRIC_INDEX_CHANGED_EVENT, onExplicitChange);
       window.removeEventListener('focus', onFocusRefresh);
+      window.removeEventListener('online', onOnlineRefresh);
     }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange);

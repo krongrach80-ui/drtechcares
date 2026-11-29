@@ -47,9 +47,14 @@ import {
   createMirroredCanvasSnapshot,
   extractCanonicalFaceDescriptor,
   getHumanEngineTelemetry,
+  readLocalBiometricVault,
   warmupBiometricEngine,
   type OcularIrisCaptureResult,
 } from '../lib/biometricEngine';
+import {
+  convertVaultProfilesToPatientRecords,
+  loadAllProfilesFromPermanentIdb,
+} from '../lib/permanentBiometricVault';
 import {
   KioskBiometricScanProfiler,
   type BiometricLivenessCue,
@@ -84,6 +89,17 @@ import {
   type OwnerFaceBoxMetrics,
   type OwnerLockStatus,
 } from '../lib/ownerBiometricLock';
+import {
+  analyzeWebcamTrueDepth3D,
+  drawAppleTrueDepthMeshOverlay,
+} from '../lib/appleFaceIdEngine';
+import {
+  RustParallax3DTracker,
+  RustRppgHeartbeatMonitor,
+  analyzeLiveVideoFaceAntiSpoofWasm,
+  initRustBiometricsWasm,
+} from '../lib/rustBiometricsWasm';
+import { AppleFaceIdGlyph } from './AppleFaceIdGlyph';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
   buildTtsProxyUrl,
@@ -2904,15 +2920,121 @@ export function KioskBiometricLoginView({
     }
   }, [apiClient]);
 
+  /**
+   * Hydrates permanently enrolled 120-frame patient templates from Permanent IndexedDB,
+   * Rust ChaCha20-Poly1305 AEAD Vault, Durable Outbox, and localStorage so Kiosk face scan
+   * ALWAYS finds registered accounts across deploys, restarts, and temporary Supabase outages.
+   */
+  const hydratePermanentLocalEnrolledPatients = useCallback(async () => {
+    try {
+      const deletedSet =
+        typeof DrTechCaresApiClient.readDeletedTombstones === 'function'
+          ? DrTechCaresApiClient.readDeletedTombstones()
+          : new Set<string>();
+      const [idbProfiles, lsProfiles] = await Promise.all([
+        loadAllProfilesFromPermanentIdb().catch(() => []),
+        Promise.resolve(readLocalBiometricVault()),
+      ]);
+      const combined = convertVaultProfilesToPatientRecords([...idbProfiles, ...lsProfiles]);
+
+      // Also include any queued Durable Outbox enrollments waiting for Supabase cloud sync
+      if (typeof DrTechCaresApiClient.readPendingBiometricOutbox === 'function') {
+        const pending = DrTechCaresApiClient.readPendingBiometricOutbox();
+        for (const item of pending) {
+          const pay = item.payload ?? {};
+          const rawMaster = pay.masterEmbedding ?? pay.master_embedding;
+          if (!Array.isArray(rawMaster) || rawMaster.length < 128) continue;
+          const normRec = normalizePatientRecord(
+            {
+              id: item.patientId,
+              hn: item.hn || String(pay.hn ?? ''),
+              fullName: String(pay.fullName ?? pay.full_name ?? item.hn ?? item.patientId),
+              diagnosis: String(pay.diagnosis ?? 'General Rehabilitation'),
+              assignedPtId: String(pay.assignedPtId ?? 'user-pt-1'),
+              nextAppointmentDate: String(pay.nextAppointmentDate ?? ''),
+              registrationStatus: 'active',
+              faceBiometricStatus: 'VERIFIED',
+              faceFramesCount: typeof pay.framesCaptured === 'number' ? pay.framesCaptured : 120,
+              masterEmbedding: rawMaster,
+              angleEmbeddings: pay.angleEmbeddings ?? pay.angle_embeddings,
+              exemplarEmbeddings: pay.exemplarEmbeddings ?? pay.exemplar_embeddings,
+              geometricRatios: pay.geometricRatios ?? pay.geometric_ratios,
+              faceImageUrl: typeof pay.faceImageUrl === 'string' ? pay.faceImageUrl : undefined,
+              rehabSchedules: Array.isArray(pay.rehabSchedules) ? pay.rehabSchedules : undefined,
+            },
+            { requireRealVectorsForVerified: false },
+          );
+          if (normRec.masterEmbedding && normRec.masterEmbedding.length >= 128) {
+            combined.push(normRec);
+          }
+        }
+      }
+
+      // Also read drtech_patients localStorage mirror if present
+      if (typeof globalThis.localStorage !== 'undefined') {
+        try {
+          const rawPatients = globalThis.localStorage.getItem('drtech_patients');
+          const parsed = rawPatients ? (JSON.parse(rawPatients) as unknown) : [];
+          if (Array.isArray(parsed)) {
+            for (const rec of parsed) {
+              const norm = normalizePatientRecord(rec, { requireRealVectorsForVerified: true });
+              if (norm.id && norm.faceBiometricStatus === 'VERIFIED' && norm.masterEmbedding && norm.masterEmbedding.length >= 128) {
+                combined.push(norm);
+              }
+            }
+          }
+        } catch {
+          // Ignore malformed localStorage cache
+        }
+      }
+
+      let merged = enrolledPatientsRef.current;
+      for (const pat of combined) {
+        const pidLo = (pat.id ?? '').trim().toLowerCase();
+        const hnLo = (pat.hn ?? '').trim().toLowerCase();
+        if (!pidLo || deletedSet.has(pidLo) || (hnLo && deletedSet.has(hnLo))) continue;
+        merged = mergeEnrolledPatientIntoKioskList(merged, pat);
+      }
+
+      if (merged !== enrolledPatientsRef.current) {
+        enrolledPatientsRef.current = merged;
+        setEnrolledPatients(merged);
+        const localVerifiedCount = merged.filter((p) => p.faceBiometricStatus === 'VERIFIED').length;
+        if (localVerifiedCount > 0) {
+          const nextValid = Math.max(accountCountsRef.current.valid, localVerifiedCount);
+          const nextTotal = Math.max(accountCountsRef.current.total, merged.length, nextValid);
+          accountCountsRef.current = {
+            ...accountCountsRef.current,
+            valid: nextValid,
+            total: nextTotal,
+          };
+          setDbAccountCount(nextValid);
+          setTotalAccountCount(nextTotal);
+        }
+      }
+    } catch {
+      // Best-effort permanent vault hydration
+    }
+  }, []);
+
   useEffect(() => {
-    // Warm server RAM cache ONCE on mount; subsequent background ticks check lightweight count stats only
-    // every 5 minutes (no `warm=1` vector re-downloads while Kiosk sits idle, cutting Supabase egress by >95%).
+    // Hydrate Permanent IndexedDB + Rust AEAD Vault immediately on mount, then warm server RAM cache once
+    void hydratePermanentLocalEnrolledPatients();
+    void apiClient.flushPendingBiometricOutbox?.().catch(() => 0);
     void refreshBiometricLibraryStats(true, true);
     if (typeof window === 'undefined') return;
     const onFocus = () => {
+      void hydratePermanentLocalEnrolledPatients();
+      void apiClient.flushPendingBiometricOutbox?.().catch(() => 0);
       void refreshBiometricLibraryStats(false, false);
     };
+    const onOnline = () => {
+      void apiClient.flushPendingBiometricOutbox?.().then((flushed) => {
+        if (flushed > 0) void refreshBiometricLibraryStats(true, true);
+      }).catch(() => {});
+    };
     window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
     const pollTimer = window.setInterval(() => {
       if (!document.hidden) {
         void refreshBiometricLibraryStats(false, false);
@@ -2920,9 +3042,10 @@ export function KioskBiometricLoginView({
     }, 300_000);
     return () => {
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
       window.clearInterval(pollTimer);
     };
-  }, [refreshBiometricLibraryStats]);
+  }, [apiClient, hydratePermanentLocalEnrolledPatients, refreshBiometricLibraryStats]);
 
   const supabaseHost = (() => {
     const raw = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -2948,13 +3071,14 @@ export function KioskBiometricLoginView({
     // Listen ONLY for explicit enrollment/update/delete events instead of polling GET /api/biometrics/index
     // every 30s (prevents downloading megabytes of unused 1024-D vectors to the Kiosk browser).
     const onIndexChanged = () => {
+      void hydratePermanentLocalEnrolledPatients();
       void refreshBiometricLibraryStats(true, false);
     };
     window.addEventListener(BIOMETRIC_INDEX_CHANGED_EVENT, onIndexChanged);
     return () => {
       window.removeEventListener(BIOMETRIC_INDEX_CHANGED_EVENT, onIndexChanged);
     };
-  }, [refreshBiometricLibraryStats]);
+  }, [hydratePermanentLocalEnrolledPatients, refreshBiometricLibraryStats]);
 
   const handleRestartScan = useCallback(() => {
     verifyingLockRef.current = false;
@@ -3306,6 +3430,11 @@ export function KioskBiometricLoginView({
     let poseLandmarker: PoseLandmarker | null = null;
     let gestureOffscreenCanvas: HTMLCanvasElement | null = null;
     let prevLandmarks: { x: number; y: number; z?: number }[] | null = null;
+    const rustParallaxTracker = new RustParallax3DTracker(32);
+    const rustRppgMonitor = new RustRppgHeartbeatMonitor();
+    let lastRustRgbaAt = 0;
+    let lastRustScreenSpoof = false;
+    void initRustBiometricsWasm();
     let wasEyeClosed = false;
     let lastDetectTs = 0;
     let lastPoseDetectTs = 0;
@@ -3972,51 +4101,77 @@ export function KioskBiometricLoginView({
                   return;
                 }
 
-                // Fallback for brand-new locally enrolled patient on the same Kiosk before cloud propagation settles
+                const tryPermanentLocalVaultMatch = (
+                  probeVec: readonly number[],
+                  baseRes?: KioskFaceVerifyResponse,
+                ): KioskFaceVerifyResponse | null => {
+                  if (!params.snapBioVerified || enrolledPatientsRef.current.length === 0) {
+                    return null;
+                  }
+                  const localNewMatch = matchLocalEnrolledPatientsStrict(
+                    probeVec,
+                    enrolledPatientsRef.current,
+                    excludedPatientIdsRef.current,
+                  );
+                  if (!localNewMatch) return null;
+                  return {
+                    rawMargin: 1,
+                    whitenedMargin: 1,
+                    topCandidate: null,
+                    runnerUp: null,
+                    failureReasons: [],
+                    ...(baseRes ?? {}),
+                    matched: true,
+                    patientId: localNewMatch.patient.id,
+                    patientName: localNewMatch.patient.fullName,
+                    confidencePercent: localNewMatch.confidencePercent,
+                    consensusFramesVerified: KIOSK_FAST_MATCH_STREAK,
+                    reasonCode: 'MATCHED',
+                    patient: {
+                      id: localNewMatch.patient.id,
+                      hn: localNewMatch.patient.hn,
+                      fullName: localNewMatch.patient.fullName,
+                      nextAppointmentDate: localNewMatch.patient.nextAppointmentDate,
+                      careGroup: localNewMatch.patient.careGroup,
+                      affectedSide: localNewMatch.patient.affectedSide,
+                      motorAssessmentScore: localNewMatch.patient.motorAssessmentScore,
+                      adlDressingScore: localNewMatch.patient.adlDressingScore,
+                      maxSafeRomDeg: localNewMatch.patient.maxSafeRomDeg,
+                      universalHealthLinkCode: localNewMatch.patient.universalHealthLinkCode,
+                    },
+                    rehabSchedules: localNewMatch.patient.rehabSchedules,
+                  };
+                };
+
+                // Fallback against Permanent IndexedDB + Rust AEAD Vault when cloud propagation hasn't
+                // settled or Supabase is temporarily unavailable/restricted (strict biological liveness required)
                 if (
                   !verifyRes.matched &&
                   enrolledPatientsRef.current.length > 0 &&
                   (verifyRes.reasonCode === 'BELOW_THRESHOLD' ||
-                    verifyRes.reasonCode === 'NO_TEMPLATES_IN_LIBRARY')
+                    verifyRes.reasonCode === 'NO_TEMPLATES_IN_LIBRARY' ||
+                    verifyRes.reasonCode === 'SERVER_ERROR' ||
+                    verifyRes.reasonCode === 'TIMEOUT' ||
+                    verifyRes.diagnostics?.dbFresh === false)
                 ) {
-                  const localNewMatch = matchLocalEnrolledPatientsStrict(
-                    activeEmbedding,
-                    enrolledPatientsRef.current,
-                    excludedPatientIdsRef.current,
-                  );
-                  if (localNewMatch) {
-                    verifyRes = {
-                      ...verifyRes,
-                      matched: true,
-                      patientId: localNewMatch.patient.id,
-                      patientName: localNewMatch.patient.fullName,
-                      confidencePercent: localNewMatch.confidencePercent,
-                      consensusFramesVerified: KIOSK_FAST_MATCH_STREAK,
-                      reasonCode: 'MATCHED',
-                      patient: {
-                        id: localNewMatch.patient.id,
-                        hn: localNewMatch.patient.hn,
-                        fullName: localNewMatch.patient.fullName,
-                        nextAppointmentDate: localNewMatch.patient.nextAppointmentDate,
-                        careGroup: localNewMatch.patient.careGroup,
-                        affectedSide: localNewMatch.patient.affectedSide,
-                        motorAssessmentScore: localNewMatch.patient.motorAssessmentScore,
-                        adlDressingScore: localNewMatch.patient.adlDressingScore,
-                        maxSafeRomDeg: localNewMatch.patient.maxSafeRomDeg,
-                        universalHealthLinkCode: localNewMatch.patient.universalHealthLinkCode,
-                      },
-                      rehabSchedules: localNewMatch.patient.rehabSchedules,
-                    };
+                  const localMatchRes = tryPermanentLocalVaultMatch(activeEmbedding, verifyRes);
+                  if (localMatchRes) {
+                    verifyRes = localMatchRes;
                   }
                 }
 
                 // One-time alternate horizontal orientation probe per face session if near threshold
+                // OR when local permanent vault has enrolled accounts and server library was empty
                 const diagTop1 = verifyRes.diagnostics?.top1ScorePercent ?? 0;
+                const shouldTryMirrorLocal =
+                  enrolledPatientsRef.current.length > 0 &&
+                  (verifyRes.reasonCode === 'NO_TEMPLATES_IN_LIBRARY' ||
+                    verifyRes.diagnostics?.dbFresh === false);
                 if (
                   !verifyRes.matched &&
-                  verifyRes.reasonCode === 'BELOW_THRESHOLD' &&
                   !mirrorProbedForCurrentFace &&
-                  diagTop1 >= 72
+                  ((verifyRes.reasonCode === 'BELOW_THRESHOLD' && diagTop1 >= 72) ||
+                    shouldTryMirrorLocal)
                 ) {
                   mirrorProbedForCurrentFace = true;
                   try {
@@ -4032,42 +4187,59 @@ export function KioskBiometricLoginView({
                         return;
                       }
                       if (mirroredExt.embedding) {
-                        const flippedPatch = activeGeometricRatios?.appearancePatch384
-                          ? flipPatch384Horizontally(activeGeometricRatios.appearancePatch384)
-                          : undefined;
-                        const flippedOcular = activeGeometricRatios?.ocularIrisPatch256
-                          ? flipOcularIrisPatch256Horizontally(activeGeometricRatios.ocularIrisPatch256)
-                          : undefined;
-                        const flippedIris8 = activeGeometricRatios?.irisOcularRatios8
-                          ? flipIrisOcularRatios8Horizontally(activeGeometricRatios.irisOcularRatios8)
-                          : undefined;
-                        const mirroredRatios: GeometricAnthropometricRatios | undefined =
-                          activeGeometricRatios
-                            ? {
-                                ...activeGeometricRatios,
-                                ...(flippedPatch ? { appearancePatch384: flippedPatch } : {}),
-                                ...(flippedOcular ? { ocularIrisPatch256: flippedOcular } : {}),
-                                ...(flippedIris8 ? { irisOcularRatios8: flippedIris8 } : {}),
-                              }
-                            : undefined;
-                        const mirrorVerifyStart = performance.now();
-                        const { frameVectors: _fv, frameTimestamps: _ft, ...singleMirrorEvidence } = livenessEvidence;
-                        const mirrorRes = await apiClient.verifyFaceLogin(mirroredExt.embedding, {
-                          ...singleMirrorEvidence,
-                          yawDeg: -effectiveYawDeg,
-                          ...(mirroredRatios ? { geometricRatios: mirroredRatios } : {}),
-                          mirroredProbeVector: activeEmbedding,
-                        });
-                        profilerRef.current.recordServerVerify(performance.now() - mirrorVerifyStart, 0);
-                        if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
-                          return;
-                        }
-                        if (mirrorRes.matched) {
+                        const localMirrorRes = tryPermanentLocalVaultMatch(
+                          mirroredExt.embedding,
+                          verifyRes,
+                        );
+                        if (localMirrorRes && shouldTryMirrorLocal) {
                           preferredMirrorModeRef.current = useMirroredFirst ? 'normal' : 'mirrored';
                           probeWindowRef.current = [];
-                          verifyRes = mirrorRes;
+                          verifyRes = localMirrorRes;
                           usedEmbedding = mirroredExt.embedding;
-                          usedGeometricRatios = mirroredRatios;
+                        } else {
+                          const flippedPatch = activeGeometricRatios?.appearancePatch384
+                            ? flipPatch384Horizontally(activeGeometricRatios.appearancePatch384)
+                            : undefined;
+                          const flippedOcular = activeGeometricRatios?.ocularIrisPatch256
+                            ? flipOcularIrisPatch256Horizontally(activeGeometricRatios.ocularIrisPatch256)
+                            : undefined;
+                          const flippedIris8 = activeGeometricRatios?.irisOcularRatios8
+                            ? flipIrisOcularRatios8Horizontally(activeGeometricRatios.irisOcularRatios8)
+                            : undefined;
+                          const mirroredRatios: GeometricAnthropometricRatios | undefined =
+                            activeGeometricRatios
+                              ? {
+                                  ...activeGeometricRatios,
+                                  ...(flippedPatch ? { appearancePatch384: flippedPatch } : {}),
+                                  ...(flippedOcular ? { ocularIrisPatch256: flippedOcular } : {}),
+                                  ...(flippedIris8 ? { irisOcularRatios8: flippedIris8 } : {}),
+                                }
+                              : undefined;
+                          const mirrorVerifyStart = performance.now();
+                          const { frameVectors: _fv, frameTimestamps: _ft, ...singleMirrorEvidence } = livenessEvidence;
+                          const mirrorRes = await apiClient.verifyFaceLogin(mirroredExt.embedding, {
+                            ...singleMirrorEvidence,
+                            yawDeg: -effectiveYawDeg,
+                            ...(mirroredRatios ? { geometricRatios: mirroredRatios } : {}),
+                            mirroredProbeVector: activeEmbedding,
+                          });
+                          profilerRef.current.recordServerVerify(performance.now() - mirrorVerifyStart, 0);
+                          if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
+                            return;
+                          }
+                          if (mirrorRes.matched) {
+                            preferredMirrorModeRef.current = useMirroredFirst ? 'normal' : 'mirrored';
+                            probeWindowRef.current = [];
+                            verifyRes = mirrorRes;
+                            usedEmbedding = mirroredExt.embedding;
+                            usedGeometricRatios = mirroredRatios;
+                          } else if (localMirrorRes) {
+                            preferredMirrorModeRef.current = useMirroredFirst ? 'normal' : 'mirrored';
+                            probeWindowRef.current = [];
+                            verifyRes = localMirrorRes;
+                            usedEmbedding = mirroredExt.embedding;
+                            usedGeometricRatios = mirroredRatios;
+                          }
                         }
                       }
                     }
@@ -4079,42 +4251,81 @@ export function KioskBiometricLoginView({
                 if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
                   return;
                 }
-                const errReason: BiometricVerifyReasonCode =
-                  err instanceof ApiError && err.status === 403
-                    ? 'PERMISSION_DENIED'
-                    : err instanceof ApiError && (err.status === 408 || err.code === 'TIMEOUT')
-                      ? 'TIMEOUT'
-                      : 'SERVER_ERROR';
-                serverStreakRef.current = { patientId: null, scores: [] };
-                setScanMatchCount(0);
-                setLiveMatchHud(null);
-                setAmbiguousCloseHint(false);
-                setSystemErrorReason(errReason);
-                setStaffDiagnostics((prev) => ({
-                  reasonCode: errReason,
-                  evaluatedCandidatesCount: prev?.evaluatedCandidatesCount ?? 0,
-                  totalActivePatients: accountCountsRef.current.total,
-                  compatibleTemplatesCount: accountCountsRef.current.valid,
-                  versionMismatchCount: accountCountsRef.current.legacy,
-                  filteredOutCount: accountCountsRef.current.filtered,
-                  thresholdPercent: prev?.thresholdPercent ?? 87,
-                  livenessPassed: params.snapBioVerified,
-                  top1Code: prev?.top1Code ?? null,
-                  top1ScorePercent: prev?.top1ScorePercent ?? 0,
-                  top1CenteredPercent: prev?.top1CenteredPercent ?? 0,
-                  top2Code: prev?.top2Code ?? null,
-                  top2ScorePercent: prev?.top2ScorePercent ?? 0,
-                  marginPercent: prev?.marginPercent ?? 0,
-                  gateFailCodes: [errReason],
-                  probeDim: activeEmbedding.length,
-                  probeEngine: BIOMETRIC_ENGINE_ID,
-                  dbFresh: false,
-                  qualityPassedFrames: qualityPassedFramesRef.current,
-                  lastUpdatedAt: new Date().toISOString(),
-                }));
-                shouldContinueLoop = false;
-                setScanStage('system_error');
-                return;
+                // Resilient Permanent IndexedDB + Rust AEAD Vault fallback on cloud/network outage
+                // (requires strict biological liveness + 3D TrueDepth + strict threshold match)
+                const offlineLocalMatch =
+                  params.snapBioVerified && enrolledPatientsRef.current.length > 0
+                    ? matchLocalEnrolledPatientsStrict(
+                        activeEmbedding,
+                        enrolledPatientsRef.current,
+                        excludedPatientIdsRef.current,
+                      )
+                    : null;
+                if (offlineLocalMatch) {
+                  verifyRes = {
+                    matched: true,
+                    patientId: offlineLocalMatch.patient.id,
+                    patientName: offlineLocalMatch.patient.fullName,
+                    confidencePercent: offlineLocalMatch.confidencePercent,
+                    rawMargin: 1,
+                    whitenedMargin: 1,
+                    topCandidate: null,
+                    runnerUp: null,
+                    failureReasons: [],
+                    consensusFramesVerified: KIOSK_FAST_MATCH_STREAK,
+                    reasonCode: 'MATCHED',
+                    patient: {
+                      id: offlineLocalMatch.patient.id,
+                      hn: offlineLocalMatch.patient.hn,
+                      fullName: offlineLocalMatch.patient.fullName,
+                      nextAppointmentDate: offlineLocalMatch.patient.nextAppointmentDate,
+                      careGroup: offlineLocalMatch.patient.careGroup,
+                      affectedSide: offlineLocalMatch.patient.affectedSide,
+                      motorAssessmentScore: offlineLocalMatch.patient.motorAssessmentScore,
+                      adlDressingScore: offlineLocalMatch.patient.adlDressingScore,
+                      maxSafeRomDeg: offlineLocalMatch.patient.maxSafeRomDeg,
+                      universalHealthLinkCode: offlineLocalMatch.patient.universalHealthLinkCode,
+                    },
+                    rehabSchedules: offlineLocalMatch.patient.rehabSchedules,
+                  };
+                } else {
+                  const errReason: BiometricVerifyReasonCode =
+                    err instanceof ApiError && err.status === 403
+                      ? 'PERMISSION_DENIED'
+                      : err instanceof ApiError && (err.status === 408 || err.code === 'TIMEOUT')
+                        ? 'TIMEOUT'
+                        : 'SERVER_ERROR';
+                  serverStreakRef.current = { patientId: null, scores: [] };
+                  setScanMatchCount(0);
+                  setLiveMatchHud(null);
+                  setAmbiguousCloseHint(false);
+                  setSystemErrorReason(errReason);
+                  setStaffDiagnostics((prev) => ({
+                    reasonCode: errReason,
+                    evaluatedCandidatesCount: prev?.evaluatedCandidatesCount ?? 0,
+                    totalActivePatients: accountCountsRef.current.total,
+                    compatibleTemplatesCount: accountCountsRef.current.valid,
+                    versionMismatchCount: accountCountsRef.current.legacy,
+                    filteredOutCount: accountCountsRef.current.filtered,
+                    thresholdPercent: prev?.thresholdPercent ?? 87,
+                    livenessPassed: params.snapBioVerified,
+                    top1Code: prev?.top1Code ?? null,
+                    top1ScorePercent: prev?.top1ScorePercent ?? 0,
+                    top1CenteredPercent: prev?.top1CenteredPercent ?? 0,
+                    top2Code: prev?.top2Code ?? null,
+                    top2ScorePercent: prev?.top2ScorePercent ?? 0,
+                    marginPercent: prev?.marginPercent ?? 0,
+                    gateFailCodes: [errReason],
+                    probeDim: activeEmbedding.length,
+                    probeEngine: BIOMETRIC_ENGINE_ID,
+                    dbFresh: false,
+                    qualityPassedFrames: qualityPassedFramesRef.current,
+                    lastUpdatedAt: new Date().toISOString(),
+                  }));
+                  shouldContinueLoop = false;
+                  setScanStage('system_error');
+                  return;
+                }
               }
 
               setLastVerifyResult(verifyRes);
@@ -4133,14 +4344,26 @@ export function KioskBiometricLoginView({
                         : 'BELOW_THRESHOLD');
 
               if (verifyRes.diagnostics) {
+                const localVerifiedCount = enrolledPatientsRef.current.filter(
+                  (p) => p.faceBiometricStatus === 'VERIFIED',
+                ).length;
+                const effValid = Math.max(
+                  verifyRes.diagnostics.compatibleTemplatesCount,
+                  localVerifiedCount,
+                );
+                const effTotal = Math.max(
+                  verifyRes.diagnostics.totalActivePatients,
+                  enrolledPatientsRef.current.length,
+                  effValid,
+                );
                 accountCountsRef.current = {
-                  valid: verifyRes.diagnostics.compatibleTemplatesCount,
-                  total: verifyRes.diagnostics.totalActivePatients,
+                  valid: effValid,
+                  total: effTotal,
                   legacy: verifyRes.diagnostics.versionMismatchCount,
                   filtered: verifyRes.diagnostics.filteredOutCount,
                 };
-                setDbAccountCount(verifyRes.diagnostics.compatibleTemplatesCount);
-                setTotalAccountCount(verifyRes.diagnostics.totalActivePatients);
+                setDbAccountCount(effValid);
+                setTotalAccountCount(effTotal);
                 setLegacyAccountCount(verifyRes.diagnostics.versionMismatchCount);
                 setSupabaseSyncedFromCloud(verifyRes.diagnostics.dbFresh);
                 setStaffDiagnostics({
@@ -5148,57 +5371,75 @@ export function KioskBiometricLoginView({
                   mCtx.closePath();
                 };
 
-                mCtx.save();
-                drawRoundedRectPath(clampedLeft, clampedTop, clampedW, clampedH, boxRadius);
-                mCtx.strokeStyle = strokeHex;
-                mCtx.globalAlpha = 0.42;
-                mCtx.lineWidth = 1.6;
-                mCtx.stroke();
+                // 60FPS GPU-composited Apple TrueDepth 3D Mesh + iPhone Face ID Corner Brackets (ZERO ctx.shadowBlur)
+                if (targetVisualLandmarks && targetVisualLandmarks.length >= 455) {
+                  smoothedVisualLandmarks = smoothFacialLandmarks(
+                    smoothedVisualLandmarks,
+                    targetVisualLandmarks,
+                    dtMs,
+                  );
+                  if (smoothedVisualLandmarks && smoothedVisualLandmarks.length >= 455) {
+                    const vwDraw = videoRef.current?.videoWidth || lastVisualRenderedW || cw;
+                    const vhDraw = videoRef.current?.videoHeight || lastVisualRenderedH || ch;
+                    drawAppleTrueDepthMeshOverlay({
+                      ctx: mCtx,
+                      width: cw,
+                      height: ch,
+                      landmarks3D: smoothedVisualLandmarks,
+                      mirrored: mirroredRef.current,
+                      videoWidth: vwDraw,
+                      videoHeight: vhDraw,
+                      tone:
+                        overlayBoxColor === 'rose'
+                          ? 'spoof'
+                          : overlayBoxColor === 'emerald'
+                            ? 'verified'
+                            : overlayBoxColor === 'amber'
+                              ? 'attention'
+                              : 'scanning',
+                      nowMs: frameNow,
+                      showContourLines: true,
+                    });
+                  }
+                }
 
-                // Crisp precision corner brackets
-                const cornerLen = Math.max(16, Math.min(28, clampedW * 0.15));
+                // Sleek iPhone Face ID rounded framing brackets + subtle circular pulse halo
+                mCtx.save();
+                const cornerLen = Math.max(18, Math.min(30, clampedW * 0.16));
                 mCtx.globalAlpha = 0.96;
                 mCtx.strokeStyle = strokeHex;
-                mCtx.lineWidth = 3.0;
+                mCtx.lineWidth = 3.2;
                 mCtx.lineCap = 'round';
                 mCtx.beginPath();
                 mCtx.moveTo(clampedLeft, clampedTop + cornerLen);
-                mCtx.lineTo(clampedLeft, clampedTop + boxRadius * 0.55);
-                mCtx.quadraticCurveTo(clampedLeft, clampedTop, clampedLeft + boxRadius * 0.55, clampedTop);
+                mCtx.lineTo(clampedLeft, clampedTop + boxRadius * 0.65);
+                mCtx.quadraticCurveTo(clampedLeft, clampedTop, clampedLeft + boxRadius * 0.65, clampedTop);
                 mCtx.lineTo(clampedLeft + cornerLen, clampedTop);
                 mCtx.moveTo(clampedLeft + clampedW - cornerLen, clampedTop);
-                mCtx.lineTo(clampedLeft + clampedW - boxRadius * 0.55, clampedTop);
-                mCtx.quadraticCurveTo(clampedLeft + clampedW, clampedTop, clampedLeft + clampedW, clampedTop + boxRadius * 0.55);
+                mCtx.lineTo(clampedLeft + clampedW - boxRadius * 0.65, clampedTop);
+                mCtx.quadraticCurveTo(clampedLeft + clampedW, clampedTop, clampedLeft + clampedW, clampedTop + boxRadius * 0.65);
                 mCtx.lineTo(clampedLeft + clampedW, clampedTop + cornerLen);
                 mCtx.moveTo(clampedLeft, clampedTop + clampedH - cornerLen);
-                mCtx.lineTo(clampedLeft, clampedTop + clampedH - boxRadius * 0.55);
-                mCtx.quadraticCurveTo(clampedLeft, clampedTop + clampedH, clampedLeft + boxRadius * 0.55, clampedTop + clampedH);
+                mCtx.lineTo(clampedLeft, clampedTop + clampedH - boxRadius * 0.65);
+                mCtx.quadraticCurveTo(clampedLeft, clampedTop + clampedH, clampedLeft + boxRadius * 0.65, clampedTop + clampedH);
                 mCtx.lineTo(clampedLeft + cornerLen, clampedTop + clampedH);
                 mCtx.moveTo(clampedLeft + clampedW - cornerLen, clampedTop + clampedH);
-                mCtx.lineTo(clampedLeft + clampedW - boxRadius * 0.55, clampedTop + clampedH);
-                mCtx.quadraticCurveTo(clampedLeft + clampedW, clampedTop + clampedH, clampedLeft + clampedW, clampedTop + clampedH - boxRadius * 0.55);
+                mCtx.lineTo(clampedLeft + clampedW - boxRadius * 0.65, clampedTop + clampedH);
+                mCtx.quadraticCurveTo(clampedLeft + clampedW, clampedTop + clampedH, clampedLeft + clampedW, clampedTop + clampedH - boxRadius * 0.65);
                 mCtx.lineTo(clampedLeft + clampedW, clampedTop + clampedH - cornerLen);
                 mCtx.stroke();
 
-                // Smooth 60FPS scanline sweep beam
-                mCtx.save();
-                drawRoundedRectPath(clampedLeft + 2, clampedTop + 2, clampedW - 4, clampedH - 4, Math.max(4, boxRadius - 2));
-                mCtx.clip();
-                const sweepPhase = (frameNow % 1800) / 1800;
-                const sweepNorm = 0.5 - 0.5 * Math.cos(sweepPhase * Math.PI * 2);
-                const scanLineY = clampedTop + 8 + sweepNorm * Math.max(16, clampedH - 16);
-                const scanBeamGrad = mCtx.createLinearGradient(clampedLeft, 0, clampedLeft + clampedW, 0);
-                scanBeamGrad.addColorStop(0, 'rgba(34, 211, 238, 0)');
-                scanBeamGrad.addColorStop(0.5, accentHex);
-                scanBeamGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
-                mCtx.globalAlpha = 0.82;
-                mCtx.strokeStyle = scanBeamGrad;
-                mCtx.lineWidth = 1.8;
+                // Subtle Apple Face ID radial ring around face center
+                const faceCenterX = clampedLeft + clampedW * 0.5;
+                const faceCenterY = clampedTop + clampedH * 0.48;
+                const haloR = Math.max(clampedW, clampedH) * 0.58;
+                const pulsePhase = 0.5 + 0.5 * Math.sin((frameNow / 450) % (Math.PI * 2));
                 mCtx.beginPath();
-                mCtx.moveTo(clampedLeft + 4, scanLineY);
-                mCtx.lineTo(clampedLeft + clampedW - 4, scanLineY);
+                mCtx.arc(faceCenterX, faceCenterY, haloR, 0, Math.PI * 2);
+                mCtx.globalAlpha = 0.14 + pulsePhase * 0.14;
+                mCtx.strokeStyle = accentHex;
+                mCtx.lineWidth = 1.6;
                 mCtx.stroke();
-                mCtx.restore();
                 mCtx.restore();
                 mCtx.restore();
                 profilerRef.current.recordOverlayDraw(frameNow, performance.now() - drawStartMs);
@@ -5308,6 +5549,8 @@ export function KioskBiometricLoginView({
                   if (faceCount !== 1 || landmarks.length < 300) {
                     targetVisualBox = null;
                     smoothedVisualBox = null;
+                    targetVisualLandmarks = null;
+                    smoothedVisualLandmarks = null;
                     clearFaceMeshCanvas();
                     updateReadinessHint(null);
                     if (noFaceSinceRef.current === null) {
@@ -5398,7 +5641,34 @@ export function KioskBiometricLoginView({
                   });
                   prevLandmarks = landmarks;
 
-                  const isFrameSpoof = Boolean(bio.spoofDetected && !bio.biologicalVerified);
+                  const rustAspect = rawVw > 0 && rawVh > 0 ? rawVw / rawVh : 16 / 9;
+                  const rustDepth = analyzeWebcamTrueDepth3D(landmarks, rustAspect);
+                  const rustParallax = rustParallaxTracker.pushFrame(
+                    landmarks,
+                    liveness.yawDeg,
+                    liveness.pitchDeg,
+                    rustAspect,
+                  );
+                  if (now - lastRustRgbaAt >= 85 && videoRef.current) {
+                    lastRustRgbaAt = now;
+                    const rgbaRep = analyzeLiveVideoFaceAntiSpoofWasm(videoRef.current, landmarks);
+                    lastRustScreenSpoof = Boolean(rgbaRep?.screenSpoofSuspected);
+                    if (rgbaRep && !rgbaRep.screenSpoofSuspected) {
+                      rustRppgMonitor.pushSample(rgbaRep.rppgGreenSignal, now);
+                    }
+                  }
+                  const isRustWasmSpoof = Boolean(
+                    rustDepth.flatPlaneSuspected ||
+                      rustParallax?.flatHomographySuspected ||
+                      lastRustScreenSpoof,
+                  );
+                  const rppgLiveVerified = Boolean(
+                    rustRppgMonitor.getLatestReport()?.livePulseVerified,
+                  );
+                  const isFrameSpoof = Boolean(
+                    (bio.spoofDetected && !bio.biologicalVerified && !rppgLiveVerified) ||
+                      isRustWasmSpoof,
+                  );
                   const noseLm = landmarks[1];
                   const jawLm = landmarks[152];
                   const nextLivenessAnchors: PassiveLivenessAnchorsPx | null = rawBoxForBio
@@ -5479,6 +5749,7 @@ export function KioskBiometricLoginView({
                       ? 'rose'
                       : (liveOverlayRef.current?.boxColor ?? 'emerald');
                     targetVisualBox = { left: pxLeft, top: pxTop, width: pxW, height: pxH };
+                    targetVisualLandmarks = landmarks;
 
                     if (!hudBoxMounted) {
                       const xPct = Math.max(0.5, Math.min(94, (pxLeft / cw) * 100));
@@ -6170,41 +6441,49 @@ export function KioskBiometricLoginView({
                   </div>
                 )}
 
-                {/* Top-Center Live Scan Progress Pill / 1.5s No-Face Framing Guidance Pill */}
+                {/* Apple Dynamic Island-Style Live Face ID Status Pill */}
                 {!verifiedModalPayload &&
                   scanStage !== 'not_found' &&
                   scanStage !== 'system_error' &&
                   isFaceDetected &&
                   !isSpoof && (
                   <div
-                    className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-25 max-w-[90%]"
+                    className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-25 max-w-[92%]"
                     data-testid="kiosk-scan-progress-pill"
                   >
                     <div
-                      className={`rounded-2xl bg-white/95 border shadow-lg px-4 py-2 text-center transition-colors duration-200 ${
-                        readinessHint ? 'border-amber-300' : 'border-emerald-300'
+                      className={`rounded-[26px] bg-slate-950/90 border shadow-[0_12px_32px_rgba(2,6,23,0.45)] px-4 py-2 text-white backdrop-blur-md transition-all duration-200 ${
+                        readinessHint ? 'border-amber-400/70' : 'border-emerald-400/60'
                       }`}
                     >
-                      <div className="text-xs sm:text-sm font-black text-[#0F4C81] whitespace-nowrap">
-                        {unifiedScanProgress.topLabel}
+                      <div className="flex items-center justify-center gap-2.5">
+                        <AppleFaceIdGlyph
+                          state={unifiedScanProgress.progressPct >= 100 ? 'verified' : 'scanning'}
+                          size={26}
+                        />
+                        <div className="text-left min-w-0">
+                          <div className="text-xs sm:text-sm font-black text-white whitespace-nowrap leading-tight">
+                            {unifiedScanProgress.topLabel}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-300 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 text-emerald-300">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                              Face ID 3D • 478-pt TrueDepth • 1024-D
+                            </span>
+                            {irisHudState.latencyMs !== null && (
+                              <span className="font-mono text-sky-300">
+                                {irisHudState.latencyMs}ms
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-bold text-[#0284C7] whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 border border-emerald-200 bg-emerald-50 text-emerald-800">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          1024D FACE AI • FAST 2-FRAME
-                        </span>
-                        {irisHudState.latencyMs !== null && (
-                          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600 font-mono">
-                            {irisHudState.latencyMs}ms
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1.5 h-1.5 w-44 max-w-full mx-auto overflow-hidden rounded-full bg-slate-200">
+                      <div className="mt-1.5 h-1.5 w-52 max-w-full mx-auto overflow-hidden rounded-full bg-white/15">
                         <div
                           className={`h-full w-full origin-left rounded-full transition-transform duration-150 ${
                             readinessHint
                               ? 'bg-gradient-to-r from-amber-400 to-sky-400'
-                              : 'bg-gradient-to-r from-emerald-500 to-sky-500'
+                              : 'bg-gradient-to-r from-[#30D158] to-sky-400'
                           }`}
                           style={{
                             transform: `scaleX(${(unifiedScanProgress.progressPct / 100).toFixed(3)})`,

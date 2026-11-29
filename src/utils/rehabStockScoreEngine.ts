@@ -11,6 +11,10 @@ import {
   formatThaiFullDateOnly,
   formatThaiShortDate,
 } from './clinicalChartAnalytics';
+import {
+  wasmForecastRecoveryRom,
+  type RecoveryRomForecastReport,
+} from '../lib/rustBiometricsWasm';
 
 export type StockScoreCalculationMode = 'SMART_WEIGHTED' | 'RAW_REPS';
 
@@ -662,6 +666,112 @@ export function buildRehabStockIndex(params: {
     momentumLabelTh,
     strongestExercise,
     weakestExercise,
+  };
+}
+
+export interface RehabRecoveryForecast extends RecoveryRomForecastReport {
+  acceleratedByRustWasm: boolean;
+  seriesLength: number;
+}
+
+/**
+ * Forecasts 2-week and 4-week rehabilitation progression & adaptive safe target ROM
+ * from `RehabStockIndexSummary` using Rust WASM v7.0 Holt-Winters double exponential smoothing
+ * (with exact TypeScript fallback while WASM is loading).
+ */
+export function computeRustRehabRecoveryForecast(
+  summary: RehabStockIndexSummary,
+  opts?: {
+    baseTargetDeg?: number;
+    fatigue0To100?: number;
+    smoothness0To100?: number;
+    painScore01?: number;
+  },
+): RehabRecoveryForecast {
+  const baseTargetDeg = clamp(opts?.baseTargetDeg ?? 180, 30, 180);
+  const romSeries: number[] = [];
+  for (const pt of summary.points) {
+    const roms = pt.exerciseBreakdown
+      .map((ex) => ex.achievedRomDeg)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+    if (roms.length > 0) {
+      const avg = roms.reduce((s, v) => s + v, 0) / roms.length;
+      romSeries.push(round1(avg));
+    } else if (pt.smartTotalPct > 0) {
+      romSeries.push(round1((pt.smartTotalPct / 100) * baseTargetDeg));
+    }
+  }
+
+  const wasmRes = wasmForecastRecoveryRom(romSeries, {
+    baseTargetDeg,
+    fatigue0To100: opts?.fatigue0To100,
+    smoothness0To100: opts?.smoothness0To100,
+    painScore01: opts?.painScore01,
+  });
+  if (wasmRes) {
+    return {
+      ...wasmRes,
+      acceleratedByRustWasm: true,
+      seriesLength: romSeries.length,
+    };
+  }
+
+  if (romSeries.length === 0) {
+    return {
+      smoothedRomDeg: 0,
+      trendDegPerSession: 0,
+      forecast2WkDeg: 0,
+      forecast4WkDeg: 0,
+      adaptiveSafeTargetDeg: round1(baseTargetDeg),
+      recoveryMomentum0To100: 50,
+      acceleratedByRustWasm: false,
+      seriesLength: 0,
+    };
+  }
+
+  const alpha = 0.55;
+  const beta = 0.35;
+  const phi = 0.88;
+  let level = romSeries[0];
+  let trend = romSeries.length >= 2 ? clamp(romSeries[1] - romSeries[0], -15, 15) : 0;
+  for (let i = 1; i < romSeries.length; i += 1) {
+    const prevLevel = level;
+    const dampedT = phi * trend;
+    level = alpha * romSeries[i] + (1 - alpha) * (prevLevel + dampedT);
+    trend = beta * (level - prevLevel) + (1 - beta) * dampedT;
+  }
+  const dampedSum = (h: number) => {
+    let s = 0;
+    let p = phi;
+    for (let k = 0; k < h; k += 1) {
+      s += p;
+      p *= phi;
+    }
+    return s;
+  };
+  const fatigue = clamp(opts?.fatigue0To100 ?? 20, 0, 100);
+  const smooth = clamp(opts?.smoothness0To100 ?? 80, 0, 100);
+  const pain = clamp(opts?.painScore01 ?? 0, 0, 1);
+
+  let adaptive = Math.min(level + 6, baseTargetDeg);
+  if (pain >= 0.45) adaptive = Math.max(level - 12, 30);
+  else if (fatigue >= 55) adaptive = Math.max(level - 6, 30);
+  else if (smooth >= 75 && fatigue < 35 && pain < 0.2) adaptive = Math.min(level + 10, baseTargetDeg);
+
+  const momentum = clamp(
+    clamp(50 + trend * 5, 10, 90) + (smooth - 50) * 0.2 - pain * 25 - Math.max(0, fatigue - 40) * 0.25,
+    0,
+    100,
+  );
+  return {
+    smoothedRomDeg: round1(level),
+    trendDegPerSession: Math.round(trend * 100) / 100,
+    forecast2WkDeg: round1(clamp(level + trend * dampedSum(4), 0, baseTargetDeg)),
+    forecast4WkDeg: round1(clamp(level + trend * dampedSum(8), 0, baseTargetDeg)),
+    adaptiveSafeTargetDeg: round1(clamp(adaptive, 30, baseTargetDeg)),
+    recoveryMomentum0To100: round1(momentum),
+    acceleratedByRustWasm: false,
+    seriesLength: romSeries.length,
   };
 }
 

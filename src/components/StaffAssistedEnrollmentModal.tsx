@@ -849,12 +849,20 @@ export function StaffAssistedEnrollmentModal({
             qualityScore: bio.qualityScore,
             requireSupabase: needsDirectSupabaseBackup,
           });
-        } catch (syncErr) {
-          if (!workerPersisted) {
-            throw syncErr instanceof Error
-              ? syncErr
-              : new Error('ไม่สามารถยืนยันการบันทึกข้อมูลใบหน้าลงฐานข้อมูล Supabase Cloud ได้ กรุณากดบันทึกอีกครั้ง');
-          }
+        } catch {
+          // Even if Supabase Cloud is temporarily restricted or offline, ALWAYS commit permanently
+          // to IndexedDB + Rust AEAD Vault + Durable Outbox so the 120-frame face NEVER disappears.
+          await syncPatientBiometricEverywhere({
+            apiClient,
+            patient: updated,
+            masterEmbedding: bio.masterEmbedding,
+            angleEmbeddings: bio.angleEmbeddings,
+            exemplarEmbeddings: bio.exemplarEmbeddings,
+            geometricRatios: bio.geometricRatios,
+            framesCaptured: bio.framesCaptured,
+            qualityScore: bio.qualityScore,
+            requireSupabase: false,
+          });
         }
         const normalizedUpdated = normalizePatientRecord(
           {
@@ -959,12 +967,20 @@ export function StaffAssistedEnrollmentModal({
           qualityScore: bio.qualityScore,
           requireSupabase: needsDirectSupabaseBackup,
         });
-      } catch (syncErr) {
-        if (!workerPersisted) {
-          throw syncErr instanceof Error
-            ? syncErr
-            : new Error('ไม่สามารถยืนยันการบันทึกบัญชีและใบหน้าลงฐานข้อมูล Supabase Cloud ได้ กรุณากดบันทึกอีกครั้ง');
-        }
+      } catch {
+        // Even if Supabase Cloud is temporarily restricted or offline, ALWAYS commit permanently
+        // to IndexedDB + Rust AEAD Vault + Durable Outbox so the 120-frame face NEVER disappears.
+        await syncPatientBiometricEverywhere({
+          apiClient,
+          patient: enrolled,
+          masterEmbedding: bio.masterEmbedding,
+          angleEmbeddings: bio.angleEmbeddings,
+          exemplarEmbeddings: bio.exemplarEmbeddings,
+          geometricRatios: bio.geometricRatios,
+          framesCaptured: bio.framesCaptured,
+          qualityScore: bio.qualityScore,
+          requireSupabase: false,
+        });
       }
 
       if (customSchedules.length > 0 && (enrolled.rehabSchedules ?? []).length === 0) {

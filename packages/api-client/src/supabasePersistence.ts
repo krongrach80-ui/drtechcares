@@ -811,7 +811,7 @@ const STAFF_USERS_EXTENDED_COLS = `${STAFF_USERS_BASE_COLS},avatar_url,bio`;
 const PATIENTS_BASE_COLS =
   'id,hn,full_name,age,phone,diagnosis,registration_status,assigned_pt_id,delegated_to_pt_id,delegation_note,next_appointment_date,face_biometric_status,face_frames_count,face_image_url,biometric_updated_at,history,created_at,updated_at';
 const PATIENTS_BIOMETRIC_LIVE_COLS =
-  'id,hn,full_name,age,phone,diagnosis,registration_status,assigned_pt_id,delegated_to_pt_id,delegation_note,next_appointment_date,face_biometric_status,face_frames_count,face_image_url,biometric_updated_at,created_at,updated_at,historyFaceStatus:history->>faceBiometricStatus,historyFaceFramesCount:history->faceFramesCount,historyFaceImageUrl:history->>faceImageUrl,historyGender:history->>gender,historyExemplars:history->exemplarEmbeddings,geometricRatios:history->geometricRatios,rehabSchedules:history->rehabSchedules,biometricEngine:history->>biometricEngine,careGroup:history->>careGroup,affectedSide:history->>affectedSide,motorAssessmentScore:history->motorAssessmentScore,adlDressingScore:history->adlDressingScore,maxSafeRomDeg:history->maxSafeRomDeg,universalHealthLinkCode:history->>universalHealthLinkCode';
+  'id,hn,full_name,age,phone,diagnosis,registration_status,assigned_pt_id,delegated_to_pt_id,delegation_note,next_appointment_date,face_biometric_status,face_frames_count,face_image_url,biometric_updated_at,created_at,updated_at,historyFaceStatus:history->>faceBiometricStatus,historyFaceFramesCount:history->faceFramesCount,historyFaceImageUrl:history->>faceImageUrl,historyGender:history->>gender,historyMasterEmbedding:history->masterEmbedding,historyAngleEmbeddings:history->angleEmbeddings,historyExemplars:history->exemplarEmbeddings,geometricRatios:history->geometricRatios,rehabSchedules:history->rehabSchedules,biometricEngine:history->>biometricEngine,careGroup:history->>careGroup,affectedSide:history->>affectedSide,motorAssessmentScore:history->motorAssessmentScore,adlDressingScore:history->adlDressingScore,maxSafeRomDeg:history->maxSafeRomDeg,universalHealthLinkCode:history->>universalHealthLinkCode';
 export const PATIENTS_DIRECTORY_EGRESS_SAFE_COLS =
   'id,hn,full_name,age,phone,diagnosis,registration_status,assigned_pt_id,delegated_to_pt_id,delegation_note,next_appointment_date,face_biometric_status,face_frames_count,face_image_url,biometric_updated_at,created_at,updated_at,gender,affected_side,motor_assessment_score,adl_dressing_score,max_safe_rom_deg,universal_health_link_code,historyFaceStatus:history->>faceBiometricStatus,historyFaceFramesCount:history->faceFramesCount,historyFaceImageUrl:history->>faceImageUrl,historyGender:history->>gender,rehabSchedules:history->rehabSchedules,careGroup:history->>careGroup,affectedSide:history->>affectedSide,motorAssessmentScore:history->motorAssessmentScore,adlDressingScore:history->adlDressingScore,maxSafeRomDeg:history->maxSafeRomDeg,universalHealthLinkCode:history->>universalHealthLinkCode,rehabSessionHistory:history->rehabSessionHistory,clinicalAssessments:history->clinicalAssessments,angleImageUrls:history->angleImageUrls,faceImageUrls:history->faceImageUrls,delegatedToPtId:history->>delegatedToPtId,delegationDate:history->>delegationDate,delegationNote:history->>delegationNote,biometricEngine:history->>biometricEngine';
 export const PATIENTS_MINIMAL_SAFE_COLS =
@@ -1358,7 +1358,7 @@ export async function hydrateBiometricsLiveFromSupabase(
             (cols) => withCreatedAtDescOrder(supabase.from('patients').select(cols)) as PromiseLike<unknown>,
             PATIENTS_BIOMETRIC_LIVE_COLS,
             PATIENTS_MINIMAL_SAFE_COLS,
-            250,
+            1000,
           ),
         timeoutMs,
       ),
@@ -1369,7 +1369,7 @@ export async function hydrateBiometricsLiveFromSupabase(
             (cols) => supabase.from('patient_biometrics').select(cols),
             PATIENT_BIOMETRICS_BASE_COLS,
             PATIENT_BIOMETRICS_MINIMAL_SAFE_COLS,
-            250,
+            1000,
           ),
         timeoutMs,
       ),
@@ -1380,7 +1380,7 @@ export async function hydrateBiometricsLiveFromSupabase(
             (cols) => supabase.from('face_templates').select(cols),
             'patient_id,pose,embedding,quality_score',
             'patient_id,pose,embedding',
-            250,
+            1000,
           ),
         Math.min(timeoutMs, 3500),
       ),
@@ -1627,6 +1627,7 @@ export async function hydrateBiometricsLiveFromSupabase(
         const tpl = parsedTemplatesByPatient.get(pid);
         const alreadyHasVec = Boolean(
           b120?.masterEmbedding ||
+            parseVec(r.historyMasterEmbedding) ||
             parseVec(r.master_embedding) ||
             parseVec(r.face_embedding) ||
             parseVec(r.biometric_data) ||
@@ -1636,7 +1637,7 @@ export async function hydrateBiometricsLiveFromSupabase(
         return !alreadyHasVec;
       })
       .map((r) => String(r.id))
-      .slice(0, 80);
+      .slice(0, 250);
 
     if (missingVecIds.length > 0) {
       try {
@@ -1677,7 +1678,8 @@ export async function hydrateBiometricsLiveFromSupabase(
         const rowMasterVec =
           parseVec(r.master_embedding) ??
           parseVec(r.face_embedding) ??
-          parseVec(r.biometric_data);
+          parseVec(r.biometric_data) ??
+          parseVec(r.historyMasterEmbedding);
         const fallbackMaster =
           b120?.masterEmbedding ??
           rowMasterVec ??
@@ -1688,6 +1690,7 @@ export async function hydrateBiometricsLiveFromSupabase(
         let fallbackAngles =
           b120?.angleEmbeddings ??
           parseAngleObject(r.angle_embeddings ?? r.face_embedding ?? r.biometric_data) ??
+          parseAngleObject(r.historyAngleEmbeddings) ??
           parseAngleObject(history.angleEmbeddings);
         if (!fallbackAngles && mergedMaster) {
           const frontVec = tpl?.raw.find((f) => f.pose === 'front')?.vector ?? tpl?.frontal ?? mergedMaster;
@@ -1888,6 +1891,29 @@ export async function hydrateBiometricsLiveFromSupabase(
                 : undefined,
         };
       });
+
+    // Preserve recently enrolled in-memory patients waiting for Supabase flush retry
+    const nowLiveMs = Date.now();
+    const liveSeenIds = new Set(state.patients.map((p) => p.id.trim().toLowerCase()));
+    const liveSeenHns = new Set(state.patients.map((p) => p.hn.trim().toLowerCase()).filter(Boolean));
+    for (const [prevId, prevP] of prevPatientsById.entries()) {
+      const pidLo = prevId.trim().toLowerCase();
+      const hnLo = (prevP.hn ?? '').trim().toLowerCase();
+      const pendingFlushAt = (prevP as { pendingDbFlushAt?: number }).pendingDbFlushAt;
+      const isPendingFlush = typeof pendingFlushAt === 'number' && nowLiveMs - pendingFlushAt < 10 * 60 * 1000;
+      if (
+        !isPendingFlush ||
+        (prevP.registrationStatus ?? 'active') !== 'active' ||
+        deletedPatientSet.has(prevId) ||
+        deletedPatientLower.has(pidLo) ||
+        (hnLo && deletedPatientLower.has(hnLo)) ||
+        liveSeenIds.has(pidLo) ||
+        (hnLo && liveSeenHns.has(hnLo))
+      ) {
+        continue;
+      }
+      state.patients.push(prevP);
+    }
 
     const activePatientMap = new Map(state.patients.map((p) => [p.id, p.fullName]));
     if (templatesRes.status === 'fulfilled' && !templatesRes.value.error && Array.isArray(templatesRes.value.data)) {
@@ -2706,7 +2732,7 @@ async function runHydrateStateFromSupabaseInternal(
       const pidLo = prevId.trim().toLowerCase();
       const hnLo = (prevP.hn ?? '').trim().toLowerCase();
       const pendingFlushAt = (prevP as { pendingDbFlushAt?: number }).pendingDbFlushAt;
-      const isPendingFlush = typeof pendingFlushAt === 'number' && nowMs - pendingFlushAt < 120_000;
+      const isPendingFlush = typeof pendingFlushAt === 'number' && nowMs - pendingFlushAt < 10 * 60 * 1000;
       if (
         !isPendingFlush ||
         (prevP.registrationStatus ?? 'active') !== 'active' ||
@@ -3281,12 +3307,17 @@ export async function persistWithTimeoutBestEffort(
   timeoutMs = 1500,
   label = 'supabase_write',
   waitUntil?: (p: Promise<unknown>) => void,
+  options?: { bypassCircuit?: boolean },
 ): Promise<{ persisted: boolean; errorMessage?: string }> {
   if (!supabase) return { persisted: false };
   if (isSupabaseCircuitOpen(supabase)) {
-    return { persisted: false, errorMessage: 'supabase_circuit_open' };
+    if (options?.bypassCircuit) {
+      clearSupabaseCircuit(supabase);
+    } else {
+      return { persisted: false, errorMessage: 'supabase_circuit_open' };
+    }
   }
-  const boundedMs = Math.max(500, Math.min(timeoutMs, 8000));
+  const boundedMs = Math.max(500, Math.min(timeoutMs, 10000));
   let timerId: ReturnType<typeof setTimeout> | undefined;
   try {
     const taskPromise = Promise.resolve().then(() => task(supabase));

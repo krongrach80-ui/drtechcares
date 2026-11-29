@@ -10,6 +10,12 @@ import {
   warmupBiometricEngine,
   type LoadedBiometricVaultResult,
 } from './biometricEngine';
+import { initRustPoseWasm } from '@drtechcares/pose-engine';
+import {
+  getRustBiometricsEngineVersion,
+  initRustBiometricsWasm,
+  isRustBiometricsWasmReady,
+} from './rustBiometricsWasm';
 
 export type VisionDelegate = 'GPU' | 'CPU';
 
@@ -53,6 +59,8 @@ export interface VisionWarmupTelemetry {
   primaryFaceWarmupMs: number;
   primaryFaceShaderCompiled: boolean;
   prewarmCompleted: boolean;
+  rustWasmReady: boolean;
+  rustWasmVersion: number;
 }
 
 export function getVisionWarmupTelemetry(): VisionWarmupTelemetry {
@@ -61,6 +69,8 @@ export function getVisionWarmupTelemetry(): VisionWarmupTelemetry {
     primaryFaceWarmupMs,
     primaryFaceShaderCompiled,
     prewarmCompleted,
+    rustWasmReady: isRustBiometricsWasmReady(),
+    rustWasmVersion: getRustBiometricsEngineVersion(),
   };
 }
 
@@ -146,6 +156,7 @@ export async function getCachedPrimaryFaceLandmarker(): Promise<FaceLandmarker> 
             runningMode: 'VIDEO',
             numFaces: 2,
             outputFaceBlendshapes: true,
+            outputFacialTransformationMatrixes: true,
             minFaceDetectionConfidence: 0.32,
             minFacePresenceConfidence: 0.32,
             minTrackingConfidence: 0.32,
@@ -398,9 +409,11 @@ export async function preloadRehabPosePipeline(): Promise<void> {
   if (typeof window === 'undefined') return;
   if (inflightPosePreloadPromise) return inflightPosePreloadPromise;
 
-  inflightPosePreloadPromise = getCachedPoseLandmarker({ numPoses: 1 })
+  inflightPosePreloadPromise = Promise.allSettled([
+    initRustPoseWasm(),
+    getCachedPoseLandmarker({ numPoses: 1 }),
+  ])
     .then(() => undefined)
-    .catch(() => undefined)
     .finally(() => {
       inflightPosePreloadPromise = null;
     });
@@ -454,6 +467,7 @@ export async function preloadKioskBiometricPipeline(
         ? apiClient.getBiometricLibraryStats(false, true).catch(() => undefined)
         : Promise.resolve();
     await Promise.allSettled([
+      initRustBiometricsWasm(),
       warmupBiometricEngine(),
       getCachedPrimaryFaceLandmarker().then(() => {
         void getCachedRoiFaceLandmarker();

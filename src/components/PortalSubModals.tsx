@@ -74,6 +74,13 @@ import {
   type EnrolledBiometricCandidate,
 } from '../lib/biometricEngine';
 import {
+  analyzeWebcamTrueDepth3D,
+  drawAppleTrueDepthMeshOverlay,
+  evaluateFaceIdAttention,
+  playAppleFaceIdUnlockChime,
+} from '../lib/appleFaceIdEngine';
+import { AppleFaceIdGlyph } from './AppleFaceIdGlyph';
+import {
   Activity,
   CalendarDays,
   Camera,
@@ -325,6 +332,7 @@ export function WelcomeFaceScanModal({
   const { lang } = useClinicalI18n();
   const sm = SUBMODAL_TEXT[lang];
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const welcomeMeshCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const biometricCandidatesRef = useRef<EnrolledBiometricCandidate[]>([]);
   const streakTrackerRef = useRef(new LiveIdentityStreakTracker(BIOMETRIC_REQUIRED_STREAK));
   const bioLivenessRef = useRef(new BiologicalLivenessTracker());
@@ -478,6 +486,10 @@ export function WelcomeFaceScanModal({
               const lms = selection.primaryFace ? [...selection.primaryFace] : [];
 
               if (faceCount !== 1 || lms.length < 300) {
+                if (welcomeMeshCanvasRef.current) {
+                  const clearCtx = welcomeMeshCanvasRef.current.getContext('2d');
+                  clearCtx?.clearRect(0, 0, welcomeMeshCanvasRef.current.width, welcomeMeshCanvasRef.current.height);
+                }
                 latestDetectedLandmarksRef.current = null;
                 latestDetectedBoxRef.current = undefined;
                 setHudBox(null);
@@ -495,6 +507,47 @@ export function WelcomeFaceScanModal({
                 const rawBox = computeBoundingBoxFromLandmarks(lms);
                 latestDetectedLandmarksRef.current = lms;
                 latestDetectedBoxRef.current = rawBox ?? undefined;
+                const depthInfo = analyzeWebcamTrueDepth3D(
+                  lms,
+                  (videoRef.current.videoWidth || 640) / Math.max(1, videoRef.current.videoHeight || 480),
+                  res.facialTransformationMatrixes?.[0]?.data ?? null,
+                );
+                const attnInfo = evaluateFaceIdAttention(lms, res.faceBlendshapes?.[0]?.categories);
+                if (welcomeMeshCanvasRef.current && videoRef.current) {
+                  const mc = welcomeMeshCanvasRef.current;
+                  const cw = mc.clientWidth || 240;
+                  const ch = mc.clientHeight || 240;
+                  const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+                  if (mc.width !== Math.round(cw * dpr) || mc.height !== Math.round(ch * dpr)) {
+                    mc.width = Math.round(cw * dpr);
+                    mc.height = Math.round(ch * dpr);
+                  }
+                  const mCtx = mc.getContext('2d');
+                  if (mCtx) {
+                    mCtx.save();
+                    mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                    mCtx.clearRect(0, 0, cw, ch);
+                    drawAppleTrueDepthMeshOverlay({
+                      ctx: mCtx,
+                      width: cw,
+                      height: ch,
+                      landmarks3D: lms,
+                      mirrored: true,
+                      videoWidth: videoRef.current.videoWidth,
+                      videoHeight: videoRef.current.videoHeight,
+                      tone: depthInfo.flatPlaneSuspected
+                        ? 'spoof'
+                        : confirmedLockRef.current
+                          ? 'verified'
+                          : !attnInfo.attentionVerified
+                            ? 'attention'
+                            : 'scanning',
+                      nowMs: now,
+                      showContourLines: true,
+                    });
+                    mCtx.restore();
+                  }
+                }
                 if (rawBox) {
                   const vidEl = videoRef.current;
                   const cw = vidEl.clientWidth || 640;
@@ -669,6 +722,7 @@ export function WelcomeFaceScanModal({
                           ) {
                             matchedNow = true;
                             shouldContinueLoop = false;
+                            playAppleFaceIdUnlockChime(true);
                             setMatchResult({
                               matched: true,
                               confidencePercent: verified.confidencePercent,
@@ -882,100 +936,135 @@ export function WelcomeFaceScanModal({
     }
   };
 
+  const welcomeProgressRatio = matchResult?.matched
+    ? 1
+    : Math.max(0, Math.min(1, autoScanCount / BIOMETRIC_REQUIRED_STREAK));
+  const welcomeGlyphState = matchResult?.matched
+    ? 'verified'
+    : spoofDetectedNow
+      ? 'error'
+      : hudBox
+        ? 'scanning'
+        : 'idle';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/35 p-4 backdrop-blur-sm animate-backdrop-fade">
-      <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 text-xs animate-popup-spring">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090D16]/70 p-4 backdrop-blur-md animate-backdrop-fade">
+      <div className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 text-xs animate-popup-spring">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <ScanFace className="h-5 w-5 text-emerald-600 shrink-0" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AppleFaceIdGlyph state={welcomeGlyphState} size={28} />
             <div className="min-w-0">
               <h3 className="text-base font-black text-slate-900 truncate">{sm.welcomeTitle}</h3>
-              <p className="text-[11px] text-slate-500 truncate">{sm.welcomeSubtitle}</p>
+              <p className="text-[11px] text-slate-500 truncate">
+                Face ID 3D (Webcam TrueDepth) • 478-pt 3D Mesh + Attention + Neural 1024-D
+              </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 shrink-0">
+          <button type="button" onClick={onClose} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 shrink-0 cursor-pointer">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-sky-100 via-emerald-50 to-white aspect-[4/3] border border-sky-200">
-          <video ref={videoRef} playsInline muted className="h-full w-full object-cover -scale-x-100" />
-
-          {hudBox && (
-            <div
-              className="pointer-events-none absolute z-20 transition-all duration-100"
-              style={{
-                left: `${hudBox.xPct}%`,
-                top: `${hudBox.yPct}%`,
-                width: `${hudBox.wPct}%`,
-                height: `${hudBox.hPct}%`,
-              }}
+        {/* Apple iPhone Face ID Dark-Glass Circular TrueDepth Viewfinder */}
+        <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-3xl bg-[#090D16] py-5 px-4 border border-slate-800 shadow-inner space-y-3">
+          <div className="relative flex h-[256px] w-[256px] items-center justify-center">
+            <svg
+              width="256"
+              height="256"
+              viewBox="0 0 256 256"
+              className="pointer-events-none absolute inset-0"
+              aria-label="Apple-style Face ID verification radial ring"
             >
-              <div
-                className={`relative h-full w-full overflow-hidden rounded-xl border-2 ${
-                  spoofDetectedNow
-                    ? 'border-rose-500 shadow-[0_0_24px_rgba(244,63,94,0.85)]'
-                    : liveMatchHud?.confirmed && liveMatchHud?.candidate && bioStatus?.biologicalVerified
-                      ? 'border-emerald-400 shadow-[0_0_24px_rgba(16,185,129,0.7)]'
-                      : bioStatus?.biologicalVerified && lastRawCosine >= BIOMETRIC_MATCH_THRESHOLD && autoScanCount > 0
-                        ? 'border-blue-500 shadow-[0_0_18px_rgba(59,130,246,0.55)]'
-                        : bioStatus?.biologicalVerified
-                          ? 'border-amber-500 shadow-[0_0_18px_rgba(245,158,11,0.55)]'
-                          : 'border-cyan-400/85 shadow-[0_0_18px_rgba(34,211,238,0.45)]'
-                }`}
-              >
-                <span className={`absolute top-0 left-0 h-3.5 w-3.5 border-t-[3px] border-l-[3px] rounded-tl ${spoofDetectedNow ? 'border-rose-400' : liveMatchHud?.confirmed ? 'border-emerald-300' : lastRawCosine >= BIOMETRIC_MATCH_THRESHOLD && autoScanCount > 0 ? 'border-blue-400' : 'border-amber-400'}`} />
-                <span className={`absolute top-0 right-0 h-3.5 w-3.5 border-t-[3px] border-r-[3px] rounded-tr ${spoofDetectedNow ? 'border-rose-400' : liveMatchHud?.confirmed ? 'border-emerald-300' : lastRawCosine >= BIOMETRIC_MATCH_THRESHOLD && autoScanCount > 0 ? 'border-blue-400' : 'border-amber-400'}`} />
-                <span className={`absolute bottom-0 left-0 h-3.5 w-3.5 border-b-[3px] border-l-[3px] rounded-bl ${spoofDetectedNow ? 'border-rose-400' : liveMatchHud?.confirmed ? 'border-emerald-300' : lastRawCosine >= BIOMETRIC_MATCH_THRESHOLD && autoScanCount > 0 ? 'border-blue-400' : 'border-amber-400'}`} />
-                <span className={`absolute bottom-0 right-0 h-3.5 w-3.5 border-b-[3px] border-r-[3px] rounded-br ${spoofDetectedNow ? 'border-rose-400' : liveMatchHud?.confirmed ? 'border-emerald-300' : lastRawCosine >= BIOMETRIC_MATCH_THRESHOLD && autoScanCount > 0 ? 'border-blue-400' : 'border-amber-400'}`} />
-                {!(liveMatchHud?.confirmed && liveMatchHud?.candidate) && (
-                  <div className="absolute inset-x-1.5 top-1/2 h-[2px] -translate-y-1/2 bg-gradient-to-r from-transparent via-cyan-300 to-transparent shadow-[0_0_10px_#22d3ee]" />
-                )}
-              </div>
+              {Array.from({ length: 60 }).map((_, idx) => {
+                const rad = ((idx * 6 - 90) * Math.PI) / 180;
+                const filled = idx < Math.round(welcomeProgressRatio * 60);
+                const innerR = 110;
+                const outerR = filled ? 124 : 119;
+                const stroke = spoofDetectedNow
+                  ? '#FF453A'
+                  : filled
+                    ? '#30D158'
+                    : hudBox
+                      ? 'rgba(56,189,248,0.45)'
+                      : 'rgba(255,255,255,0.22)';
+                return (
+                  <line
+                    key={idx}
+                    x1={128 + innerR * Math.cos(rad)}
+                    y1={128 + innerR * Math.sin(rad)}
+                    x2={128 + outerR * Math.cos(rad)}
+                    y2={128 + outerR * Math.sin(rad)}
+                    stroke={stroke}
+                    strokeWidth={filled ? 3 : 2}
+                    strokeLinecap="round"
+                  />
+                );
+              })}
+            </svg>
 
-              {spoofDetectedNow ? (
-                <div className="absolute left-1/2 top-full mt-1.5 w-max max-w-[290px] -translate-x-1/2 rounded-lg border border-rose-400 bg-rose-50/95 px-3 py-1.5 text-center shadow-xl">
-                  <div className="text-[11px] font-black text-rose-700">
-                    ตรวจพบภาพถ่ายหรือหน้าจอมือถือ — กรุณากะพริบตาหรือขยับศีรษะด้วยใบหน้าจริง
-                  </div>
+            <div
+              className={`relative h-[212px] w-[212px] overflow-hidden rounded-full border-2 bg-slate-950 ${
+                spoofDetectedNow
+                  ? 'border-rose-500 shadow-[0_0_28px_rgba(255,69,58,0.45)]'
+                  : matchResult?.matched
+                    ? 'border-emerald-400 shadow-[0_0_32px_rgba(48,209,88,0.5)]'
+                    : 'border-white/20'
+              }`}
+            >
+              <video ref={videoRef} playsInline muted className="h-full w-full object-cover -scale-x-100" />
+              <canvas
+                ref={welcomeMeshCanvasRef}
+                className="pointer-events-none absolute inset-0 h-full w-full z-10"
+              />
+
+              {matchResult?.matched && (
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/85 animate-popup-spring">
+                  <AppleFaceIdGlyph state="verified" size={68} />
+                  <div className="mt-2 text-xs font-black text-emerald-300">ยืนยันตัวตนสำเร็จ</div>
                 </div>
-              ) : !bioStatus?.biologicalVerified ? (
-                <div className="absolute left-1/2 top-full mt-1.5 w-max max-w-[290px] -translate-x-1/2 rounded-lg border border-sky-300 bg-white/95 px-3 py-1.5 text-center shadow-xl">
-                  <div className="text-[10px] font-extrabold text-[#0F4C81]">
-                    กรุณากะพริบตาหรือขยับศีรษะเล็กน้อยเพื่อยืนยันตัวตน
-                  </div>
-                </div>
-              ) : liveMatchHud?.confirmed && liveMatchHud?.candidate ? (
-                <div className="absolute left-1/2 top-full mt-1.5 w-max max-w-[260px] -translate-x-1/2 rounded-lg border border-emerald-400 bg-white/95 px-3 py-1.5 text-center shadow-xl">
-                  <div className="text-[11px] font-black text-emerald-700">
-                    ยืนยันเจ้าของบัญชี: {liveMatchHud.candidate.fullName} ({liveMatchHud.candidate.hn})
-                  </div>
-                  <div className="text-[10px] font-bold text-[#0F4C81]">
-                    {liveMatchHud.confidencePercent.toFixed(1)}% ({liveMatchHud.streak}/{BIOMETRIC_REQUIRED_STREAK})
-                  </div>
-                </div>
-              ) : lastRawCosine >= BIOMETRIC_MATCH_THRESHOLD && autoScanCount > 0 ? (
-                <div className="absolute left-1/2 top-full mt-1.5 w-max max-w-[260px] -translate-x-1/2 rounded-lg border border-blue-400 bg-blue-50/95 px-3 py-1 text-center shadow-xl">
-                  <div className="text-[10px] font-extrabold text-blue-800">
-                    กำลังยืนยันตัวตน... ({autoScanCount}/{BIOMETRIC_REQUIRED_STREAK})
-                  </div>
-                </div>
-              ) : (
-                <div className="absolute left-1/2 top-full mt-1.5 w-max max-w-[290px] -translate-x-1/2 rounded-lg border border-amber-400 bg-amber-50/95 px-3 py-1 text-center shadow-xl">
-                  <div className="text-[10px] font-extrabold text-amber-800">
-                    กำลังตรวจสอบใบหน้า...
-                  </div>
+              )}
+
+              {cameraError && (
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/95 p-5 text-center text-white">
+                  <Camera className="h-8 w-8 mb-2 text-rose-400" />
+                  <p className="font-bold text-xs">{cameraError}</p>
                 </div>
               )}
             </div>
-          )}
+          </div>
 
-          {cameraError && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/95 p-5 text-center text-[#0F4C81]">
-              <Camera className="h-8 w-8 mb-2" />
-              <p className="font-bold">{cameraError}</p>
-            </div>
-          )}
+          {/* Live Dynamic Island Status Pill */}
+          <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-white/8 px-3.5 py-2 text-center backdrop-blur-sm">
+            {spoofDetectedNow ? (
+              <div className="text-xs font-black text-rose-300">
+                ตรวจพบภาพถ่ายหรือหน้าจอมือถือ — กรุณาใช้ใบหน้าจริงและกะพริบตา
+              </div>
+            ) : matchResult?.matched && matchResult.patient ? (
+              <div className="text-xs font-black text-emerald-300">
+                ยืนยันเจ้าของบัญชี: {matchResult.patient.fullName} ({matchResult.confidencePercent}%)
+              </div>
+            ) : !hudBox ? (
+              <div className="text-xs font-bold text-slate-300">
+                วางใบหน้าให้อยู่ในกรอบวงกลมเพื่อยืนยันตัวตนแบบ Face ID
+              </div>
+            ) : !bioStatus?.biologicalVerified ? (
+              <div className="text-xs font-extrabold text-sky-300">
+                กำลังตรวจจับโครงหน้า 3 มิติ — กรุณามองกล้องหรือกะพริบตาเบาๆ
+              </div>
+            ) : liveMatchHud?.confirmed && liveMatchHud?.candidate ? (
+              <div className="text-xs font-black text-emerald-300">
+                พบผู้ป่วย: {liveMatchHud.candidate.fullName} ({liveMatchHud.confidencePercent.toFixed(1)}%)
+              </div>
+            ) : lastRawCosine >= BIOMETRIC_MATCH_THRESHOLD && autoScanCount > 0 ? (
+              <div className="text-xs font-extrabold text-emerald-300">
+                กำลังปลดล็อก Face ID... ({autoScanCount}/{BIOMETRIC_REQUIRED_STREAK})
+              </div>
+            ) : (
+              <div className="text-xs font-extrabold text-sky-300">
+                กำลังตรวจสอบเอกลักษณ์ใบหน้า 3 มิติ (1024-D)...
+              </div>
+            )}
+          </div>
         </div>
 
         {matchResult && (

@@ -3,7 +3,8 @@ import type {
   BiometricVerificationJson,
   FaceIdScreenPromptSpec,
 } from '@drtechcares/face-client';
-import { CheckCircle2, ShieldAlert, AlertTriangle } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
+import { AppleFaceIdGlyph } from './AppleFaceIdGlyph';
 
 interface FaceIdCircularOverlayProps {
   /** 0 to 1 progress around the 64 circular Face ID ticks */
@@ -44,21 +45,18 @@ export function FaceIdCircularOverlay({
 
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-between p-3">
-      {/* Top Primary + Sub-Prompt Banner */}
-      <div className="w-full max-w-md rounded-2xl bg-white/92 backdrop-blur-sm border border-sky-200 px-4 py-2.5 text-center shadow-lg">
+      {/* Top Apple Dynamic Island Prompt Banner */}
+      <div className="w-full max-w-md rounded-2xl bg-slate-950/88 backdrop-blur-md border border-white/15 px-4 py-2.5 text-center shadow-xl">
         <div className="flex items-center justify-center gap-2">
-          {isSpoof ? (
-            <ShieldAlert className="h-4 w-4 text-rose-500 shrink-0" />
-          ) : isPass ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-          ) : (
-            <AlertTriangle className="h-4 w-4 text-[#0284C7] shrink-0" />
-          )}
-          <span className="text-sm font-extrabold text-[#0F4C81] tracking-tight">
+          <AppleFaceIdGlyph
+            state={isSpoof ? 'error' : isPass && clamped >= 0.99 ? 'verified' : 'scanning'}
+            size={22}
+          />
+          <span className="text-sm font-extrabold text-white tracking-tight">
             {screenPrompt.primaryPrompt}
           </span>
         </div>
-        <p className="mt-0.5 text-[11px] text-[#0284C7]">{screenPrompt.subPrompt}</p>
+        <p className="mt-0.5 text-[11px] text-sky-300">{screenPrompt.subPrompt}</p>
       </div>
 
       {/* Center Circular iPhone Face ID Tick Ring */}

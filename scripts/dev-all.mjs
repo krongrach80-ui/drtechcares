@@ -14,7 +14,7 @@ await build({
   platform: 'node',
   format: 'esm',
   outfile: outFile,
-  external: ['express', 'cors', 'helmet', 'express-rate-limit', 'zod', 'pino'],
+  external: ['express', 'cors', 'helmet', 'express-rate-limit', 'zod', 'pino', '@supabase/supabase-js'],
 });
 
 const isWindows = process.platform === 'win32';

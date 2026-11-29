@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Dr.Tech.Care Clinic Kiosk",
+  "version": "4.0.0",
+  "identifier": "care.drtech.kiosk",
+  "build": {
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../../dist",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "kiosk-main",
+        "title": "Dr.Tech.Care — ระบบฟื้นฟูผู้สูงอายุ (Rust Kiosk Shell)",
+        "width": 1080,
+        "height": 1920,
+        "fullscreen": false,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' http://localhost:5173 http://localhost:8787 http://localhost:8000 ws://localhost:8000 https:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https:; img-src 'self' data: blob: https:; media-src 'self' blob: mediastream:;"
+    }
+  }
+}
+

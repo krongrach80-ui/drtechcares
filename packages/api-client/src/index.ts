@@ -616,6 +616,17 @@ export interface BiometricIndexWithRosterResponse {
   index: PatientBiometricIndexEntry[];
   activePatients: ActivePatientRosterItem[] | null;
   deletedIds: string[];
+  authoritative?: boolean;
+  syncedAt?: string;
+}
+
+export interface PendingBiometricOutboxItem {
+  kind: 'enroll_new' | 'enroll_existing';
+  patientId: string;
+  hn: string;
+  queuedAtMs: number;
+  attempts: number;
+  payload: Record<string, unknown>;
 }
 
 interface StoredCaseDelegationEntry {
@@ -1517,6 +1528,163 @@ export class DrTechCaresApiClient {
     return data as unknown as KioskFaceVerifyResponse;
   }
 
+  static readonly PENDING_BIOMETRIC_OUTBOX_KEY = 'drtech_pending_biometric_outbox_v1';
+
+  static readPendingBiometricOutbox(): PendingBiometricOutboxItem[] {
+    try {
+      if (typeof globalThis.localStorage === 'undefined') return [];
+      const raw = globalThis.localStorage.getItem(DrTechCaresApiClient.PENDING_BIOMETRIC_OUTBOX_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as PendingBiometricOutboxItem[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static writePendingBiometricOutbox(items: readonly PendingBiometricOutboxItem[]): void {
+    try {
+      if (typeof globalThis.localStorage === 'undefined') return;
+      if (items.length === 0) {
+        globalThis.localStorage.removeItem(DrTechCaresApiClient.PENDING_BIOMETRIC_OUTBOX_KEY);
+      } else {
+        globalThis.localStorage.setItem(
+          DrTechCaresApiClient.PENDING_BIOMETRIC_OUTBOX_KEY,
+          JSON.stringify(items.slice(-24)),
+        );
+      }
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }
+
+  static enqueuePendingBiometricSync(item: Omit<PendingBiometricOutboxItem, 'queuedAtMs' | 'attempts'>): void {
+    const existing = DrTechCaresApiClient.readPendingBiometricOutbox();
+    const pidLo = item.patientId.trim().toLowerCase();
+    const hnLo = item.hn.trim().toLowerCase();
+    const filtered = existing.filter(
+      (e) =>
+        e.patientId.trim().toLowerCase() !== pidLo &&
+        (!hnLo || e.hn.trim().toLowerCase() !== hnLo),
+    );
+    filtered.push({
+      ...item,
+      queuedAtMs: Date.now(),
+      attempts: 0,
+    });
+    DrTechCaresApiClient.writePendingBiometricOutbox(filtered);
+  }
+
+  static removePendingBiometricSync(patientIdOrHn: string): void {
+    const keyLo = patientIdOrHn.trim().toLowerCase();
+    if (!keyLo) return;
+    const existing = DrTechCaresApiClient.readPendingBiometricOutbox();
+    const next = existing.filter(
+      (e) =>
+        e.patientId.trim().toLowerCase() !== keyLo &&
+        e.hn.trim().toLowerCase() !== keyLo,
+    );
+    if (next.length !== existing.length) {
+      DrTechCaresApiClient.writePendingBiometricOutbox(next);
+    }
+  }
+
+  static getPendingBiometricOutboxIds(): Set<string> {
+    const out = new Set<string>();
+    for (const item of DrTechCaresApiClient.readPendingBiometricOutbox()) {
+      const pidLo = item.patientId.trim().toLowerCase();
+      const hnLo = item.hn.trim().toLowerCase();
+      if (pidLo) out.add(pidLo);
+      if (hnLo) out.add(hnLo);
+    }
+    return out;
+  }
+
+  private outboxFlushInFlight: Promise<number> | null = null;
+
+  /**
+   * Automatically replays any 120-frame biometric enrollments that did not yet confirm durable
+   * Supabase persistence (e.g., transient cold-start HTTP 544 / offline / pre-deploy hiccup).
+   * Safe to call repeatedly; deduplicated per client instance.
+   */
+  async flushPendingBiometricOutbox(): Promise<number> {
+    if (this.outboxFlushInFlight) return this.outboxFlushInFlight;
+    const pending = DrTechCaresApiClient.readPendingBiometricOutbox();
+    if (pending.length === 0) return 0;
+
+    const task = (async () => {
+      const deletedSet = DrTechCaresApiClient.readDeletedTombstones();
+      const remaining: PendingBiometricOutboxItem[] = [];
+      let syncedCount = 0;
+
+      for (const item of pending) {
+        const pidLo = item.patientId.trim().toLowerCase();
+        const hnLo = item.hn.trim().toLowerCase();
+        if (deletedSet.has(pidLo) || (hnLo && deletedSet.has(hnLo))) {
+          continue;
+        }
+        try {
+          if (item.kind === 'enroll_existing') {
+            const res = await this.request<{ patient: PatientRecord; persisted?: boolean }>(
+              `/api/patients/${encodeURIComponent(item.patientId)}/enroll-face`,
+              {
+                method: 'POST',
+                body: JSON.stringify(item.payload),
+              },
+            );
+            if (res.persisted !== false) {
+              syncedCount += 1;
+              continue;
+            }
+          } else {
+            const res = await this.request<{ patient: PatientRecord; persisted?: boolean }>(
+              '/api/biometric/enroll',
+              {
+                method: 'POST',
+                body: JSON.stringify(item.payload),
+              },
+            );
+            if (res.persisted !== false) {
+              syncedCount += 1;
+              continue;
+            }
+          }
+          // Server accepted but still could not persist to Supabase; keep queued for next retry
+          remaining.push({ ...item, attempts: item.attempts + 1 });
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409) {
+            // Already enrolled on server (duplicate face / HN) -> push vectors to /api/biometrics for idempotent update
+            try {
+              const upRes = await this.request<{ persisted?: boolean }>('/api/biometrics', {
+                method: 'POST',
+                body: JSON.stringify({
+                  patientId: item.patientId,
+                  hn: item.hn,
+                  ...item.payload,
+                }),
+              });
+              if (upRes.persisted !== false) {
+                syncedCount += 1;
+                continue;
+              }
+            } catch {
+              // Keep queued for next cycle
+            }
+          }
+          remaining.push({ ...item, attempts: item.attempts + 1 });
+        }
+      }
+
+      DrTechCaresApiClient.writePendingBiometricOutbox(remaining);
+      return syncedCount;
+    })().finally(() => {
+      this.outboxFlushInFlight = null;
+    });
+
+    this.outboxFlushInFlight = task;
+    return task;
+  }
+
   static clearRecentEnrolledEntries(): void {
     if (typeof window === 'undefined' || !window.localStorage) return;
     try {
@@ -1581,11 +1749,17 @@ export class DrTechCaresApiClient {
           )
         : null;
 
+      const pendingOutboxIds = DrTechCaresApiClient.getPendingBiometricOutboxIds();
+
       const isRecordPermitted = (rec: Record<string, unknown>): boolean => {
         const pidLo = String(rec.patientId ?? rec.id ?? '').trim().toLowerCase();
         const hnLo = String(rec.hn ?? '').trim().toLowerCase();
         if ((pidLo && deletedSet.has(pidLo)) || (hnLo && deletedSet.has(hnLo))) {
           return false;
+        }
+        // NEVER purge a 120-frame enrolled patient waiting in the durable Supabase sync outbox!
+        if ((pidLo && pendingOutboxIds.has(pidLo)) || (hnLo && pendingOutboxIds.has(hnLo))) {
+          return true;
         }
         // If DB/Worker is degraded or restarted (activePatients empty) or entry was just enrolled locally,
         // keep non-deleted local records instead of wiping newly enrolled patients during DB 544 outages.
@@ -1634,6 +1808,9 @@ export class DrTechCaresApiClient {
           globalThis.localStorage.removeItem(storageKey);
         }
       }
+      if (purgedCount > 0) {
+        globalThis.localStorage.removeItem('drtech_biometric_vault_aead_v1');
+      }
     } catch {
       // Ignore storage errors cleanly
     }
@@ -1645,10 +1822,19 @@ export class DrTechCaresApiClient {
       index: PatientBiometricIndexEntry[];
       activePatients?: ActivePatientRosterItem[];
       deletedIds?: string[];
+      authoritative?: boolean;
+      syncedAt?: string;
     }>('/api/biometrics/index');
+    const isAuthoritative = res.authoritative !== false;
     const serverDeleted = Array.isArray(res.deletedIds) ? res.deletedIds : [];
-    const activePatients = Array.isArray(res.activePatients) ? res.activePatients : null;
-    DrTechCaresApiClient.purgeOrphanedLocalStorageRecords(activePatients, serverDeleted);
+    const activePatients = isAuthoritative && Array.isArray(res.activePatients) ? res.activePatients : null;
+    if (isAuthoritative) {
+      DrTechCaresApiClient.purgeOrphanedLocalStorageRecords(activePatients, serverDeleted);
+      // Server is healthy & Supabase reachable: replay any queued offline/unpersisted 120-frame enrollments!
+      if (DrTechCaresApiClient.readPendingBiometricOutbox().length > 0 && this.getAuthToken()) {
+        void this.flushPendingBiometricOutbox();
+      }
+    }
 
     const deletedSet = DrTechCaresApiClient.readDeletedTombstones();
     for (const id of serverDeleted) {
@@ -1677,15 +1863,25 @@ export class DrTechCaresApiClient {
       return true;
     });
 
-    if (this.supabase && filteredCloudIndex.length === 0 && (!activePatients || activePatients.length === 0)) {
+    const hasPendingOutbox = DrTechCaresApiClient.readPendingBiometricOutbox().length > 0;
+    if (
+      isAuthoritative &&
+      this.supabase &&
+      filteredCloudIndex.length === 0 &&
+      activePatients !== null &&
+      activePatients.length === 0 &&
+      !hasPendingOutbox
+    ) {
       DrTechCaresApiClient.clearRecentEnrolledEntries();
-      return { index: [], activePatients, deletedIds: serverDeleted };
+      return { index: [], activePatients, deletedIds: serverDeleted, authoritative: true, syncedAt: res.syncedAt };
     }
 
     return {
       index: this.mergeRecentEnrolledEntries(filteredCloudIndex, deletedSet, activePatients),
       activePatients,
       deletedIds: serverDeleted,
+      authoritative: isAuthoritative,
+      syncedAt: res.syncedAt,
     };
   }
 
@@ -1740,6 +1936,16 @@ export class DrTechCaresApiClient {
       this.clearLocallyDeletedKeys([normalizedPatient.id, normalizedPatient.hn]);
       this.saveRecentEnrolledEntry(normalizedPatient, input);
       this.saveLocalPatientRecord(normalizedPatient);
+      if (!this.lastBiometricWritePersisted) {
+        DrTechCaresApiClient.enqueuePendingBiometricSync({
+          kind: 'enroll_new',
+          patientId: normalizedPatient.id,
+          hn: normalizedPatient.hn,
+          payload: input as unknown as Record<string, unknown>,
+        });
+      } else {
+        DrTechCaresApiClient.removePendingBiometricSync(normalizedPatient.id);
+      }
       return normalizedPatient;
     } catch (err) {
       if (!this.isTransientOrServerFailure(err)) {
@@ -1783,6 +1989,12 @@ export class DrTechCaresApiClient {
       this.clearLocallyDeletedKeys([fallbackPatient.id, fallbackPatient.hn]);
       this.saveRecentEnrolledEntry(fallbackPatient, input);
       this.saveLocalPatientRecord(fallbackPatient);
+      DrTechCaresApiClient.enqueuePendingBiometricSync({
+        kind: 'enroll_new',
+        patientId: fallbackPatient.id,
+        hn: fallbackPatient.hn,
+        payload: input as unknown as Record<string, unknown>,
+      });
       return fallbackPatient;
     }
   }
@@ -1819,6 +2031,16 @@ export class DrTechCaresApiClient {
       });
       this.saveRecentEnrolledEntry(normalizedPatient, input);
       this.saveLocalPatientRecord(normalizedPatient);
+      if (!this.lastBiometricWritePersisted) {
+        DrTechCaresApiClient.enqueuePendingBiometricSync({
+          kind: 'enroll_existing',
+          patientId: normalizedPatient.id,
+          hn: normalizedPatient.hn,
+          payload: input as unknown as Record<string, unknown>,
+        });
+      } else {
+        DrTechCaresApiClient.removePendingBiometricSync(normalizedPatient.id);
+      }
       return normalizedPatient;
     } catch (err) {
       if (!this.isTransientOrServerFailure(err)) {
@@ -1856,6 +2078,12 @@ export class DrTechCaresApiClient {
       };
       this.saveRecentEnrolledEntry(fallbackPatient, input);
       this.saveLocalPatientRecord(fallbackPatient);
+      DrTechCaresApiClient.enqueuePendingBiometricSync({
+        kind: 'enroll_existing',
+        patientId: fallbackPatient.id,
+        hn: fallbackPatient.hn,
+        payload: input as unknown as Record<string, unknown>,
+      });
       return fallbackPatient;
     }
   }
@@ -2992,6 +3220,12 @@ export {
   type SupportedTtsLang,
   type SynthesizedTtsAudio,
 } from './ttsProxy';
+
+export {
+  getEdgeRustWasmStatus,
+  initEdgeRustWasmFromBytes,
+  initEdgeRustWasmFromModule,
+} from './edgeWasmAccelerator';
 
 export { createCloudRouter };
 

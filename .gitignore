@@ -12,4 +12,7 @@ public/models/w600k_r50.onnx
 edge-vision/.venv/
 __pycache__/
 *.py[cod]
+target/
+rust/*/target/
+edge-vision/models/
 

@@ -1,4 +1,5 @@
 import type { BodySide, PoseLandmark } from './types';
+import { RustPoseOneEuroFilterHandle } from './rustPoseWasm';
 
 export const SMOOTHING_ALPHA = 0.35;
 export const MAX_DELTA_DEG_PER_FRAME = 28;
@@ -91,14 +92,18 @@ class OneEuroScalar {
 export class ClinicalOneEuroLandmarkFilter {
   private filters: { x: OneEuroScalar; y: OneEuroScalar; z: OneEuroScalar }[] = [];
   private lastSeenMs: number | null = null;
+  private readonly rustBank: RustPoseOneEuroFilterHandle;
 
   constructor(
     public readonly minCutoff = 1.15,
     public readonly beta = 0.06,
     private readonly dCutoff = 1.0,
-  ) {}
+  ) {
+    this.rustBank = new RustPoseOneEuroFilterHandle(33, minCutoff, beta, dCutoff);
+  }
 
   reset(): void {
+    this.rustBank.reset();
     for (const f of this.filters) {
       f.x.reset();
       f.y.reset();
@@ -108,6 +113,12 @@ export class ClinicalOneEuroLandmarkFilter {
   }
 
   filterLandmarks(landmarks: readonly PoseLandmark[], timestampMs: number): PoseLandmark[] {
+    const wasmFiltered = this.rustBank.filter(landmarks, timestampMs);
+    if (wasmFiltered) {
+      this.lastSeenMs = timestampMs;
+      return wasmFiltered;
+    }
+
     if (this.lastSeenMs !== null && timestampMs - this.lastSeenMs > MISSING_RESET_MS) {
       this.reset();
     }

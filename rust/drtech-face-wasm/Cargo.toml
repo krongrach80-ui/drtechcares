@@ -1,0 +1,16 @@
+[package]
+name = "drtech-face-wasm"
+version = "7.0.0"
+edition = "2021"
+description = "World-class 22-Pillar zero-copy SIMD128 Rust WebAssembly Biometric, Quantized Int8 Compression, Hospital Vector Index, Clinical PSPI Pain, Recovery Forecaster & PDPA Crypto Engine v7.0 for Dr.Tech.Care."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+

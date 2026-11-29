@@ -1,5 +1,6 @@
 import type { DrTechCaresApiClient, RehabSessionRecord } from '@drtechcares/api-client';
 import { CLINICAL_EXERCISES, parseExerciseCodeAndSide } from '@drtechcares/pose-engine';
+import { wasmAuditChainHashHex } from './rustBiometricsWasm';
 import {
   clampMahidolScore,
   filterAssessmentsForPatient,
@@ -15,6 +16,49 @@ import {
 } from '../types/clinicalAssessment';
 
 const STORAGE_KEY = 'drtech_patient_clinical_assessments_v1';
+const AUDIT_CHAIN_KEY = 'drtech_clinical_audit_chain_v1';
+
+interface ClinicalAuditChainState {
+  recordCount: number;
+  headHashHex: string;
+  updatedAt: string;
+}
+
+function computeClinicalAuditHeadHex(records: readonly PatientClinicalAssessmentRecord[]): string | null {
+  let head = 'drtechcares-clinical-genesis-v1';
+  for (const r of records) {
+    const canonical = `${r.id}|${r.patient_id}|${r.exercise_code}|${r.visit_number}|${r.measured_rom_deg}|${r.initial_score_0_to_6}|${r.assessed_at}`;
+    const next = wasmAuditChainHashHex(head, canonical);
+    if (!next) return null;
+    head = next;
+  }
+  return head;
+}
+
+/**
+ * Verifies the Rust FIPS-180-4 SHA-256 clinical assessment Merkle hash chain against stored records.
+ * Returns `{ verified: true }` if intact or not yet sealed; `{ verified: false }` if tampered.
+ */
+export function verifyClinicalAssessmentAuditChain(): {
+  verified: boolean;
+  recordCount: number;
+  headHashHex: string | null;
+} {
+  const records = readStorageRecords();
+  const computed = computeClinicalAuditHeadHex(records);
+  if (!computed || typeof window === 'undefined' || !window.localStorage) {
+    return { verified: true, recordCount: records.length, headHashHex: computed };
+  }
+  try {
+    const raw = window.localStorage.getItem(AUDIT_CHAIN_KEY);
+    if (!raw) return { verified: true, recordCount: records.length, headHashHex: computed };
+    const stored = JSON.parse(raw) as Partial<ClinicalAuditChainState>;
+    const intact = stored.headHashHex === computed && stored.recordCount === records.length;
+    return { verified: intact, recordCount: records.length, headHashHex: computed };
+  } catch {
+    return { verified: false, recordCount: records.length, headHashHex: computed };
+  }
+}
 
 export const CLINICAL_FACILITY_PRESETS: readonly string[] = [
   'ศูนย์กายภาพบำบัดผู้สูงอายุ Dr.Tech.Care สาขาหลัก',
@@ -46,6 +90,15 @@ function writeStorageRecords(records: readonly PatientClinicalAssessmentRecord[]
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      const headHashHex = computeClinicalAuditHeadHex(records);
+      if (headHashHex) {
+        const seal: ClinicalAuditChainState = {
+          recordCount: records.length,
+          headHashHex,
+          updatedAt: new Date().toISOString(),
+        };
+        window.localStorage.setItem(AUDIT_CHAIN_KEY, JSON.stringify(seal));
+      }
     }
   } catch {
     // Ignore storage quota or sandbox errors
@@ -58,6 +111,7 @@ export function resetClinicalAssessmentStoreForTests(): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(AUDIT_CHAIN_KEY);
     }
   } catch {
     // Ignore

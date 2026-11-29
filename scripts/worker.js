@@ -1,7 +1,12 @@
-import { createCloudDelegatedRouter } from '@drtechcares/api-client';
+import faceWasmModule from './drtech_face_wasm.wasm';
+import {
+  createCloudDelegatedRouter,
+  initEdgeRustWasmFromModule,
+} from '@drtechcares/api-client';
 
 let cachedRouterKey = '';
 let cachedRouter = null;
+let edgeWasmReady = false;
 
 // Reuses only pure in-memory router closure; createCloudDelegatedRouter never shares pending
 // I/O Promises (such as hydrationPromise) across separate Cloudflare Worker fetch invocations.
@@ -59,9 +64,12 @@ export default {
       });
     }
 
-    // Delegate /api/* directly to cached cloud router (with Supabase PostgreSQL persistence)
+    // Delegate /api/* directly to cached cloud router (with Supabase PostgreSQL persistence + Rust SIMD128 Edge WASM)
     if (url.pathname.startsWith('/api/')) {
       try {
+        if (!edgeWasmReady) {
+          edgeWasmReady = await initEdgeRustWasmFromModule(faceWasmModule);
+        }
         const router = getOrCreateRouter(env);
         return await router(request, ctx);
       } catch (err) {

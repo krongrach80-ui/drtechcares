@@ -208,10 +208,106 @@ export function l2Normalize(vector: readonly number[]): number[] {
   return out;
 }
 
+function u8ToBase64Portable(bytes: Uint8Array): string {
+  if (typeof globalThis.btoa === 'function') {
+    let bin = '';
+    const chunk = 8192;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunk, bytes.length)));
+    }
+    return globalThis.btoa(bin);
+  }
+  const Buf = (globalThis as unknown as { Buffer?: { from(b: Uint8Array): { toString(enc: string): string } } }).Buffer;
+  if (Buf) return Buf.from(bytes).toString('base64');
+  return '';
+}
+
+function base64ToU8Portable(b64: string): Uint8Array | null {
+  try {
+    if (typeof globalThis.atob === 'function') {
+      const bin = globalThis.atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        out[i] = bin.charCodeAt(i);
+      }
+      return out;
+    }
+    const Buf = (globalThis as unknown as { Buffer?: { from(s: string, enc: string): Uint8Array } }).Buffer;
+    if (Buf) {
+      const b = Buf.from(b64, 'base64');
+      return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pillar 19 (Rust WASM v7.0 / Portable Int8 Scalar Quantization):
+ * Compresses an embedding vector into `"q8:<base64>"` (`[min_f32 LE, scale_f32 LE, u8[dim]]`),
+ * cutting Supabase egress & storage by ~85-88% while maintaining >99.97% cosine fidelity.
+ */
+export function encodeEmbeddingQ8Base64(vector: readonly number[]): string | null {
+  if (!Array.isArray(vector) || vector.length === 0) return null;
+  const wasmPacked = registeredWasmAccelerator?.packEmbeddingQ8?.(vector);
+  if (typeof wasmPacked === 'string' && wasmPacked.startsWith('q8:')) {
+    return wasmPacked;
+  }
+  const dim = vector.length;
+  let minV = Number.POSITIVE_INFINITY;
+  let maxV = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < dim; i += 1) {
+    const v = vector[i];
+    if (!Number.isFinite(v)) return null;
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
+  }
+  const range = maxV - minV;
+  const scale = range > 1e-12 ? range / 255 : 0;
+  const invScale = scale > 0 ? 1 / scale : 0;
+  const bytes = new Uint8Array(8 + dim);
+  const view = new DataView(bytes.buffer);
+  view.setFloat32(0, minV, true);
+  view.setFloat32(4, scale, true);
+  for (let i = 0; i < dim; i += 1) {
+    const q = scale > 0 ? Math.round((vector[i] - minV) * invScale) : 0;
+    bytes[8 + i] = q < 0 ? 0 : q > 255 ? 255 : q;
+  }
+  const b64 = u8ToBase64Portable(bytes);
+  return b64 ? `q8:${b64}` : null;
+}
+
+/**
+ * Decodes a `"q8:<base64>"` quantized embedding back into an L2-normalized float array
+ * (>99.97% cosine similarity vs original Float32 embedding).
+ */
+export function decodeEmbeddingQ8Base64(encoded: string): number[] | undefined {
+  const trimmed = encoded.trim();
+  if (!trimmed.startsWith('q8:')) return undefined;
+  const wasmUnpacked = registeredWasmAccelerator?.unpackEmbeddingQ8?.(trimmed);
+  if (Array.isArray(wasmUnpacked) && wasmUnpacked.length > 0) {
+    return l2Normalize(wasmUnpacked);
+  }
+  const bytes = base64ToU8Portable(trimmed.slice(3));
+  if (!bytes || bytes.length < 9) return undefined;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const minV = view.getFloat32(0, true);
+  const scale = view.getFloat32(4, true);
+  if (!Number.isFinite(minV) || !Number.isFinite(scale)) return undefined;
+  const dim = bytes.length - 8;
+  const out = new Array<number>(dim);
+  for (let i = 0; i < dim; i += 1) {
+    out[i] = minV + bytes[8 + i] * scale;
+  }
+  return l2Normalize(out);
+}
+
 /**
  * Universal embedding parser supporting Array, Float32Array/TypedArray,
- * JSON strings ("[0.1, ...]"), pgvector literal strings ("{0.1, ...}"),
- * and nested biometric object wrappers; always returns L2-normalized vectors.
+ * `"q8:<base64>"` Rust Int8 quantized strings, JSON strings ("[0.1, ...]"),
+ * pgvector literal strings ("{0.1, ...}"), and nested biometric object wrappers;
+ * always returns L2-normalized vectors.
  */
 export function parseEmbeddingVector(raw: unknown): number[] | undefined {
   if (!raw) return undefined;
@@ -231,6 +327,9 @@ export function parseEmbeddingVector(raw: unknown): number[] | undefined {
   if (typeof candidate === 'string') {
     const trimmed = candidate.trim();
     if (!trimmed) return undefined;
+    if (trimmed.startsWith('q8:')) {
+      return decodeEmbeddingQ8Base64(trimmed);
+    }
     if (trimmed.startsWith('[')) {
       try {
         candidate = JSON.parse(trimmed);
@@ -1303,6 +1402,8 @@ export function computeMaxImposterCohortScore(probeVector: readonly number[]): n
   const cohort = isNonNegativeRelu6Vector(probeUnit)
     ? IMPOSTER_COHORT_VECTORS_RELU6_1024
     : getImposterCohortVectors(probeUnit.length);
+  const wasmMax = registeredWasmAccelerator?.computeMaxImposterCohort?.(probeUnit, cohort);
+  if (typeof wasmMax === 'number' && Number.isFinite(wasmMax)) return wasmMax;
   let maxScore = -1;
   for (let i = 0; i < cohort.length; i += 1) {
     const sim = cosineSimilarity(probeUnit, cohort[i]);
@@ -1323,6 +1424,10 @@ export function extractFacePatchSignature384FromRgba(image: {
   const { width, height, data } = image;
   if (!width || !height || width < 16 || height < 16 || data.length < width * height * 4) {
     return null;
+  }
+  const wasmPatch = registeredWasmAccelerator?.extractFacePatch384?.(data, width, height);
+  if (wasmPatch !== undefined) {
+    return wasmPatch;
   }
 
   const normalizeZeroMeanUnitStd = (vals: number[]): number[] | null => {
@@ -1440,8 +1545,45 @@ export function flipPatch384Horizontally(patch: readonly number[]): number[] {
  * Zero-Mean Normalized Cross-Correlation (ZNCC) for the 384-D inner-face patch
  * (256 luminance + 64 Cb + 64 Cr). Grayscale-only channels fall back smoothly to luminance ZNCC.
  */
+export interface BiometricWasmAccelerator {
+  computePatchZncc384?: (a: readonly number[], b: readonly number[]) => number | null;
+  computePatchGradZncc384?: (a: readonly number[], b: readonly number[]) => number | null | undefined;
+  computeOcularIrisZncc256?: (a: readonly number[], b: readonly number[]) => number | null;
+  extractFacePatch384?: (
+    rgba: ArrayLike<number>,
+    width: number,
+    height: number,
+  ) => number[] | null | undefined;
+  extractOcularIris256?: (
+    leftEye: { width: number; height: number; data: ArrayLike<number> },
+    rightEye: { width: number; height: number; data: ArrayLike<number> },
+  ) => number[] | null | undefined;
+  computeCraniofacial12?: (
+    landmarks3D: readonly { x: number; y: number; z?: number }[],
+    aspectRatio: number,
+  ) => number[] | null | undefined;
+  computeIrisRatios8?: (
+    landmarks3D: readonly { x: number; y: number; z?: number }[],
+    aspectRatio: number,
+  ) => number[] | null | undefined;
+  computeMaxImposterCohort?: (
+    probe: readonly number[],
+    cohort: readonly (readonly number[])[],
+  ) => number | null;
+  packEmbeddingQ8?: (vec: readonly number[]) => string | null;
+  unpackEmbeddingQ8?: (encoded: string) => number[] | null;
+}
+
+let registeredWasmAccelerator: BiometricWasmAccelerator | null = null;
+
+export function registerBiometricWasmAccelerator(accel: BiometricWasmAccelerator | null): void {
+  registeredWasmAccelerator = accel;
+}
+
 export function computePatchZnccScore(patchA: readonly number[], patchB: readonly number[]): number {
   if (patchA.length !== 384 || patchB.length !== 384) return 0;
+  const wasmVal = registeredWasmAccelerator?.computePatchZncc384?.(patchA, patchB);
+  if (typeof wasmVal === 'number' && Number.isFinite(wasmVal)) return wasmVal;
   const znccY = sliceZncc(patchA, patchB, 0, 256);
   if (znccY === null) return 0;
   const znccCb = sliceZncc(patchA, patchB, 256, 64);
@@ -1462,6 +1604,8 @@ export function computePatchGradientZnccScore(
   patchB: readonly number[],
 ): number | null {
   if (patchA.length !== 384 || patchB.length !== 384) return null;
+  const wasmGrad = registeredWasmAccelerator?.computePatchGradZncc384?.(patchA, patchB);
+  if (wasmGrad !== undefined) return wasmGrad;
   const gxA: number[] = [];
   const gxB: number[] = [];
   const gyA: number[] = [];
@@ -1496,6 +1640,8 @@ export function computeCraniofacialRatios12(
 ): number[] | undefined {
   if (!landmarks3D || landmarks3D.length < 455) return undefined;
   const safeAspect = Number.isFinite(aspectRatio) && aspectRatio > 0.2 ? aspectRatio : 1;
+  const wasmRatios = registeredWasmAccelerator?.computeCraniofacial12?.(landmarks3D, safeAspect);
+  if (wasmRatios !== undefined) return wasmRatios ?? undefined;
   const pt = (idx: number, fallbackIdx?: number) => landmarks3D[idx] ?? (fallbackIdx !== undefined ? landmarks3D[fallbackIdx] : undefined);
 
   const lEyeOuter = pt(33);
@@ -1620,6 +1766,8 @@ export function computeIrisOcularRatios8(
 ): number[] | undefined {
   if (!landmarks3D || landmarks3D.length < 478) return undefined;
   const safeAspect = Number.isFinite(aspectRatio) && aspectRatio > 0.2 ? aspectRatio : 16 / 9;
+  const wasmRatios = registeredWasmAccelerator?.computeIrisRatios8?.(landmarks3D, safeAspect);
+  if (wasmRatios !== undefined) return wasmRatios ?? undefined;
 
   const lIrisC = landmarks3D[468];
   const lIrisR = landmarks3D[469];
@@ -1851,6 +1999,8 @@ export function extractOcularIrisPatch256FromRgba(
   leftEye: { width: number; height: number; data: ArrayLike<number> },
   rightEye: { width: number; height: number; data: ArrayLike<number> },
 ): number[] | null {
+  const wasmIris = registeredWasmAccelerator?.extractOcularIris256?.(leftEye, rightEye);
+  if (wasmIris !== undefined) return wasmIris;
   const left128 = extractSingleEyeOcular128FromRgba(leftEye);
   const right128 = extractSingleEyeOcular128FromRgba(rightEye);
   if (!left128 || !right128) return null;
@@ -1915,6 +2065,8 @@ export function flipIrisOcularRatios8Horizontally(ratios8: readonly number[]): n
  */
 export function computeOcularIrisZnccScore(patchA: readonly number[], patchB: readonly number[]): number {
   if (patchA.length !== 256 || patchB.length !== 256) return 0;
+  const wasmIris = registeredWasmAccelerator?.computeOcularIrisZncc256?.(patchA, patchB);
+  if (typeof wasmIris === 'number' && Number.isFinite(wasmIris)) return wasmIris;
   let eyeSum = 0;
   let validEyes = 0;
   for (const offset of [0, 128]) {

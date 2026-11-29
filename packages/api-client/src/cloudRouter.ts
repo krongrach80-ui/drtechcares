@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getEdgeRustWasmStatus } from './edgeWasmAccelerator';
 import {
   CLINICAL_EXERCISES,
   DEPRECATED_EXERCISE_CODES,
@@ -1927,6 +1928,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     if (pathname === '/api/health' && method === 'GET') {
       const ping = supabase ? await probeSupabaseHealth(supabase, 1500) : { ok: false, latencyMs: 0 };
       const circuit = getSupabaseCircuitState(supabase);
+      const edgeWasm = getEdgeRustWasmStatus();
       return jsonResponse({
         ok: true,
         status: 'healthy',
@@ -1938,12 +1940,19 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         supabaseCircuitRemainingSec: Math.ceil(circuit.remainingMs / 1000),
         ...(circuit.reason ? { supabaseCircuitReason: circuit.reason } : ping.reason ? { supabaseCircuitReason: ping.reason } : {}),
         latencyMs: ping.latencyMs,
+        edgeRustWasmReady: edgeWasm.ready,
+        edgeRustWasmVersion: edgeWasm.version,
         zeroGhostCache: true,
       });
     }
 
     if (forceSupabaseProbe && supabase) {
-      if (pathname === '/api/biometric/verify' || pathname === '/api/biometrics/stats') {
+      if (
+        pathname === '/api/biometric/verify' ||
+        pathname === '/api/biometrics/stats' ||
+        pathname === '/api/biometrics/index' ||
+        pathname === '/api/biometrics'
+      ) {
         clearSupabaseCircuit(supabase);
       } else {
         await probeSupabaseHealth(supabase, 2500);
@@ -3271,6 +3280,27 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
 
           await Promise.allSettled(secondaryTasks);
 
+          // Automatic single retry for patient_biometrics if first attempt hit a transient cold-start hiccup
+          if (!isPendingSkip && masterVec && resolvedAngles && !bioWrite.ok) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            bioWrite = await upsertPatientBiometricsCompat(db, {
+              patient_id: patientId,
+              hn: patient.hn,
+              master_embedding: masterVec,
+              angle_embeddings: resolvedAngles,
+              exemplar_embeddings: compactExemplars,
+              ...(patient.geometricRatios ? { geometric_ratios: patient.geometricRatios } : {}),
+              biometric_engine: resolvedBiometricEngine ?? null,
+              model_version: resolvedBiometricEngine ?? null,
+              embedding_dim: masterVec.length,
+              frame_count: framesCaptured,
+              frames_captured: framesCaptured,
+              quality_score: qualityScore,
+              avatar_url: storedFaceImageUrl ?? null,
+              updated_at: enrolledAtIso,
+            });
+          }
+
           if (!patWrite.ok) {
             return {
               error: { message: patWrite.errorMessage || 'patients_insert_failed' },
@@ -3285,7 +3315,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           }
           return { error: null, persisted: true };
         },
-        7500,
+        9500,
         'biometric_enroll',
         runWaitUntil,
       );
@@ -3440,16 +3470,109 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     }
 
     if ((pathname === '/api/biometrics/index' || pathname === '/api/biometrics') && method === 'GET') {
-      if (
-        supabase &&
-        !isSupabaseCircuitOpen(supabase) &&
-        (forceSupabaseProbe ||
-          lastLiveBioHydratedAt === 0 ||
-          Date.now() - lastLiveBioHydratedAt >= LIVE_BIO_REFRESH_MS)
-      ) {
-        const liveIdxSync = await hydrateBiometricsLiveFromSupabase(supabase, state, 4500);
-        if (liveIdxSync.ok) {
-          lastLiveBioHydratedAt = Date.now();
+      let supabaseIndexAuthoritative = !supabase;
+      if (supabase) {
+        const isColdIndex = lastLiveBioHydratedAt === 0 || state.patients.length === 0;
+        const circuitOpen = isSupabaseCircuitOpen(supabase);
+        const shouldRefresh =
+          (!circuitOpen || forceSupabaseProbe) &&
+          (forceSupabaseProbe ||
+            isColdIndex ||
+            Date.now() - lastLiveBioHydratedAt >= LIVE_BIO_REFRESH_MS);
+        if (shouldRefresh) {
+          const syncTimeoutMs = isColdIndex ? 8000 : 4500;
+          let liveIdxSync = await hydrateBiometricsLiveFromSupabase(supabase, state, syncTimeoutMs, {
+            tripCircuitOnTimeout: false,
+            allowCircuitProbe: forceSupabaseProbe,
+          });
+          if (!liveIdxSync.ok && liveIdxSync.errorCode !== 'PERMISSION_DENIED' && isColdIndex && !isSupabaseCircuitOpen(supabase)) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            liveIdxSync = await hydrateBiometricsLiveFromSupabase(supabase, state, 5000, {
+              tripCircuitOnTimeout: false,
+              allowCircuitProbe: forceSupabaseProbe,
+            });
+          }
+          if (liveIdxSync.ok) {
+            lastLiveBioHydratedAt = Date.now();
+            supabaseIndexAuthoritative = true;
+          } else {
+            supabaseIndexAuthoritative = lastLiveBioHydratedAt > 0 && state.patients.length > 0;
+          }
+        } else {
+          supabaseIndexAuthoritative = !circuitOpen && lastLiveBioHydratedAt > 0;
+        }
+
+        // Self-healing flush: retry any in-memory pendingDbFlushAt patients once Supabase is healthy
+        if (supabaseIndexAuthoritative) {
+          const pendingPatients = state.patients.filter(
+            (p) => typeof (p as { pendingDbFlushAt?: number }).pendingDbFlushAt === 'number',
+          );
+          if (pendingPatients.length > 0) {
+            runWaitUntil(
+              Promise.allSettled(
+                pendingPatients.map(async (pp) => {
+                  const dualCols = buildPatientDualWriteColumns(pp, {
+                    updatedAtIso: pp.biometricUpdatedAt ?? new Date().toISOString(),
+                    includeProfileFields: true,
+                  });
+                  const patRes = await writePatientRowWithFramesFallback(
+                    supabase,
+                    'insert',
+                    {
+                      id: pp.id,
+                      hn: pp.hn,
+                      full_name: pp.fullName,
+                      age: pp.age,
+                      phone: pp.phone,
+                      diagnosis: pp.diagnosis,
+                      assigned_pt_id: toSafeUuidOrNull(pp.assignedPtId, state.users),
+                      next_appointment_date: pp.nextAppointmentDate || null,
+                      registration_status: pp.registrationStatus ?? 'active',
+                      face_image_url: pp.faceImageUrl ?? null,
+                      ...dualCols,
+                      history: buildPatientHistoryPayload(pp),
+                      updated_at: new Date().toISOString(),
+                    },
+                    undefined,
+                    false,
+                  );
+                  let bioOk = true;
+                  if (pp.masterEmbedding && pp.masterEmbedding.length >= 128) {
+                    const bRes = await upsertPatientBiometricsCompat(supabase, {
+                      patient_id: pp.id,
+                      hn: pp.hn,
+                      master_embedding: pp.masterEmbedding,
+                      angle_embeddings: pp.angleEmbeddings ?? {
+                        center: pp.masterEmbedding,
+                        left: pp.masterEmbedding,
+                        right: pp.masterEmbedding,
+                        up: pp.masterEmbedding,
+                        down: pp.masterEmbedding,
+                      },
+                      exemplar_embeddings: normalizeCompactExemplars(
+                        pp.exemplarEmbeddings ?? [],
+                        pp.masterEmbedding.length,
+                        9,
+                      ),
+                      ...(pp.geometricRatios ? { geometric_ratios: pp.geometricRatios } : {}),
+                      biometric_engine: pp.biometricEngine ?? 'human-faceres-1024d',
+                      model_version: pp.biometricEngine ?? 'human-faceres-1024d',
+                      embedding_dim: pp.masterEmbedding.length,
+                      frame_count: pp.faceFramesCount ?? 120,
+                      frames_captured: pp.faceFramesCount ?? 120,
+                      quality_score: 0.96,
+                      avatar_url: pp.faceImageUrl ?? null,
+                      updated_at: new Date().toISOString(),
+                    });
+                    bioOk = bRes.ok;
+                  }
+                  if (patRes.ok || bioOk) {
+                    delete (pp as { pendingDbFlushAt?: number }).pendingDbFlushAt;
+                  }
+                }),
+              ),
+            );
+          }
         }
       }
       const todayIdx = new Date().getDay();
@@ -3572,7 +3695,9 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       return jsonResponse({
         index,
         biometrics: index,
-        activePatients,
+        ...(supabaseIndexAuthoritative ? { activePatients } : {}),
+        authoritative: supabaseIndexAuthoritative,
+        syncedAt: new Date().toISOString(),
         deletedIds: state.deleted_patient_ids ?? [],
       });
     }
@@ -3741,7 +3866,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           }
           return { error: null, persisted: true };
         },
-        6000,
+        9500,
         'upsert_biometrics',
         runWaitUntil,
       );
@@ -6449,7 +6574,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           }
           return { error: null, persisted: true };
         },
-        7500,
+        9500,
         'enroll_existing_face',
         runWaitUntil,
       );
