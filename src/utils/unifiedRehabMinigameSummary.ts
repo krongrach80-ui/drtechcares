@@ -997,6 +997,10 @@ export interface PatientProgressSummaryReport {
   weeklyGoalCount: number;
   weeklyGoalMet: boolean;
   avgScore0To6: number | null;
+  /** Unified average score across all performed physio + minigame sessions, always normalized out of 10 (0.0 - 10.0). */
+  avgScoreOutOf10: number | null;
+  /** Number of performed sessions/rounds averaged into `avgScoreOutOf10`. */
+  scoredActivityCount: number;
   avgRomDeg: number | null;
   avgRomDeltaDeg: number | null;
   exerciseBars: ExerciseComparisonBarItem[];
@@ -1040,10 +1044,39 @@ export function shortenThaiExerciseLabel(rawNameTh: string, fallbackCode?: strin
 }
 
 /**
+ * Averages any number of physio assessments (0-6 scale) and minigame rounds (0-100% accuracy)
+ * strictly onto a unified 0.0 - 10.0 scale regardless of how many times the patient exercised.
+ */
+export function computeAverageScoreOutOf10(params: {
+  assessments: readonly Pick<PatientClinicalAssessmentRecord, 'initial_score_0_to_6'>[];
+  minigameSessions?: readonly Pick<NormalizedMinigameSession, 'accuracyPct'>[];
+}): { avgScoreOutOf10: number | null; scoredActivityCount: number } {
+  const scoresOutOf10: number[] = [];
+  for (const rec of params.assessments) {
+    if (typeof rec.initial_score_0_to_6 === 'number' && Number.isFinite(rec.initial_score_0_to_6)) {
+      scoresOutOf10.push(clamp((rec.initial_score_0_to_6 / 6) * 10, 0, 10));
+    }
+  }
+  for (const mg of params.minigameSessions ?? []) {
+    if (typeof mg.accuracyPct === 'number' && Number.isFinite(mg.accuracyPct)) {
+      scoresOutOf10.push(clamp((mg.accuracyPct / 100) * 10, 0, 10));
+    }
+  }
+  if (scoresOutOf10.length === 0) {
+    return { avgScoreOutOf10: null, scoredActivityCount: 0 };
+  }
+  const mean = scoresOutOf10.reduce((sum, s) => sum + s, 0) / scoresOutOf10.length;
+  return {
+    avgScoreOutOf10: round1(clamp(mean, 0, 10)),
+    scoredActivityCount: scoresOutOf10.length,
+  };
+}
+
+/**
  * Builds the complete patient-friendly Weekly & Course Completion Summary Report
  * (matching the clean clinical summary modal: overall progress %, weekly sessions,
- * average 0-6 score, ROM delta vs previous, grouped before-vs-now bar chart per exercise
- * + minigame comparison, and personalized Thai clinical advice).
+ * average out-of-10 score across all sessions, ROM delta vs previous, grouped before-vs-now
+ * bar chart per exercise + minigame comparison, and personalized Thai clinical advice).
  */
 export function buildPatientProgressSummaryReport(params: {
   patientName: string;
@@ -1131,12 +1164,20 @@ export function buildPatientProgressSummaryReport(params: {
     });
   }
 
-  // Average 0-6 score across recent assessments (preferring current week if available)
+  // Average 0-6 score (legacy reference) & unified 0-10 average score across ALL performed rounds
+  // (physio assessments + minigame sessions) so no matter how many times the patient trains, the score is out of 10.
   const recentWeekAssessments = sortedAssessments.filter((rec) => {
     const ts = new Date(rec.assessed_at).getTime();
     return Number.isFinite(ts) && ts >= weekStartMs;
   });
   const scorePool = recentWeekAssessments.length > 0 ? recentWeekAssessments : sortedAssessments;
+  const recentWeekMinigames = unifiedSummary.minigame.sessions.filter((mg) => {
+    const ts = new Date(mg.playedAt).getTime();
+    return Number.isFinite(ts) && ts >= weekStartMs;
+  });
+  const minigameScorePool =
+    recentWeekMinigames.length > 0 ? recentWeekMinigames : unifiedSummary.minigame.sessions;
+
   const avgScore0To6 =
     scorePool.length > 0
       ? round1(
@@ -1145,6 +1186,11 @@ export function buildPatientProgressSummaryReport(params: {
       : unifiedSummary.minigame.latestSession
         ? unifiedSummary.minigame.latestSession.score0To6Equivalent
         : null;
+
+  const { avgScoreOutOf10, scoredActivityCount } = computeAverageScoreOutOf10({
+    assessments: scorePool,
+    minigameSessions: minigameScorePool,
+  });
 
   const avgRomDeg =
     exerciseBars.length > 0
@@ -1249,7 +1295,9 @@ export function buildPatientProgressSummaryReport(params: {
   }
 
   const recommendationTh = parts.join(' ');
-  const voiceSummaryTh = `สรุปผลการฝึกของคุณ${patientName} ความคืบหน้าภาพรวม ${overallProgressPct} เปอร์เซ็นต์ ${unifiedSummary.overall.verdict.headlineTh} ${recommendationTh}`;
+  const voiceScorePart =
+    avgScoreOutOf10 !== null ? ` คะแนนประเมินเฉลี่ย ${avgScoreOutOf10.toFixed(1)} เต็ม 10 คะแนน` : '';
+  const voiceSummaryTh = `สรุปผลการฝึกของคุณ${patientName} ความคืบหน้าภาพรวม ${overallProgressPct} เปอร์เซ็นต์${voiceScorePart} ${unifiedSummary.overall.verdict.headlineTh} ${recommendationTh}`;
 
   return {
     patientName,
@@ -1261,6 +1309,8 @@ export function buildPatientProgressSummaryReport(params: {
     weeklyGoalCount,
     weeklyGoalMet,
     avgScore0To6,
+    avgScoreOutOf10,
+    scoredActivityCount,
     avgRomDeg,
     avgRomDeltaDeg,
     exerciseBars: exerciseBars.slice(0, 6),

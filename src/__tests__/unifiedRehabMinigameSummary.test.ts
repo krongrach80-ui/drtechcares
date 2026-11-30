@@ -18,6 +18,7 @@ import {
   buildPatientMinigameSummary,
   buildPatientProgressSummaryReport,
   buildUnifiedRehabMinigameSummary,
+  computeAverageScoreOutOf10,
   evaluateMinigameRoundVerdict,
   isMinigameRehabSession,
   shortenThaiExerciseLabel,
@@ -589,6 +590,9 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     expect(report.minigameComparison.played).toBe(true);
     expect(report.minigameComparison.deltaAccuracyPct).toBe(20);
     expect(report.overallVerdict.code).toBe('IMPROVED');
+    // 2 recent week physio assessments (6/6 = 10 each) + 1 recent minigame (9/10 = 9) => (10+10+9)/3 = 9.7 / 10
+    expect(report.avgScoreOutOf10).toBe(9.7);
+    expect(report.scoredActivityCount).toBe(3);
 
     const html = renderToStaticMarkup(
       React.createElement(PatientProgressSummaryModal, {
@@ -599,17 +603,47 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     );
 
     expect(html).toContain('data-testid="patient-progress-summary-modal"');
+    expect(html).toContain('max-w-4xl');
     expect(html).toContain('data-testid="summary-comparison-bar-chart"');
     expect(html).toContain('data-testid="summary-bar-ELDERLY_SHOULDER_FLEXION"');
     expect(html).toContain('data-testid="summary-bar-MINIGAME_COGNITIVE"');
     expect(html).toContain('ความคืบหน้าภาพรวม');
     expect(html).toContain('จำนวนครั้งที่ฝึก:');
     expect(html).toContain('คะแนนการประเมินเฉลี่ย:');
+    expect(html).toContain('9.7 / 10 คะแนน');
+    expect(html).toContain('เฉลี่ยจาก 3 ครั้ง');
+    expect(html).not.toContain('/ 6 คะแนน');
     expect(html).toContain('องศาการเคลื่อนไหว (ROM) เฉลี่ย:');
     expect(html).toContain('เพิ่มขึ้น +15.5° เทียบกับครั้งก่อน');
     expect(html).toContain('พิมพ์สรุป');
     expect(html).toContain('ปิดหน้าต่าง');
     expect(EMOJI_RE.test(html)).toBe(false);
+  });
+
+  it('always averages scores strictly out of 10 regardless of session count (1, 3, or 15 activities)', () => {
+    // 1 session: 3/6 -> 5.0 / 10
+    const one = computeAverageScoreOutOf10({
+      assessments: [{ initial_score_0_to_6: 3 }],
+    });
+    expect(one).toEqual({ avgScoreOutOf10: 5, scoredActivityCount: 1 });
+
+    // 3 mixed sessions (6/6 = 10, 6/6 = 10, minigame 20% = 2) -> 22/3 = 7.3 / 10
+    const three = computeAverageScoreOutOf10({
+      assessments: [{ initial_score_0_to_6: 6 }, { initial_score_0_to_6: 6 }],
+      minigameSessions: [{ accuracyPct: 20 }],
+    });
+    expect(three).toEqual({ avgScoreOutOf10: 7.3, scoredActivityCount: 3 });
+
+    // 15 sessions (10 physio at 6/6 + 5 minigame at 100%) -> capped strictly at 10.0 / 10
+    const fifteen = computeAverageScoreOutOf10({
+      assessments: Array.from({ length: 10 }, () => ({ initial_score_0_to_6: 6 })),
+      minigameSessions: Array.from({ length: 5 }, () => ({ accuracyPct: 100 })),
+    });
+    expect(fifteen).toEqual({ avgScoreOutOf10: 10, scoredActivityCount: 15 });
+
+    // 0 sessions -> null
+    const none = computeAverageScoreOutOf10({ assessments: [], minigameSessions: [] });
+    expect(none).toEqual({ avgScoreOutOf10: null, scoredActivityCount: 0 });
   });
 });
 
