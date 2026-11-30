@@ -15,6 +15,7 @@ import {
   getElderlyMusclePowerSpec,
   PATIENT_MAX_AGE,
   PATIENT_MIN_AGE,
+  QUICK_SURGICAL_HISTORY_PRESETS,
   resolveGenderForPrefix,
   resolvePrefixForGender,
   splitThaiFullName,
@@ -162,7 +163,7 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(deriveElderlyMusclePowerLevelFromRom(180)).toBe(5);
   });
 
-  it('renders all-ages (1-120) Step 1 enrollment modal with all Thai prefixes, 5-level 180° muscle scale, Chief Complaint, Diagnosis, Surgery History, and AI Arm ROM button', () => {
+  it('renders streamlined all-ages (1-120) Step 1 enrollment modal without sections 2 & 3, and hides surgical options until checked', () => {
     const mockUser: UserAccount = {
       id: 'staff-1',
       username: 'admin',
@@ -211,37 +212,33 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(html).toContain('data-testid="enroll-gender-bar"');
     expect(html).toContain('data-testid="enroll-dob-picker"');
     expect(html).toContain('data-testid="enroll-composed-name-preview"');
-    // Chief Complaint (CC) form without VAS pain score
-    expect(html).toContain('data-testid="enroll-chief-complaint-card"');
-    expect(html).toContain('data-testid="enroll-chief-complaint-input"');
-    expect(html).toContain('data-testid="enroll-cc-duration-input"');
+
+    // Sections 2 (Chief Complaint / Diagnosis) & 3 (5-level Muscle Power & AI Arm ROM) removed cleanly
+    expect(html).not.toContain('data-testid="enroll-chief-complaint-card"');
+    expect(html).not.toContain('data-testid="enroll-chief-complaint-input"');
     expect(html).not.toContain('data-testid="enroll-cc-pain-scale"');
-    expect(html).not.toContain('ระดับความปวดแรกรับ');
-    expect(html).toContain('Chief Complaint (CC)');
-    // Dedicated Diagnosis & Surgical History fields
-    expect(html).toContain('data-testid="enroll-diagnosis-input"');
-    expect(html).toContain('การวินิจฉัยโรค (Diagnosis)');
-    expect(html).toContain('data-testid="enroll-surgical-history-section"');
-    expect(html).toContain('data-testid="enroll-surgical-history-input"');
-    expect(html).toContain('ประวัติการผ่าตัด (Surgical History)');
-    // 5-Level Muscle Power scale with level 5 = 180 deg
-    expect(html).toContain('data-testid="enroll-muscle-power-scale"');
-    expect(html).toContain('data-testid="enroll-muscle-level-1"');
-    expect(html).toContain('data-testid="enroll-muscle-level-5"');
-    expect(html).not.toContain('data-testid="enroll-muscle-level-6"');
-    expect(html).toContain('180°');
-    // Live AI Arm ROM measurement button
-    expect(html).toContain('data-testid="enroll-arm-rom-panel"');
-    expect(html).toContain('data-testid="enroll-arm-rom-input"');
-    expect(html).toContain('data-testid="enroll-measure-arm-rom-btn"');
-    expect(html).toContain('วัดองศาแขน (กล้อง AI)');
-    // Elderly care & history taking
-    expect(html).toContain('ข้อไหล่และแขนผู้สูงอายุ');
-    expect(html).toContain('ผู้สูงอายุทั่วไป');
-    expect(html).toContain('ผู้สูงอายุข้อเสื่อม');
+    expect(html).not.toContain('data-testid="enroll-diagnosis-input"');
+    expect(html).not.toContain('data-testid="enroll-muscle-power-scale"');
+    expect(html).not.toContain('data-testid="enroll-arm-rom-panel"');
+    expect(html).not.toContain('data-testid="enroll-measure-arm-rom-btn"');
+
+    // History-taking card includes conditional surgical history checkbox/toggle:
+    // by default (ไม่มีประวัติผ่าตัด), NO surgery options or text input are shown!
     expect(html).toContain('data-testid="enroll-history-taking-card"');
     expect(html).toContain('data-testid="enroll-history-taking-input"');
-    expect(html).toContain('ซักประวัติผู้สูงอายุ');
+    expect(html).toContain('ซักประวัติผู้ป่วยเพิ่มเติม');
+    expect(html).toContain('data-testid="enroll-surgical-history-section"');
+    expect(html).toContain('data-testid="enroll-surgery-checkbox"');
+    expect(html).toContain('data-testid="enroll-surgery-none-btn"');
+    expect(html).toContain('data-testid="enroll-surgery-yes-btn"');
+    expect(html).not.toContain('data-testid="enroll-surgery-details-box"');
+    expect(html).not.toContain('data-testid="enroll-surgical-history-input"');
+
+    // Joint replacement & surgical options available when checked
+    expect(QUICK_SURGICAL_HISTORY_PRESETS).toContain('เปลี่ยนข้อเข่าเทียม');
+    expect(QUICK_SURGICAL_HISTORY_PRESETS).toContain('เปลี่ยนข้อสะโพกเทียม');
+    expect(QUICK_SURGICAL_HISTORY_PRESETS).toContain('เปลี่ยนข้อไหล่เทียม');
+
     expect(html).not.toContain('กำลังกล้ามเนื้อ มหิดล');
     expect(html).not.toContain('Grade 3/6');
     expect(html).not.toContain('NEW PLAYER PROFILE');
@@ -264,6 +261,7 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     );
     expect(modalSrc).not.toContain('ELDERLY_MIN_AGE');
     expect(modalSrc).not.toContain('enroll-cc-pain-scale');
+    expect(modalSrc).toContain('{hasSurgicalHistory && (');
     expect(rehabUiSrc).not.toContain('Math.min(selectedExercise.target_rom_deg, safeLimit');
     expect(kioskSocketSrc).not.toContain('Math.min(rx.target_rom_deg, pOverride.max_safe_rom_deg)');
     expect(

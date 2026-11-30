@@ -32,7 +32,6 @@ import {
 } from './ExerciseSideSelector';
 import { upsertPatientStaffUserInSupabase } from '../utils/unifyPatientDirectory';
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
   BadgeCheck,
@@ -42,21 +41,17 @@ import {
   CheckCircle2,
   ClipboardList,
   Dumbbell,
-  FileText,
   HeartPulse,
   KeyRound,
   Plus,
   RefreshCw,
-  Ruler,
   Scissors,
   ShieldCheck,
   Sparkles,
-  Stethoscope,
   UserPlus,
   X,
 } from 'lucide-react';
 import FaceID120Scanner, { type FaceID120Result } from './FaceID120Scanner';
-import { ClinicalRomLiveMeasureModal } from './ClinicalRomLiveMeasureModal';
 import { syncPatientBiometricEverywhere } from '../lib/biometricEngine';
 import { playGameSfx } from '../lib/gameUiSfx';
 import { normalizePatientRecord } from '../lib/patientHydration';
@@ -65,15 +60,9 @@ import { calculateExactAgeFromIso } from '../utils/gameDatePickerHelpers';
 import {
   composeThaiFullName,
   computeEnrollmentReadiness,
-  deriveElderlyMusclePowerLevelFromRom,
-  ELDERLY_MUSCLE_POWER_5_LEVELS,
-  getElderlyMusclePowerSpec,
   PATIENT_GENDER_OPTIONS,
   PATIENT_MAX_AGE,
   PATIENT_MIN_AGE,
-  QUICK_CC_DURATION_PRESETS,
-  QUICK_CHIEF_COMPLAINT_PRESETS,
-  QUICK_CLINICAL_DIAGNOSIS_PRESETS,
   QUICK_EMERGENCY_RELATION_PRESETS,
   QUICK_SURGICAL_HISTORY_PRESETS,
   resolveGenderForPrefix,
@@ -263,26 +252,15 @@ export function StaffAssistedEnrollmentModal({
     currentUser.role === 'pt' ? currentUser.id : ptList[0]?.id ?? '',
   );
 
-  // Section 2: Chief Complaint (CC), Diagnosis (Dx), Surgical History
-  const [chiefComplaint, setChiefComplaint] = useState('');
-  const [chiefComplaintDuration, setChiefComplaintDuration] = useState('');
-  const [clinicalDiagnosis, setClinicalDiagnosis] = useState('');
+  // Section 2: History-Taking & Conditional Surgical History (ซักประวัติ & ประวัติการผ่าตัด)
   const [hasSurgicalHistory, setHasSurgicalHistory] = useState<boolean>(false);
+  const [selectedSurgeries, setSelectedSurgeries] = useState<string[]>([]);
   const [surgicalHistory, setSurgicalHistory] = useState('');
   const [pinCode, setPinCode] = useState('1234');
 
-  // Section 3: Elderly 5-Level Muscle Power (Lv.1-5, Max 180 deg) & Arm ROM Measurement
-  const [targetJoint, setTargetJoint] = useState(DEFAULT_ELDERLY_TARGET_JOINT);
-  const [careGroup, setCareGroup] = useState<ElderlyCareGroup>('ELDERLY_GENERAL');
-  const [musclePowerLevel, setMusclePowerLevel] = useState<ElderlyMusclePowerLevel>(DEFAULT_ELDERLY_MOTOR_SCORE);
-  const [armMeasureSide, setArmMeasureSide] = useState<'LEFT' | 'RIGHT' | 'BOTH'>(DEFAULT_ELDERLY_SIDE);
-  const [measuredArmRomDeg, setMeasuredArmRomDeg] = useState<number>(
-    getElderlyMusclePowerSpec(DEFAULT_ELDERLY_MOTOR_SCORE).maxRomDeg,
-  );
-  const [armRomMeasuredByAi, setArmRomMeasuredByAi] = useState<boolean>(false);
-  const [armRomMeasureModalOpen, setArmRomMeasureModalOpen] = useState<boolean>(false);
+  const targetJoint = DEFAULT_ELDERLY_TARGET_JOINT;
+  const careGroup: ElderlyCareGroup = 'ELDERLY_GENERAL';
 
-  // Section 4: History-Taking (ซักประวัติผู้สูงอายุ)
   const [historyTaking, setHistoryTaking] = useState('');
   const [contraindications, setContraindications] = useState('');
   const [underlyingDiseases, setUnderlyingDiseases] = useState('');
@@ -378,18 +356,9 @@ export function StaffAssistedEnrollmentModal({
       setAge(65);
       setGender('ชาย');
       setPhone('');
-      setTargetJoint(DEFAULT_ELDERLY_TARGET_JOINT);
-      setCareGroup('ELDERLY_GENERAL');
-      setChiefComplaint('');
-      setChiefComplaintDuration('');
-      setClinicalDiagnosis('');
       setHasSurgicalHistory(false);
+      setSelectedSurgeries([]);
       setSurgicalHistory('');
-      setMusclePowerLevel(DEFAULT_ELDERLY_MOTOR_SCORE);
-      setArmMeasureSide(DEFAULT_ELDERLY_SIDE);
-      setMeasuredArmRomDeg(getElderlyMusclePowerSpec(DEFAULT_ELDERLY_MOTOR_SCORE).maxRomDeg);
-      setArmRomMeasuredByAi(false);
-      setArmRomMeasureModalOpen(false);
       setHistoryTaking('');
       setContraindications('');
       setUnderlyingDiseases('');
@@ -420,10 +389,15 @@ export function StaffAssistedEnrollmentModal({
     [selectedSideByBaseCode],
   );
 
-  const activeMusclePowerSpec = useMemo(
-    () => getElderlyMusclePowerSpec(musclePowerLevel),
-    [musclePowerLevel],
-  );
+  const combinedSurgicalSummary = useMemo(() => {
+    if (!hasSurgicalHistory) return '';
+    const parts = [...selectedSurgeries];
+    const extra = surgicalHistory.trim();
+    if (extra && !parts.includes(extra)) {
+      parts.push(extra);
+    }
+    return parts.join(', ');
+  }, [hasSurgicalHistory, selectedSurgeries, surgicalHistory]);
 
   const enrollmentReadiness = useMemo(
     () =>
@@ -434,8 +408,7 @@ export function StaffAssistedEnrollmentModal({
         birthDate,
         age,
         phone,
-        clinicalDiagnosis:
-          clinicalDiagnosis.trim() || chiefComplaint.trim() || historyTaking,
+        clinicalDiagnosis: combinedSurgicalSummary || historyTaking,
         emergencyName,
         pdpaAccepted,
       }),
@@ -446,8 +419,7 @@ export function StaffAssistedEnrollmentModal({
       birthDate,
       age,
       phone,
-      clinicalDiagnosis,
-      chiefComplaint,
+      combinedSurgicalSummary,
       historyTaking,
       emergencyName,
       pdpaAccepted,
@@ -534,18 +506,9 @@ export function StaffAssistedEnrollmentModal({
     setAge(65);
     setGender('ชาย');
     setPhone('');
-    setTargetJoint(DEFAULT_ELDERLY_TARGET_JOINT);
-    setCareGroup('ELDERLY_GENERAL');
-    setChiefComplaint('');
-    setChiefComplaintDuration('');
-    setClinicalDiagnosis('');
     setHasSurgicalHistory(false);
+    setSelectedSurgeries([]);
     setSurgicalHistory('');
-    setMusclePowerLevel(DEFAULT_ELDERLY_MOTOR_SCORE);
-    setArmMeasureSide(DEFAULT_ELDERLY_SIDE);
-    setMeasuredArmRomDeg(getElderlyMusclePowerSpec(DEFAULT_ELDERLY_MOTOR_SCORE).maxRomDeg);
-    setArmRomMeasuredByAi(false);
-    setArmRomMeasureModalOpen(false);
     setHistoryTaking('');
     setContraindications('');
     setUnderlyingDiseases('');
@@ -900,17 +863,13 @@ export function StaffAssistedEnrollmentModal({
       }
 
       const cleanedDiagnosis =
-        clinicalDiagnosis.trim() ||
-        chiefComplaint.trim() ||
+        (hasSurgicalHistory && combinedSurgicalSummary
+          ? `ประวัติผ่าตัด: ${combinedSurgicalSummary}`
+          : '') ||
+        historyTaking.trim() ||
         `${targetJoint}${underlyingDiseases.trim() ? ` | โรคประจำตัว: ${underlyingDiseases.trim()}` : ''}`;
 
-      const safeArmRom = Math.max(
-        30,
-        Math.min(
-          DEFAULT_ELDERLY_MAX_SAFE_ROM_DEG,
-          Math.round(measuredArmRomDeg || activeMusclePowerSpec.maxRomDeg),
-        ),
-      );
+      const safeArmRom = DEFAULT_ELDERLY_MAX_SAFE_ROM_DEG;
 
       const effectiveNextAppointmentDate =
         customSchedules.length > 0
@@ -930,8 +889,8 @@ export function StaffAssistedEnrollmentModal({
         phone: phone.trim(),
         diagnosis: cleanedDiagnosis,
         careGroup,
-        affectedSide: armMeasureSide,
-        motorAssessmentScore: musclePowerLevel,
+        affectedSide: DEFAULT_ELDERLY_SIDE,
+        motorAssessmentScore: DEFAULT_ELDERLY_MOTOR_SCORE,
         adlDressingScore: DEFAULT_ELDERLY_ADL_SCORE,
         maxSafeRomDeg: safeArmRom,
         assignedPtId: assignedPtId || undefined,
@@ -1032,27 +991,13 @@ export function StaffAssistedEnrollmentModal({
         (enrolled.rehabSchedules ?? customSchedules).map((s) => s.exerciseId).filter(Boolean),
       ).size;
 
-      const sideLabelTh =
-        armMeasureSide === 'LEFT'
-          ? 'แขนซ้าย'
-          : armMeasureSide === 'RIGHT'
-            ? 'แขนขวา'
-            : 'ทั้ง 2 ข้าง';
-
       const structuredSummary = [
-        `[เปิดเวชระเบียนผู้สูงอายุ Staff-Assisted Elderly Care] ข้อต่อเป้าหมาย: ${targetJoint}`,
-        `กลุ่มผู้สูงอายุ: ${careGroup}`,
+        `[เปิดเวชระเบียนผู้ป่วย Staff-Assisted Care] ข้อต่อเป้าหมาย: ${targetJoint}`,
         `เพศกำเนิด: ${gender}${birthDate ? ` | วันเกิด: ${birthDate}` : ''} | อายุ ${normalizedAge} ปี`,
-        chiefComplaint.trim()
-          ? `Chief Complaint (อาการสำคัญ): ${chiefComplaint.trim()}${chiefComplaintDuration.trim() ? ` | ระยะเวลา: ${chiefComplaintDuration.trim()}` : ''}`
-          : '',
-        clinicalDiagnosis.trim() ? `การวินิจฉัยโรค (Diagnosis): ${clinicalDiagnosis.trim()}` : '',
-        hasSurgicalHistory || surgicalHistory.trim()
-          ? `ประวัติการผ่าตัด (Surgical History): มีประวัติผ่าตัด — ${surgicalHistory.trim() || 'ระบุเพิ่มเติมภายหลัง'}`
+        hasSurgicalHistory
+          ? `ประวัติการผ่าตัด (Surgical History): มีประวัติผ่าตัด — ${combinedSurgicalSummary || 'ระบุเพิ่มเติมภายหลัง'}`
           : 'ประวัติการผ่าตัด (Surgical History): ไม่มีประวัติผ่าตัด',
-        `กำลังกล้ามเนื้อผู้สูงอายุ (5 ระดับ): ระดับ ${musclePowerLevel}/5 (${activeMusclePowerSpec.shortTitleTh} • เกณฑ์สูงสุด ${activeMusclePowerSpec.maxRomDeg}° / เต็ม 180°)` ,
-        `องศาแขนแรกรับ (Arm ROM): ${safeArmRom}° / 180° (${sideLabelTh} • ${armRomMeasuredByAi ? 'วัดจริงด้วยกล้อง AI' : 'ตั้งค่าแรกรับ'})`,
-        historyTaking.trim() ? `ซักประวัติผู้สูงอายุ: ${historyTaking.trim()}` : '',
+        historyTaking.trim() ? `ซักประวัติผู้ป่วยเพิ่มเติม: ${historyTaking.trim()}` : '',
         underlyingDiseases.trim() ? `โรคประจำตัว: ${underlyingDiseases.trim()}` : '',
         allergies.trim() ? `ประวัติแพ้ยา / แพ้อาหาร: ${allergies.trim()}` : '',
         contraindications.trim() ? `ข้อห้าม / ข้อควรระวัง: ${contraindications.trim()}` : '',
@@ -1140,8 +1085,8 @@ export function StaffAssistedEnrollmentModal({
               <div className="min-w-0 flex flex-wrap items-center gap-2.5">
                 <h2 className="text-lg sm:text-xl font-black tracking-tight text-white shrink-0">
                   {isExistingPatientMode
-                    ? `สแกนหน้าผู้สูงอายุ: ${targetPatient?.fullName}`
-                    : 'ลงทะเบียนผู้สูงอายุใหม่'}
+                    ? `สแกนหน้าผู้ป่วย: ${targetPatient?.fullName}`
+                    : 'ลงทะเบียนผู้ป่วยใหม่'}
                 </h2>
                 {!isExistingPatientMode && step === 1 && (
                   <div
@@ -1160,7 +1105,7 @@ export function StaffAssistedEnrollmentModal({
                     </span>
                     <span className="text-white/50">•</span>
                     <span className="shrink-0 text-sky-100">
-                      {gender} {age > 0 ? `${age} ปี` : ''} • ระดับ {musclePowerLevel}/5 ({measuredArmRomDeg}°)
+                      {gender} {age > 0 ? `${age} ปี` : ''}
                     </span>
                   </div>
                 )}
@@ -1739,516 +1684,149 @@ export function StaffAssistedEnrollmentModal({
                 </div>
               </div>
 
-              {/* Card 2: Chief Complaint (CC), Diagnosis (Dx), Surgical History */}
-              <div
-                data-testid="enroll-chief-complaint-card"
-                className="rounded-2xl border-2 border-sky-200/90 bg-gradient-to-br from-sky-50/40 via-white to-emerald-50/25 p-4 shadow-2xs space-y-3.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#0F4C81] text-sm font-black text-white">
-                      2
-                    </span>
-                    <FileText className="h-5 w-5 text-[#0F4C81]" />
-                    <span className="text-base font-black text-slate-900">
-                      Chief Complaint (CC) • การวินิจฉัย • ประวัติการผ่าตัด
-                    </span>
-                  </div>
-                  <span className="rounded-full border border-sky-200 bg-white px-3 py-0.5 text-xs font-extrabold text-[#0F4C81]">
-                    แบบคัดกรองแรกรับผู้สูงอายุ
-                  </span>
-                </div>
-
-                {/* 2A. Chief Complaint (CC) — Full Elderly Block */}
-                <div className="rounded-xl border border-sky-200/80 bg-white p-3.5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="enroll-chief-complaint-input"
-                      className="text-sm font-black text-[#0F4C81]"
-                    >
-                      Chief Complaint (CC) — อาการสำคัญที่มาพบแพทย์ / นักกายภาพ
-                    </label>
-                    <span className="rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[11px] font-extrabold text-sky-800">
-                      CC • ระยะเวลาที่มีอาการ
-                    </span>
-                  </div>
-
-                  <input
-                    id="enroll-chief-complaint-input"
-                    data-testid="enroll-chief-complaint-input"
-                    value={chiefComplaint}
-                    onChange={(e) => setChiefComplaint(e.target.value)}
-                    placeholder="เช่น ยกแขนขวาไม่สุด ปวดหัวไหล่เวลาใส่เสื้อหรือหวีผม เป็นมาประมาณ 2 เดือน"
-                    className="h-11 w-full rounded-xl border-2 border-slate-200 bg-slate-50/60 px-3.5 text-sm sm:text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:border-[#0F4C81] focus:bg-white focus:outline-none"
-                  />
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {QUICK_CHIEF_COMPLAINT_PRESETS.map((preset) => {
-                      const active = chiefComplaint === preset;
-                      return (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => {
-                            playGameSfx('tap');
-                            setChiefComplaint(preset);
-                          }}
-                          className={`rounded-full border px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                            active
-                              ? 'border-[#0F4C81] bg-[#0F4C81] text-white'
-                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-sky-50'
-                          }`}
-                        >
-                          {preset}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Duration / Onset */}
-                  <div className="pt-1 border-t border-slate-100 space-y-1.5">
-                    <label
-                      htmlFor="enroll-cc-duration-input"
-                      className="block text-xs font-extrabold text-slate-700"
-                    >
-                      ระยะเวลาที่มีอาการ (Duration / Onset)
-                    </label>
-                    <input
-                      id="enroll-cc-duration-input"
-                      data-testid="enroll-cc-duration-input"
-                      value={chiefComplaintDuration}
-                      onChange={(e) => setChiefComplaintDuration(e.target.value)}
-                      placeholder="เช่น 2 สัปดาห์, 3 เดือน"
-                      className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 focus:border-[#0F4C81] focus:bg-white focus:outline-none"
-                    />
-                    <div className="flex flex-wrap gap-1">
-                      {QUICK_CC_DURATION_PRESETS.map((dur) => (
-                        <button
-                          key={dur}
-                          type="button"
-                          onClick={() => {
-                            playGameSfx('tap');
-                            setChiefComplaintDuration(dur);
-                          }}
-                          className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
-                            chiefComplaintDuration === dur
-                              ? 'border-sky-600 bg-sky-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50'
-                          }`}
-                        >
-                          {dur}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2B. Diagnosis (การวินิจฉัยโรค) & 2C. Surgical History (ประวัติการผ่าตัด) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                  {/* Diagnosis */}
-                  <div className="rounded-xl border border-emerald-200/80 bg-white p-3.5 space-y-2">
-                    <label
-                      htmlFor="enroll-diagnosis-input"
-                      className="flex items-center gap-1.5 text-sm font-black text-emerald-900"
-                    >
-                      <Stethoscope className="h-4 w-4 text-emerald-600 shrink-0" />
-                      <span>การวินิจฉัยโรค (Diagnosis)</span>
-                    </label>
-                    <input
-                      id="enroll-diagnosis-input"
-                      data-testid="enroll-diagnosis-input"
-                      value={clinicalDiagnosis}
-                      onChange={(e) => setClinicalDiagnosis(e.target.value)}
-                      placeholder="เช่น ข้อไหล่ติดผู้สูงอายุ (Frozen Shoulder), เอ็นไหล่อักเสบ"
-                      className="h-11 w-full rounded-xl border-2 border-slate-200 bg-slate-50/60 px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none"
-                    />
-                    <div className="flex flex-wrap gap-1.5">
-                      {QUICK_CLINICAL_DIAGNOSIS_PRESETS.map((preset) => {
-                        const active = clinicalDiagnosis === preset;
-                        return (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => {
-                              playGameSfx('tap');
-                              setClinicalDiagnosis(preset);
-                            }}
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition cursor-pointer ${
-                              active
-                                ? 'border-emerald-600 bg-emerald-600 text-white'
-                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50'
-                            }`}
-                          >
-                            {preset}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Surgical History */}
-                  <div
-                    data-testid="enroll-surgical-history-section"
-                    className="rounded-xl border border-amber-200/90 bg-white p-3.5 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label
-                        htmlFor="enroll-surgical-history-input"
-                        className="flex items-center gap-1.5 text-sm font-black text-amber-950"
-                      >
-                        <Scissors className="h-4 w-4 text-amber-600 shrink-0" />
-                        <span>ประวัติการผ่าตัด (Surgical History)</span>
-                      </label>
-                      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-black">
-                        <button
-                          type="button"
-                          data-testid="enroll-surgery-none-btn"
-                          onClick={() => {
-                            playGameSfx('tap');
-                            setHasSurgicalHistory(false);
-                            setSurgicalHistory('');
-                          }}
-                          className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
-                            !hasSurgicalHistory
-                              ? 'bg-emerald-600 text-white shadow-2xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          ไม่มีประวัติผ่าตัด
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="enroll-surgery-yes-btn"
-                          onClick={() => {
-                            playGameSfx('tap');
-                            setHasSurgicalHistory(true);
-                          }}
-                          className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
-                            hasSurgicalHistory
-                              ? 'bg-amber-600 text-white shadow-2xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          มีประวัติผ่าตัด
-                        </button>
-                      </div>
-                    </div>
-
-                    <input
-                      id="enroll-surgical-history-input"
-                      data-testid="enroll-surgical-history-input"
-                      value={surgicalHistory}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setSurgicalHistory(val);
-                        setHasSurgicalHistory(val.trim().length > 0);
-                      }}
-                      placeholder={
-                        hasSurgicalHistory
-                          ? 'ระบุอวัยวะ ข้างที่ผ่าตัด และปี พ.ศ. เช่น ผ่าตัดซ่อมเอ็นไหล่ขวา ปี 2567'
-                          : 'ไม่มีประวัติการผ่าตัด (พิมพ์หรือแตะรายการด้านล่างหากเคยผ่าตัด)'
-                      }
-                      className={`h-11 w-full rounded-xl border-2 px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none ${
-                        hasSurgicalHistory
-                          ? 'border-amber-300 bg-amber-50/40 focus:border-amber-500'
-                          : 'border-slate-200 bg-slate-50/60 focus:border-amber-500'
-                      }`}
-                    />
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {QUICK_SURGICAL_HISTORY_PRESETS.map((item) => {
-                        const active = surgicalHistory.includes(item);
-                        return (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() => {
-                              playGameSfx('tap');
-                              setHasSurgicalHistory(true);
-                              setSurgicalHistory((prev) => {
-                                const trimmed = prev.trim();
-                                if (!trimmed) return item;
-                                if (trimmed.includes(item)) return trimmed;
-                                return `${trimmed}, ${item}`;
-                              });
-                            }}
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition cursor-pointer ${
-                              active
-                                ? 'border-amber-600 bg-amber-600 text-white'
-                                : 'border-amber-200 bg-amber-50/50 text-amber-900 hover:bg-amber-100'
-                            }`}
-                          >
-                            + {item}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 3: Elderly 5-Level Muscle Power (Lv.1-5, Top Level = 180 deg) & Arm ROM Measurement */}
-              <div className="rounded-2xl border-2 border-emerald-200/90 bg-white p-4 shadow-2xs space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-sm font-black text-white">
-                      3
-                    </span>
-                    <Activity className="h-5 w-5 text-emerald-700" />
-                    <span className="text-base font-black text-slate-900">
-                      กำลังกล้ามเนื้อผู้สูงอายุ (5 ระดับ • สูงสุด 180°) &amp; วัดองศาแขน
-                    </span>
-                  </div>
-                  <span
-                    data-testid="enroll-muscle-summary-pill"
-                    className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-0.5 text-xs font-black text-emerald-900 tabular-nums"
-                  >
-                    ระดับ {musclePowerLevel}/5 • {measuredArmRomDeg}° / 180°
-                  </span>
-                </div>
-
-                {/* Target Joint & Elderly Care Group */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-extrabold text-slate-700 mb-1">
-                      ข้อต่อเป้าหมาย <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      value={targetJoint}
-                      onChange={(e) => {
-                        playGameSfx('tap');
-                        setTargetJoint(e.target.value);
-                      }}
-                      className="h-11 w-full rounded-xl border-2 border-slate-200 bg-slate-50/70 px-3 text-sm sm:text-base font-bold text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none"
-                    >
-                      <option value="ข้อไหล่และแขนผู้สูงอายุ">ข้อไหล่และแขนผู้สูงอายุ</option>
-                      <option value="คอ บ่า และแขน สธ. ผู้สูงอายุ">
-                        คอ บ่า และแขน สธ. ผู้สูงอายุ
-                      </option>
-                      <option value="ข้อไหล่">ข้อไหล่</option>
-                      <option value="ข้อศอกและแขน">ข้อศอกและแขน</option>
-                      <option value="ข้อมือและนิ้วมือ">ข้อมือและนิ้วมือ</option>
-                      <option value="กล้ามเนื้อคอและบ่า สธ.">กล้ามเนื้อคอและบ่า สธ.</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-extrabold text-slate-700 mb-1">
-                      กลุ่มการดูแลผู้สูงอายุ
-                    </label>
-                    <select
-                      value={careGroup}
-                      onChange={(e) => {
-                        playGameSfx('tap');
-                        setCareGroup(e.target.value as ElderlyCareGroup);
-                      }}
-                      className="h-11 w-full rounded-xl border-2 border-slate-200 bg-slate-50/70 px-3 text-sm sm:text-base font-bold text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none"
-                    >
-                      <option value="ELDERLY_GENERAL">ผู้สูงอายุทั่วไป (ส่งเสริมสุขภาพ สธ.)</option>
-                      <option value="ORTHOPEDIC">ผู้สูงอายุข้อเสื่อม / ไหล่ติด</option>
-                      <option value="NEURO">ผู้สูงอายุฝึกการทรงตัวและเคลื่อนไหว</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* 5-Level Elderly Muscle Power Scale (Levels 1-5, Level 5 = 180 deg) */}
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-sm font-extrabold text-slate-800">
-                      ระดับกำลังกล้ามเนื้อผู้สูงอายุ (5 ระดับ — ระดับ 5 สูงสุด 180 องศา)
-                    </label>
-                    <span className="text-xs font-bold text-slate-500">
-                      แตะเลือกระดับ หรือกดปุ่มวัดองศาแขนด้านล่าง
-                    </span>
-                  </div>
-                  <div
-                    data-testid="enroll-muscle-power-scale"
-                    className="grid grid-cols-5 gap-2"
-                  >
-                    {ELDERLY_MUSCLE_POWER_5_LEVELS.map((spec) => {
-                      const active = musclePowerLevel === spec.level;
-                      return (
-                        <button
-                          key={spec.level}
-                          type="button"
-                          data-testid={`enroll-muscle-level-${spec.level}`}
-                          aria-pressed={active}
-                          onClick={() => {
-                            playGameSfx('tap');
-                            setMusclePowerLevel(spec.level);
-                            setMeasuredArmRomDeg(spec.maxRomDeg);
-                            setArmRomMeasuredByAi(false);
-                          }}
-                          className={`rounded-xl border-2 px-2 py-2.5 text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                            active
-                              ? 'border-emerald-600 bg-gradient-to-b from-emerald-600 to-teal-600 text-white shadow-sm ring-2 ring-emerald-200'
-                              : 'border-slate-200 bg-slate-50/80 text-slate-800 hover:border-emerald-300 hover:bg-emerald-50/60'
-                          }`}
-                        >
-                          <span className="text-xs sm:text-sm font-black leading-none">
-                            ระดับ {spec.level}
-                          </span>
-                          <span
-                            className={`text-sm sm:text-base font-black tabular-nums ${
-                              active ? 'text-emerald-100' : 'text-[#0F4C81]'
-                            }`}
-                          >
-                            {spec.maxRomDeg}°
-                          </span>
-                          <span
-                            className={`hidden sm:block text-[10px] font-bold leading-tight line-clamp-1 ${
-                              active ? 'text-white/90' : 'text-slate-500'
-                            }`}
-                          >
-                            {spec.romRangeLabelTh}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3 py-2 text-xs font-bold text-emerald-950 flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      <span className="font-black text-emerald-800">
-                        ระดับ {activeMusclePowerSpec.level}/5 ({activeMusclePowerSpec.shortTitleTh}):
-                      </span>{' '}
-                      {activeMusclePowerSpec.descTh}
-                    </span>
-                    <span className="shrink-0 rounded-md bg-white border border-emerald-200 px-2 py-0.5 text-[11px] font-black text-emerald-800 tabular-nums">
-                      บันทึกแรกรับ {activeMusclePowerSpec.maxRomDeg}° • ฝึกตามมาตรฐานของแต่ละท่า
-                    </span>
-                  </div>
-                </div>
-
-                {/* Live AI Arm ROM Measurement Panel */}
-                <div
-                  data-testid="enroll-arm-rom-panel"
-                  className="rounded-2xl border-2 border-sky-200 bg-gradient-to-r from-sky-50/80 via-white to-emerald-50/70 p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"
-                >
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-sm font-black text-[#0F4C81]">
-                        <Ruler className="h-4 w-4 text-[#0F4C81]" />
-                        <span>วัดองศาแขนแรกรับ (Arm ROM สูงสุด 180°)</span>
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-black ${
-                          armRomMeasuredByAi
-                            ? 'border-emerald-300 bg-emerald-100 text-emerald-800'
-                            : 'border-sky-200 bg-white text-slate-600'
-                        }`}
-                      >
-                        {armRomMeasuredByAi ? 'วัดจริงด้วยกล้อง AI แล้ว' : 'ปรับเองหรือใช้กล้องวัด'}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      {/* Side selector */}
-                      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-black">
-                        {(
-                          [
-                            { id: 'LEFT', label: 'แขนซ้าย' },
-                            { id: 'RIGHT', label: 'แขนขวา' },
-                            { id: 'BOTH', label: 'ทั้ง 2 ข้าง' },
-                          ] as const
-                        ).map((s) => (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() => {
-                              playGameSfx('tap');
-                              setArmMeasureSide(s.id);
-                            }}
-                            className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${
-                              armMeasureSide === s.id
-                                ? 'bg-[#0F4C81] text-white shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                          >
-                            {s.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Numeric Arm Angle Input (0-180 deg) */}
-                      <div className="inline-flex items-center gap-1.5 rounded-xl border-2 border-sky-200 bg-white px-2.5 h-10">
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          data-testid="enroll-arm-rom-input"
-                          min={0}
-                          max={180}
-                          value={measuredArmRomDeg}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.min(180, Number(e.target.value) || 0));
-                            setMeasuredArmRomDeg(val);
-                            setMusclePowerLevel(deriveElderlyMusclePowerLevelFromRom(val));
-                            setArmRomMeasuredByAi(false);
-                          }}
-                          className="w-14 bg-transparent text-center font-mono text-base font-black text-[#0F4C81] focus:outline-none"
-                        />
-                        <span className="text-xs font-extrabold text-slate-500">° / 180°</span>
-                      </div>
-
-                      {/* Mini Progress Bar to 180 deg */}
-                      <div className="flex-1 min-w-[110px] space-y-1">
-                        <div className="flex justify-between text-[10px] font-extrabold text-slate-500 tabular-nums">
-                          <span>0°</span>
-                          <span className="text-emerald-700">
-                            {Math.round((measuredArmRomDeg / 180) * 100)}% ของช่วงเต็ม
-                          </span>
-                          <span>180°</span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-[#0F4C81] via-teal-500 to-emerald-500 transition-all duration-300"
-                            style={{ width: `${Math.max(4, Math.min(100, (measuredArmRomDeg / 180) * 100))}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Primary Live AI Arm ROM Measure Button */}
-                  <button
-                    type="button"
-                    data-testid="enroll-measure-arm-rom-btn"
-                    onClick={() => {
-                      playGameSfx('tap');
-                      setArmRomMeasureModalOpen(true);
-                    }}
-                    className="btn-tactile shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0F4C81] via-[#0B6699] to-emerald-600 px-4 h-12 text-sm font-black text-white shadow-md hover:brightness-105 cursor-pointer"
-                  >
-                    <Camera className="h-4.5 w-4.5 shrink-0" />
-                    <span>วัดองศาแขน (กล้อง AI)</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Card 4: History-Taking (ซักประวัติผู้สูงอายุ) */}
+              {/* Card 2: History-Taking & Conditional Surgical History */}
               <div
                 data-testid="enroll-history-taking-card"
-                className="rounded-2xl border-2 border-teal-200 bg-gradient-to-br from-teal-50/45 via-sky-50/25 to-white p-4 shadow-2xs space-y-3"
+                className="rounded-2xl border-2 border-teal-200 bg-gradient-to-br from-teal-50/45 via-sky-50/25 to-white p-4 shadow-2xs space-y-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-teal-600 text-sm font-black text-white">
-                      4
+                      2
                     </span>
                     <ClipboardList className="h-5 w-5 text-teal-700" />
                     <span className="text-base font-black text-slate-900">
-                      ซักประวัติผู้สูงอายุเพิ่มเติม
+                      ซักประวัติผู้ป่วยเพิ่มเติม
                     </span>
                   </div>
                   <span
                     className={`rounded-full border px-3 py-0.5 text-xs font-extrabold ${
-                      historyTaking.trim()
+                      historyTaking.trim() || hasSurgicalHistory
                         ? 'border-emerald-300 bg-emerald-100 text-emerald-800'
                         : 'border-teal-200 bg-teal-50 text-teal-800'
                     }`}
                   >
-                    {historyTaking.trim() ? 'บันทึกซักประวัติแล้ว' : 'ประวัติสุขภาพแรกรับ'}
+                    {historyTaking.trim() || hasSurgicalHistory
+                      ? 'บันทึกซักประวัติแล้ว'
+                      : 'ประวัติสุขภาพแรกรับ'}
                   </span>
+                </div>
+
+                {/* Conditional Surgical History Checkbox / Toggle (shows options ONLY when checked) */}
+                <div
+                  data-testid="enroll-surgical-history-section"
+                  className={`rounded-xl border-2 p-3.5 transition-all space-y-3 ${
+                    hasSurgicalHistory
+                      ? 'border-amber-300 bg-amber-50/55'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        data-testid="enroll-surgery-checkbox"
+                        checked={hasSurgicalHistory}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          playGameSfx('tap');
+                          setHasSurgicalHistory(checked);
+                          if (!checked) {
+                            setSelectedSurgeries([]);
+                            setSurgicalHistory('');
+                          }
+                        }}
+                        className="h-5 w-5 rounded-md accent-amber-600 cursor-pointer"
+                      />
+                      <Scissors className="h-4.5 w-4.5 text-amber-600 shrink-0" />
+                      <span className="text-sm sm:text-base font-black text-slate-900">
+                        มีประวัติการผ่าตัด / เปลี่ยนข้อเทียม
+                      </span>
+                    </label>
+
+                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-black">
+                      <button
+                        type="button"
+                        data-testid="enroll-surgery-none-btn"
+                        onClick={() => {
+                          playGameSfx('tap');
+                          setHasSurgicalHistory(false);
+                          setSelectedSurgeries([]);
+                          setSurgicalHistory('');
+                        }}
+                        className={`rounded-md px-3 py-1 transition cursor-pointer ${
+                          !hasSurgicalHistory
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        ไม่มีประวัติผ่าตัด
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="enroll-surgery-yes-btn"
+                        onClick={() => {
+                          playGameSfx('tap');
+                          setHasSurgicalHistory(true);
+                        }}
+                        className={`rounded-md px-3 py-1 transition cursor-pointer ${
+                          hasSurgicalHistory
+                            ? 'bg-amber-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        มีประวัติผ่าตัด
+                      </button>
+                    </div>
+                  </div>
+
+                  {hasSurgicalHistory && (
+                    <div
+                      data-testid="enroll-surgery-details-box"
+                      className="space-y-2.5 pt-2 border-t border-amber-200/80"
+                    >
+                      <p className="text-xs sm:text-sm font-extrabold text-amber-950">
+                        เลือกรายการที่เคยผ่าตัด / เปลี่ยนมา (เลือกได้มากกว่า 1 รายการ):
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {QUICK_SURGICAL_HISTORY_PRESETS.map((item) => {
+                          const active = selectedSurgeries.includes(item);
+                          return (
+                            <button
+                              key={item}
+                              type="button"
+                              data-testid={`enroll-surgery-opt-${item}`}
+                              aria-pressed={active}
+                              onClick={() => {
+                                playGameSfx('tap');
+                                setSelectedSurgeries((prev) =>
+                                  prev.includes(item)
+                                    ? prev.filter((x) => x !== item)
+                                    : [...prev, item],
+                                );
+                              }}
+                              className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                                active
+                                  ? 'border-amber-600 bg-amber-600 text-white shadow-2xs'
+                                  : 'border-amber-200 bg-white text-amber-950 hover:bg-amber-100/80'
+                              }`}
+                            >
+                              {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                              <span>{item}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <input
+                        id="enroll-surgical-history-input"
+                        data-testid="enroll-surgical-history-input"
+                        value={surgicalHistory}
+                        onChange={(e) => setSurgicalHistory(e.target.value)}
+                        placeholder="ระบุรายละเอียดเพิ่มเติม (เช่น ข้างซ้าย/ขวา, ปี พ.ศ. หรือรายการผ่าตัดอื่นๆ)"
+                        className="h-11 w-full rounded-xl border-2 border-amber-300 bg-white px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Main History-Taking Textarea */}
@@ -2257,7 +1835,7 @@ export function StaffAssistedEnrollmentModal({
                     htmlFor="enroll-history-taking-input"
                     className="block text-sm font-extrabold text-slate-700 mb-1"
                   >
-                    รายละเอียดการซักประวัติ (ประวัติการเจ็บป่วย • ประวัติการหกล้ม • ยาประจำ • กิจวัตรผู้สูงอายุ)
+                    รายละเอียดการซักประวัติ (ประวัติการเจ็บป่วย • ประวัติการหกล้ม • ยาประจำ • กิจวัตรประจำวัน)
                   </label>
                   <textarea
                     id="enroll-history-taking-input"
@@ -2265,7 +1843,7 @@ export function StaffAssistedEnrollmentModal({
                     rows={2}
                     value={historyTaking}
                     onChange={(e) => setHistoryTaking(e.target.value)}
-                    placeholder="กรอกผลการซักประวัติผู้สูงอายุเพิ่มเติม เช่น ประวัติการหกล้ม ยาที่รับประทานเป็นประจำ และข้อควรระวังในการออกกำลังกาย..."
+                    placeholder="กรอกผลการซักประวัติเพิ่มเติม เช่น ประวัติการเจ็บป่วย ยาที่รับประทานเป็นประจำ และข้อควรระวังในการออกกำลังกาย..."
                     className="w-full rounded-xl border-2 border-teal-200/90 bg-white px-3.5 py-2 text-sm sm:text-base font-medium text-slate-800 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none resize-y"
                   />
                 </div>
@@ -2299,12 +1877,12 @@ export function StaffAssistedEnrollmentModal({
                 </div>
               </div>
 
-              {/* Card 5: Emergency Contact */}
+              {/* Card 3: Emergency Contact */}
               <div className="rounded-2xl border-2 border-rose-100 bg-gradient-to-br from-rose-50/35 to-white p-3.5 shadow-2xs space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-rose-600 text-sm font-black text-white">
-                      5
+                      3
                     </span>
                     <HeartPulse className="h-5 w-5 text-rose-600" />
                     <span className="text-base font-black text-slate-900">ผู้ติดต่อฉุกเฉิน</span>
@@ -3232,31 +2810,6 @@ export function StaffAssistedEnrollmentModal({
           )}
         </div>
       </div>
-
-      {/* Live AI Camera Arm ROM Measurement Modal (0-180 deg, 5-level Elderly Scale) */}
-      <ClinicalRomLiveMeasureModal
-        open={armRomMeasureModalOpen}
-        exerciseCode="ELDERLY_SH_FLEX"
-        exerciseNameTh="วัดองศาการยกแขนผู้สูงอายุ (Arm Elevation ROM 0°–180°)"
-        targetSide={armMeasureSide}
-        targetRomDeg={180}
-        scaleMode="ELDERLY_1_5"
-        onClose={() => setArmRomMeasureModalOpen(false)}
-        onConfirmMeasuredRom={(res) => {
-          const clampedDeg = Math.max(0, Math.min(180, Math.round(res.measuredRomDeg)));
-          setMeasuredArmRomDeg(clampedDeg);
-          setArmRomMeasuredByAi(true);
-          if (res.applySuggestedScore) {
-            setMusclePowerLevel(res.suggestedLevel1To5);
-          }
-          playGameSfx('correct');
-          setToastMsg(
-            `วัดองศาแขนสำเร็จ: ${clampedDeg}° / 180° (ระดับกำลังกล้ามเนื้อผู้สูงอายุ ${
-              res.applySuggestedScore ? res.suggestedLevel1To5 : musclePowerLevel
-            }/5)`,
-          );
-        }}
-      />
     </div>
   );
 }
