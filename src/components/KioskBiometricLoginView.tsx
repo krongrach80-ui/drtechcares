@@ -4693,23 +4693,48 @@ export function KioskBiometricLoginView({
                   verifyingLockRef.current = true;
                   const lockConfirmedAt = performance.now();
                   setScanStage('verifying');
-                  // Build ephemeral own-session 1:1 template strictly from the verified user's live embedding
-                  // so zero other patients' templates or stored DB vectors are downloaded to the Kiosk browser.
-                  const ownSessionTemplate: OwnerBiometricTemplate = {
-                    patientId: matchedPat.id,
-                    hn: matchedPat.hn,
-                    fullName: matchedPat.fullName,
-                    masterEmbedding: usedEmbedding,
-                    angleEmbeddings: {
-                      center: usedEmbedding,
-                      left: usedEmbedding,
-                      right: usedEmbedding,
-                      up: usedEmbedding,
-                      down: usedEmbedding,
-                    },
-                    biometricEngine: BIOMETRIC_ENGINE_ID,
-                    geometricRatios: usedGeometricRatios,
-                  };
+                  // Prefer the authenticated owner's full 5-angle + 384-D patch template returned
+                  // exclusively for this verified patient so Owner Face Guard validates all head angles
+                  // strictly against the true account owner (with zero other patients' templates exposed).
+                  const serverOwnTemplate = verifyRes.biometricTemplate;
+                  const ownSessionTemplate: OwnerBiometricTemplate =
+                    serverOwnTemplate &&
+                    Array.isArray(serverOwnTemplate.masterEmbedding) &&
+                    serverOwnTemplate.masterEmbedding.length >= 128
+                      ? {
+                          patientId: matchedPat.id,
+                          hn: matchedPat.hn,
+                          fullName: matchedPat.fullName,
+                          masterEmbedding: serverOwnTemplate.masterEmbedding,
+                          angleEmbeddings: serverOwnTemplate.angleEmbeddings ?? {
+                            center: usedEmbedding,
+                            left: usedEmbedding,
+                            right: usedEmbedding,
+                            up: usedEmbedding,
+                            down: usedEmbedding,
+                          },
+                          exemplarEmbeddings: [
+                            ...(serverOwnTemplate.exemplarEmbeddings ?? []),
+                            usedEmbedding,
+                          ].slice(-12),
+                          biometricEngine: serverOwnTemplate.biometricEngine ?? BIOMETRIC_ENGINE_ID,
+                          geometricRatios: serverOwnTemplate.geometricRatios ?? usedGeometricRatios,
+                        }
+                      : {
+                          patientId: matchedPat.id,
+                          hn: matchedPat.hn,
+                          fullName: matchedPat.fullName,
+                          masterEmbedding: usedEmbedding,
+                          angleEmbeddings: {
+                            center: usedEmbedding,
+                            left: usedEmbedding,
+                            right: usedEmbedding,
+                            up: usedEmbedding,
+                            down: usedEmbedding,
+                          },
+                          biometricEngine: BIOMETRIC_ENGINE_ID,
+                          geometricRatios: usedGeometricRatios,
+                        };
                   const nextPayload = buildKioskLoginSuccessPayload({
                     patient: matchedPat,
                     todayRoutine: verifyRes.todayRoutine ?? null,

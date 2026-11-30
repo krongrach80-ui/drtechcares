@@ -1520,40 +1520,134 @@ export function solveElderlyClinicalJointBiomechanics(
           ? pRes.forward3dDeg
           : rawPrimaryRomDeg;
       const effectivePlaneElevDeg = Math.max(rawPrimaryRomDeg, forwardElevDeg);
-      if (expectedPlane === 'abduction' && effectivePlaneElevDeg >= 42 && activeSh) {
-        const latRatio =
-          'lateralDxRatio' in pRes && typeof pRes.lateralDxRatio === 'number'
-            ? pRes.lateralDxRatio
-            : 0;
-        const distalRef = activeWr && (activeWr.visibility ?? 0) >= UPPER_MIN_VIS ? activeWr : activeEl;
-        const notPureOverhead = !distalRef || distalRef.y >= activeSh.y - shoulderSpanX * 0.55;
-        if (latRatio < 0.35 && (effectivePlaneElevDeg <= 145 || notPureOverhead)) {
-          wrongPlaneRaised = true;
-          wrongPlaneBannerTh = 'ท่านี้ต้องกางแขนออกด้านข้างเท่านั้น (ห้ามยกแขนไปด้านหน้า)';
+      const lIsPositiveX = !lSh || !rSh || lSh.x >= rSh.x;
+      const wLSh = worldLandmarks?.[POSE_INDEX.LEFT_SHOULDER];
+      const wRSh = worldLandmarks?.[POSE_INDEX.RIGHT_SHOULDER];
+      const wLIsPositiveX =
+        wLSh && wRSh && Math.abs(wLSh.x - wRSh.x) >= 0.04 ? wLSh.x >= wRSh.x : lIsPositiveX;
+
+      const checkSideWrongPlane = (
+        side: 'left' | 'right',
+        sideRomDeg: number,
+        sideEffElevDeg: number,
+        sideLatRatio?: number,
+      ): { wrong: boolean; bannerTh: string | null } => {
+        const sIdx = side === 'left' ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER;
+        const eIdx = side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW;
+        const wIdx = side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST;
+        const sPt = landmarks[sIdx];
+        const ePt = landmarks[eIdx];
+        const wPt = landmarks[wIdx];
+        if (!sPt) return { wrong: false, bannerTh: null };
+
+        const outwardSign = lIsPositiveX ? (side === 'right' ? -1 : 1) : side === 'right' ? 1 : -1;
+        const wOutwardSign = wLIsPositiveX ? (side === 'right' ? -1 : 1) : side === 'right' ? 1 : -1;
+        const distal = wPt && (wPt.visibility ?? 0) >= UPPER_MIN_VIS ? wPt : ePt;
+
+        const wSh = worldLandmarks?.[sIdx];
+        const wEl = worldLandmarks?.[eIdx];
+        const wWr = worldLandmarks?.[wIdx];
+        const hasValidWEl = Boolean(
+          wSh &&
+            wEl &&
+            Math.hypot(wEl.x - wSh.x, wEl.y - wSh.y, (wEl.z ?? 0) - (wSh.z ?? 0)) >= 0.08,
+        );
+        const hasValidWWr = Boolean(
+          wSh &&
+            wWr &&
+            Math.hypot(wWr.x - wSh.x, wWr.y - wSh.y, (wWr.z ?? 0) - (wSh.z ?? 0)) >= 0.14,
+        );
+        const wDistal = hasValidWWr ? wWr : hasValidWEl ? wEl : undefined;
+        const wOutLat = wSh && wDistal ? (wDistal.x - wSh.x) * wOutwardSign : 0;
+        const wForward = wSh && wDistal ? (wSh.z ?? 0) - (wDistal.z ?? 0) : 0;
+        const wUp = wSh && wDistal ? wSh.y - wDistal.y : 0;
+        const wElOutLat = wSh && hasValidWEl && wEl ? (wEl.x - wSh.x) * wOutwardSign : 0;
+        const wElForward = wSh && hasValidWEl && wEl ? (wSh.z ?? 0) - (wEl.z ?? 0) : 0;
+        const wElUp = wSh && hasValidWEl && wEl ? wSh.y - wEl.y : 0;
+
+        if (expectedPlane === 'abduction' && sideEffElevDeg >= 36) {
+          const outwardLatRatio = distal
+            ? ((distal.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX)
+            : (sideLatRatio ?? 0);
+          const absLatRatio = sideLatRatio ?? Math.abs(outwardLatRatio);
+          const notPureOverhead = !distal || distal.y >= sPt.y - shoulderSpanX * 0.55;
+          const image2dForwardForAbduction =
+            (outwardLatRatio < 0.42 || absLatRatio < 0.42) &&
+            (sideEffElevDeg <= 145 || notPureOverhead);
+          const worldForwardForAbduction =
+            hasValidWEl &&
+            sideEffElevDeg <= 150 &&
+            wForward >= 0.16 &&
+            wForward > Math.max(0.06, wOutLat) * 1.25 &&
+            wForward > Math.max(0, wUp) * 0.55;
+          if (image2dForwardForAbduction || worldForwardForAbduction) {
+            return {
+              wrong: true,
+              bannerTh: 'ท่านี้ต้องกางแขนออกด้านข้างเท่านั้น (ห้ามยกแขนไปด้านหน้า)',
+            };
+          }
+        } else if (expectedPlane === 'flexion' && sideRomDeg >= 32) {
+          const elOutLat = ePt ? ((ePt.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX) : 0;
+          const wrOutLat = wPt ? ((wPt.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX) : 0;
+          const dxMetric = distal ? Math.abs(distal.x - sPt.x) * aspectScale : 0;
+          const dyAbs = distal ? Math.abs(distal.y - sPt.y) : 0;
+          const dzAbs = distal ? Math.abs((distal.z ?? 0) - (sPt.z ?? 0)) * aspectScale : 0;
+          const forwardProxy = Math.max(dyAbs, dzAbs * 0.65);
+
+          const image2dSidewaysForFlexion =
+            sideRomDeg <= 152 &&
+            ((wrOutLat >= 0.62 && elOutLat >= 0.36) || elOutLat >= 0.56) &&
+            dxMetric > forwardProxy * 0.75;
+          const worldSidewaysForFlexion =
+            hasValidWEl &&
+            sideRomDeg <= 155 &&
+            ((wOutLat >= 0.20 &&
+              wOutLat > Math.max(0.06, Math.abs(wForward)) * 0.90 &&
+              wOutLat > Math.max(0, wUp) * 0.55) ||
+              (wElOutLat >= 0.15 &&
+                wElOutLat > Math.max(0.05, Math.abs(wElForward)) * 0.95 &&
+                wElOutLat > Math.max(0, wElUp) * 0.60));
+          if (image2dSidewaysForFlexion || worldSidewaysForFlexion) {
+            return {
+              wrong: true,
+              bannerTh: 'ท่านี้ต้องยกแขนตรงไปด้านหน้าเท่านั้น (ห้ามกางแขนออกด้านข้าง)',
+            };
+          }
         }
-      } else if (expectedPlane === 'flexion' && rawPrimaryRomDeg >= 42 && activeSh) {
-        const lIsPositiveX = !lSh || !rSh || lSh.x >= rSh.x;
-        const outwardSign = lIsPositiveX
-          ? primarySide === 'right'
-            ? -1
-            : 1
-          : primarySide === 'right'
-            ? 1
-            : -1;
-        const elOutLat = activeEl ? ((activeEl.x - activeSh.x) * outwardSign) / shoulderSpanX : 0;
-        const wrOutLat = activeWr ? ((activeWr.x - activeSh.x) * outwardSign) / shoulderSpanX : 0;
-        const distal = activeWr && (activeWr.visibility ?? 0) >= UPPER_MIN_VIS ? activeWr : activeEl;
-        const dxAbs = distal ? Math.abs(distal.x - activeSh.x) : 0;
-        const dyAbs = distal ? Math.abs(distal.y - activeSh.y) : 0;
-        const dzAbs = distal ? Math.abs((distal.z ?? 0) - (activeSh.z ?? 0)) : 0;
-        const forwardProxy = Math.max(dyAbs, dzAbs * 0.65);
-        if (
-          ((wrOutLat >= 0.85 && elOutLat >= 0.45) || elOutLat >= 0.70) &&
-          dxAbs > forwardProxy * 1.15 &&
-          rawPrimaryRomDeg <= 135
-        ) {
+        return { wrong: false, bannerTh: null };
+      };
+
+      const primaryLatRatio =
+        'lateralDxRatio' in pRes && typeof pRes.lateralDxRatio === 'number'
+          ? pRes.lateralDxRatio
+          : undefined;
+      const primaryPlaneCheck = checkSideWrongPlane(
+        primarySide,
+        rawPrimaryRomDeg,
+        effectivePlaneElevDeg,
+        primaryLatRatio,
+      );
+      if (primaryPlaneCheck.wrong) {
+        wrongPlaneRaised = true;
+        wrongPlaneBannerTh = primaryPlaneCheck.bannerTh;
+      } else if (exerciseSide === 'BOTH' && oppositeRomDeg !== null) {
+        const oppForwardElevDeg =
+          'forward3dDeg' in oRes && typeof oRes.forward3dDeg === 'number'
+            ? oRes.forward3dDeg
+            : oppositeRomDeg;
+        const oppLatRatio =
+          'lateralDxRatio' in oRes && typeof oRes.lateralDxRatio === 'number'
+            ? oRes.lateralDxRatio
+            : undefined;
+        const oppPlaneCheck = checkSideWrongPlane(
+          oppositeSide,
+          oppositeRomDeg,
+          Math.max(oppositeRomDeg, oppForwardElevDeg),
+          oppLatRatio,
+        );
+        if (oppPlaneCheck.wrong) {
           wrongPlaneRaised = true;
-          wrongPlaneBannerTh = 'ท่านี้ต้องยกแขนตรงไปด้านหน้าเท่านั้น (ห้ามกางแขนออกด้านข้าง)';
+          wrongPlaneBannerTh = oppPlaneCheck.bannerTh;
         }
       }
     }
@@ -2143,5 +2237,143 @@ export function stepElderlyHoldAndRepStateMachine(
     justCompletedRep: false,
     bannerTh: holdingBanner,
     statusKind: inTargetHoldZone || next.holdElapsedSec > 0 ? 'HOLD_PHASE' : 'ACTIVE_REP',
+  };
+}
+
+export const REP_PLANE_TAINT_MIN_ELEV_DEG = 34;
+export const REP_PLANE_TAINT_CONFIRM_FRAMES = 2;
+export const REP_PLANE_RESET_MAX_ROM_DEG = 32;
+export const REP_PLANE_RESET_CONFIRM_FRAMES = 3;
+
+export interface RepPlaneTrajectoryLockState {
+  tainted: boolean;
+  wrongPlaneElevatedStreak: number;
+  resetLowerStreak: number;
+  violatedPlane: 'flexion' | 'abduction' | null;
+}
+
+export interface RepPlaneTrajectoryLockStepInput {
+  expectedPlane: string;
+  /** Unzeroed raw elevation ROM angle (so elevated arms stay tracked even when wrongPlane zeros displayed ROM). */
+  rawRomDeg: number | null;
+  frameWrongPlane: boolean;
+  armWristLowered?: boolean;
+  isWaitingLowerPhase?: boolean;
+}
+
+export interface RepPlaneTrajectoryLockStepResult {
+  nextState: RepPlaneTrajectoryLockState;
+  tainted: boolean;
+  bannerTh: string | null;
+}
+
+export function createRepPlaneTrajectoryLockState(): RepPlaneTrajectoryLockState {
+  return {
+    tainted: false,
+    wrongPlaneElevatedStreak: 0,
+    resetLowerStreak: 0,
+    violatedPlane: null,
+  };
+}
+
+export function formatTrajectoryPlaneResetBannerTh(
+  plane: 'flexion' | 'abduction' | null,
+): string | null {
+  if (plane === 'flexion') {
+    return 'ตรวจพบการยกแขนมาจากด้านข้าง กรุณาลดแขนลงแล้วเริ่มยกตรงไปด้านหน้าใหม่ครับ';
+  }
+  if (plane === 'abduction') {
+    return 'ตรวจพบการยกแขนมาจากด้านหน้า กรุณาลดแขนลงแล้วเริ่มกางแขนออกด้านข้างใหม่ครับ';
+  }
+  return null;
+}
+
+/**
+ * Stateful Per-Rep Movement Plane Trajectory Lock:
+ * Prevents side-to-front (or front-to-side) cheating sweeps where a user starts lifting along the
+ * wrong plane and then swings horizontally into the target zone at the top. Once wrong-plane is
+ * sustained for 2 frames while elevated (>= 34 deg), the entire rep attempt is tainted and blocked
+ * until the arm is cleanly lowered below 32 deg for 3 consecutive frames.
+ */
+export function stepRepPlaneTrajectoryLock(
+  prev: RepPlaneTrajectoryLockState,
+  input: RepPlaneTrajectoryLockStepInput,
+): RepPlaneTrajectoryLockStepResult {
+  if (
+    (input.expectedPlane !== 'flexion' && input.expectedPlane !== 'abduction') ||
+    input.isWaitingLowerPhase
+  ) {
+    const clean = createRepPlaneTrajectoryLockState();
+    return { nextState: clean, tainted: false, bannerTh: null };
+  }
+
+  const rawRom =
+    input.rawRomDeg !== null && Number.isFinite(input.rawRomDeg) ? input.rawRomDeg : null;
+
+  if (prev.tainted) {
+    const armClearlyLowered =
+      !input.frameWrongPlane &&
+      ((rawRom !== null && rawRom <= REP_PLANE_RESET_MAX_ROM_DEG) ||
+        (Boolean(input.armWristLowered) && (rawRom === null || rawRom <= 40)));
+    if (armClearlyLowered) {
+      const nextResetStreak = prev.resetLowerStreak + 1;
+      if (nextResetStreak >= REP_PLANE_RESET_CONFIRM_FRAMES) {
+        const clean = createRepPlaneTrajectoryLockState();
+        return { nextState: clean, tainted: false, bannerTh: null };
+      }
+      const next: RepPlaneTrajectoryLockState = {
+        ...prev,
+        resetLowerStreak: nextResetStreak,
+      };
+      return {
+        nextState: next,
+        tainted: true,
+        bannerTh: formatTrajectoryPlaneResetBannerTh(next.violatedPlane ?? input.expectedPlane),
+      };
+    }
+
+    const next: RepPlaneTrajectoryLockState = {
+      ...prev,
+      resetLowerStreak: 0,
+      violatedPlane: prev.violatedPlane ?? input.expectedPlane,
+    };
+    return {
+      nextState: next,
+      tainted: true,
+      bannerTh: formatTrajectoryPlaneResetBannerTh(next.violatedPlane),
+    };
+  }
+
+  if (input.frameWrongPlane && rawRom !== null && rawRom >= REP_PLANE_TAINT_MIN_ELEV_DEG) {
+    const nextWrongStreak = prev.wrongPlaneElevatedStreak + 1;
+    if (nextWrongStreak >= REP_PLANE_TAINT_CONFIRM_FRAMES) {
+      const next: RepPlaneTrajectoryLockState = {
+        tainted: true,
+        wrongPlaneElevatedStreak: nextWrongStreak,
+        resetLowerStreak: 0,
+        violatedPlane: input.expectedPlane,
+      };
+      return {
+        nextState: next,
+        tainted: true,
+        bannerTh: formatTrajectoryPlaneResetBannerTh(next.violatedPlane),
+      };
+    }
+    return {
+      nextState: {
+        tainted: false,
+        wrongPlaneElevatedStreak: nextWrongStreak,
+        resetLowerStreak: 0,
+        violatedPlane: null,
+      },
+      tainted: false,
+      bannerTh: null,
+    };
+  }
+
+  return {
+    nextState: createRepPlaneTrajectoryLockState(),
+    tainted: false,
+    bannerTh: null,
   };
 }

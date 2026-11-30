@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
+  computePatchZnccScore,
+  computeVectorPairMetrics,
+  extractFacePatchSignature384FromRgba,
+  flipPatch384Horizontally,
+  isNonNegativeRelu6Vector,
+} from '@drtechcares/smart-biometric-core';
+import {
   cosineSimilarityNormalized,
   extractAllCanonicalFaceDescriptors,
   extractCanonicalFaceDescriptor,
@@ -48,10 +55,20 @@ export interface AccountOwnerGuardFrameEvaluation {
   matchedOwner: boolean;
   /** True when similarity stays safely inside the verified-owner keep-alive hysteresis band during exercise motion/backlight. */
   keepAliveMatched?: boolean;
-  /** True when similarity falls clearly in stranger territory (< 0.48) rather than borderline lighting dip. */
+  /** True when similarity falls clearly in stranger territory rather than borderline lighting dip. */
   isClearImpostor?: boolean;
   /** Best similarity against the immutable enrolled owner template (used to gate session anchor admission). */
   enrolledBestSimilarity?: number;
+  /** Best mean-centered cosine against the immutable enrolled owner template (for ReLU6 drift prevention). */
+  enrolledBestCenteredCosine?: number;
+  /** Best Euclidean L2 distance against the immutable enrolled owner template (for ReLU6 drift prevention). */
+  enrolledBestL2Dist?: number;
+  /** Best mean-centered cosine across owner + session anchors (crucial for non-negative ReLU6 1024-D vectors). */
+  bestCenteredCosine?: number;
+  /** True when evaluated vectors are non-negative ReLU6 (e.g. Human faceres 1024-D). */
+  isRelu6?: boolean;
+  /** Optional 384-D inner-face appearance ZNCC score when both owner and probe patches are present. */
+  patchZncc?: number | null;
   /** Live normalized embedding of the strongest matching owner face (for online room-lighting anchor bank). */
   matchedEmbedding?: number[] | null;
   bestSimilarity: number;
@@ -71,6 +88,7 @@ export interface AccountOwnerFaceGuardResult {
   ownerEmbeddingCount: number;
 }
 
+export const OWNER_GUARD_INITIAL_CHECK_DELAY_MS = 120;
 export const OWNER_GUARD_CHECK_INTERVAL_MS = 450;
 export const OWNER_GUARD_MAX_CANVAS_WIDTH = 480;
 export const OWNER_GUARD_ENHANCED_CROP_SIZE = 224;
@@ -83,11 +101,34 @@ export const OWNER_GUARD_THRESHOLD_MARGIN = 0.04;
 export const OWNER_GUARD_KEEP_ALIVE_HYSTERESIS_DROP = 0.12;
 export const OWNER_GUARD_KEEP_ALIVE_FLOOR = 0.54;
 export const OWNER_GUARD_CLEAR_IMPOSTOR_CEILING = 0.48;
-export const OWNER_GUARD_MIN_CONFIDENCE_FOR_LOCKOUT = 0.62;
+export const OWNER_GUARD_MIN_CONFIDENCE_FOR_LOCKOUT = 0.50;
 export const OWNER_GUARD_MIN_FOREGROUND_BOX_W = 0.08;
 export const OWNER_GUARD_MIN_FOREGROUND_BOX_H = 0.09;
 export const OWNER_GUARD_MAX_SESSION_ANCHORS = 8;
 export const OWNER_GUARD_VOICE_COOLDOWN_MS = 6000;
+
+/**
+ * Strict ReLU6 non-negative 1024-D thresholds (`@vladmandic/human` faceres):
+ * Two unrelated people in the positive ReLU6 orthant routinely score ~0.65-0.79 raw cosine,
+ * so mean-centered cosine + Euclidean L2 + optional 384-D inner-face appearance ZNCC are mandatory.
+ */
+export const OWNER_GUARD_RELU6_RAW_THRESHOLD = 0.83;
+export const OWNER_GUARD_RELU6_CENTERED_THRESHOLD = 0.74;
+export const OWNER_GUARD_RELU6_MAX_L2_DIST = 0.58;
+export const OWNER_GUARD_RELU6_STRONG_RAW_THRESHOLD = 0.89;
+export const OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD = 0.83;
+export const OWNER_GUARD_RELU6_KEEP_ALIVE_RAW = 0.80;
+export const OWNER_GUARD_RELU6_KEEP_ALIVE_CENTERED = 0.68;
+export const OWNER_GUARD_RELU6_KEEP_ALIVE_MAX_L2 = 0.63;
+export const OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_RAW = 0.79;
+export const OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_CENTERED = 0.62;
+export const OWNER_GUARD_RELU6_ANCHOR_RAW = 0.87;
+export const OWNER_GUARD_RELU6_ANCHOR_CENTERED = 0.80;
+export const OWNER_GUARD_RELU6_ANCHOR_MAX_L2 = 0.51;
+export const OWNER_GUARD_PATCH384_MIN_ZNCC = 0.42;
+export const OWNER_GUARD_PATCH384_STRONG_NEURAL_MIN_ZNCC = 0.25;
+export const OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC = 0.34;
+export const OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC = 0.30;
 export const OWNER_GUARD_UNAUTHORIZED_TTS_TH =
   'ตรวจพบบุคคลอื่นหน้ากล้องครับ ระบบระงับการนับรอบชั่วคราว กรุณาให้เจ้าของบัญชีเป็นผู้ทำกายภาพบำบัดนะครับ';
 
@@ -175,8 +216,16 @@ export function evaluateDetectedFacesAgainstOwner(params: {
   ownerEmbeddings: readonly (readonly number[])[];
   sessionAnchorEmbeddings?: readonly (readonly number[])[];
   baseMatchThreshold?: number;
+  ownerAppearancePatch384?: readonly number[] | null;
+  probeAppearancePatch384?: readonly number[] | null;
 }): AccountOwnerGuardFrameEvaluation {
-  const { faces, ownerEmbeddings, sessionAnchorEmbeddings = [] } = params;
+  const {
+    faces,
+    ownerEmbeddings,
+    sessionAnchorEmbeddings = [],
+    ownerAppearancePatch384 = null,
+    probeAppearancePatch384 = null,
+  } = params;
   const threshold = computeOwnerGuardMatchThreshold(params.baseMatchThreshold);
   const keepAliveThreshold = computeOwnerGuardKeepAliveThreshold(params.baseMatchThreshold);
   if (!faces || faces.length === 0) {
@@ -185,6 +234,11 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       keepAliveMatched: false,
       isClearImpostor: false,
       enrolledBestSimilarity: 0,
+      enrolledBestCenteredCosine: 0,
+      enrolledBestL2Dist: Number.POSITIVE_INFINITY,
+      bestCenteredCosine: 0,
+      isRelu6: false,
+      patchZncc: null,
       matchedEmbedding: null,
       bestSimilarity: 0,
       trackedRawBox: null,
@@ -198,6 +252,11 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       keepAliveMatched: true,
       isClearImpostor: false,
       enrolledBestSimilarity: 1,
+      enrolledBestCenteredCosine: 1,
+      enrolledBestL2Dist: 0,
+      bestCenteredCosine: 1,
+      isRelu6: false,
+      patchZncc: null,
       matchedEmbedding: null,
       bestSimilarity: 1,
       trackedRawBox: faces[0]?.box ?? null,
@@ -207,19 +266,49 @@ export function evaluateDetectedFacesAgainstOwner(params: {
   }
 
   const targetDim = ownerEmbeddings[0].length;
+  const ownerIsRelu6 = isNonNegativeRelu6Vector(ownerEmbeddings[0]);
+  const hasPatchPair = Boolean(
+    ownerAppearancePatch384 &&
+      probeAppearancePatch384 &&
+      ownerAppearancePatch384.length === 384 &&
+      probeAppearancePatch384.length === 384,
+  );
+  const patchZncc = hasPatchPair
+    ? Math.max(
+        computePatchZnccScore(probeAppearancePatch384!, ownerAppearancePatch384!),
+        computePatchZnccScore(
+          flipPatch384Horizontally(probeAppearancePatch384!),
+          ownerAppearancePatch384!,
+        ),
+      )
+    : null;
+
   let bestOwnerMatch: {
     similarity: number;
+    centeredCosine: number;
     enrolledSim: number;
+    enrolledCentered: number;
+    enrolledL2: number;
+    isRelu6: boolean;
     box: NormalizedFaceBox | null;
     embedding: number[];
   } | null = null;
   let bestKeepAliveMatch: {
     similarity: number;
+    centeredCosine: number;
     enrolledSim: number;
+    enrolledCentered: number;
+    enrolledL2: number;
+    isRelu6: boolean;
     box: NormalizedFaceBox | null;
   } | null = null;
   let highestForegroundSim = -1;
+  let highestForegroundCentered = -1;
+  let highestForegroundClearImpostor = false;
+  let highestForegroundIsRelu6 = ownerIsRelu6;
   let highestEnrolledSim = -1;
+  let highestEnrolledCentered = -1;
+  let lowestEnrolledL2 = Number.POSITIVE_INFINITY;
   let largestForegroundBox: NormalizedFaceBox | null = null;
   let largestForegroundArea = -1;
   let hasClearForegroundEmbedding = false;
@@ -245,42 +334,137 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       continue;
     }
     const probeNorm = normalizeVector(face.embedding);
+    const isRelu6Face = ownerIsRelu6 && isNonNegativeRelu6Vector(probeNorm);
+
     let enrolledSim = -1;
+    let enrolledCentered = -1;
+    let enrolledL2 = Number.POSITIVE_INFINITY;
+    let enrolledRank = -Infinity;
+
     for (const ref of ownerEmbeddings) {
       if (ref.length !== targetDim) continue;
-      const sim = cosineSimilarityNormalized(probeNorm, ref);
-      if (sim > enrolledSim) {
-        enrolledSim = sim;
+      if (isRelu6Face) {
+        const m = computeVectorPairMetrics(probeNorm, ref);
+        const rank = m.centeredCosine * 0.65 + m.rawCosine * 0.35;
+        if (rank > enrolledRank) {
+          enrolledRank = rank;
+          enrolledSim = m.rawCosine;
+          enrolledCentered = m.centeredCosine;
+          enrolledL2 = m.l2Dist;
+        }
+      } else {
+        const sim = cosineSimilarityNormalized(probeNorm, ref);
+        if (sim > enrolledSim) {
+          enrolledSim = sim;
+          enrolledCentered = sim;
+          enrolledL2 = Math.sqrt(Math.max(0, 2 - 2 * Math.max(-1, Math.min(1, sim))));
+          enrolledRank = sim;
+        }
       }
     }
+
     let faceBestSim = enrolledSim;
+    let faceBestCentered = enrolledCentered;
+    let faceBestL2 = enrolledL2;
+    let faceBestRank = enrolledRank;
+
     for (const anchor of sessionAnchorEmbeddings) {
       if (anchor.length !== targetDim) continue;
-      const sim = cosineSimilarityNormalized(probeNorm, anchor);
-      if (sim > faceBestSim) {
-        faceBestSim = sim;
+      if (isRelu6Face) {
+        const m = computeVectorPairMetrics(probeNorm, anchor);
+        const rank = m.centeredCosine * 0.65 + m.rawCosine * 0.35;
+        if (rank > faceBestRank) {
+          faceBestRank = rank;
+          faceBestSim = m.rawCosine;
+          faceBestCentered = m.centeredCosine;
+          faceBestL2 = m.l2Dist;
+        }
+      } else {
+        const sim = cosineSimilarityNormalized(probeNorm, anchor);
+        if (sim > faceBestSim) {
+          faceBestSim = sim;
+          faceBestCentered = sim;
+          faceBestL2 = Math.sqrt(Math.max(0, 2 - 2 * Math.max(-1, Math.min(1, sim))));
+          faceBestRank = sim;
+        }
       }
     }
 
     if (enrolledSim > highestEnrolledSim) {
       highestEnrolledSim = enrolledSim;
+      highestEnrolledCentered = enrolledCentered;
+      lowestEnrolledL2 = enrolledL2;
+    }
+
+    let faceMatchedOwner = false;
+    let faceKeepAliveMatched = false;
+    let faceClearImpostor = false;
+
+    if (isRelu6Face) {
+      const strongNeural =
+        faceBestSim >= OWNER_GUARD_RELU6_STRONG_RAW_THRESHOLD &&
+        faceBestCentered >= OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD &&
+        faceBestL2 <= OWNER_GUARD_RELU6_MAX_L2_DIST;
+      const patchMatchOk =
+        !hasPatchPair ||
+        (strongNeural
+          ? patchZncc! >= OWNER_GUARD_PATCH384_STRONG_NEURAL_MIN_ZNCC
+          : patchZncc! >= OWNER_GUARD_PATCH384_MIN_ZNCC);
+      const patchKeepAliveOk =
+        !hasPatchPair || patchZncc! >= OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC;
+
+      faceMatchedOwner =
+        faceBestSim >= OWNER_GUARD_RELU6_RAW_THRESHOLD &&
+        faceBestCentered >= OWNER_GUARD_RELU6_CENTERED_THRESHOLD &&
+        faceBestL2 <= OWNER_GUARD_RELU6_MAX_L2_DIST &&
+        patchMatchOk;
+      faceKeepAliveMatched =
+        !isTinyBackground &&
+        faceBestSim >= OWNER_GUARD_RELU6_KEEP_ALIVE_RAW &&
+        faceBestCentered >= OWNER_GUARD_RELU6_KEEP_ALIVE_CENTERED &&
+        faceBestL2 <= OWNER_GUARD_RELU6_KEEP_ALIVE_MAX_L2 &&
+        patchKeepAliveOk;
+      faceClearImpostor =
+        faceBestSim < OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_RAW ||
+        faceBestCentered < OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_CENTERED ||
+        (hasPatchPair &&
+          patchZncc! < OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC &&
+          faceBestCentered < OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD);
+    } else {
+      const patchMatchOk = !hasPatchPair || patchZncc! >= OWNER_GUARD_PATCH384_MIN_ZNCC;
+      const patchKeepAliveOk =
+        !hasPatchPair || patchZncc! >= OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC;
+      faceMatchedOwner = faceBestSim >= threshold && patchMatchOk;
+      faceKeepAliveMatched =
+        !isTinyBackground && faceBestSim >= keepAliveThreshold && patchKeepAliveOk;
+      faceClearImpostor =
+        faceBestSim < OWNER_GUARD_CLEAR_IMPOSTOR_CEILING ||
+        (hasPatchPair && patchZncc! < OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC);
     }
 
     // Any face matching the owner (even slightly blurred or far) unlocks cleanly
-    if (faceBestSim >= threshold) {
+    if (faceMatchedOwner) {
       if (!bestOwnerMatch || faceBestSim > bestOwnerMatch.similarity) {
         bestOwnerMatch = {
           similarity: faceBestSim,
+          centeredCosine: faceBestCentered,
           enrolledSim,
+          enrolledCentered,
+          enrolledL2,
+          isRelu6: isRelu6Face,
           box: face.box ?? largestForegroundBox,
           embedding: probeNorm,
         };
       }
-    } else if (faceBestSim >= keepAliveThreshold && !isTinyBackground) {
+    } else if (faceKeepAliveMatched) {
       if (!bestKeepAliveMatch || faceBestSim > bestKeepAliveMatch.similarity) {
         bestKeepAliveMatch = {
           similarity: faceBestSim,
+          centeredCosine: faceBestCentered,
           enrolledSim,
+          enrolledCentered,
+          enrolledL2,
+          isRelu6: isRelu6Face,
           box: face.box ?? largestForegroundBox,
         };
       }
@@ -291,6 +475,9 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       hasClearForegroundEmbedding = true;
       if (faceBestSim > highestForegroundSim) {
         highestForegroundSim = faceBestSim;
+        highestForegroundCentered = faceBestCentered;
+        highestForegroundClearImpostor = faceClearImpostor;
+        highestForegroundIsRelu6 = isRelu6Face;
       }
     }
   }
@@ -301,6 +488,11 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       keepAliveMatched: true,
       isClearImpostor: false,
       enrolledBestSimilarity: Math.max(0, Math.min(1, bestOwnerMatch.enrolledSim)),
+      enrolledBestCenteredCosine: Math.max(-1, Math.min(1, bestOwnerMatch.enrolledCentered)),
+      enrolledBestL2Dist: bestOwnerMatch.enrolledL2,
+      bestCenteredCosine: Math.max(-1, Math.min(1, bestOwnerMatch.centeredCosine)),
+      isRelu6: bestOwnerMatch.isRelu6,
+      patchZncc,
       matchedEmbedding: bestOwnerMatch.embedding,
       bestSimilarity: Math.max(0, Math.min(1, bestOwnerMatch.similarity)),
       trackedRawBox: bestOwnerMatch.box,
@@ -315,6 +507,11 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       keepAliveMatched: true,
       isClearImpostor: false,
       enrolledBestSimilarity: Math.max(0, Math.min(1, bestKeepAliveMatch.enrolledSim)),
+      enrolledBestCenteredCosine: Math.max(-1, Math.min(1, bestKeepAliveMatch.enrolledCentered)),
+      enrolledBestL2Dist: bestKeepAliveMatch.enrolledL2,
+      bestCenteredCosine: Math.max(-1, Math.min(1, bestKeepAliveMatch.centeredCosine)),
+      isRelu6: bestKeepAliveMatch.isRelu6,
+      patchZncc,
       matchedEmbedding: null,
       bestSimilarity: Math.max(0, Math.min(1, bestKeepAliveMatch.similarity)),
       trackedRawBox: bestKeepAliveMatch.box,
@@ -327,8 +524,13 @@ export function evaluateDetectedFacesAgainstOwner(params: {
   return {
     matchedOwner: false,
     keepAliveMatched: false,
-    isClearImpostor: hasClearForegroundEmbedding && clampedSim < OWNER_GUARD_CLEAR_IMPOSTOR_CEILING,
+    isClearImpostor: hasClearForegroundEmbedding && highestForegroundClearImpostor,
     enrolledBestSimilarity: Math.max(0, Math.min(1, highestEnrolledSim)),
+    enrolledBestCenteredCosine: Math.max(-1, Math.min(1, highestEnrolledCentered)),
+    enrolledBestL2Dist: lowestEnrolledL2,
+    bestCenteredCosine: Math.max(-1, Math.min(1, highestForegroundCentered)),
+    isRelu6: highestForegroundIsRelu6,
+    patchZncc,
     matchedEmbedding: null,
     bestSimilarity: clampedSim,
     trackedRawBox: largestForegroundBox,
@@ -550,6 +752,15 @@ export function useAccountOwnerFaceGuard(
   const sessionAnchorsRef = useRef<number[][]>([]);
   const ownerEmbeddingsRef = useRef(ownerEmbeddings);
   ownerEmbeddingsRef.current = ownerEmbeddings;
+  const ownerPatch384Ref = useRef<readonly number[] | null>(
+    ownerBiometrics?.geometricRatios?.appearancePatch384?.length === 384
+      ? ownerBiometrics.geometricRatios.appearancePatch384
+      : null,
+  );
+  ownerPatch384Ref.current =
+    ownerBiometrics?.geometricRatios?.appearancePatch384?.length === 384
+      ? ownerBiometrics.geometricRatios.appearancePatch384
+      : null;
   const baseThresholdRef = useRef(baseMatchThreshold);
   baseThresholdRef.current = baseMatchThreshold;
 
@@ -605,12 +816,17 @@ export function useAccountOwnerFaceGuard(
           baseMatchThreshold: baseThresholdRef.current,
         });
 
-        // Stage 2: Full-Resolution Rust CLAHE/Retinex Backlight-Enhanced Face Crop Re-Check
-        // Whenever raw full-frame face fails direct owner match (common under overhead ceiling
-        // lights or 1.5-2.5m standing distance), crop the foreground face at native video
-        // resolution (1280x720 -> 224x224), run Rust luminance normalization, and re-verify
-        // using the exact same canonical pipeline used during enrollment & Face ID login.
-        if (!evaluation.matchedOwner && faces.length > 0) {
+        // Stage 2: Full-Resolution Rust CLAHE/Retinex Backlight-Enhanced Face Crop + 384-D Appearance Cross-Check.
+        // Runs whenever Stage 1 failed direct match (helps real owner under overhead backlight/distance) OR
+        // whenever a moderate ReLU6 match needs 384-D inner-face appearance ZNCC confirmation against strangers.
+        const hasOwnerPatch = Boolean(ownerPatch384Ref.current?.length === 384);
+        const needsPatchCrossCheck =
+          hasOwnerPatch &&
+          evaluation.matchedOwner &&
+          Boolean(evaluation.isRelu6) &&
+          (evaluation.bestSimilarity < OWNER_GUARD_RELU6_STRONG_RAW_THRESHOLD ||
+            (evaluation.bestCenteredCosine ?? 0) < OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD);
+        if ((!evaluation.matchedOwner || needsPatchCrossCheck) && faces.length > 0) {
           const foregroundCandidate = faces
             .filter(
               (f) =>
@@ -641,7 +857,7 @@ export function useAccountOwnerFaceGuard(
               const boxH = b.height * vh;
               const cx = (b.x + b.width * 0.5) * vw;
               const cy = (b.y + b.height * 0.5) * vh;
-              const cropSize = Math.min(Math.min(vw, vh), Math.max(boxW, boxH) * 1.55);
+              const cropSize = Math.min(Math.min(vw, vh), Math.max(boxW, boxH) * 1.35);
               const sx = Math.max(0, Math.min(vw - cropSize, cx - cropSize * 0.5));
               const sy = Math.max(0, Math.min(vh - cropSize, cy - cropSize * 0.5));
 
@@ -664,6 +880,9 @@ export function useAccountOwnerFaceGuard(
               );
               normalizeImageDataLuminance(imgData);
               cropCtx.putImageData(imgData, 0, 0);
+              const probePatch384 = hasOwnerPatch
+                ? extractFacePatchSignature384FromRgba(imgData)
+                : null;
 
               const enhanced = await extractCanonicalFaceDescriptor(cropCanvas);
               if (cancelled) return;
@@ -680,10 +899,14 @@ export function useAccountOwnerFaceGuard(
                   ownerEmbeddings: ownerEmbeddingsRef.current,
                   sessionAnchorEmbeddings: sessionAnchorsRef.current,
                   baseMatchThreshold: baseThresholdRef.current,
+                  ownerAppearancePatch384: ownerPatch384Ref.current,
+                  probeAppearancePatch384: probePatch384,
                 });
                 if (
+                  needsPatchCrossCheck ||
                   enhancedEval.matchedOwner ||
-                  enhancedEval.bestSimilarity > evaluation.bestSimilarity
+                  enhancedEval.bestSimilarity > evaluation.bestSimilarity ||
+                  enhancedEval.isClearImpostor
                 ) {
                   evaluation = {
                     ...enhancedEval,
@@ -697,13 +920,18 @@ export function useAccountOwnerFaceGuard(
         }
 
         // Online Verified-Session Anchor Bank: only high-confidence matches against the
-        // immutable enrolled owner template (>= threshold + 0.04) may enter the room-lighting bank.
+        // immutable enrolled owner template may enter the room-lighting bank (zero drift to strangers).
         const enrollThreshold = computeOwnerGuardMatchThreshold(baseThresholdRef.current) + 0.04;
-        if (
-          evaluation.matchedOwner &&
-          evaluation.matchedEmbedding &&
-          (evaluation.enrolledBestSimilarity ?? 0) >= enrollThreshold
-        ) {
+        const canEnrollAnchor = evaluation.isRelu6
+          ? (evaluation.enrolledBestSimilarity ?? 0) >= OWNER_GUARD_RELU6_ANCHOR_RAW &&
+            (evaluation.enrolledBestCenteredCosine ?? 0) >= OWNER_GUARD_RELU6_ANCHOR_CENTERED &&
+            (evaluation.enrolledBestL2Dist ?? Number.POSITIVE_INFINITY) <=
+              OWNER_GUARD_RELU6_ANCHOR_MAX_L2 &&
+            (evaluation.patchZncc === null ||
+              evaluation.patchZncc === undefined ||
+              evaluation.patchZncc >= 0.48)
+          : (evaluation.enrolledBestSimilarity ?? 0) >= enrollThreshold;
+        if (evaluation.matchedOwner && evaluation.matchedEmbedding && canEnrollAnchor) {
           const anchors = sessionAnchorsRef.current;
           const candidate = evaluation.matchedEmbedding;
           const tooRedundant = anchors.some(
@@ -751,12 +979,16 @@ export function useAccountOwnerFaceGuard(
       }
     };
 
+    const initialTimerId = window.setTimeout(() => {
+      void runSingleCheck();
+    }, OWNER_GUARD_INITIAL_CHECK_DELAY_MS);
     const intervalId = window.setInterval(() => {
       void runSingleCheck();
     }, Math.max(250, checkIntervalMs));
 
     return () => {
       cancelled = true;
+      window.clearTimeout(initialTimerId);
       window.clearInterval(intervalId);
       isCheckingRef.current = false;
     };

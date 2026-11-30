@@ -33,6 +33,7 @@ import {
   RustRealtimePoseTracker,
   computeDtNormalizedLerpAlpha,
   computeJointAngle3D,
+  createRepPlaneTrajectoryLockState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
   initRustPoseWasm,
@@ -42,12 +43,14 @@ import {
   solveElderlyClinicalJointBiomechanics,
   stabilizeArmIdentity,
   stepElderlyHoldAndRepStateMachine,
+  stepRepPlaneTrajectoryLock,
   type ExerciseSideCode,
   type ElderlyAnatomyBaseline,
   type ElderlyHoldRepState,
   type ElderlySideViolationCode,
   type ElderlyTargetOverlayHint,
   type Hand21Biomechanics,
+  type RepPlaneTrajectoryLockState,
   type RotationCycleEvaluation,
 } from '@drtechcares/pose-engine';
 import {
@@ -2826,7 +2829,7 @@ export function SmartRehabKioskUI({
 
   const ownerGuardEnabled =
     !isPoseTestMode &&
-    !isDemoMode &&
+    !autoCycleDemo &&
     !isEdgeDirectCamera &&
     livePoseActive &&
     payload.kiosk_state !== 'EMERGENCY_HALT' &&
@@ -3374,6 +3377,7 @@ export function SmartRehabKioskUI({
     let lastDetectWallMs = 0;
     let wrongSideStreak = 0;
     let wrongPlaneStreak = 0;
+    let repPlaneLock: RepPlaneTrajectoryLockState = createRepPlaneTrajectoryLockState();
     let swayStartedAtMs = 0;
     let dropStartedAtMs = 0;
     let dropStartHeadY: number | null = null;
@@ -3660,6 +3664,7 @@ export function SmartRehabKioskUI({
           occludedFrames = 0;
           wrongSideStreak = 0;
           wrongPlaneStreak = 0;
+          repPlaneLock = createRepPlaneTrajectoryLockState();
           swayStartedAtMs = 0;
           dropStartedAtMs = 0;
           dropStartHeadY = null;
@@ -4305,8 +4310,17 @@ export function SmartRehabKioskUI({
                 latestWrongSideBannerTh = sideViolationConfirmed
                   ? measured.wrongSideBannerTh
                   : null;
-                latestWrongPlaneRaised = wrongPlaneStreak >= 2;
-                latestWrongPlaneBannerTh = measured.wrongPlaneBannerTh;
+                const planeLockRes = stepRepPlaneTrajectoryLock(repPlaneLock, {
+                  expectedPlane: curExpectedPlane,
+                  rawRomDeg: measured.rawPrimaryRomDeg ?? measured.romDeg,
+                  frameWrongPlane: Boolean(measured.wrongPlaneRaised),
+                  isWaitingLowerPhase: repPhaseRef.current === 'PHASE_2_WAIT_LOWER_TO_SCORE',
+                });
+                repPlaneLock = planeLockRes.nextState;
+                latestWrongPlaneRaised = wrongPlaneStreak >= 2 || planeLockRes.tainted;
+                latestWrongPlaneBannerTh = planeLockRes.tainted
+                  ? planeLockRes.bannerTh
+                  : measured.wrongPlaneBannerTh;
                 latestLowVisibilityAlertTh = measured.lowVisibilityAlertTh ?? null;
                 latestPostureCompensated = Boolean(measured.postureCompensated);
                 latestPostureBannerTh = measured.postureBannerTh ?? null;
@@ -4396,6 +4410,7 @@ export function SmartRehabKioskUI({
               } else if (lastValidPoseAt === 0 || now - lastValidPoseAt > 400) {
                 wrongSideStreak = 0;
                 wrongPlaneStreak = 0;
+                repPlaneLock = createRepPlaneTrajectoryLockState();
                 swayStartedAtMs = 0;
                 dropStartedAtMs = 0;
                 dropStartHeadY = null;
@@ -4565,6 +4580,16 @@ export function SmartRehabKioskUI({
             const effWrongSideBannerTh = checkLimb ? latestWrongSideBannerTh : null;
             const effWrongPlaneRaised = checkPlane ? latestWrongPlaneRaised : false;
             const effWrongPlaneBannerTh = checkPlane ? latestWrongPlaneBannerTh : null;
+            if (
+              checkPlane &&
+              repPlaneLock.tainted &&
+              repPhaseRef.current !== 'PHASE_2_WAIT_LOWER_TO_SCORE' &&
+              holdElapsedSecRef.current > 0
+            ) {
+              holdElapsedSecRef.current = 0;
+              setHoldElapsedUiSec(0);
+              setDemoHoldRemainingSec(holdTargetSec);
+            }
             // Trunk lean (> 18 deg) & posture are strictly passive visual indicators; NEVER reduce, pause, or reset holdElapsedSec!
             const effPostureCompensated = false;
             const effPostureBannerTh =
@@ -4596,6 +4621,14 @@ export function SmartRehabKioskUI({
               checkIdentity &&
               ownerFaceGuardRef.current.active &&
               !ownerFaceGuardRef.current.canExercise;
+            const isUnauthorizedLockNow =
+              ownerGuardLockedNow &&
+              ownerFaceGuardRef.current.identityStatus === 'UNAUTHORIZED_PERSON';
+            if (isUnauthorizedLockNow && holdElapsedSecRef.current > 0) {
+              holdElapsedSecRef.current = 0;
+              setHoldElapsedUiSec(0);
+              setDemoHoldRemainingSec(holdTargetSec);
+            }
             const effGoalDeg = effectiveTargetRomRef.current;
             if (!ownerGuardLockedNow && targetRomDeg !== null) {
               smoothedRom = stepSmoothRomAngle(smoothedRom, targetRomDeg, wallDtMs);
@@ -4766,13 +4799,16 @@ export function SmartRehabKioskUI({
                     : undefined,
                 });
 
-            if (repStep.justCompletedRep && latestRotationEval) {
-              rotationCycleTracker.notifyRepCompleted();
-              latestRotationEval = {
-                ...latestRotationEval,
-                rotationVerified: false,
-                returnedToStart: false,
-              };
+            if (repStep.justCompletedRep) {
+              repPlaneLock = createRepPlaneTrajectoryLockState();
+              if (latestRotationEval) {
+                rotationCycleTracker.notifyRepCompleted();
+                latestRotationEval = {
+                  ...latestRotationEval,
+                  rotationVerified: false,
+                  returnedToStart: false,
+                };
+              }
             }
 
             repPhaseRef.current = repStep.nextState.phase;
@@ -4913,13 +4949,14 @@ export function SmartRehabKioskUI({
               ownerLock:
                 checkIdentity &&
                 !ownerFaceGuardRef.current.active &&
+                multiPersonConfirmed &&
                 (cachedOwnerFaceBox || cachedOwnerExtraBoxes.length > 0)
                   ? {
                     ownerName: ownerBiometricsRef.current?.fullName ?? payload.patient?.name ?? 'ผู้ป่วย',
                     faceBox: cachedOwnerFaceBox,
                     extraFaceBoxes: cachedOwnerExtraBoxes,
-                    ownerFaceVerified: !multiPersonConfirmed,
-                    faceCount: multiPersonConfirmed ? Math.max(2, cachedOwnerFaceCount) : 1,
+                    ownerFaceVerified: false,
+                    faceCount: Math.max(2, cachedOwnerFaceCount),
                   }
                   : undefined,
             });
@@ -4952,13 +4989,14 @@ export function SmartRehabKioskUI({
               ownerLock:
                 checkIdentity &&
                 !ownerFaceGuardRef.current.active &&
+                multiPersonConfirmed &&
                 (cachedOwnerFaceBox || cachedOwnerExtraBoxes.length > 0)
                   ? {
                     ownerName: ownerBiometricsRef.current?.fullName ?? payload.patient?.name ?? 'ผู้ป่วย',
                     faceBox: cachedOwnerFaceBox,
                     extraFaceBoxes: cachedOwnerExtraBoxes,
-                    ownerFaceVerified: !multiPersonConfirmed,
-                    faceCount: multiPersonConfirmed ? Math.max(2, cachedOwnerFaceCount) : 1,
+                    ownerFaceVerified: false,
+                    faceCount: Math.max(2, cachedOwnerFaceCount),
                   }
                   : undefined,
             });
@@ -5166,7 +5204,9 @@ export function SmartRehabKioskUI({
   const hasDisabledFormRule =
     !formRules.enabled || checklistItems.some((item) => !item.ruleActive);
 
-  const isOnlineReady = !isDemoMode && (connectionStatus === 'connected' || livePoseActive);
+  const isOnlineReady =
+    (!isDemoMode || (livePoseActive && !autoCycleDemo && !cameraError)) &&
+    (connectionStatus === 'connected' || livePoseActive);
   const displayedDistanceM =
     !isDemoMode && isEdgeDirectCamera
       ? (payload.calibration?.estimated_distance_m ?? 0)

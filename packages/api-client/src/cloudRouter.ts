@@ -5344,6 +5344,19 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         todayExercises: todaySchedule.todayExercises,
         hasAppointmentToday: todaySchedule.hasAppointmentToday,
         completedToday: todaySchedule.completedToday,
+        biometricTemplate:
+          patient.masterEmbedding && patient.masterEmbedding.length > 0
+            ? {
+                patientId: patient.id,
+                hn: patient.hn,
+                fullName: patient.fullName,
+                masterEmbedding: patient.masterEmbedding,
+                angleEmbeddings: patient.angleEmbeddings,
+                exemplarEmbeddings: patient.exemplarEmbeddings,
+                biometricEngine: patient.biometricEngine,
+                geometricRatios: patient.geometricRatios,
+              }
+            : null,
       });
     }
 

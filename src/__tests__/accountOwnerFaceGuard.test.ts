@@ -15,6 +15,10 @@ import {
   projectRawFaceBoxToMirroredCover,
   stepAccountOwnerGuardState,
 } from '../hooks/useAccountOwnerFaceGuard';
+import {
+  flipPatch384Horizontally,
+  isNonNegativeRelu6Vector,
+} from '@drtechcares/smart-biometric-core';
 import type { OwnerBiometricTemplate } from '../lib/ownerBiometricLock';
 
 const UNICODE_EMOJI_RE = /[\p{Extended_Pictographic}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
@@ -372,6 +376,121 @@ describe('Continuous Account-Owner Face Guard & Biometric Exercise Lock', () => 
     expect(projected!.heightPct).toBeGreaterThan(25);
   });
 
+  it('strictly rejects non-negative ReLU6 1024-D strangers (even at ~0.75 raw cosine or 3/4 head turn) and enforces 384-D patch gate', () => {
+    const makeRelu6Embedding1024 = (seed: number): number[] => {
+      const out = new Array<number>(1024);
+      let s = (seed * 2654435761) >>> 0;
+      for (let i = 0; i < 1024; i += 1) {
+        s = (s * 1664525 + 1013904223 + i * 29) >>> 0;
+        const raw = ((s % 1000) / 1000) * 0.85 + 0.15 * Math.abs(Math.sin((i + 1) * seed * 0.13));
+        out[i] = Math.max(0, raw);
+      }
+      return l2Normalize(out);
+    };
+    const makePatch384 = (seed: number): number[] => {
+      const vals = new Array<number>(384);
+      for (let i = 0; i < 384; i += 1) {
+        vals[i] = Math.sin((i + 1) * seed * 0.17) + 0.5 * Math.cos((i + 3) * seed * 0.31);
+      }
+      const mean = vals.reduce((acc, v) => acc + v, 0) / vals.length;
+      const std = Math.sqrt(vals.reduce((acc, v) => acc + (v - mean) ** 2, 0) / vals.length) || 1;
+      return vals.map((v) => Number(((v - mean) / std).toFixed(4)));
+    };
+
+    const ownerCenter = makeRelu6Embedding1024(11);
+    const ownerLeft = blendNormalized(ownerCenter, makeRelu6Embedding1024(12), 0.78);
+    const ownerRight = blendNormalized(ownerCenter, makeRelu6Embedding1024(13), 0.78);
+    const strangerRelu6 = makeRelu6Embedding1024(777);
+    const lookalikeStrangerRelu6 = blendNormalized(ownerCenter, strangerRelu6, 0.42);
+    const ownerPatch = makePatch384(11);
+    const strangerPatch = makePatch384(777);
+
+    expect(isNonNegativeRelu6Vector(ownerCenter)).toBe(true);
+    expect(isNonNegativeRelu6Vector(strangerRelu6)).toBe(true);
+
+    const ownerEmbeddings = [ownerCenter, ownerLeft, ownerRight];
+
+    // 1. Unrelated ReLU6 stranger naturally scores ~0.75 raw cosine in positive orthant,
+    //    yet MUST be rejected immediately as a clear impostor (centered cosine ~0.0)!
+    const strangerEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: strangerRelu6,
+          embeddingDim: 1024,
+          score: 0.54, // 3/4 turned head confidence (previously ignored when floor was 0.62)
+          box: { x: 0.32, y: 0.18, width: 0.28, height: 0.35 },
+        },
+      ],
+      ownerEmbeddings,
+    });
+    expect(strangerEval.isRelu6).toBe(true);
+    expect(strangerEval.bestSimilarity).toBeGreaterThan(0.68);
+    expect(strangerEval.matchedOwner).toBe(false);
+    expect(strangerEval.keepAliveMatched).toBe(false);
+    expect(strangerEval.isClearImpostor).toBe(true);
+    expect(strangerEval.hasEvaluatedEmbedding).toBe(true);
+
+    let guard = createInitialAccountOwnerGuardState(1000);
+    guard = stepAccountOwnerGuardState(guard, { ...strangerEval, nowMs: 1120 });
+    guard = stepAccountOwnerGuardState(guard, { ...strangerEval, nowMs: 1570 });
+    expect(guard.identityStatus).toBe('UNAUTHORIZED_PERSON');
+    expect(guard.canExercise).toBe(false);
+
+    // 2. Lookalike stranger hovering around ~0.81 raw cosine / low centered cosine MUST NOT unlock
+    const lookalikeEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: lookalikeStrangerRelu6,
+          embeddingDim: 1024,
+          score: 0.9,
+          box: { x: 0.32, y: 0.18, width: 0.28, height: 0.35 },
+        },
+      ],
+      ownerEmbeddings,
+    });
+    expect(lookalikeEval.matchedOwner).toBe(false);
+    guard = stepAccountOwnerGuardState(guard, { ...lookalikeEval, nowMs: 2020 });
+    expect(guard.identityStatus).toBe('UNAUTHORIZED_PERSON');
+    expect(guard.canExercise).toBe(false);
+
+    // 3. Moderate ReLU6 probe with mismatched 384-D appearance patch MUST fail Patch384 gate
+    const moderateOwnerProbe = blendNormalized(ownerCenter, strangerRelu6, 0.72);
+    const badPatchEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: moderateOwnerProbe,
+          embeddingDim: 1024,
+          score: 0.92,
+          box: { x: 0.34, y: 0.2, width: 0.26, height: 0.33 },
+        },
+      ],
+      ownerEmbeddings,
+      ownerAppearancePatch384: ownerPatch,
+      probeAppearancePatch384: strangerPatch,
+    });
+    expect(badPatchEval.matchedOwner).toBe(false);
+
+    // 4. Genuine ReLU6 owner (including horizontally mirrored camera patch) unlocks cleanly!
+    const genuineOwnerProbe = blendNormalized(ownerLeft, makeRelu6Embedding1024(21), 0.88);
+    const genuineEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: genuineOwnerProbe,
+          embeddingDim: 1024,
+          score: 0.94,
+          box: { x: 0.34, y: 0.2, width: 0.26, height: 0.33 },
+        },
+      ],
+      ownerEmbeddings,
+      ownerAppearancePatch384: ownerPatch,
+      probeAppearancePatch384: flipPatch384Horizontally(ownerPatch),
+    });
+    expect(genuineEval.matchedOwner).toBe(true);
+    guard = stepAccountOwnerGuardState(guard, { ...genuineEval, nowMs: 2470 });
+    expect(guard.identityStatus).toBe('VERIFIED_OWNER');
+    expect(guard.canExercise).toBe(true);
+  });
+
   it('enforces UI lock copy, zero emojis, and 60FPS non-blocking guardrails across modified files', () => {
     const root = process.cwd();
     const guardHookSrc = fs.readFileSync(
@@ -395,6 +514,10 @@ describe('Continuous Account-Owner Face Guard & Biometric Exercise Lock', () => 
       'ตรวจพบบุคคลอื่นหน้ากล้องครับ ระบบระงับการนับรอบชั่วคราว กรุณาให้เจ้าของบัญชีเป็นผู้ทำกายภาพบำบัดนะครับ',
     );
     expect(rehabUiSrc).toContain('useAccountOwnerFaceGuard');
+    // Regression guard: ownerGuardEnabled MUST remain active on Cloudflare Workers live browser AI
+    // sessions (where no localhost Python WebSocket sets isDemoMode = true) and only disable on autoCycleDemo.
+    expect(rehabUiSrc).toMatch(/const ownerGuardEnabled =[\s\S]{0,120}!autoCycleDemo/);
+    expect(rehabUiSrc).not.toMatch(/const ownerGuardEnabled =[\s\S]{0,120}!isDemoMode/);
     expect(rehabUiSrc).toContain('ระงับการฝึกชั่วคราว: ตรวจพบบุคคลอื่นหน้ากล้อง');
     expect(rehabUiSrc).toContain('สลับบัญชี / สแกนใบหน้าใหม่');
     expect(rehabUiSrc).toContain('เจ้าของบัญชี:');

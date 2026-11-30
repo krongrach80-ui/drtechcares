@@ -560,6 +560,16 @@ export interface KioskFaceVerifyResponse extends BiometricVerificationResult {
   todayExercises?: TodayPrescribedExerciseItem[];
   hasAppointmentToday?: boolean;
   completedToday?: boolean;
+  biometricTemplate?: {
+    patientId: string;
+    hn?: string;
+    fullName: string;
+    masterEmbedding: number[];
+    angleEmbeddings?: Partial<AngleEmbeddings5D>;
+    exemplarEmbeddings?: number[][];
+    biometricEngine?: 'human-faceres-1024d' | 'arcface-onnx' | 'hybrid-512d';
+    geometricRatios?: GeometricAnthropometricRatios;
+  } | null;
 }
 
 export interface CloudClientConfig {

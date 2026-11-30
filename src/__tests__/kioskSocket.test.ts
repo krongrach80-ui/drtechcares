@@ -19,12 +19,14 @@ import {
   HOLD_COMPLETED_WAIT_LOWER_BANNER_TH,
   PHASE_2_LOWER_ARM_PROMPT_BANNER_TH,
   POSE_INDEX,
+  createRepPlaneTrajectoryLockState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
   mergeDuplicateSideExercises,
   resolveActiveExerciseSide,
   solveElderlyClinicalJointBiomechanics,
   stepElderlyHoldAndRepStateMachine,
+  stepRepPlaneTrajectoryLock,
   type ElderlyHoldRepState,
 } from '@drtechcares/pose-engine';
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
@@ -854,6 +856,111 @@ describe('synthesizeDemoPayload (Smart Rehabilitation Kiosk Simulator)', () => {
     expect(translateVoiceCoachText(abductionWrongPayload.tts_voice_th, 'th')).toContain('กางแขนออกด้านข้าง');
     expect(translateVoiceCoachText(abductionWrongPayload.tts_voice_th, 'en')).toContain('out to the side');
     expect(translateVoiceCoachText(abductionWrongPayload.tts_voice_th, 'zh')).toContain('向身体侧面外展抬起');
+  });
+
+  it('blocks side-to-front trajectory cheating sweeps via 3D/2D plane checks and per-rep trajectory lock until arm is lowered', () => {
+    // 1. 3D worldLandmarks diagonal/sideways lift (~55 deg side azimuth) MUST be rejected during forward flexion
+    const diagSide2d = createNeutralLandmarks({
+      [POSE_INDEX.RIGHT_ELBOW]: { x: 0.30, y: 0.33, z: -0.05, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: 0.21, y: 0.27, z: -0.08, visibility: 0.99 },
+    });
+    const diagSide3d = createNeutralLandmarks({
+      [POSE_INDEX.LEFT_SHOULDER]: { x: 0.16, y: 0, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: -0.16, y: 0, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_ELBOW]: { x: -0.38, y: -0.06, z: -0.10, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: -0.58, y: -0.12, z: -0.18, visibility: 0.99 },
+    });
+    const diagFlexCheck = measureLiveJointAngleAndTilt(diagSide2d, 'right_shoulder', 'flexion', diagSide3d);
+    expect(diagFlexCheck.wrongPlaneRaised).toBe(true);
+    expect(diagFlexCheck.romDeg).toBe(0);
+    expect(diagFlexCheck.rawPrimaryRomDeg).toBeGreaterThan(50);
+
+    // 2. 3D worldLandmarks forward raise MUST be rejected during side abduction
+    const forward3dForAbd = createNeutralLandmarks({
+      [POSE_INDEX.LEFT_SHOULDER]: { x: 0.16, y: 0, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: -0.16, y: 0, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_ELBOW]: { x: -0.20, y: -0.05, z: -0.26, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: -0.22, y: -0.10, z: -0.52, visibility: 0.99 },
+    });
+    const forward2dForAbd = createNeutralLandmarks({
+      [POSE_INDEX.RIGHT_ELBOW]: { x: 0.37, y: 0.31, z: -0.15, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: 0.36, y: 0.26, z: -0.30, visibility: 0.99 },
+    });
+    const fwdAbdCheck = measureLiveJointAngleAndTilt(forward2dForAbd, 'right_shoulder', 'abduction', forward3dForAbd);
+    expect(fwdAbdCheck.wrongPlaneRaised).toBe(true);
+    expect(fwdAbdCheck.romDeg).toBe(0);
+
+    // 3. Per-Rep Trajectory Lock: lifting arm from the side (85 deg) and swinging horizontally to the front (125 deg)
+    //    MUST stay tainted & blocked (cannot pass rep!) until arm is cleanly lowered below 32 deg for 3 frames.
+    let lock = createRepPlaneTrajectoryLockState();
+
+    // Two consecutive wrong-plane elevated frames while swinging up from the side -> TAINTED!
+    let res = stepRepPlaneTrajectoryLock(lock, {
+      expectedPlane: 'flexion',
+      rawRomDeg: 58,
+      frameWrongPlane: true,
+    });
+    expect(res.tainted).toBe(false); // 1-frame glitch tolerance
+    lock = res.nextState;
+
+    res = stepRepPlaneTrajectoryLock(lock, {
+      expectedPlane: 'flexion',
+      rawRomDeg: 88,
+      frameWrongPlane: true,
+    });
+    expect(res.tainted).toBe(true);
+    expect(res.bannerTh).toContain('ลดแขนลง');
+    expect(res.bannerTh).toContain('ยกตรงไปด้านหน้าใหม่');
+    lock = res.nextState;
+
+    // User swings arm from the side horizontally to the FRONT at 125 deg (single-frame wrongPlane now false)
+    // -> Trajectory lock MUST STAY TAINTED so the cheated rep CANNOT score!
+    for (let f = 0; f < 5; f += 1) {
+      res = stepRepPlaneTrajectoryLock(lock, {
+        expectedPlane: 'flexion',
+        rawRomDeg: 125,
+        frameWrongPlane: false,
+      });
+      expect(res.tainted).toBe(true);
+      expect(res.bannerTh).toContain('ลดแขนลง');
+      lock = res.nextState;
+    }
+
+    // User lowers arm cleanly below 32 deg for 3 frames -> lock resets!
+    res = stepRepPlaneTrajectoryLock(lock, { expectedPlane: 'flexion', rawRomDeg: 22, frameWrongPlane: false });
+    expect(res.tainted).toBe(true);
+    lock = res.nextState;
+    res = stepRepPlaneTrajectoryLock(lock, { expectedPlane: 'flexion', rawRomDeg: 18, frameWrongPlane: false });
+    expect(res.tainted).toBe(true);
+    lock = res.nextState;
+    res = stepRepPlaneTrajectoryLock(lock, { expectedPlane: 'flexion', rawRomDeg: 15, frameWrongPlane: false });
+    expect(res.tainted).toBe(false);
+    expect(res.bannerTh).toBeNull();
+    lock = res.nextState;
+
+    // Clean straight-forward raise from rest (45 -> 90 -> 125 deg) stays untainted and passes!
+    for (const deg of [45, 90, 125, 125]) {
+      res = stepRepPlaneTrajectoryLock(lock, {
+        expectedPlane: 'flexion',
+        rawRomDeg: deg,
+        frameWrongPlane: false,
+      });
+      expect(res.tainted).toBe(false);
+      lock = res.nextState;
+    }
+
+    // Reverse check for 'abduction': lifting forward then swinging sideways stays tainted until lowered!
+    let abdLock = createRepPlaneTrajectoryLockState();
+    abdLock = stepRepPlaneTrajectoryLock(abdLock, { expectedPlane: 'abduction', rawRomDeg: 62, frameWrongPlane: true }).nextState;
+    const abdTainted = stepRepPlaneTrajectoryLock(abdLock, { expectedPlane: 'abduction', rawRomDeg: 95, frameWrongPlane: true });
+    expect(abdTainted.tainted).toBe(true);
+    expect(abdTainted.bannerTh).toContain('กางแขนออกด้านข้างใหม่');
+    const abdSwingSide = stepRepPlaneTrajectoryLock(abdTainted.nextState, {
+      expectedPlane: 'abduction',
+      rawRomDeg: 122,
+      frameWrongPlane: false,
+    });
+    expect(abdSwingSide.tainted).toBe(true);
   });
 
   it('measures forward flexion progressively across 3D X-Y-Z axes without jumping prematurely to 180 deg', () => {
