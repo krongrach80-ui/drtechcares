@@ -1733,7 +1733,7 @@ export function App() {
               </button>
             </div>
           </div>
-          <div className="flex-1 min-h-0 flex flex-col gap-1.5 p-2 overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col gap-1.5 p-2 overflow-y-auto overflow-x-hidden">
             <div className="shrink-0 rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-teal-50 to-sky-50 px-3 py-1 text-[#0F4C81] text-xs font-semibold flex flex-wrap items-center justify-between gap-2 animate-toast-in">
               <span>{kc.minigameBanner}</span>
             </div>

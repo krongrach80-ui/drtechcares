@@ -996,11 +996,54 @@ function renderArtwork(key: CardArtKey): string {
   }
 }
 
+const WIDE_OR_TALL_CARD_ART_KEYS = new Set<CardArtKey>([
+  'broccoli',
+  'milk',
+  'carrot',
+  'fried_egg',
+  'pineapple',
+  'corn',
+  'water_glass',
+  'eyeglasses',
+  'chair',
+  'wristwatch',
+  'flashlight',
+  'count_apples_3',
+  'count_stars_2plus2',
+  'count_car_4wheels',
+  'count_oranges_6',
+  'count_balloons_3',
+  'count_flowers_5',
+  'count_birds_4',
+  'count_marbles_7',
+  'count_blocks_3plus2',
+  'count_clock_12',
+  'count_hearts_1plus1',
+  'traffic_red',
+  'traffic_green',
+  'night_moon',
+  'morning_clock_8am',
+  'apple_on_table',
+]);
+
+const MEDIUM_TALL_CARD_ART_KEYS = new Set<CardArtKey>([
+  'umbrella',
+  'table_fan',
+  'thermometer',
+]);
+
+export function getCardArtworkScale(artKey: CardArtKey): number {
+  if (WIDE_OR_TALL_CARD_ART_KEYS.has(artKey)) return 1.32;
+  if (MEDIUM_TALL_CARD_ART_KEYS.has(artKey)) return 1.48;
+  return 1.62;
+}
+
 /**
  * Returns crisp vector SVG artwork markup centered at `(200, 142)` for oversized inline card display.
  */
 export function getCardArtworkInnerSvg(artKey: CardArtKey): string {
-  return `<g transform="translate(200,142) scale(1.32) translate(-200,-142)">${renderArtwork(artKey)}</g>`;
+  const scale = getCardArtworkScale(artKey);
+  return `<g transform="translate(200,142) scale(${scale}) translate(-200,-142)">${renderArtwork(artKey)}</g>`;
 }
 
 export function buildCardIllustrationDataUri(spec: CardIllustrationSpec): string {

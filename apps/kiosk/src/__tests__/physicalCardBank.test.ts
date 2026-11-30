@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   COGNITIVE_CARD_BANK_99,
@@ -20,7 +22,7 @@ import {
   resolveCognitiveCardVisualKind,
   resolveMinigameQuestionSizeClass,
 } from '../PhysicalCardGame';
-import { getCardArtworkInnerSvg } from '../PhysicalCardGameIllustrations';
+import { getCardArtworkInnerSvg, getCardArtworkScale } from '../PhysicalCardGameIllustrations';
 
 describe('PhysicalCardGame Cognitive Card Bank (100 Question-Matched SVG Cards)', () => {
   it('contains 100 unique cards with distinct art keys and valid SVG illustrations', () => {
@@ -253,6 +255,19 @@ describe('PhysicalCardGame Trilingual AI Voiceover Helpers', () => {
       expect(inner).toContain('<g transform="translate(200,142)');
       expect(inner.length).toBeGreaterThan(40);
     }
+
+    // Compact illustrations (e.g. teacup) scale up cleanly while wide/tall multi-item cards avoid clipping
+    expect(getCardArtworkScale('teacup')).toBeGreaterThanOrEqual(1.6);
+    expect(getCardArtworkScale('count_blocks_3plus2')).toBe(1.32);
+
+    // Ensure PhysicalCardGame renders full-frame responsive SVG artwork without a tiny 280px cap
+    const gameSrc = fs.readFileSync(
+      path.resolve(__dirname, '../PhysicalCardGame.tsx'),
+      'utf8',
+    );
+    expect(gameSrc).toContain('viewBox="16 20 368 252"');
+    expect(gameSrc).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(gameSrc).not.toContain('[&_svg]:w-[280px]');
   });
 });
 

@@ -2548,23 +2548,24 @@ export function PhysicalCardGame({
           />
           <div
             data-testid="minigame-card-visual-frame"
-            className="relative w-full h-[230px] sm:h-[270px] md:h-[310px] rounded-2xl flex items-center justify-center p-2 sm:p-3 overflow-hidden border-2 border-indigo-200 bg-gradient-to-br from-amber-50/60 via-white to-sky-50/60 shadow-inner"
+            className="relative w-full h-[clamp(290px,44dvh,460px)] sm:h-[clamp(330px,48dvh,500px)] md:h-[clamp(360px,50dvh,520px)] rounded-2xl flex items-center justify-center p-1 sm:p-1.5 overflow-hidden border-2 border-indigo-200 bg-gradient-to-br from-amber-50/60 via-white to-sky-50/60 shadow-inner"
           >
-            <span className="absolute top-2.5 left-3 z-10 text-xs font-extrabold tracking-wider uppercase px-3 py-0.5 rounded-full bg-indigo-50/95 text-indigo-700 border border-indigo-200 shadow-xs backdrop-blur-xs">
+            <span className="absolute top-2.5 left-3 z-10 text-xs sm:text-sm font-extrabold tracking-wider uppercase px-3 py-1 rounded-full bg-indigo-50/95 text-indigo-700 border border-indigo-200 shadow-xs backdrop-blur-xs">
               {currentCard.category.replace(/_/g, ' ')}
             </span>
-            <span className="absolute top-2.5 right-3 z-10 text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100/95 text-amber-900 border border-amber-300 shadow-xs backdrop-blur-xs">
+            <span className="absolute top-2.5 right-3 z-10 text-xs sm:text-sm font-extrabold px-3 py-1 rounded-full bg-amber-100/95 text-amber-900 border border-amber-300 shadow-xs backdrop-blur-xs">
               {cardNumberBadge}
             </span>
 
             {visualKind === 'svg_art' && currentCard.artKey ? (
-              <div className="w-full h-full flex items-center justify-center [&_svg]:w-[200px] [&_svg]:h-[200px] sm:[&_svg]:w-[240px] sm:[&_svg]:h-[240px] md:[&_svg]:w-[280px] md:[&_svg]:h-[280px] [&_svg]:max-w-full [&_svg]:max-h-full [&_svg]:object-contain drop-shadow-md">
+              <div className="w-full h-full flex items-center justify-center drop-shadow-md">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  viewBox="46 28 308 224"
+                  viewBox="16 20 368 252"
+                  preserveAspectRatio="xMidYMid meet"
                   role="img"
                   aria-label={localizedSubject}
-                  className="w-full h-full transition-transform duration-300"
+                  className="w-full h-full max-w-full max-h-full transition-transform duration-300"
                   dangerouslySetInnerHTML={{ __html: getCardArtworkInnerSvg(currentCard.artKey) }}
                 />
               </div>
@@ -2572,13 +2573,13 @@ export function PhysicalCardGame({
               <img
                 src={currentCard.imageUrl}
                 alt={localizedSubject}
-                className="w-full h-full max-h-[290px] object-contain drop-shadow-md scale-105"
+                className="w-full h-full object-contain drop-shadow-md"
                 draggable={false}
               />
             ) : (
               <span
                 aria-label={localizedSubject}
-                className="text-3xl sm:text-4xl md:text-5xl font-black text-indigo-900 px-6 py-4 rounded-2xl bg-indigo-50 border-2 border-indigo-200 select-none"
+                className="text-4xl sm:text-5xl md:text-6xl font-black text-indigo-900 px-8 py-6 rounded-2xl bg-indigo-50 border-2 border-indigo-200 select-none"
               >
                 {localizedSubject}
               </span>
