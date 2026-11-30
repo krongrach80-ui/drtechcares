@@ -9,6 +9,8 @@ export interface ThaiNamePrefixOption {
   syncedGender: PatientGenderTh | null;
 }
 
+export const PATIENT_MIN_AGE = 1;
+export const PATIENT_MAX_AGE = 120;
 export const ELDERLY_MIN_AGE = 60;
 
 export const THAI_NAME_PREFIX_OPTIONS: readonly ThaiNamePrefixOption[] = [
@@ -336,7 +338,8 @@ export function computeEnrollmentReadiness(
   const hasHn = input.hn.trim().length >= 3;
   const hasFirstName = input.firstName.trim().length > 0;
   const hasLastName = input.lastName.trim().length > 0;
-  const hasValidAge = Number.isFinite(input.age) && input.age >= 1 && input.age <= 120;
+  const hasValidAge =
+    Number.isFinite(input.age) && input.age >= PATIENT_MIN_AGE && input.age <= PATIENT_MAX_AGE;
   const hasPdpa = Boolean(input.pdpaAccepted);
 
   const hasBirthDate = Boolean(input.birthDate.trim());

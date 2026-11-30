@@ -13,6 +13,8 @@ import {
   ELDERLY_MUSCLE_POWER_5_LEVELS,
   ELDERLY_THAI_NAME_PREFIX_OPTIONS,
   getElderlyMusclePowerSpec,
+  PATIENT_MAX_AGE,
+  PATIENT_MIN_AGE,
   resolveGenderForPrefix,
   resolvePrefixForGender,
   splitThaiFullName,
@@ -139,7 +141,9 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(fullComplete.percent).toBe(100);
   });
 
-  it('defines elderly-only prefixes and a 5-level muscle power scale ending at 180 degrees', () => {
+  it('defines all-ages patient range (1-120), prefixes, and a 5-level muscle power scale ending at 180 degrees', () => {
+    expect(PATIENT_MIN_AGE).toBe(1);
+    expect(PATIENT_MAX_AGE).toBe(120);
     expect(ELDERLY_MIN_AGE).toBe(60);
     expect(ELDERLY_THAI_NAME_PREFIX_OPTIONS.map((o) => o.label)).toEqual([
       'นาย',
@@ -158,7 +162,7 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(deriveElderlyMusclePowerLevelFromRom(180)).toBe(5);
   });
 
-  it('renders elderly-only Step 1 enrollment modal with 5-level 180° muscle scale, Chief Complaint, Diagnosis, Surgery History, and AI Arm ROM button', () => {
+  it('renders all-ages (1-120) Step 1 enrollment modal with all Thai prefixes, 5-level 180° muscle scale, Chief Complaint, Diagnosis, Surgery History, and AI Arm ROM button', () => {
     const mockUser: UserAccount = {
       id: 'staff-1',
       username: 'admin',
@@ -190,14 +194,18 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
 
     expect(html).toContain('data-testid="enroll-live-profile-card"');
     expect(html).toContain('data-testid="enroll-elderly-scope-badge"');
-    expect(html).toContain('เฉพาะผู้สูงอายุ (60 ปีขึ้นไป)');
+    expect(html).toContain('รองรับทุกช่วงวัย (1–120 ปี)');
+    expect(html).not.toContain('เฉพาะผู้สูงอายุ (60 ปีขึ้นไป)');
+    expect(html).toContain('data-testid="enroll-age-input"');
+    expect(html).toContain('min="1"');
+    expect(html).not.toContain('min="60"');
     expect(html).toContain('data-testid="enroll-prefix-bar"');
     expect(html).toContain('data-testid="enroll-prefix-นาย"');
     expect(html).toContain('data-testid="enroll-prefix-นางสาว"');
     expect(html).toContain('data-testid="enroll-prefix-นาง"');
-    // Strictly elderly scope — child prefixes must not appear in enrollment modal
-    expect(html).not.toContain('data-testid="enroll-prefix-ด.ช."');
-    expect(html).not.toContain('data-testid="enroll-prefix-ด.ญ."');
+    // All-ages registration includes child prefixes ด.ช. / ด.ญ. as well
+    expect(html).toContain('data-testid="enroll-prefix-ด.ช."');
+    expect(html).toContain('data-testid="enroll-prefix-ด.ญ."');
     expect(html).toContain('data-testid="enroll-first-name-input"');
     expect(html).toContain('data-testid="enroll-last-name-input"');
     expect(html).toContain('data-testid="enroll-gender-bar"');
@@ -238,6 +246,26 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(html).not.toContain('NEW PLAYER PROFILE');
     expect(html).not.toContain('(Player Identity)');
     expect(EMOJI_PATTERN.test(html)).toBe(false);
+
+    // Regression guard: StaffAssistedEnrollmentModal must never clamp or reject patients under age 60
+    const modalSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src', 'components', 'StaffAssistedEnrollmentModal.tsx'),
+      'utf8',
+    );
+    expect(modalSrc).not.toContain('ELDERLY_MIN_AGE');
+    expect(
+      computeEnrollmentReadiness({
+        hn: 'HN-99999',
+        firstName: 'สมชาย',
+        lastName: 'ใจดี',
+        birthDate: '2006-04-10',
+        age: 20,
+        phone: '0812345678',
+        clinicalDiagnosis: 'ฟื้นฟูข้อไหล่',
+        emergencyName: 'สมศรี ใจดี',
+        pdpaAccepted: true,
+      }).checks.hasValidAge,
+    ).toBe(true);
   });
 
   it('keeps patient name helpers and enrollment modal strictly zero-emoji', () => {

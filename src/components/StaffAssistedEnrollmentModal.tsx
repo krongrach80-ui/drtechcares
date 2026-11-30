@@ -66,11 +66,11 @@ import {
   composeThaiFullName,
   computeEnrollmentReadiness,
   deriveElderlyMusclePowerLevelFromRom,
-  ELDERLY_MIN_AGE,
   ELDERLY_MUSCLE_POWER_5_LEVELS,
-  ELDERLY_THAI_NAME_PREFIX_OPTIONS,
   getElderlyMusclePowerSpec,
   PATIENT_GENDER_OPTIONS,
+  PATIENT_MAX_AGE,
+  PATIENT_MIN_AGE,
   QUICK_CC_DURATION_PRESETS,
   QUICK_CHIEF_COMPLAINT_PRESETS,
   QUICK_CLINICAL_DIAGNOSIS_PRESETS,
@@ -79,6 +79,7 @@ import {
   resolveGenderForPrefix,
   resolvePrefixForGender,
   splitThaiFullName,
+  THAI_NAME_PREFIX_OPTIONS,
   type ElderlyMusclePowerLevel,
   type PatientGenderTh,
   type ThaiNamePrefix,
@@ -520,7 +521,7 @@ export function StaffAssistedEnrollmentModal({
     if (!val) return;
     const exactYears = calculateExactAgeFromIso(val);
     if (exactYears !== null) {
-      setAge(exactYears);
+      setAge(Math.max(PATIENT_MIN_AGE, Math.min(PATIENT_MAX_AGE, exactYears)));
       triggerSyncPulse(setAgeSyncedPulse, agePulseTimerRef);
     }
   };
@@ -583,17 +584,17 @@ export function StaffAssistedEnrollmentModal({
   const validateStep1 = (): boolean => {
     if (!firstName.trim()) {
       playGameSfx('wrong');
-      setErrorMsg('กรุณากรอกชื่อจริงผู้สูงอายุ');
+      setErrorMsg('กรุณากรอกชื่อจริงผู้ป่วย');
       return false;
     }
     if (!lastName.trim()) {
       playGameSfx('wrong');
-      setErrorMsg('กรุณากรอกนามสกุลผู้สูงอายุ');
+      setErrorMsg('กรุณากรอกนามสกุลผู้ป่วย');
       return false;
     }
-    if (!Number.isFinite(age) || age < ELDERLY_MIN_AGE) {
+    if (!Number.isFinite(age) || age < PATIENT_MIN_AGE || age > PATIENT_MAX_AGE) {
       playGameSfx('wrong');
-      setErrorMsg(`ระบบนี้ออกแบบสำหรับผู้สูงอายุเท่านั้น (อายุตั้งแต่ ${ELDERLY_MIN_AGE} ปีขึ้นไป) กรุณาตรวจสอบอายุหรือวันเกิด`);
+      setErrorMsg(`กรุณาระบุอายุผู้ป่วยให้ถูกต้อง (${PATIENT_MIN_AGE}–${PATIENT_MAX_AGE} ปี)`);
       return false;
     }
     if (!pdpaAccepted) {
@@ -919,10 +920,15 @@ export function StaffAssistedEnrollmentModal({
           ? resolveNextAppointmentDate({ rehabSchedules: customSchedules, todayIso })
           : '';
 
+      const normalizedAge = Math.max(
+        PATIENT_MIN_AGE,
+        Math.min(PATIENT_MAX_AGE, Math.round(Number(age) || PATIENT_MIN_AGE)),
+      );
+
       let enrolled = await apiClient.enrollPatient10Shot({
         hn: hn.trim() || generatePatientHn(),
         fullName: fullName.trim(),
-        age: Math.max(ELDERLY_MIN_AGE, Number(age) || 65),
+        age: normalizedAge,
         gender,
         phone: phone.trim(),
         diagnosis: cleanedDiagnosis,
@@ -1039,7 +1045,7 @@ export function StaffAssistedEnrollmentModal({
       const structuredSummary = [
         `[เปิดเวชระเบียนผู้สูงอายุ Staff-Assisted Elderly Care] ข้อต่อเป้าหมาย: ${targetJoint}`,
         `กลุ่มผู้สูงอายุ: ${careGroup}`,
-        `เพศกำเนิด: ${gender}${birthDate ? ` | วันเกิด: ${birthDate}` : ''} | อายุ ${Math.max(ELDERLY_MIN_AGE, Number(age) || 65)} ปี`,
+        `เพศกำเนิด: ${gender}${birthDate ? ` | วันเกิด: ${birthDate}` : ''} | อายุ ${normalizedAge} ปี`,
         chiefComplaint.trim()
           ? `Chief Complaint (อาการสำคัญ): ${chiefComplaint.trim()}${chiefComplaintDuration.trim() ? ` | ระยะเวลา: ${chiefComplaintDuration.trim()}` : ''} | ระดับความปวด (VAS): ${chiefComplaintPainVas}/10`
           : `ระดับความปวดแรกรับ (VAS): ${chiefComplaintPainVas}/10`,
@@ -1426,19 +1432,19 @@ export function StaffAssistedEnrollmentModal({
               onSubmit={handleGoStep2}
               className="space-y-3"
             >
-              {/* Card 1: Elderly Patient Identity (Elderly Scope Only: 60+ yrs) */}
+              {/* Card 1: Patient Identity (All Ages 1-120 yrs) */}
               <div className="rounded-2xl border-2 border-sky-100 bg-white p-4 shadow-2xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#0F4C81] text-sm font-black text-white">
                       1
                     </span>
-                    <span className="text-base font-black text-slate-900">ข้อมูลผู้สูงอายุ</span>
+                    <span className="text-base font-black text-slate-900">ข้อมูลผู้ป่วย</span>
                     <span
                       data-testid="enroll-elderly-scope-badge"
                       className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-800"
                     >
-                      เฉพาะผู้สูงอายุ (60 ปีขึ้นไป)
+                      รองรับทุกช่วงวัย (1–120 ปี)
                     </span>
                   </div>
                   <span
@@ -1452,18 +1458,18 @@ export function StaffAssistedEnrollmentModal({
                   </span>
                 </div>
 
-                {/* Elderly-Only Prefix Bar (Excludes child titles ด.ช. / ด.ญ.) */}
+                {/* All-Age Thai Prefix Bar */}
                 <div>
                   <label className="block text-sm font-extrabold text-slate-700 mb-1.5">
                     คำนำหน้า <span className="text-rose-500">*</span>
                   </label>
                   <div
                     data-testid="enroll-prefix-bar"
-                    className={`grid grid-cols-4 gap-2 rounded-xl transition-all ${
+                    className={`grid grid-cols-3 sm:grid-cols-6 gap-2 rounded-xl transition-all ${
                       prefixSyncedPulse ? 'bg-emerald-50/80 game-age-sync-glow' : ''
                     }`}
                   >
-                    {ELDERLY_THAI_NAME_PREFIX_OPTIONS.map((option) => {
+                    {THAI_NAME_PREFIX_OPTIONS.map((option) => {
                       const active = namePrefix === option.value;
                       return (
                         <button
@@ -1549,7 +1555,7 @@ export function StaffAssistedEnrollmentModal({
                   </div>
                 </div>
 
-                {/* DOB + Elderly Age (60-120) + Gender */}
+                {/* DOB + Age (1-120 All Ages) + Gender */}
                 <div className="grid grid-cols-12 gap-3 items-end">
                   <div className="col-span-5">
                     <label className="block text-sm font-extrabold text-slate-700 mb-1">
@@ -1562,7 +1568,7 @@ export function StaffAssistedEnrollmentModal({
                       ageHint={age}
                       maxDate={todayIso}
                       placeholder="แตะเลือกวันเกิด"
-                      popupTitle="เลือกวันเดือนปีเกิดผู้สูงอายุ"
+                      popupTitle="เลือกวันเดือนปีเกิดผู้ป่วย"
                       testId="enroll-dob-picker"
                     />
                   </div>
@@ -1570,25 +1576,26 @@ export function StaffAssistedEnrollmentModal({
                   <div className="col-span-2">
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-sm font-extrabold text-slate-700">อายุ (ปี)</label>
-                      <span className="text-[10px] font-black text-emerald-700">60+</span>
+                      <span className="text-[10px] font-black text-emerald-700">ทุกวัย</span>
                     </div>
                     <input
                       type="number"
                       inputMode="numeric"
                       data-testid="enroll-age-input"
-                      min={ELDERLY_MIN_AGE}
-                      max={120}
-                      value={age}
+                      min={PATIENT_MIN_AGE}
+                      max={PATIENT_MAX_AGE}
+                      placeholder="อายุ"
+                      value={age > 0 ? age : ''}
                       onKeyDown={(e) => {
                         if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
                       }}
                       onChange={(e) => {
                         const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
-                        setAge(digits ? Math.min(120, Number(digits)) : 0);
+                        setAge(digits ? Math.min(PATIENT_MAX_AGE, Number(digits)) : 0);
                         if (errorMsg) setErrorMsg(null);
                       }}
                       className={`h-12 w-full rounded-xl border-2 px-2 text-center text-lg font-black transition-all focus:border-teal-500 focus:bg-white focus:outline-none ${
-                        age > 0 && age < ELDERLY_MIN_AGE
+                        age < PATIENT_MIN_AGE || age > PATIENT_MAX_AGE
                           ? 'border-rose-400 bg-rose-50 text-rose-800'
                           : ageSyncedPulse
                             ? 'border-emerald-400 bg-emerald-50 text-emerald-900 game-age-sync-glow'
@@ -1638,9 +1645,9 @@ export function StaffAssistedEnrollmentModal({
                   </div>
                 </div>
 
-                {age > 0 && age < ELDERLY_MIN_AGE && (
+                {(age < PATIENT_MIN_AGE || age > PATIENT_MAX_AGE) && (
                   <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700">
-                    สโคปการดูแลระบบนี้สำหรับผู้สูงอายุเท่านั้น (อายุตั้งแต่ {ELDERLY_MIN_AGE} ปีขึ้นไป)
+                    กรุณาระบุอายุระหว่าง {PATIENT_MIN_AGE}–{PATIENT_MAX_AGE} ปี
                   </div>
                 )}
 
