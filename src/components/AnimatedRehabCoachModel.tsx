@@ -1688,8 +1688,8 @@ export function Zone4CoachStageAndSteps({
 
   return (
     <>
-      {/* Left 7 Columns (Portrait) / Top Flex Stage (Desktop): Zoomed Nong MorTech Mascot Coach Stage */}
-      <div className="col-span-7 lg:flex-1 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1.5 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
+      {/* Left 7 Columns: EXTRA-LARGE Zoomed Nong MorTech Mascot Coach Stage */}
+      <div className="col-span-7 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1.5 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
         <div className="w-full flex items-center justify-between gap-1 shrink-0 z-10 mb-0.5">
           <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-[11px] sm:text-xs font-black px-2 py-0.5 rounded-full truncate">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0" />
@@ -1710,12 +1710,12 @@ export function Zone4CoachStageAndSteps({
           exercise={exercise}
           targetSide={targetSide}
           cycleElapsedSec={elapsedSec}
-          className="w-full h-40 sm:h-48 lg:h-full lg:min-h-0 flex-1"
+          className="w-full h-full min-h-0 flex-1"
         />
       </div>
 
-      {/* Right 5 Columns (Portrait) / Full-Width Lower Strip (Desktop): Compact Arm Banner + 3 Sleek Step Rows */}
-      <div className="col-span-5 lg:shrink-0 min-h-0 flex flex-col justify-between gap-1 overflow-hidden">
+      {/* Right 5 Columns: Compact Arm Banner + 3 Sleek Horizontal Step Rows */}
+      <div className="col-span-5 min-h-0 h-full flex flex-col justify-between gap-1.5 overflow-hidden">
         {/* Compact Side / Arm Callout Card */}
         <div
           data-testid="zone4-elderly-arm-callout"

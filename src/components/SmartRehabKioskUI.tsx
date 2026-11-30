@@ -188,6 +188,8 @@ interface SmartRehabKioskUIProps {
   embeddedInViewport?: boolean;
   initialExerciseCode?: string | null;
   onBackToAdminPortal?: () => void;
+  onBackToOverview?: () => void;
+  onSkipToMinigame?: () => void;
   onExerciseCompleted?: (
     exercise: ExercisePrescriptionOption,
     metrics?: {
@@ -2397,6 +2399,8 @@ export function SmartRehabKioskUI({
   embeddedInViewport = false,
   initialExerciseCode = null,
   onBackToAdminPortal,
+  onBackToOverview,
+  onSkipToMinigame,
   onExerciseCompleted,
   onAllExercisesCompleted,
   onEmergencyStop,
@@ -5331,9 +5335,9 @@ export function SmartRehabKioskUI({
       {/* ZONE 1: Clean Compact Header & Controls */}
       <header
         data-testid={isPoseTestMode ? 'pose-test-switcher-bar' : undefined}
-        className="shrink-0 bg-white border-2 border-sky-100 rounded-2xl px-2.5 py-1.5 shadow-sm flex flex-col gap-1"
+        className="shrink-0 bg-white border-2 border-sky-100 rounded-2xl px-3 py-1.5 shadow-sm flex flex-col gap-1.5"
       >
-        {/* Row 1: Brand, Status Pill, Quick Reset, Return to Admin Portal */}
+        {/* Row 1: Brand, Status Pill, Quick Reset, Return/Navigation */}
         <div className="flex items-center justify-between gap-2 flex-nowrap">
           <div className="flex items-center gap-2 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-xs">
@@ -5388,64 +5392,50 @@ export function SmartRehabKioskUI({
               <span>รีเซ็ต (0/{selectedExercise.target_reps})</span>
             </button>
 
-            <button
-              type="button"
-              data-testid="kiosk-ai-pro-hud-toggle"
-              aria-pressed={aiProHudOpen}
-              onClick={() => {
-                setAiProHudOpen((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    setLiveAiHudSnap((cur) => ({
-                      kinematics: latestKinematicsRef.current ?? cur.kinematics,
-                      rotationEval: cur.rotationEval,
-                    }));
-                  }
-                  return next;
-                });
-              }}
-              className={`inline-flex items-center gap-1 border font-extrabold text-xs md:text-sm px-2.5 py-1 rounded-xl cursor-pointer active:scale-95 transition whitespace-nowrap ${
-                aiProHudOpen
-                  ? 'bg-slate-900 border-cyan-400 text-cyan-300 shadow-sm'
-                  : 'bg-slate-50 hover:bg-slate-100 border-slate-300 text-slate-700'
-              }`}
-              title="เปิด/ปิดแผงวิเคราะห์ชีวกลศาสตร์ AI 3D และนิ้วมือ 21 จุด"
-            >
-              <Cpu className="w-3.5 h-3.5 shrink-0" />
-              <span>AI HUD</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="kiosk-victory-line-btn"
-              onClick={() => {
-                const previewRom = Math.max(
-                  peakRomInSetRef.current,
-                  activeRom,
-                  Math.round(effectiveTargetRomDeg * 1.04),
-                );
-                const previewReps =
-                  rep_counter.valid_reps > 0 ? rep_counter.valid_reps : selectedExercise.target_reps;
-                setVictoryModalOpen(true);
-                triggerCaregiverAlert({
-                  kind: 'SESSION_COMPLETE',
-                  titleTh: 'รายงานผลกายภาพถึงญาติ (LINE Care)',
-                  bodyTh: `คุณ${ownerDisplayName} ฝึกท่า ${selectedExercise.name_th} สำเร็จ ${previewReps}/${selectedExercise.target_reps} ครั้ง มุมสูงสุด ${Math.round(previewRom)}° (เป้า ${Math.round(effectiveTargetRomDeg)}°)`,
-                  patientName: ownerDisplayName,
-                  metricBadgeTh: `${Math.round(previewRom)}° • ส่งแล้ว`,
-                });
-              }}
-              className="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-400 text-emerald-800 font-extrabold text-xs md:text-sm px-2.5 py-1 rounded-xl cursor-pointer active:scale-95 transition whitespace-nowrap"
-              title="ดูการ์ดสรุปความสำเร็จและตัวอย่างแจ้งเตือน LINE Care ถึงญาติ"
-            >
-              <BellRing className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
-              <span>สรุป/LINE</span>
-            </button>
-
-            {onBackToAdminPortal || onOpenStaffPortal ? (
+            {!isPoseTestMode && onBackToOverview && (
               <button
                 type="button"
-                onClick={onBackToAdminPortal ?? onOpenStaffPortal}
+                onClick={onBackToOverview}
+                className="hidden sm:inline-flex items-center gap-1 bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs md:text-sm px-2.5 py-1 rounded-xl cursor-pointer active:scale-95 transition whitespace-nowrap"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>รายการวันนี้</span>
+              </button>
+            )}
+
+            {!isPoseTestMode && onSkipToMinigame && (
+              <button
+                type="button"
+                onClick={onSkipToMinigame}
+                className="hidden md:inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold text-xs md:text-sm px-2.5 py-1 rounded-xl cursor-pointer active:scale-95 transition whitespace-nowrap"
+              >
+                <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
+                <span>มินิเกม</span>
+              </button>
+            )}
+
+            {onBackToAdminPortal ? (
+              <button
+                type="button"
+                onClick={onBackToAdminPortal}
+                className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs md:text-sm px-3 py-1.5 rounded-xl shadow-sm cursor-pointer active:scale-95 transition whitespace-nowrap"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>กลับหน้า Admin Portal</span>
+              </button>
+            ) : onSwitchAccount ? (
+              <button
+                type="button"
+                onClick={onSwitchAccount}
+                className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs md:text-sm px-3 py-1.5 rounded-xl shadow-sm cursor-pointer active:scale-95 transition whitespace-nowrap"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>ออกจากระบบ</span>
+              </button>
+            ) : onOpenStaffPortal ? (
+              <button
+                type="button"
+                onClick={onOpenStaffPortal}
                 className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs md:text-sm px-3 py-1.5 rounded-xl shadow-sm cursor-pointer active:scale-95 transition whitespace-nowrap"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
@@ -5637,12 +5627,10 @@ export function SmartRehabKioskUI({
         </div>
       )}
 
-      {/* SINGLE-VIEWPORT STUDIO WORKSPACE: Portrait stacks vertically; Landscape/Desktop splits Camera (Left) + Scoreboard & Coach (Right) with ZERO scroll */}
-      <div className="flex-1 min-h-0 w-full flex flex-col lg:grid lg:grid-cols-12 gap-2 overflow-hidden">
-      {/* ZONE 2: Giant Flexible Camera Viewport (Full height on desktop, flexible on portrait) */}
+      {/* ZONE 2: Giant Full-Width Flexible Camera Viewport (Takes 100% of remaining 100dvh vertical space) */}
       <section
         aria-label="หน้าจอกล้องวิเคราะห์ท่าทางสด"
-        className="flex-1 min-h-0 lg:col-span-7 xl:col-span-8 lg:h-full relative w-full rounded-2xl overflow-hidden border-2 border-emerald-400 bg-slate-900 shadow-md [&>div]:!aspect-auto [&>div]:!h-full [&>div]:!w-full [&>div]:!min-h-0 [&>div]:!rounded-none [&>div]:!border-0 [&>div]:!bg-transparent [&>div]:!shadow-none [&>div>div:nth-child(2)]:hidden"
+        className="flex-1 min-h-0 relative w-full rounded-2xl overflow-hidden border-2 border-emerald-400 bg-slate-900 shadow-md [&>div]:!aspect-auto [&>div]:!h-full [&>div]:!w-full [&>div]:!min-h-0 [&>div]:!rounded-none [&>div]:!border-0 [&>div]:!bg-transparent [&>div]:!shadow-none [&>div>div:nth-child(2)]:hidden"
       >
         <SkeletonCanvas
           payload={payload}
@@ -5943,9 +5931,7 @@ export function SmartRehabKioskUI({
         </SkeletonCanvas>
       </section>
 
-      {/* RIGHT STUDIO COLUMN ON DESKTOP / LOWER STACK ON PORTRAIT: Scoreboard + Nong MorTech Coach + Steps + Checklist */}
-      <div className="shrink-0 lg:shrink lg:col-span-5 xl:col-span-4 lg:h-full lg:min-h-0 flex flex-col gap-1.5 md:gap-2 overflow-hidden">
-      {/* ZONE 3: Compact 2-Card Scoreboard Strip (Reps + Hold Timer) */}
+      {/* ZONE 3: Compact Full-Width 2-Card Scoreboard Strip (Reps + Hold Timer) */}
       <section
         aria-label="สรุปผลคะแนนการทำกายภาพ"
         className="shrink-0 grid grid-cols-2 gap-2"
@@ -6061,12 +6047,12 @@ export function SmartRehabKioskUI({
         </div>
       </section>
 
-      {/* ZONE 4: GIANT Zoomed Nong MorTech Stage + Compact Arm Banner & Steps + Slim Checklist */}
+      {/* ZONE 4: GIANT Zoomed Nong MorTech Stage (Left 7 cols) + Arm Banner & 3 Steps (Right 5 cols) + Single-Row Checklist */}
       <section
         aria-label="ขั้นตอนการฝึกและตารางตรวจสอบเช็คลิสต์"
-        className="shrink-0 lg:flex-1 lg:min-h-0 bg-white border-2 border-sky-100 rounded-2xl p-2 shadow-xs flex flex-col gap-1.5 overflow-hidden"
+        className="shrink-0 h-[clamp(195px,31dvh,365px)] bg-white border-2 border-sky-100 rounded-2xl p-2 shadow-xs flex flex-col gap-1.5 overflow-hidden"
       >
-        <div className="flex-1 min-h-0 grid grid-cols-12 lg:flex lg:flex-col gap-1.5 items-stretch overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-12 gap-2 items-stretch overflow-hidden">
           <Zone4CoachStageAndSteps
             exercise={selectedExercise}
             targetSide={currentUiSide}
@@ -6078,7 +6064,7 @@ export function SmartRehabKioskUI({
         </div>
 
         {/* Ultra-Slim Single-Row Checklist Toggle Bar (Zero Clutter) */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80 px-2 py-0.5">
+        <div className="shrink-0 flex items-center justify-between gap-1.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80 px-2 py-0.5 overflow-x-auto whitespace-nowrap">
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[10.5px] font-black text-emerald-950">ตารางตรวจสอบเช็คลิสต์</span>
             <button
@@ -6104,7 +6090,7 @@ export function SmartRehabKioskUI({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {coreChecklistItems.map(({ ruleKey, displayLabel, baseItem }) => (
               <button
                 key={ruleKey}
@@ -6139,8 +6125,6 @@ export function SmartRehabKioskUI({
           </div>
         </div>
       </section>
-      </div>
-      </div>
 
       {/* ZONE 5: Clean Compact Accessible Voice Coach Footer */}
       <footer className="shrink-0 relative bg-gradient-to-r from-teal-700 via-emerald-700 to-blue-800 text-white rounded-xl px-3 py-1.5 flex items-center justify-between gap-2.5 shadow-sm">
@@ -6303,6 +6287,59 @@ export function SmartRehabKioskUI({
               >
                 <Activity className="h-3.5 w-3.5" />
                 <span>{showSkeletonOverlay ? 'โครงกระดูก: ON' : 'โครงกระดูก: OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="kiosk-ai-pro-hud-toggle"
+                aria-pressed={aiProHudOpen}
+                onClick={() => {
+                  setAiProHudOpen((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      setLiveAiHudSnap((cur) => ({
+                        kinematics: latestKinematicsRef.current ?? cur.kinematics,
+                        rotationEval: cur.rotationEval,
+                      }));
+                    }
+                    return next;
+                  });
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-bold cursor-pointer ${
+                  aiProHudOpen
+                    ? 'border-cyan-400 bg-slate-900 text-cyan-300'
+                    : 'border-slate-300 bg-slate-100 text-slate-700'
+                }`}
+              >
+                <Cpu className="h-3.5 w-3.5" />
+                <span>{aiProHudOpen ? 'AI HUD: ON' : 'AI HUD: OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="kiosk-victory-line-btn"
+                onClick={() => {
+                  const previewRom = Math.max(
+                    peakRomInSetRef.current,
+                    activeRom,
+                    Math.round(effectiveTargetRomDeg * 1.04),
+                  );
+                  const previewReps =
+                    rep_counter.valid_reps > 0 ? rep_counter.valid_reps : selectedExercise.target_reps;
+                  setToolsPopoverOpen(false);
+                  setVictoryModalOpen(true);
+                  triggerCaregiverAlert({
+                    kind: 'SESSION_COMPLETE',
+                    titleTh: 'รายงานผลกายภาพถึงญาติ (LINE Care)',
+                    bodyTh: `คุณ${ownerDisplayName} ฝึกท่า ${selectedExercise.name_th} สำเร็จ ${previewReps}/${selectedExercise.target_reps} ครั้ง มุมสูงสุด ${Math.round(previewRom)}° (เป้า ${Math.round(effectiveTargetRomDeg)}°)`,
+                    patientName: ownerDisplayName,
+                    metricBadgeTh: `${Math.round(previewRom)}° • ส่งแล้ว`,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+              >
+                <BellRing className="h-3.5 w-3.5 text-emerald-600" />
+                <span>สรุป/LINE</span>
               </button>
 
               <button
