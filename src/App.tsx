@@ -1660,38 +1660,38 @@ export function App() {
             key="kiosk-rehab-exercises"
             className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-[#EAF8F5] via-[#EFF6FF] to-[#F8FAFC] flex flex-col"
           >
-            <div className="shrink-0 bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-3 py-1.5 text-white flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm border-b border-white/20">
-              <div className="flex flex-wrap items-center gap-2 font-bold">
-                <span className="px-2 py-0.5 rounded-full bg-white/20 border border-white/25 text-white">
+            <div className="shrink-0 bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-2.5 py-1 text-white flex items-center justify-between gap-2 text-[11px] sm:text-xs shadow-sm border-b border-white/20 overflow-x-auto whitespace-nowrap">
+              <div className="flex items-center gap-1.5 font-bold shrink-0">
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-white/20 border border-white/25 text-white">
                   AI Kiosk Session
                 </span>
-                <span>
+                <span className="truncate max-w-[200px] sm:max-w-none">
                   {kc.patientLabel} {authenticatedPatient.patient.fullName} (HN: {authenticatedPatient.patient.hn})
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-400/25 border border-emerald-200/35 text-white">
+                <span className="hidden md:inline-block px-2 py-0.5 rounded-full bg-emerald-400/25 border border-emerald-200/35 text-white">
                   {kc.step1Badge}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {renderKioskLangSwitcher()}
                 <button
                   type="button"
                   onClick={() => setTrainingStage('overview')}
-                  className="rounded-lg border border-white/30 bg-white/15 px-2.5 py-1 font-bold text-white hover:bg-white/25 cursor-pointer"
+                  className="rounded-lg border border-white/30 bg-white/15 px-2 py-1 font-bold text-white hover:bg-white/25 cursor-pointer whitespace-nowrap"
                 >
                   {kc.backToOverviewBtn}
                 </button>
                 <button
                   type="button"
                   onClick={() => setTrainingStage('minigame')}
-                  className="rounded-lg border border-white/30 bg-white/15 px-2.5 py-1 font-bold text-white hover:bg-white/25 cursor-pointer"
+                  className="rounded-lg border border-white/30 bg-white/15 px-2 py-1 font-bold text-white hover:bg-white/25 cursor-pointer whitespace-nowrap"
                 >
                   {kc.skipToMinigameBtn}
                 </button>
                 <button
                   type="button"
                   onClick={handleExitToLogin}
-                  className="rounded-lg border border-emerald-200/40 bg-emerald-500/30 px-2.5 py-1 font-bold text-white hover:bg-emerald-500/45 cursor-pointer"
+                  className="rounded-lg border border-emerald-200/40 bg-emerald-500/30 px-2 py-1 font-bold text-white hover:bg-emerald-500/45 cursor-pointer whitespace-nowrap"
                 >
                   {kc.backToLogin}
                 </button>

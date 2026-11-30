@@ -3,10 +3,12 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { l2Normalize } from '@drtechcares/smart-biometric-core';
 import {
+  OWNER_GUARD_BORDERLINE_STREAK_REQUIRED,
   OWNER_GUARD_MISMATCH_STREAK_REQUIRED,
   OWNER_GUARD_NO_FACE_GRACE_MS,
   OWNER_GUARD_UNAUTHORIZED_TTS_TH,
   collectOwnerReferenceEmbeddings,
+  computeOwnerGuardKeepAliveThreshold,
   computeOwnerGuardMatchThreshold,
   createInitialAccountOwnerGuardState,
   evaluateDetectedFacesAgainstOwner,
@@ -234,6 +236,125 @@ describe('Continuous Account-Owner Face Guard & Biometric Exercise Lock', () => 
     guard = stepAccountOwnerGuardState(guard, { ...returnEval, nowMs: 3200 });
     expect(guard.identityStatus).toBe('VERIFIED_OWNER');
     expect(guard.canExercise).toBe(true);
+  });
+
+  it('prevents false lockouts on the real owner during backlight dips, motion blur, or tiny background bystanders while still blocking clear strangers', () => {
+    const ownerEmbeddings = collectOwnerReferenceEmbeddings(poomTemplate);
+    expect(computeOwnerGuardKeepAliveThreshold(0.72)).toBe(0.56);
+
+    let guard = createInitialAccountOwnerGuardState(1000);
+
+    // 1. Real owner dips into keep-alive hysteresis band (~0.60 sim) under overhead ceiling backlight
+    const backlitOwnerProbe = blendNormalized(poomCenter, makeEmbedding1024(505), 0.45);
+    const backlitEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: backlitOwnerProbe,
+          embeddingDim: 1024,
+          score: 0.88,
+          box: { x: 0.32, y: 0.18, width: 0.28, height: 0.36 },
+        },
+      ],
+      ownerEmbeddings,
+      baseMatchThreshold: 0.72,
+    });
+    expect(backlitEval.bestSimilarity).toBeGreaterThanOrEqual(0.56);
+    expect(backlitEval.bestSimilarity).toBeLessThan(0.68);
+    expect(backlitEval.keepAliveMatched).toBe(true);
+    for (let i = 1; i <= 5; i += 1) {
+      guard = stepAccountOwnerGuardState(guard, { ...backlitEval, nowMs: 1000 + i * 450 });
+      expect(guard.identityStatus).toBe('VERIFIED_OWNER');
+      expect(guard.canExercise).toBe(true);
+      expect(guard.mismatchStreak).toBe(0);
+    }
+
+    // 2. Low-confidence blurred / arm-occluded frame (score: 0.42) NEVER triggers unauthorized lockout
+    const occludedEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: strangerEmbedding,
+          embeddingDim: 1024,
+          score: 0.42,
+          box: { x: 0.34, y: 0.2, width: 0.25, height: 0.3 },
+        },
+      ],
+      ownerEmbeddings,
+      baseMatchThreshold: 0.72,
+    });
+    expect(occludedEval.hasEvaluatedEmbedding).toBe(false);
+    guard = stepAccountOwnerGuardState(guard, { ...occludedEval, nowMs: 3600 });
+    guard = stepAccountOwnerGuardState(guard, { ...occludedEval, nowMs: 4050 });
+    expect(guard.identityStatus).toBe('VERIFIED_OWNER');
+    expect(guard.canExercise).toBe(true);
+
+    // 3. Tiny distant background bystander behind patient's shoulder (width 0.05) NEVER locks out owner
+    const tinyBgEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: strangerEmbedding,
+          embeddingDim: 1024,
+          score: 0.89,
+          box: { x: 0.78, y: 0.5, width: 0.05, height: 0.07 },
+        },
+      ],
+      ownerEmbeddings,
+      baseMatchThreshold: 0.72,
+    });
+    expect(tinyBgEval.hasEvaluatedEmbedding).toBe(false);
+    guard = stepAccountOwnerGuardState(guard, { ...tinyBgEval, nowMs: 4500 });
+    guard = stepAccountOwnerGuardState(guard, { ...tinyBgEval, nowMs: 4950 });
+    expect(guard.identityStatus).toBe('VERIFIED_OWNER');
+
+    // 4. Online verified-session room-lighting anchor matches even harder angled probe cleanly
+    const roomAnchor = blendNormalized(poomLeft, makeEmbedding1024(606), 0.74);
+    const angledProbe = blendNormalized(roomAnchor, makeEmbedding1024(607), 0.9);
+    const anchorEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: angledProbe,
+          embeddingDim: 1024,
+          score: 0.92,
+          box: { x: 0.34, y: 0.2, width: 0.26, height: 0.32 },
+        },
+      ],
+      ownerEmbeddings,
+      sessionAnchorEmbeddings: [roomAnchor],
+      baseMatchThreshold: 0.72,
+    });
+    expect(anchorEval.matchedOwner).toBe(true);
+    expect(anchorEval.bestSimilarity).toBeGreaterThanOrEqual(0.85);
+
+    // 5. Borderline gray-zone similarity (~0.51) requires 4 consecutive checks before locking
+    const grayZoneProbe = blendNormalized(poomCenter, strangerEmbedding, 0.36);
+    const grayEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: grayZoneProbe,
+          embeddingDim: 1024,
+          score: 0.91,
+          box: { x: 0.33, y: 0.2, width: 0.26, height: 0.33 },
+        },
+      ],
+      ownerEmbeddings,
+      baseMatchThreshold: 0.72,
+    });
+    expect(grayEval.bestSimilarity).toBeGreaterThanOrEqual(0.48);
+    expect(grayEval.bestSimilarity).toBeLessThan(0.56);
+    for (let step = 1; step < OWNER_GUARD_BORDERLINE_STREAK_REQUIRED; step += 1) {
+      guard = stepAccountOwnerGuardState(guard, { ...grayEval, nowMs: 5000 + step * 450 });
+      expect(guard.identityStatus).toBe('VERIFIED_OWNER');
+    }
+    guard = stepAccountOwnerGuardState(guard, {
+      ...grayEval,
+      nowMs: 5000 + OWNER_GUARD_BORDERLINE_STREAK_REQUIRED * 450,
+    });
+    expect(guard.identityStatus).toBe('UNAUTHORIZED_PERSON');
+    expect(guard.canExercise).toBe(false);
+
+    // Once locked out, keep-alive alone CANNOT unlock — must pass full match threshold (>= 0.68)!
+    guard = stepAccountOwnerGuardState(guard, { ...backlitEval, nowMs: 7500 });
+    expect(guard.identityStatus).toBe('UNAUTHORIZED_PERSON');
+    expect(guard.canExercise).toBe(false);
   });
 
   it('projects raw face bounding boxes cleanly into mirrored object-cover viewport coordinates', () => {
