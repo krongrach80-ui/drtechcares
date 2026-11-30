@@ -38,6 +38,9 @@ import {
 import {
   computeImageDataSharpness,
   normalizeImageDataLuminance,
+  readLocalBiometricVault,
+  reconcileLocalBiometricCachesWithCloud,
+  saveProfileToLocalBiometricVault,
 } from '../lib/biometricEngine';
 import {
   RustFaceAutoZoomController,
@@ -689,6 +692,64 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     expect(sr224!.length).toBe(224 * 224 * 4);
     const sharp = wasmComputeRgbaSharpness(sr224!, 224, 224)!;
     expect(sharp).toBeGreaterThan(12);
+  });
+
+  it('reconciles local biometric caches authoritatively against live Supabase roster and purges deleted ghost accounts', async () => {
+    // Provide clean in-memory localStorage mock for Node test environment
+    const memStore = new Map<string, string>();
+    const prevLs = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => memStore.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          memStore.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          memStore.delete(k);
+        },
+        clear: () => memStore.clear(),
+      },
+    });
+    try {
+      const makeUnitVecLocal = (seed: number) =>
+        l2Normalize(Array.from({ length: 1024 }, (_, i) => Math.sin((i + 1) * (seed * 0.017)) + 0.15));
+      const vecA = makeUnitVecLocal(701);
+      const vecB = makeUnitVecLocal(702);
+      const mkProfile = (patientId: string, hn: string, fullName: string, v: number[]) => ({
+        patientId,
+        hn,
+        fullName,
+        engine: 'human-faceres-1024d' as const,
+        dimension: 1024,
+        master_embedding: v,
+        angle_embeddings: { center: v, left: v, right: v, up: v, down: v },
+        exemplar_embeddings: [v],
+        framesCaptured: 120,
+        qualityScore: 0.96,
+        updatedAt: new Date().toISOString(),
+      });
+
+      saveProfileToLocalBiometricVault(mkProfile('pat-ghost-aum', 'HN-378814', 'นายอั้ม', vecA));
+      saveProfileToLocalBiometricVault(mkProfile('pat-active-1', 'HN-900001', 'คุณสมชาย', vecB));
+      expect(readLocalBiometricVault()).toHaveLength(2);
+
+      // Case 1: Live Supabase only has pat-active-1 -> ghost pat-ghost-aum is purged cleanly
+      const removed1 = await reconcileLocalBiometricCachesWithCloud(new Set(['pat-active-1', 'hn-900001']));
+      expect(removed1).toBeGreaterThanOrEqual(1);
+      const afterPartial = readLocalBiometricVault();
+      expect(afterPartial.map((p) => p.patientId)).toEqual(['pat-active-1']);
+
+      // Case 2: Live Supabase confirms 0 active patients -> ALL stale local vault entries are purged
+      const removed2 = await reconcileLocalBiometricCachesWithCloud(new Set());
+      expect(removed2).toBeGreaterThanOrEqual(1);
+      expect(readLocalBiometricVault()).toHaveLength(0);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: prevLs,
+      });
+    }
   });
 });
 

@@ -48,6 +48,7 @@ import {
   extractCanonicalFaceDescriptor,
   getHumanEngineTelemetry,
   readLocalBiometricVault,
+  reconcileLocalBiometricCachesWithCloud,
   warmupBiometricEngine,
   type OcularIrisCaptureResult,
 } from '../lib/biometricEngine';
@@ -2838,6 +2839,19 @@ export function KioskBiometricLoginView({
     };
   }, []);
 
+  const getPendingOutboxPatientKeys = useCallback((): Set<string> => {
+    const keys = new Set<string>();
+    if (typeof DrTechCaresApiClient.readPendingBiometricOutbox === 'function') {
+      for (const item of DrTechCaresApiClient.readPendingBiometricOutbox()) {
+        const pid = (item.patientId ?? '').trim().toLowerCase();
+        const hn = (item.hn ?? '').trim().toLowerCase();
+        if (pid) keys.add(pid);
+        if (hn) keys.add(hn);
+      }
+    }
+    return keys;
+  }, []);
+
   /**
    * Refreshes count-only biometric library telemetry from /api/biometrics/stats.
    * ZERO patient face vectors, names, or HNs are ever downloaded to the Kiosk browser.
@@ -2858,11 +2872,39 @@ export function KioskBiometricLoginView({
         force,
         warmVerifyCache,
       );
-      const localVerifiedCount = enrolledPatientsRef.current.filter(
-        (p) => p.faceBiometricStatus === 'VERIFIED',
-      ).length;
-      const effectiveValidCount = Math.max(stats.compatibleTemplatesCount, localVerifiedCount);
-      const effectiveTotalCount = Math.max(stats.totalActivePatients, enrolledPatientsRef.current.length, effectiveValidCount);
+      const pendingKeys = getPendingOutboxPatientKeys();
+
+      // Authoritative Cloud Reconciliation:
+      // When live Supabase confirms 0 active patients (`dbSynced === true`), purge any stale
+      // deleted/old-project ghost profiles left in IndexedDB / localStorage (preserving only
+      // genuine offline enrollments still queued in pendingOutbox waiting to upload).
+      if (stats.dbSynced && stats.totalActivePatients === 0) {
+        void reconcileLocalBiometricCachesWithCloud(pendingKeys);
+        const retainedPending =
+          pendingKeys.size === 0
+            ? []
+            : enrolledPatientsRef.current.filter((p) => {
+                const pid = (p.id ?? '').trim().toLowerCase();
+                const hn = (p.hn ?? '').trim().toLowerCase();
+                return (pid && pendingKeys.has(pid)) || (hn && pendingKeys.has(hn));
+              });
+        enrolledPatientsRef.current = retainedPending;
+        setEnrolledPatients(retainedPending);
+      }
+
+      const localVerifiedCount = enrolledPatientsRef.current.filter((p) => {
+        if (p.faceBiometricStatus !== 'VERIFIED') return false;
+        if (!stats.dbSynced) return true;
+        const pid = (p.id ?? '').trim().toLowerCase();
+        const hn = (p.hn ?? '').trim().toLowerCase();
+        return (pid && pendingKeys.has(pid)) || (hn && pendingKeys.has(hn));
+      }).length;
+      const effectiveValidCount = stats.dbSynced
+        ? stats.compatibleTemplatesCount + localVerifiedCount
+        : Math.max(stats.compatibleTemplatesCount, localVerifiedCount);
+      const effectiveTotalCount = stats.dbSynced
+        ? Math.max(stats.totalActivePatients, effectiveValidCount)
+        : Math.max(stats.totalActivePatients, enrolledPatientsRef.current.length, effectiveValidCount);
       candidatesLoadedRef.current = true;
       accountCountsRef.current = {
         valid: effectiveValidCount,
@@ -2922,7 +2964,7 @@ export function KioskBiometricLoginView({
         lastUpdatedAt: new Date().toISOString(),
       }));
     }
-  }, [apiClient]);
+  }, [apiClient, getPendingOutboxPatientKeys]);
 
   /**
    * Hydrates permanently enrolled 120-frame patient templates from Permanent IndexedDB,
@@ -4128,16 +4170,52 @@ export function KioskBiometricLoginView({
                   return;
                 }
 
+                const pendingOutboxKeys = getPendingOutboxPatientKeys();
+                const serverIsOfflineOrStale =
+                  verifyRes.reasonCode === 'SERVER_ERROR' ||
+                  verifyRes.reasonCode === 'TIMEOUT' ||
+                  verifyRes.diagnostics?.dbFresh === false;
+
+                // If live authoritative Supabase confirms ZERO templates in library and there are NO
+                // pending offline outbox uploads, immediately purge stale ghost accounts from local
+                // IndexedDB/localStorage so deleted accounts never resurrect on Face Scan Login.
+                if (
+                  !verifyRes.matched &&
+                  !serverIsOfflineOrStale &&
+                  verifyRes.reasonCode === 'NO_TEMPLATES_IN_LIBRARY' &&
+                  pendingOutboxKeys.size === 0
+                ) {
+                  if (enrolledPatientsRef.current.length > 0) {
+                    enrolledPatientsRef.current = [];
+                    setEnrolledPatients([]);
+                    accountCountsRef.current = { valid: 0, total: 0, legacy: 0, filtered: 0 };
+                    setDbAccountCount(0);
+                    setTotalAccountCount(0);
+                  }
+                  void reconcileLocalBiometricCachesWithCloud(new Set());
+                }
+
                 const tryPermanentLocalVaultMatch = (
                   probeVec: readonly number[],
                   baseRes?: KioskFaceVerifyResponse,
+                  allowOfflineAll = false,
                 ): KioskFaceVerifyResponse | null => {
                   if (!params.snapBioVerified || enrolledPatientsRef.current.length === 0) {
                     return null;
                   }
+                  const candidatePool = allowOfflineAll
+                    ? enrolledPatientsRef.current
+                    : enrolledPatientsRef.current.filter((p) => {
+                        const pid = (p.id ?? '').trim().toLowerCase();
+                        const hn = (p.hn ?? '').trim().toLowerCase();
+                        return (pid && pendingOutboxKeys.has(pid)) || (hn && pendingOutboxKeys.has(hn));
+                      });
+                  if (candidatePool.length === 0) {
+                    return null;
+                  }
                   const localNewMatch = matchLocalEnrolledPatientsStrict(
                     probeVec,
-                    enrolledPatientsRef.current,
+                    candidatePool,
                     excludedPatientIdsRef.current,
                   );
                   if (!localNewMatch) return null;
@@ -4170,30 +4248,30 @@ export function KioskBiometricLoginView({
                   };
                 };
 
-                // Fallback against Permanent IndexedDB + Rust AEAD Vault when cloud propagation hasn't
-                // settled or Supabase is temporarily unavailable/restricted (strict biological liveness required)
+                // Fallback against Permanent IndexedDB + Rust AEAD Vault ONLY when:
+                // 1) Cloud / Supabase is offline, errored, timed out, or not fresh (`serverIsOfflineOrStale`), OR
+                // 2) That patient is genuinely queued in Durable Outbox waiting for cloud sync (`pendingOutboxKeys`).
                 if (
                   !verifyRes.matched &&
                   enrolledPatientsRef.current.length > 0 &&
-                  (verifyRes.reasonCode === 'BELOW_THRESHOLD' ||
-                    verifyRes.reasonCode === 'NO_TEMPLATES_IN_LIBRARY' ||
-                    verifyRes.reasonCode === 'SERVER_ERROR' ||
-                    verifyRes.reasonCode === 'TIMEOUT' ||
-                    verifyRes.diagnostics?.dbFresh === false)
+                  (serverIsOfflineOrStale || pendingOutboxKeys.size > 0)
                 ) {
-                  const localMatchRes = tryPermanentLocalVaultMatch(activeEmbedding, verifyRes);
+                  const localMatchRes = tryPermanentLocalVaultMatch(
+                    activeEmbedding,
+                    verifyRes,
+                    serverIsOfflineOrStale,
+                  );
                   if (localMatchRes) {
                     verifyRes = localMatchRes;
                   }
                 }
 
                 // One-time alternate horizontal orientation probe per face session if near threshold
-                // OR when local permanent vault has enrolled accounts and server library was empty
+                // OR when offline/pending local vault has accounts awaiting cloud propagation
                 const diagTop1 = verifyRes.diagnostics?.top1ScorePercent ?? 0;
                 const shouldTryMirrorLocal =
                   enrolledPatientsRef.current.length > 0 &&
-                  (verifyRes.reasonCode === 'NO_TEMPLATES_IN_LIBRARY' ||
-                    verifyRes.diagnostics?.dbFresh === false);
+                  (serverIsOfflineOrStale || pendingOutboxKeys.size > 0);
                 if (
                   !verifyRes.matched &&
                   !mirrorProbedForCurrentFace &&
@@ -4214,10 +4292,14 @@ export function KioskBiometricLoginView({
                         return;
                       }
                       if (mirroredExt.embedding) {
-                        const localMirrorRes = tryPermanentLocalVaultMatch(
-                          mirroredExt.embedding,
-                          verifyRes,
-                        );
+                        const localMirrorRes =
+                          serverIsOfflineOrStale || pendingOutboxKeys.size > 0
+                            ? tryPermanentLocalVaultMatch(
+                                mirroredExt.embedding,
+                                verifyRes,
+                                serverIsOfflineOrStale,
+                              )
+                            : null;
                         if (localMirrorRes && shouldTryMirrorLocal) {
                           preferredMirrorModeRef.current = useMirroredFirst ? 'normal' : 'mirrored';
                           probeWindowRef.current = [];

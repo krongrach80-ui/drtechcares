@@ -2211,6 +2211,8 @@ export class DrTechCaresApiClient {
   async deletePatientCascading(patientId: string, hn?: string): Promise<void> {
     this.writeCaseDelegationOverride(patientId, null);
     this.removeRecentEnrolledEntry(patientId);
+    DrTechCaresApiClient.removePendingBiometricSync(patientId);
+    if (hn) DrTechCaresApiClient.removePendingBiometricSync(hn);
     this.recordLocallyDeletedKeys([patientId, hn]);
     purgeLegacyBiometricCache();
     await this.safeDeleteRequest(`/api/patients/${encodeURIComponent(patientId)}`);

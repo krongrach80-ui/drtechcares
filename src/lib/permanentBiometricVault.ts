@@ -337,6 +337,81 @@ export async function deleteProfileFromPermanentIdb(patientIdOrHn: string): Prom
 }
 
 /**
+ * Reconciles Permanent IndexedDB strictly against the authoritative cloud roster
+ * (plus any genuinely pending offline outbox uploads) so deleted or migrated-away
+ * ghost accounts NEVER resurface during Kiosk Face Scan login.
+ */
+export async function reconcilePermanentIdbWithCloudIds(
+  allowedIdsAndHns: ReadonlySet<string>,
+): Promise<number> {
+  const db = await openPermanentBiometricDb();
+  if (!db) return 0;
+
+  const normalizedAllowed = new Set<string>();
+  for (const key of allowedIdsAndHns) {
+    const k = (key ?? '').trim().toLowerCase();
+    if (k) normalizedAllowed.add(k);
+  }
+
+  try {
+    return await new Promise<number>((resolve) => {
+      try {
+        const tx = db.transaction(PERMANENT_IDB_STORE, 'readwrite');
+        const store = tx.objectStore(PERMANENT_IDB_STORE);
+        let removedCount = 0;
+
+        const getReq = store.getAll();
+        getReq.onsuccess = () => {
+          const all = Array.isArray(getReq.result) ? (getReq.result as StoredIdbRecord[]) : [];
+          if (normalizedAllowed.size === 0) {
+            removedCount = all.length;
+            if (all.length > 0) {
+              store.clear();
+            }
+            return;
+          }
+          for (const rec of all) {
+            const pidLo = (rec.patientId ?? '').trim().toLowerCase();
+            const hnLo = (rec.hn ?? '').trim().toLowerCase();
+            const isAllowed =
+              (pidLo && normalizedAllowed.has(pidLo)) ||
+              (hnLo && normalizedAllowed.has(hnLo));
+            if (!isAllowed) {
+              store.delete(rec.patientId);
+              removedCount += 1;
+            }
+          }
+        };
+
+        tx.oncomplete = () => {
+          db.close();
+          resolve(removedCount);
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve(0);
+        };
+        tx.onabort = () => {
+          db.close();
+          resolve(0);
+        };
+      } catch {
+        db.close();
+        resolve(0);
+      }
+    });
+  } catch {
+    db.close();
+    return 0;
+  }
+}
+
+export async function clearAllProfilesFromPermanentIdb(): Promise<boolean> {
+  await reconcilePermanentIdbWithCloudIds(new Set());
+  return true;
+}
+
+/**
  * Converts permanent vault profiles into normalized `PatientRecord` entries ready for
  * strict Kiosk biometric matching (`matchLocalEnrolledPatientsStrict`).
  */

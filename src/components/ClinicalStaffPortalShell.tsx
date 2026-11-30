@@ -1,11 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, formatLocalIsoDate, isAdminRole, resolveNextAppointmentDate } from '@drtechcares/api-client';
+import {
+  ApiError,
+  DrTechCaresApiClient,
+  formatLocalIsoDate,
+  isAdminRole,
+  resolveNextAppointmentDate,
+} from '@drtechcares/api-client';
 import type {
   ActiveSessionRecord,
   AuditLogRecord,
   BannedTargetRecord,
   DailyScheduleDay,
-  DrTechCaresApiClient,
   KioskStatusRecord,
   ManagedExerciseRecord,
   ModpackRecord,
@@ -77,7 +82,10 @@ import { POSE_TEST_PATIENT, buildAll15ClinicalExercisePrescriptions } from '../h
 import { PatientClinicalRecordPanel } from './PatientClinicalRecordPanel';
 import { SmartRehabKioskUI } from './SmartRehabKioskUI';
 import { notifyBiometricIndexChanged } from '../lib/faceMatcher';
-import { removeProfileFromLocalBiometricVault } from '../lib/biometricEngine';
+import {
+  reconcileLocalBiometricCachesWithCloud,
+  removeProfileFromLocalBiometricVault,
+} from '../lib/biometricEngine';
 import {
   fetchAllPatientsUnified,
   filterAdminPortalPatients,
@@ -1676,6 +1684,28 @@ export function ClinicalStaffPortalShell({
     });
   }, []);
 
+  const reconcileBrowserBiometricVaultWithCloudRoster = useCallback(
+    (cloudPatients: readonly PatientRecord[]) => {
+      const allowedKeys = new Set<string>();
+      for (const p of cloudPatients) {
+        const pid = (p.id ?? '').trim().toLowerCase();
+        const hn = (p.hn ?? '').trim().toLowerCase();
+        if (pid) allowedKeys.add(pid);
+        if (hn) allowedKeys.add(hn);
+      }
+      if (typeof DrTechCaresApiClient.readPendingBiometricOutbox === 'function') {
+        for (const item of DrTechCaresApiClient.readPendingBiometricOutbox()) {
+          const pid = (item.patientId ?? '').trim().toLowerCase();
+          const hn = (item.hn ?? '').trim().toLowerCase();
+          if (pid) allowedKeys.add(pid);
+          if (hn) allowedKeys.add(hn);
+        }
+      }
+      void reconcileLocalBiometricCachesWithCloud(allowedKeys);
+    },
+    [],
+  );
+
   const syncPatientsFromSupabase = useCallback(
     async (options?: { showSuccessToast?: boolean; silent?: boolean }) => {
       setPatientsSyncing(true);
@@ -1689,11 +1719,15 @@ export function ClinicalStaffPortalShell({
           setRawPatients(merged);
           setSelectedSchedulePatientId((prev) => prev || merged[0].id);
           setPatientSyncError(res.errorMessage);
+          if (res.syncedFromSupabase) {
+            reconcileBrowserBiometricVaultWithCloudRoster(res.patients);
+          }
         } else if (res.errorMessage) {
           setPatientSyncError(res.errorMessage);
         } else if (res.syncedFromSupabase) {
           setRawPatients([]);
           setPatientSyncError(null);
+          reconcileBrowserBiometricVaultWithCloudRoster([]);
         }
         if (options?.showSuccessToast) {
           const unifiedCount = unifyClinicPatientsDetailed(
@@ -1711,7 +1745,15 @@ export function ClinicalStaffPortalShell({
         setPatientsSyncing(false);
       }
     },
-    [apiClient, applyPatientDelegationOverrides, flashBanner, handleAuthFailureIfExpired, rawPatients, users],
+    [
+      apiClient,
+      applyPatientDelegationOverrides,
+      flashBanner,
+      handleAuthFailureIfExpired,
+      rawPatients,
+      reconcileBrowserBiometricVaultWithCloudRoster,
+      users,
+    ],
   );
 
   const refreshAll = useCallback(async () => {
@@ -1767,11 +1809,15 @@ export function ClinicalStaffPortalShell({
         setRawPatients(mergedPatients);
         setPatientSyncError(patientSyncRes.errorMessage);
         setSelectedSchedulePatientId((prev) => prev || mergedPatients[0].id);
+        if (patientSyncRes.syncedFromSupabase) {
+          reconcileBrowserBiometricVaultWithCloudRoster(patientSyncRes.patients);
+        }
       } else if (patientSyncRes.errorMessage) {
         setPatientSyncError(patientSyncRes.errorMessage);
       } else if (patientSyncRes.syncedFromSupabase) {
         setRawPatients([]);
         setPatientSyncError(null);
+        reconcileBrowserBiometricVaultWithCloudRoster([]);
       }
       if (nextUsers && patientSyncRes.patients.length === 0) {
         const mirroredOnly = unifyClinicPatientsDetailed([], nextUsers).patients;

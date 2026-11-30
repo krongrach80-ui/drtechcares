@@ -32,6 +32,7 @@ import {
   decompressProfileFromQ8,
   deleteProfileFromPermanentIdb,
   loadAllProfilesFromPermanentIdb,
+  reconcilePermanentIdbWithCloudIds,
   saveProfileToPermanentIdb,
 } from './permanentBiometricVault';
 import {
@@ -1907,6 +1908,106 @@ export function removeProfileFromLocalBiometricVault(patientIdOrHn: string): voi
   } catch {
     // Ignore storage errors
   }
+}
+
+/**
+ * Authoritatively reconciles ALL browser-side biometric caches (Permanent IndexedDB,
+ * encrypted localStorage AEAD vault, plain localStorage vault, `drtech_patients` mirror,
+ * and recent-enrolled cache) against the live Supabase patient IDs/HNs (plus any genuinely
+ * pending offline outbox uploads).
+ *
+ * Guarantees zero deleted/migrated ghost accounts can ever linger on Face Scan Login
+ * when the Supabase patient registry shows 0 accounts or no longer contains that patient.
+ */
+export async function reconcileLocalBiometricCachesWithCloud(
+  allowedIdsAndHns: ReadonlySet<string>,
+): Promise<number> {
+  const normalizedAllowed = new Set<string>();
+  for (const key of allowedIdsAndHns) {
+    const k = (key ?? '').trim().toLowerCase();
+    if (k) normalizedAllowed.add(k);
+  }
+
+  let removedTotal = 0;
+  try {
+    removedTotal += await reconcilePermanentIdbWithCloudIds(normalizedAllowed);
+  } catch {
+    // Best-effort IndexedDB reconciliation
+  }
+
+  if (typeof globalThis.localStorage !== 'undefined') {
+    try {
+      const existing = readLocalBiometricVault();
+      const kept =
+        normalizedAllowed.size === 0
+          ? []
+          : existing.filter((item) => {
+              const pid = (item.patientId ?? '').trim().toLowerCase();
+              const hn = (item.hn ?? '').trim().toLowerCase();
+              return (pid && normalizedAllowed.has(pid)) || (hn && normalizedAllowed.has(hn));
+            });
+      if (kept.length !== existing.length) {
+        removedTotal += existing.length - kept.length;
+        if (kept.length === 0) {
+          globalThis.localStorage.removeItem(BIOMETRIC_VAULT_STORAGE_KEY);
+          globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+        } else {
+          globalThis.localStorage.setItem(BIOMETRIC_VAULT_STORAGE_KEY, JSON.stringify(kept));
+          const vaultKey = deriveBrowserVaultKey32();
+          if (vaultKey) {
+            const env = wasmVaultAeadEncryptJson(vaultKey, BIOMETRIC_VAULT_AEAD_AAD, kept);
+            if (env) globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
+          } else {
+            globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+          }
+        }
+      } else if (normalizedAllowed.size === 0) {
+        globalThis.localStorage.removeItem(BIOMETRIC_VAULT_STORAGE_KEY);
+        globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+      }
+
+      // Also reconcile `drtech_patients` local mirror
+      const rawMirror = globalThis.localStorage.getItem('drtech_patients');
+      if (rawMirror) {
+        if (normalizedAllowed.size === 0) {
+          globalThis.localStorage.removeItem('drtech_patients');
+        } else {
+          const parsed = JSON.parse(rawMirror) as unknown;
+          if (Array.isArray(parsed)) {
+            const filteredMirror = parsed.filter((row) => {
+              if (!row || typeof row !== 'object') return false;
+              const rec = row as Record<string, unknown>;
+              const pid = String(rec.id ?? rec.patientId ?? '').trim().toLowerCase();
+              const hn = String(rec.hn ?? '').trim().toLowerCase();
+              return (pid && normalizedAllowed.has(pid)) || (hn && normalizedAllowed.has(hn));
+            });
+            if (filteredMirror.length !== parsed.length) {
+              removedTotal += parsed.length - filteredMirror.length;
+              if (filteredMirror.length === 0) {
+                globalThis.localStorage.removeItem('drtech_patients');
+              } else {
+                globalThis.localStorage.setItem('drtech_patients', JSON.stringify(filteredMirror));
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  if (
+    normalizedAllowed.size === 0 &&
+    typeof DrTechCaresApiClient.clearRecentEnrolledEntries === 'function'
+  ) {
+    DrTechCaresApiClient.clearRecentEnrolledEntries();
+  }
+
+  if (removedTotal > 0) {
+    notifyBiometricIndexChanged();
+  }
+  return removedTotal;
 }
 
 /**
