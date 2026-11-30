@@ -268,6 +268,14 @@ describe('PhysicalCardGame Trilingual AI Voiceover Helpers', () => {
     expect(gameSrc).toContain('viewBox="16 20 368 252"');
     expect(gameSrc).toContain('preserveAspectRatio="xMidYMid meet"');
     expect(gameSrc).not.toContain('[&_svg]:w-[280px]');
+
+    // Joined left/right NO & YES answer buttons with zero gap, and small camera corner pills removed
+    expect(gameSrc).toContain('data-testid="minigame-joined-answer-buttons"');
+    expect(gameSrc).toContain('grid grid-cols-2 gap-0');
+    expect(gameSrc).toContain('rounded-l-2xl rounded-r-none');
+    expect(gameSrc).toContain('rounded-r-2xl rounded-l-none');
+    expect(gameSrc).not.toContain('← ซ้าย: ไม่ใช่ (NO)');
+    expect(gameSrc).not.toContain('ขวา: ใช่ (YES) →');
   });
 });
 

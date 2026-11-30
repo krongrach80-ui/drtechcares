@@ -2674,17 +2674,6 @@ export function PhysicalCardGame({
             </div>
           )}
 
-          {!cameraError && !pendingChoice && (
-            <div className="pointer-events-none absolute bottom-4 inset-x-4 flex items-center justify-between gap-3">
-              <span className="rounded-2xl bg-rose-50/95 px-5 py-2.5 text-base md:text-xl font-extrabold text-rose-700 border-2 border-rose-300 shadow-lg">
-                ← ซ้าย: ไม่ใช่ (NO)
-              </span>
-              <span className="rounded-2xl bg-emerald-50/95 px-5 py-2.5 text-base md:text-xl font-extrabold text-emerald-800 border-2 border-emerald-300 shadow-lg">
-                ขวา: ใช่ (YES) →
-              </span>
-            </div>
-          )}
-
           {pendingChoice && (
             <div className="absolute bottom-4 inset-x-4 z-10 rounded-2xl bg-white/95 p-5 sm:p-6 text-[#0F4C81] border-2 border-sky-300 shadow-2xl">
               <div className="mg-hold-label flex items-center justify-between font-black mb-2.5">
@@ -2723,16 +2712,19 @@ export function PhysicalCardGame({
               <span>{feedback.message}</span>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:gap-6 text-center">
+            <div
+              data-testid="minigame-joined-answer-buttons"
+              className="grid grid-cols-2 gap-0 w-full pb-1 text-center"
+            >
               <button
                 type="button"
                 disabled={questionPhase === 'READING_QUESTION'}
                 onClick={() => submitAnswer('no')}
-                className={`rounded-2xl border-4 py-4 md:py-5 px-5 sm:px-7 text-xl sm:text-2xl md:text-3xl font-extrabold text-rose-700 flex items-center justify-center transition ${
+                className={`rounded-l-2xl rounded-r-none border-4 border-r-2 py-4 md:py-5 px-5 sm:px-7 text-xl sm:text-2xl md:text-3xl font-extrabold text-rose-700 flex items-center justify-center transition ${
                   questionPhase === 'READING_QUESTION'
                     ? 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'
                     : pendingChoice === 'no'
-                      ? 'btn-game-3d-rose border-rose-500 bg-rose-100 ring-4 ring-rose-300 cursor-pointer'
+                      ? 'relative z-10 btn-game-3d-rose border-rose-500 bg-rose-100 ring-4 ring-rose-300 cursor-pointer'
                       : 'btn-game-3d-rose border-rose-300 bg-rose-50 hover:bg-rose-100 cursor-pointer'
                 }`}
               >
@@ -2742,11 +2734,11 @@ export function PhysicalCardGame({
                 type="button"
                 disabled={questionPhase === 'READING_QUESTION'}
                 onClick={() => submitAnswer('yes')}
-                className={`rounded-2xl border-4 py-4 md:py-5 px-5 sm:px-7 text-xl sm:text-2xl md:text-3xl font-extrabold text-emerald-700 flex items-center justify-center transition ${
+                className={`rounded-r-2xl rounded-l-none border-4 border-l-2 py-4 md:py-5 px-5 sm:px-7 text-xl sm:text-2xl md:text-3xl font-extrabold text-emerald-700 flex items-center justify-center transition ${
                   questionPhase === 'READING_QUESTION'
                     ? 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'
                     : pendingChoice === 'yes'
-                      ? 'btn-game-3d-emerald border-emerald-500 bg-emerald-100 ring-4 ring-emerald-300 cursor-pointer'
+                      ? 'relative z-10 btn-game-3d-emerald border-emerald-500 bg-emerald-100 ring-4 ring-emerald-300 cursor-pointer'
                       : 'btn-game-3d-emerald border-emerald-300 bg-emerald-50 hover:bg-emerald-100 cursor-pointer'
                 }`}
               >
