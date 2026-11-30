@@ -3589,10 +3589,11 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     expect(testUiHtml).toContain('ขยายใหญ่');
     expect(testUiHtml).toContain('น้องหมอเทคสาธิต');
     expect(testUiHtml).toContain('mascot-coach-character');
-    expect(testUiHtml).toContain('kiosk-step-card-1');
-    expect(testUiHtml).toContain('kiosk-step-card-2');
-    expect(testUiHtml).toContain('kiosk-step-card-3');
-    expect(testUiHtml).toContain('กำลังทำขั้นนี้');
+    expect(testUiHtml).toContain('zone4-elderly-arm-callout');
+    expect(testUiHtml).not.toContain('kiosk-step-card-1');
+    expect(testUiHtml).not.toContain('kiosk-step-card-2');
+    expect(testUiHtml).not.toContain('kiosk-step-card-3');
+    expect(testUiHtml).not.toContain('กำลังทำขั้นนี้');
     expect(testUiHtml).toContain('animated-rehab-coach-model');
     expect(testUiHtml).toContain('ตารางตรวจสอบเช็คลิสต์');
     expect(testUiHtml).toContain('THAI AI VOICE COACH:');

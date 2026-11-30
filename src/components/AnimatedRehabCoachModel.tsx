@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, Maximize2, Play, X } from 'lucide-react';
+import { Eye, EyeOff, Maximize2, X } from 'lucide-react';
 import type { ExerciseSideCode } from '@drtechcares/pose-engine';
 import type { ExercisePrescriptionOption } from '../hooks/useKioskSocket';
 
@@ -1675,33 +1675,28 @@ export function Zone4CoachStageAndSteps({
   const frame = computeCoachTimelineFrame(elapsedSec, holdTargetSec);
   const limbCue = resolveElderlyLimbCueTh(exercise, targetSide);
   const conciseName = formatConciseExerciseNameTh(exercise.name_th);
+  const cleanPhaseLabel = frame.phaseLabelTh.replace(/^\d+\.\s*/, '');
 
   useEffect(() => {
     resetSharedCoachClockEpoch();
   }, [exercise.exercise_id, targetSide]);
 
-  const stepItems = [
-    { stepNum: 1 as const, title: '1. เตรียม', shortCue: 'ท่าเริ่มต้น' },
-    { stepNum: 2 as const, title: '2. ขยับ', shortCue: `ถึง ${targetRomDeg}°` },
-    { stepNum: 3 as const, title: '3. ค้างท่า', shortCue: `ค้าง ${Math.round(holdTargetSec)} วิ` },
-  ];
-
   return (
     <>
-      {/* Left 7 Columns: EXTRA-LARGE Zoomed Nong MorTech Mascot Coach Stage */}
-      <div className="col-span-7 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1.5 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
-        <div className="w-full flex items-center justify-between gap-1 shrink-0 z-10 mb-0.5">
-          <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-[11px] sm:text-xs font-black px-2 py-0.5 rounded-full truncate">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0" />
-            <span className="truncate">น้องหมอเทคสาธิต • {frame.phaseLabelTh}</span>
+      {/* Left 8 Columns: GIANT Zoomed Nong MorTech Mascot Coach Stage */}
+      <div className="col-span-7 sm:col-span-8 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-2 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
+        <div className="w-full flex items-center justify-between gap-2 shrink-0 z-10 mb-0.5">
+          <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs sm:text-sm md:text-base font-black px-3 py-1 rounded-full truncate shadow-xs">
+            <span className="inline-block w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
+            <span className="truncate">น้องหมอเทคสาธิต • {cleanPhaseLabel}</span>
           </span>
           <button
             type="button"
             onClick={onExpandPreview}
             data-testid="kiosk-coach-expand-btn"
-            className="inline-flex items-center gap-1 bg-white hover:bg-sky-50 border border-blue-300 text-blue-800 text-[11px] font-extrabold px-2 py-0.5 rounded-lg shrink-0 cursor-pointer shadow-xs active:scale-95 transition"
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-sky-50 border-2 border-blue-300 text-blue-800 text-xs sm:text-sm font-black px-3 py-1 rounded-xl shrink-0 cursor-pointer shadow-xs active:scale-95 transition"
           >
-            <Maximize2 className="w-3 h-3 shrink-0" />
+            <Maximize2 className="w-4 h-4 shrink-0" />
             <span>ขยายใหญ่</span>
           </button>
         </div>
@@ -1714,90 +1709,59 @@ export function Zone4CoachStageAndSteps({
         />
       </div>
 
-      {/* Right 5 Columns: Compact Arm Banner + 3 Sleek Horizontal Step Rows */}
-      <div className="col-span-5 min-h-0 h-full flex flex-col justify-between gap-1.5 overflow-hidden">
-        {/* Compact Side / Arm Callout Card */}
-        <div
-          data-testid="zone4-elderly-arm-callout"
-          className={`shrink-0 rounded-xl border-2 px-2.5 py-1.5 flex flex-col justify-center gap-0.5 shadow-xs ${
-            limbCue.direction === 'left'
-              ? 'border-blue-500 bg-gradient-to-r from-indigo-700 via-blue-600 to-sky-600 text-white'
-              : limbCue.direction === 'both'
-                ? 'border-emerald-500 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white'
-                : 'border-emerald-400 bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#059669] text-white'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs font-extrabold text-white/95 truncate">
-              {conciseName}
-            </span>
-            <span className="shrink-0 rounded-full bg-white/20 border border-white/40 px-2 py-0.5 text-[11px] font-black text-white whitespace-nowrap">
-              เป้า {targetRomDeg}°
-            </span>
-          </div>
+      {/* Right 4 Columns: Oversized High-Contrast Arm Cue & Target Readout (Zero 1-2-3 Step Clutter) */}
+      <div
+        data-testid="zone4-elderly-arm-callout"
+        className={`col-span-5 sm:col-span-4 min-h-0 h-full rounded-2xl border-2 px-4 py-3 flex flex-col items-center justify-center gap-3 shadow-sm overflow-hidden text-center ${
+          limbCue.direction === 'left'
+            ? 'border-blue-500 bg-gradient-to-br from-indigo-700 via-blue-600 to-sky-600 text-white'
+            : limbCue.direction === 'both'
+              ? 'border-emerald-500 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-600 text-white'
+              : 'border-emerald-400 bg-gradient-to-br from-[#0F4C81] via-[#0284C7] to-[#059669] text-white'
+        }`}
+      >
+        <p className="text-base sm:text-lg md:text-xl font-black text-white/95 leading-snug line-clamp-2">
+          {conciseName}
+        </p>
 
-          <div className="flex items-center justify-center gap-2">
-            {limbCue.direction === 'left' && (
-              <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M30 18H6" />
-                <path d="M16 8L6 18l10 10" />
-              </svg>
-            )}
-            {limbCue.direction === 'both' && (
-              <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M13 8L5 18l8 10" />
-                <path d="M23 8l8 10-8 10" />
-                <path d="M7 18h22" />
-              </svg>
-            )}
-            <span className="text-lg sm:text-xl lg:text-2xl font-black tracking-tight leading-none drop-shadow-sm truncate">
-              {limbCue.headlineTh}
-            </span>
-            {limbCue.direction === 'right' && (
-              <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M6 18h24" />
-                <path d="M20 8l10 10-10 10" />
-              </svg>
-            )}
-          </div>
+        <div className="flex items-center justify-center gap-2.5">
+          {limbCue.direction === 'left' && (
+            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M30 18H6" />
+              <path d="M16 8L6 18l10 10" />
+            </svg>
+          )}
+          {limbCue.direction === 'both' && (
+            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M13 8L5 18l8 10" />
+              <path d="M23 8l8 10-8 10" />
+              <path d="M7 18h22" />
+            </svg>
+          )}
+          <span className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-none drop-shadow-sm">
+            {limbCue.headlineTh}
+          </span>
+          {limbCue.direction === 'right' && (
+            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 18h24" />
+              <path d="M20 8l10 10-10 10" />
+            </svg>
+          )}
         </div>
 
-        {/* 3 Clear, Tactile Elderly-Readable Step Rows */}
-        <div className="flex-1 flex flex-col justify-between gap-1">
-          {stepItems.map((item) => {
-            const isActiveStep = frame.activeStepNumber === item.stepNum;
-            return (
-              <div
-                key={item.stepNum}
-                data-testid={`kiosk-step-card-${item.stepNum}`}
-                data-active-step={isActiveStep ? 'true' : 'false'}
-                className={`flex-1 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 transition-all duration-300 ${
-                  isActiveStep
-                    ? 'shadow-sm border-2 border-emerald-500 bg-emerald-50 ring-2 ring-emerald-300/60'
-                    : 'bg-slate-50 border border-sky-200 opacity-95'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`text-xs font-black px-2 py-0.5 rounded-full shrink-0 ${
-                      isActiveStep ? 'bg-blue-700 text-white' : 'bg-sky-100 text-blue-900'
-                    }`}
-                  >
-                    {item.title}
-                  </span>
-                  <p className="text-xs sm:text-sm font-black text-slate-900 leading-tight truncate">
-                    {item.shortCue}
-                  </p>
-                </div>
-                {isActiveStep && (
-                  <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-[10.5px] font-black px-2 py-0.5 rounded-full animate-toast-in animate-status-halo whitespace-nowrap shrink-0">
-                    <Play className="w-2.5 h-2.5 fill-current shrink-0" />
-                    <span>กำลังทำขั้นนี้</span>
-                  </span>
-                )}
-              </div>
-            );
-          })}
+        <div className="w-full grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-white/18 border border-white/35 px-2.5 py-2 flex flex-col items-center justify-center">
+            <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">เป้ามุม</span>
+            <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-white">
+              {targetRomDeg}°
+            </span>
+          </div>
+          <div className="rounded-xl bg-white/18 border border-white/35 px-2.5 py-2 flex flex-col items-center justify-center">
+            <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">ค้างท่า</span>
+            <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-white">
+              {Math.round(holdTargetSec)} วิ
+            </span>
+          </div>
         </div>
       </div>
     </>
@@ -1818,12 +1782,12 @@ export function ExpandedCoachModal({
   exercise,
   targetSide,
   targetSideLabel,
-  steps,
   onClose,
 }: ExpandedCoachModalProps) {
   const elapsedSec = useSyncedCoachClock(open);
   if (!open) return null;
   const frame = computeCoachTimelineFrame(elapsedSec, Math.max(1, Math.round(exercise.hold_sec || 3)));
+  const cleanPhaseLabel = frame.phaseLabelTh.replace(/^\d+\.\s*/, '');
 
   return (
     <div
@@ -1832,56 +1796,33 @@ export function ExpandedCoachModal({
       aria-label={`ตัวอย่างหุ่นโค้ชท่า ${exercise.name_th}`}
       className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-4 animate-backdrop-fade"
     >
-      <div className="w-full max-w-2xl bg-white border-2 border-emerald-400 rounded-3xl p-5 shadow-2xl space-y-3 animate-popup-spring">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-2.5">
+      <div className="w-full max-w-3xl bg-white border-2 border-emerald-400 rounded-3xl p-6 shadow-2xl space-y-4 animate-popup-spring">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="min-w-0">
-            <p className="text-xs font-extrabold text-emerald-700">
-              หุ่นโค้ชสาธิต 60FPS ({frame.phaseLabelTh})
+            <p className="text-sm font-extrabold text-emerald-700">
+              น้องหมอเทคสาธิต 60FPS ({cleanPhaseLabel})
             </p>
-            <h3 className="text-lg md:text-xl font-black text-blue-950 truncate">
+            <h3 className="text-xl md:text-2xl font-black text-blue-950 truncate">
               {exercise.name_th} — {targetSideLabel}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-extrabold px-4 py-2 rounded-xl text-sm shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-base shrink-0 cursor-pointer"
           >
             <span>ปิดหน้าต่าง</span>
-            <X className="w-4 h-4 shrink-0" />
+            <X className="w-5 h-5 shrink-0" />
           </button>
         </div>
 
-        <div className="w-full h-72 sm:h-80 rounded-2xl border-2 border-sky-200 overflow-hidden bg-sky-50">
+        <div className="w-full h-80 sm:h-96 rounded-2xl border-2 border-sky-200 overflow-hidden bg-sky-50">
           <AnimatedRehabCoachModel
             exercise={exercise}
             targetSide={targetSide}
             cycleElapsedSec={elapsedSec}
             className="w-full h-full"
           />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {steps.map((text, idx) => {
-            const active = frame.activeStepNumber === idx + 1;
-            return (
-              <div
-                key={idx}
-                className={`rounded-xl p-2.5 border transition-all duration-300 ${
-                  active
-                    ? '-translate-y-0.5 bg-emerald-50/70 border-emerald-500 ring-2 ring-emerald-300 shadow-md'
-                    : 'bg-slate-50 border-sky-200'
-                }`}
-              >
-                <p className="text-xs font-black text-blue-900">
-                  {idx === 0 ? '1. เตรียม' : idx === 1 ? '2. ขยับ' : '3. ค้างท่า'}
-                </p>
-                <p className="mt-1 text-xs md:text-sm font-bold text-slate-800 leading-snug">
-                  {text}
-                </p>
-              </div>
-            );
-          })}
         </div>
       </div>
     </div>
