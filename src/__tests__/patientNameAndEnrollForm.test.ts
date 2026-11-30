@@ -211,11 +211,12 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(html).toContain('data-testid="enroll-gender-bar"');
     expect(html).toContain('data-testid="enroll-dob-picker"');
     expect(html).toContain('data-testid="enroll-composed-name-preview"');
-    // Chief Complaint (CC) full form
+    // Chief Complaint (CC) form without VAS pain score
     expect(html).toContain('data-testid="enroll-chief-complaint-card"');
     expect(html).toContain('data-testid="enroll-chief-complaint-input"');
     expect(html).toContain('data-testid="enroll-cc-duration-input"');
-    expect(html).toContain('data-testid="enroll-cc-pain-scale"');
+    expect(html).not.toContain('data-testid="enroll-cc-pain-scale"');
+    expect(html).not.toContain('ระดับความปวดแรกรับ');
     expect(html).toContain('Chief Complaint (CC)');
     // Dedicated Diagnosis & Surgical History fields
     expect(html).toContain('data-testid="enroll-diagnosis-input"');
@@ -247,12 +248,24 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(html).not.toContain('(Player Identity)');
     expect(EMOJI_PATTERN.test(html)).toBe(false);
 
-    // Regression guard: StaffAssistedEnrollmentModal must never clamp or reject patients under age 60
+    // Regression guard: StaffAssistedEnrollmentModal must never clamp or reject patients under age 60,
+    // and SmartRehabKioskUI / useKioskSocket must always use each exercise's configured standard target_rom_deg.
     const modalSrc = fs.readFileSync(
       path.join(process.cwd(), 'src', 'components', 'StaffAssistedEnrollmentModal.tsx'),
       'utf8',
     );
+    const rehabUiSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src', 'components', 'SmartRehabKioskUI.tsx'),
+      'utf8',
+    );
+    const kioskSocketSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src', 'hooks', 'useKioskSocket.ts'),
+      'utf8',
+    );
     expect(modalSrc).not.toContain('ELDERLY_MIN_AGE');
+    expect(modalSrc).not.toContain('enroll-cc-pain-scale');
+    expect(rehabUiSrc).not.toContain('Math.min(selectedExercise.target_rom_deg, safeLimit');
+    expect(kioskSocketSrc).not.toContain('Math.min(rx.target_rom_deg, pOverride.max_safe_rom_deg)');
     expect(
       computeEnrollmentReadiness({
         hn: 'HN-99999',

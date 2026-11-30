@@ -266,7 +266,6 @@ export function StaffAssistedEnrollmentModal({
   // Section 2: Chief Complaint (CC), Diagnosis (Dx), Surgical History
   const [chiefComplaint, setChiefComplaint] = useState('');
   const [chiefComplaintDuration, setChiefComplaintDuration] = useState('');
-  const [chiefComplaintPainVas, setChiefComplaintPainVas] = useState<number>(0);
   const [clinicalDiagnosis, setClinicalDiagnosis] = useState('');
   const [hasSurgicalHistory, setHasSurgicalHistory] = useState<boolean>(false);
   const [surgicalHistory, setSurgicalHistory] = useState('');
@@ -383,7 +382,6 @@ export function StaffAssistedEnrollmentModal({
       setCareGroup('ELDERLY_GENERAL');
       setChiefComplaint('');
       setChiefComplaintDuration('');
-      setChiefComplaintPainVas(0);
       setClinicalDiagnosis('');
       setHasSurgicalHistory(false);
       setSurgicalHistory('');
@@ -540,7 +538,6 @@ export function StaffAssistedEnrollmentModal({
     setCareGroup('ELDERLY_GENERAL');
     setChiefComplaint('');
     setChiefComplaintDuration('');
-    setChiefComplaintPainVas(0);
     setClinicalDiagnosis('');
     setHasSurgicalHistory(false);
     setSurgicalHistory('');
@@ -1047,8 +1044,8 @@ export function StaffAssistedEnrollmentModal({
         `กลุ่มผู้สูงอายุ: ${careGroup}`,
         `เพศกำเนิด: ${gender}${birthDate ? ` | วันเกิด: ${birthDate}` : ''} | อายุ ${normalizedAge} ปี`,
         chiefComplaint.trim()
-          ? `Chief Complaint (อาการสำคัญ): ${chiefComplaint.trim()}${chiefComplaintDuration.trim() ? ` | ระยะเวลา: ${chiefComplaintDuration.trim()}` : ''} | ระดับความปวด (VAS): ${chiefComplaintPainVas}/10`
-          : `ระดับความปวดแรกรับ (VAS): ${chiefComplaintPainVas}/10`,
+          ? `Chief Complaint (อาการสำคัญ): ${chiefComplaint.trim()}${chiefComplaintDuration.trim() ? ` | ระยะเวลา: ${chiefComplaintDuration.trim()}` : ''}`
+          : '',
         clinicalDiagnosis.trim() ? `การวินิจฉัยโรค (Diagnosis): ${clinicalDiagnosis.trim()}` : '',
         hasSurgicalHistory || surgicalHistory.trim()
           ? `ประวัติการผ่าตัด (Surgical History): มีประวัติผ่าตัด — ${surgicalHistory.trim() || 'ระบุเพิ่มเติมภายหลัง'}`
@@ -1772,7 +1769,7 @@ export function StaffAssistedEnrollmentModal({
                       Chief Complaint (CC) — อาการสำคัญที่มาพบแพทย์ / นักกายภาพ
                     </label>
                     <span className="rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[11px] font-extrabold text-sky-800">
-                      CC • ระยะเวลา • ระดับความปวด
+                      CC • ระยะเวลาที่มีอาการ
                     </span>
                   </div>
 
@@ -1808,104 +1805,40 @@ export function StaffAssistedEnrollmentModal({
                     })}
                   </div>
 
-                  {/* Duration + VAS Pain Scale (0-10) */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-1 border-t border-slate-100">
-                    <div className="lg:col-span-5 space-y-1.5">
-                      <label
-                        htmlFor="enroll-cc-duration-input"
-                        className="block text-xs font-extrabold text-slate-700"
-                      >
-                        ระยะเวลาที่มีอาการ (Duration / Onset)
-                      </label>
-                      <input
-                        id="enroll-cc-duration-input"
-                        data-testid="enroll-cc-duration-input"
-                        value={chiefComplaintDuration}
-                        onChange={(e) => setChiefComplaintDuration(e.target.value)}
-                        placeholder="เช่น 2 สัปดาห์, 3 เดือน"
-                        className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 focus:border-[#0F4C81] focus:bg-white focus:outline-none"
-                      />
-                      <div className="flex flex-wrap gap-1">
-                        {QUICK_CC_DURATION_PRESETS.map((dur) => (
-                          <button
-                            key={dur}
-                            type="button"
-                            onClick={() => {
-                              playGameSfx('tap');
-                              setChiefComplaintDuration(dur);
-                            }}
-                            className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
-                              chiefComplaintDuration === dur
-                                ? 'border-sky-600 bg-sky-600 text-white'
-                                : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50'
-                            }`}
-                          >
-                            {dur}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="lg:col-span-7 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-xs font-extrabold text-slate-700">
-                          ระดับความปวดแรกรับ (Pain Score VAS 0–10)
-                        </label>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${
-                            chiefComplaintPainVas === 0
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : chiefComplaintPainVas <= 3
-                                ? 'bg-sky-100 text-[#0F4C81]'
-                                : chiefComplaintPainVas <= 6
-                                  ? 'bg-amber-100 text-amber-900'
-                                  : 'bg-rose-100 text-rose-800'
+                  {/* Duration / Onset */}
+                  <div className="pt-1 border-t border-slate-100 space-y-1.5">
+                    <label
+                      htmlFor="enroll-cc-duration-input"
+                      className="block text-xs font-extrabold text-slate-700"
+                    >
+                      ระยะเวลาที่มีอาการ (Duration / Onset)
+                    </label>
+                    <input
+                      id="enroll-cc-duration-input"
+                      data-testid="enroll-cc-duration-input"
+                      value={chiefComplaintDuration}
+                      onChange={(e) => setChiefComplaintDuration(e.target.value)}
+                      placeholder="เช่น 2 สัปดาห์, 3 เดือน"
+                      className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 focus:border-[#0F4C81] focus:bg-white focus:outline-none"
+                    />
+                    <div className="flex flex-wrap gap-1">
+                      {QUICK_CC_DURATION_PRESETS.map((dur) => (
+                        <button
+                          key={dur}
+                          type="button"
+                          onClick={() => {
+                            playGameSfx('tap');
+                            setChiefComplaintDuration(dur);
+                          }}
+                          className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
+                            chiefComplaintDuration === dur
+                              ? 'border-sky-600 bg-sky-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-sky-50'
                           }`}
                         >
-                          {chiefComplaintPainVas}/10 •{' '}
-                          {chiefComplaintPainVas === 0
-                            ? 'ไม่ปวด'
-                            : chiefComplaintPainVas <= 3
-                              ? 'ปวดเล็กน้อย'
-                              : chiefComplaintPainVas <= 6
-                                ? 'ปวดปานกลาง'
-                                : 'ปวดมาก (ระวังขณะฝึก)'}
-                        </span>
-                      </div>
-                      <div
-                        data-testid="enroll-cc-pain-scale"
-                        className="grid grid-cols-11 gap-1"
-                      >
-                        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((vas) => {
-                          const active = chiefComplaintPainVas === vas;
-                          const activeCls =
-                            vas === 0
-                              ? 'border-emerald-600 bg-emerald-600 text-white'
-                              : vas <= 3
-                                ? 'border-sky-600 bg-sky-600 text-white'
-                                : vas <= 6
-                                  ? 'border-amber-500 bg-amber-500 text-white'
-                                  : 'border-rose-600 bg-rose-600 text-white';
-                          return (
-                            <button
-                              key={vas}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => {
-                                playGameSfx('tap');
-                                setChiefComplaintPainVas(vas);
-                              }}
-                              className={`h-9 rounded-lg border text-xs font-black tabular-nums transition cursor-pointer ${
-                                active
-                                  ? `${activeCls} shadow-xs`
-                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 hover:bg-white'
-                              }`}
-                            >
-                              {vas}
-                            </button>
-                          );
-                        })}
-                      </div>
+                          {dur}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -2182,7 +2115,7 @@ export function StaffAssistedEnrollmentModal({
                       {activeMusclePowerSpec.descTh}
                     </span>
                     <span className="shrink-0 rounded-md bg-white border border-emerald-200 px-2 py-0.5 text-[11px] font-black text-emerald-800 tabular-nums">
-                      เกณฑ์ {activeMusclePowerSpec.maxRomDeg}° / 180°
+                      บันทึกแรกรับ {activeMusclePowerSpec.maxRomDeg}° • ฝึกตามมาตรฐานของแต่ละท่า
                     </span>
                   </div>
                 </div>

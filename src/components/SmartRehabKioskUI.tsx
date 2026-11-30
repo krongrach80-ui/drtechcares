@@ -2568,29 +2568,14 @@ export function SmartRehabKioskUI({
   ownerBiometricsRef.current = isPoseTestMode ? null : ownerBiometricsProp;
   const manualResetNonceRef = useRef<number>(0);
 
+  // Always use the configured standard target ROM of each exercise (never cap/lower it by enrollment severity/level).
   const effectiveTargetRomDeg = useMemo(() => {
-    const isLowerLimb = selectedExercise.target_joint.includes('knee');
-    const safeLimit =
-      typeof patientProp?.max_safe_rom_deg === 'number' &&
-        patientProp.max_safe_rom_deg > 0 &&
-        !isLowerLimb
-        ? patientProp.max_safe_rom_deg
-        : 180;
     const manualReduction = reducedRomOverrideDeg ?? 180;
-    return Math.max(25, Math.min(selectedExercise.target_rom_deg, safeLimit, manualReduction));
-  }, [selectedExercise.target_rom_deg, selectedExercise.target_joint, patientProp?.max_safe_rom_deg, reducedRomOverrideDeg]);
+    return Math.max(25, Math.min(selectedExercise.target_rom_deg, manualReduction));
+  }, [selectedExercise.target_rom_deg, reducedRomOverrideDeg]);
 
   const effectiveTargetRomRef = useRef(effectiveTargetRomDeg);
   effectiveTargetRomRef.current = effectiveTargetRomDeg;
-  const maxSafeRomRef = useRef<number | null>(
-    typeof patientProp?.max_safe_rom_deg === 'number' && patientProp.max_safe_rom_deg > 0
-      ? patientProp.max_safe_rom_deg
-      : null,
-  );
-  maxSafeRomRef.current =
-    typeof patientProp?.max_safe_rom_deg === 'number' && patientProp.max_safe_rom_deg > 0
-      ? patientProp.max_safe_rom_deg
-      : null;
 
   useEffect(() => {
     setReducedRomOverrideDeg(null);
@@ -4386,19 +4371,13 @@ export function SmartRehabKioskUI({
                   return;
                 }
 
-                const maxSafeDeg = maxSafeRomRef.current;
-                const overSafeLimit =
-                  maxSafeDeg !== null &&
-                  !curEx.target_joint.includes('knee') &&
-                  latestRawPrimaryRomDeg !== null &&
-                  latestRawPrimaryRomDeg > maxSafeDeg + 8;
-                if (angVel > 195 || overSafeLimit) {
+                if (angVel > 195) {
                   if (now - lastSpasticityAt > 2500) {
                     lastSpasticityAt = now;
                     spasticityActive = true;
                     setRehabSafetyAlert({
                       type: 'spasticity',
-                      messageTh: 'ช้าลงนิดนึงครับ ไม่ต้องฝืนยกสูงเกินไปนะครับ',
+                      messageTh: 'ช้าลงนิดนึงครับ ขยับแขนอย่างนุ่มนวลและควบคุมจังหวะนะครับ',
                     });
                   }
                 } else if (spasticityActive && now - lastSpasticityAt > 3500) {

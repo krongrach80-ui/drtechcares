@@ -1238,12 +1238,7 @@ export function useKioskSocket(
             prescribed_side: rx.prescribed_side ?? undefined,
             exercise_name: `${rx.name_en} (${rx.name_th})`,
             target_joint: rx.target_joint,
-            target_rom_deg:
-              typeof pOverride?.max_safe_rom_deg === 'number' &&
-                pOverride.max_safe_rom_deg > 0 &&
-                !rx.target_joint.includes('knee')
-                ? Math.min(rx.target_rom_deg, pOverride.max_safe_rom_deg)
-                : rx.target_rom_deg,
+            target_rom_deg: rx.target_rom_deg,
             hold_sec: rx.hold_sec,
             target_reps: rx.target_reps,
             max_safe_rom_deg: pOverride?.max_safe_rom_deg ?? undefined,
