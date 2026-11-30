@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { HandLandmarker, NormalizedLandmark, PoseLandmarker } from '@mediapipe/tasks-vision';
 import { selectClinicalCameraDeviceId } from '@drtechcares/face-client';
-import { CLINICAL_EXERCISES, POSE_INDEX } from '@drtechcares/pose-engine';
+import {
+  CLINICAL_EXERCISES,
+  POSE_INDEX,
+  RustRealtimePoseTracker,
+  initRustPoseWasm,
+  stabilizeArmIdentity,
+} from '@drtechcares/pose-engine';
 import { Camera, CheckCircle2, Lock, RefreshCw, Unlock, X } from 'lucide-react';
 import {
   getCachedHandLandmarker,
@@ -24,6 +30,7 @@ import {
 import {
   classifyExerciseJointMode,
   measureLiveJointAngleAndTilt,
+  stepSmoothRomAngle,
 } from './SmartRehabKioskUI';
 
 export interface LiveMeasuredRomResult {
@@ -155,8 +162,17 @@ export function ClinicalRomLiveMeasureModal({
     let poseLandmarker: PoseLandmarker | null = null;
     let handLandmarker: HandLandmarker | null = null;
     let rafId = 0;
+    let rvfcId: number | null = null;
+    let hasNewVideoFrame = false;
     let lastVideoTime = -1;
     let lastUiSyncAt = 0;
+    let lastRafAt = 0;
+    let avgPoseInferMs = 18;
+    let prevStabilizedPose: NormalizedLandmark[] | null = null;
+    let hasVisiblePose = false;
+    const renderTracker = new RustRealtimePoseTracker(33, 3.6, 48.0, 0.036);
+    const measureTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
+    const worldTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
 
     setCameraReady(false);
     setDetectorReady(false);
@@ -165,15 +181,26 @@ export function ClinicalRomLiveMeasureModal({
 
     async function start() {
       try {
+        void initRustPoseWasm();
         const deviceId = await selectClinicalCameraDeviceId().catch(() => undefined);
         const chains: MediaTrackConstraints[] = deviceId
           ? [
-              { deviceId: { ideal: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+              {
+                deviceId: { ideal: deviceId },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 60, max: 120 },
+              },
               { deviceId: { ideal: deviceId } },
               { width: { ideal: 1280 }, height: { ideal: 720 } },
             ]
           : [
-              { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+              {
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 60, max: 120 },
+                facingMode: 'user',
+              },
               { width: { ideal: 640 }, height: { ideal: 480 } },
             ];
 
@@ -230,7 +257,7 @@ export function ClinicalRomLiveMeasureModal({
             canvas.width = cw;
             canvas.height = ch;
           }
-          const ctx = canvas.getContext('2d');
+          const ctx = canvas.getContext('2d', { desynchronized: true }) ?? canvas.getContext('2d');
           if (!ctx) return;
           ctx.clearRect(0, 0, cw, ch);
           ctx.shadowBlur = 0;
@@ -295,19 +322,50 @@ export function ClinicalRomLiveMeasureModal({
           }
         };
 
+        type VideoWithRvfc = HTMLVideoElement & {
+          requestVideoFrameCallback?: (cb: () => void) => number;
+          cancelVideoFrameCallback?: (handle: number) => void;
+        };
+        const vidRvfc = videoRef.current as VideoWithRvfc;
+        const scheduleRvfc = () => {
+          if (!active || typeof vidRvfc.requestVideoFrameCallback !== 'function') return;
+          rvfcId = vidRvfc.requestVideoFrameCallback(() => {
+            hasNewVideoFrame = true;
+            scheduleRvfc();
+          });
+        };
+        scheduleRvfc();
+
         const loop = () => {
           if (!active || !videoRef.current || !poseLandmarker) return;
           try {
             const video = videoRef.current;
             const now = performance.now();
-            if (video.readyState >= 2 && video.videoWidth > 0 && video.currentTime !== lastVideoTime) {
+            const wallDtMs = lastRafAt > 0 ? Math.min(100, Math.max(1, now - lastRafAt)) : 16.7;
+            lastRafAt = now;
+
+            const frameArrived =
+              video.readyState >= 2 &&
+              video.videoWidth > 0 &&
+              (hasNewVideoFrame || video.currentTime !== lastVideoTime);
+            if (frameArrived) {
+              hasNewVideoFrame = false;
               lastVideoTime = video.currentTime;
               const poseTs = getNextMonotonicPoseDetectTs(now);
+              const inferStart = performance.now();
               const poseRes = poseLandmarker.detectForVideo(video, poseTs);
-              const landmarks = poseRes.landmarks?.[0];
-              const worldLandmarks = poseRes.worldLandmarks?.[0];
+              const inferMs = Math.min(80, Math.max(4, performance.now() - inferStart));
+              avgPoseInferMs = avgPoseInferMs * 0.8 + inferMs * 0.2;
 
-              if (!landmarks || landmarks.length < 25) {
+              const rawLandmarks = poseRes.landmarks?.[0];
+              const rawWorldLandmarks = poseRes.worldLandmarks?.[0];
+
+              if (!rawLandmarks || rawLandmarks.length < 25) {
+                hasVisiblePose = false;
+                prevStabilizedPose = null;
+                renderTracker.reset();
+                measureTracker.reset();
+                worldTracker.reset();
                 const canvas = canvasRef.current;
                 if (canvas) {
                   const ctx = canvas.getContext('2d');
@@ -319,6 +377,19 @@ export function ClinicalRomLiveMeasureModal({
                   setStatusCueTh('ไม่พบลำตัวและหัวไหล่ในกรอบภาพ กรุณาถอยห่างจากกล้องเล็กน้อย');
                 }
               } else {
+                const stabilized = stabilizeArmIdentity(
+                  rawLandmarks,
+                  prevStabilizedPose,
+                ) as NormalizedLandmark[];
+                prevStabilizedPose = stabilized;
+                const dynamicLeadMs = Math.min(34, Math.max(14, avgPoseInferMs + 12));
+                renderTracker.update(stabilized, now, dynamicLeadMs);
+                const landmarks = measureTracker.update(stabilized, now, 0) as NormalizedLandmark[];
+                const worldLandmarks = rawWorldLandmarks
+                  ? (worldTracker.update(rawWorldLandmarks, now, 0) as NormalizedLandmark[])
+                  : rawWorldLandmarks;
+                hasVisiblePose = true;
+
                 let handLandmarksBySide:
                   | { left?: readonly NormalizedLandmark[]; right?: readonly NormalizedLandmark[] }
                   | undefined;
@@ -361,8 +432,10 @@ export function ClinicalRomLiveMeasureModal({
                     : null;
 
                 if (rawRom !== null && !lockedRef.current) {
-                  const prevSmooth = smoothedAngleRef.current;
-                  const smooth = prevSmooth === null ? rawRom : prevSmooth * 0.65 + rawRom * 0.35;
+                  const smooth =
+                    rawRom > 180
+                      ? rawRom
+                      : stepSmoothRomAngle(smoothedAngleRef.current, rawRom, Math.max(wallDtMs, 16));
                   smoothedAngleRef.current = smooth;
                   sampleFramesRef.current += 1;
 
@@ -394,9 +467,7 @@ export function ClinicalRomLiveMeasureModal({
                   }
                 }
 
-                drawOverlay(landmarks, smoothedAngleRef.current);
-
-                if (now - lastUiSyncAt >= 90) {
+                if (now - lastUiSyncAt >= 75) {
                   lastUiSyncAt = now;
                   const curVal =
                     smoothedAngleRef.current !== null
@@ -418,6 +489,14 @@ export function ClinicalRomLiveMeasureModal({
                     );
                   }
                 }
+              }
+            }
+
+            // 60-120FPS sub-frame zero-lag skeleton draw on EVERY rAF frame (even between camera captures)
+            if (hasVisiblePose) {
+              const liveRenderLms = renderTracker.extrapolate(now) as NormalizedLandmark[] | null;
+              if (liveRenderLms && liveRenderLms.length >= 25) {
+                drawOverlay(liveRenderLms, smoothedAngleRef.current);
               }
             }
           } catch {
@@ -443,7 +522,17 @@ export function ClinicalRomLiveMeasureModal({
     void start();
     return () => {
       active = false;
+      if (rvfcId !== null && videoRef.current) {
+        const vidRvfc = videoRef.current as HTMLVideoElement & {
+          cancelVideoFrameCallback?: (handle: number) => void;
+        };
+        vidRvfc.cancelVideoFrameCallback?.(rvfcId);
+        rvfcId = null;
+      }
       cancelAnimationFrame(rafId);
+      renderTracker.dispose();
+      measureTracker.dispose();
+      worldTracker.dispose();
       poseLandmarker = null;
       handLandmarker = null;
       stream?.getTracks().forEach((t) => t.stop());

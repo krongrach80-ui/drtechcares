@@ -7,6 +7,7 @@ import {
   RustClinicalMotionTracker,
   RustFallSafetyGuard,
   RustPoseKalmanPredictor,
+  RustRealtimePoseTracker,
   evaluateCompensations,
   getRustPoseWasmVersion,
   initRustPoseWasmFromBytes,
@@ -41,9 +42,9 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     expect(loaded).toBe(true);
   });
 
-  it('loads drtech_pose_wasm SIMD128 v500, measures 180-deg arm ROM, and detects trunk lean / shrug', () => {
+  it('loads drtech_pose_wasm SIMD128 v600, measures 180-deg arm ROM, and detects trunk lean / shrug', () => {
     expect(isRustPoseWasmReady()).toBe(true);
-    expect(getRustPoseWasmVersion()).toBe(500);
+    expect(getRustPoseWasmVersion()).toBe(600);
 
     const overhead = buildPose33ArmOverhead();
     const bio = wasmAnalyzeArmBiomechanics3D(overhead, 'right', false)!;
@@ -236,6 +237,60 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
       expect(triggered).toBe(true);
     } finally {
       guard.dispose();
+    }
+  });
+
+  it('runs v6.0 RustRealtimePoseTracker with zero-lag phase lead, 60FPS sub-frame extrapolation, and zero overshoot on stop', () => {
+    const tracker = new RustRealtimePoseTracker(33, 3.6, 48.0, 0.036);
+    const legacy = new ClinicalOneEuroLandmarkFilter(1.8, 16.0, 1.0);
+    try {
+      // 1. Stationary micro-tremor remains damped without noise amplification
+      let lastStillY = 0.6;
+      for (let i = 0; i < 10; i += 1) {
+        const frame = buildPose33ArmOverhead();
+        frame[16] = { ...frame[16], y: 0.6 + (i % 2 === 0 ? 0.0012 : -0.0012) };
+        const out = tracker.update(frame, i * 33.3, 28);
+        lastStillY = out[16].y;
+      }
+      expect(Math.abs(lastStillY - 0.6)).toBeLessThan(0.0016);
+
+      // 2. Active arm raise at 30FPS: Realtime tracker leads camera frame to cancel inference lag,
+      //    while legacy One-Euro drags behind.
+      let rtY = 0.6;
+      let legacyY = 0.6;
+      let lastRawY = 0.6;
+      for (let i = 10; i < 20; i += 1) {
+        const ts = i * 33.3;
+        lastRawY = 0.6 - (i - 9) * 0.018;
+        const frame = buildPose33ArmOverhead();
+        frame[16] = { ...frame[16], y: lastRawY };
+        const rtOut = tracker.update(frame, ts, 28);
+        const legOut = legacy.filterLandmarks(frame, ts);
+        rtY = rtOut[16].y;
+        legacyY = legOut[16].y;
+      }
+      expect(rtY).toBeLessThan(lastRawY);
+      expect(legacyY).toBeGreaterThan(lastRawY);
+
+      // 3. Intermediate 60FPS sub-frame extrapolate smoothly advances wrist & honors visibility=0 mask
+      const maskFrame = buildPose33ArmOverhead();
+      maskFrame[15] = { ...maskFrame[15], visibility: 0 };
+      const sub = tracker.extrapolate(19 * 33.3 + 16.6, maskFrame)!;
+      expect(sub).not.toBeNull();
+      expect(sub[16].y).toBeLessThan(rtY);
+      expect(rtY - sub[16].y).toBeLessThan(0.025);
+      expect(sub[15].visibility).toBe(0);
+
+      // 4. Sudden stop triggers reversal brake with zero overshoot
+      let settledY = rtY;
+      for (let i = 20; i < 24; i += 1) {
+        const frame = buildPose33ArmOverhead();
+        frame[16] = { ...frame[16], y: lastRawY };
+        settledY = tracker.update(frame, i * 33.3, 28)[16].y;
+      }
+      expect(Math.abs(settledY - lastRawY)).toBeLessThan(0.004);
+    } finally {
+      tracker.dispose();
     }
   });
 });

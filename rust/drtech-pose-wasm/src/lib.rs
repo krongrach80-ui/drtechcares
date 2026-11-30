@@ -1,4 +1,4 @@
-//! DR.TECH.CARE World-Class SIMD128 Rust WebAssembly 3D Pose & Clinical Safety Engine (`drtech-pose-wasm` v5.0)
+//! DR.TECH.CARE World-Class SIMD128 Rust WebAssembly 3D Pose & Clinical Safety Engine (`drtech-pose-wasm` v6.0)
 //!
 //! Zero external dependencies, zero-copy linear memory transfers, deterministic `f64` precision.
 //! Compiled both as `cdylib` (`wasm32-unknown-unknown` + SIMD128 for 60FPS browser execution)
@@ -9,11 +9,12 @@
 //! 5-7. Predictive 3D Kalman Extrapolator, Arm-Identity Anti-Swap Stabilizer, Full 15-Exercise Solver
 //! 8-10. 4-12 Hz Clinical Tremor Spectral DFT, Motion Smoothness (LDLJ 0-100), Fatigue & Bilateral Asymmetry
 //! 11. (v5.0) Elderly Rapid Vertical-Drop / Fall / Chair-Slip Safety Guard (`fall_guard_*_wasm`)
+//! 12. (v6.0) Zero-Lag Velocity-Adaptive Phase-Lead & 60-120FPS Sub-Frame Extrapolator (`realtime_pose_*_wasm`)
 
 use std::f64::consts::PI;
 use std::slice;
 
-pub const POSE_ENGINE_VERSION: u32 = 500;
+pub const POSE_ENGINE_VERSION: u32 = 600;
 const MISSING_RESET_MS: f64 = 500.0;
 
 #[no_mangle]
@@ -1566,6 +1567,295 @@ pub unsafe extern "C" fn fall_guard_free(handle: *mut FallSafetyGuard) {
     }
 }
 
+// ============================================================================
+// Module 12 (v6.0): Zero-Lag Velocity-Adaptive Phase-Lead & 60-120FPS Sub-Frame
+// Skeleton Extrapolator
+// ============================================================================
+//
+// Eliminates perceived camera + MediaPipe inference lag so the rendered skeleton
+// glues 1:1 onto moving limbs in true real time while staying rock-solid when still:
+//   - Coupled-XY velocity-adaptive One-Euro core (high min_cutoff & beta)
+//   - Micro-tremor deadzone when stationary (< 0.0016 norm)
+//   - Instant direction-reversal brake so stopping or reversing produces ZERO overshoot
+//   - Bounded phase-lead projection on camera frames + decaying sub-frame extrapolation
+//     on intermediate 60-120Hz rAF ticks between camera captures.
+
+#[inline]
+fn realtime_one_euro_alpha(cutoff: f64, dt: f64) -> f64 {
+    let r = 2.0 * PI * cutoff * dt;
+    r / (r + 1.0)
+}
+
+#[derive(Clone, Copy)]
+struct RealtimeJointState {
+    initialized: bool,
+    x: [f64; 3],
+    dx: [f64; 3],
+    vel: [f64; 3],
+    vis: f32,
+    last_ts_ms: f64,
+    last_lead_sec: f64,
+}
+
+impl RealtimeJointState {
+    fn new() -> Self {
+        Self {
+            initialized: false,
+            x: [0.0; 3],
+            dx: [0.0; 3],
+            vel: [0.0; 3],
+            vis: 0.0,
+            last_ts_ms: 0.0,
+            last_lead_sec: 0.0,
+        }
+    }
+}
+
+pub struct RealtimePoseTracker {
+    joints: Vec<RealtimeJointState>,
+    min_cutoff: f64,
+    beta: f64,
+    max_lead_disp: f64,
+    any_initialized: bool,
+}
+
+impl RealtimePoseTracker {
+    pub fn new(landmark_count: usize, min_cutoff: f64, beta: f64, max_lead_disp: f64) -> Self {
+        let count = landmark_count.clamp(1, 128);
+        Self {
+            joints: vec![RealtimeJointState::new(); count],
+            min_cutoff: clamp_f64(min_cutoff, 0.5, 25.0),
+            beta: clamp_f64(beta, 0.0, 200.0),
+            max_lead_disp: clamp_f64(max_lead_disp, 0.0, 0.12),
+            any_initialized: false,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        for j in &mut self.joints {
+            *j = RealtimeJointState::new();
+        }
+        self.any_initialized = false;
+    }
+
+    #[inline]
+    fn project_joint(j: &RealtimeJointState, eff_lead_sec: f64, max_disp: f64) -> [f32; 4] {
+        if eff_lead_sec <= 0.0 || max_disp <= 0.0 {
+            return [j.x[0] as f32, j.x[1] as f32, j.x[2] as f32, j.vis];
+        }
+        let speed_2d = j.vel[0].hypot(j.vel[1]);
+        let motion_gate = clamp_f64((speed_2d - 0.055) / 0.18, 0.0, 1.0);
+        if motion_gate <= 0.0 {
+            return [j.x[0] as f32, j.x[1] as f32, j.x[2] as f32, j.vis];
+        }
+        let mut lx = j.vel[0] * eff_lead_sec * motion_gate;
+        let mut ly = j.vel[1] * eff_lead_sec * motion_gate;
+        let mut lz = j.vel[2] * eff_lead_sec * motion_gate * 0.5;
+        let mag_2d = lx.hypot(ly);
+        if mag_2d > max_disp && mag_2d > 1e-9 {
+            let s = max_disp / mag_2d;
+            lx *= s;
+            ly *= s;
+            lz *= s;
+        }
+        [
+            clamp_f64(j.x[0] + lx, -0.05, 1.05) as f32,
+            clamp_f64(j.x[1] + ly, -0.05, 1.05) as f32,
+            (j.x[2] + lz) as f32,
+            j.vis,
+        ]
+    }
+
+    pub fn update(&mut self, input: &[f32], output: &mut [f32], ts_ms: f64, lead_ms: f64) {
+        let count = self.joints.len().min(input.len() / 4).min(output.len() / 4);
+        let lead_sec = clamp_f64(lead_ms * 0.001, 0.0, 0.042);
+
+        for i in 0..count {
+            let b = i * 4;
+            let rx = input[b] as f64;
+            let ry = input[b + 1] as f64;
+            let rz = input[b + 2] as f64;
+            let rv = input[b + 3];
+            let j = &mut self.joints[i];
+
+            if !rx.is_finite() || !ry.is_finite() || rv < 0.05 {
+                *j = RealtimeJointState::new();
+                j.vis = if rv.is_finite() { rv } else { 0.0 };
+                output[b] = input[b];
+                output[b + 1] = input[b + 1];
+                output[b + 2] = input[b + 2];
+                output[b + 3] = j.vis;
+                continue;
+            }
+            let safe_rz = if rz.is_finite() { rz } else { 0.0 };
+
+            let needs_reset = !j.initialized
+                || !ts_ms.is_finite()
+                || ts_ms <= j.last_ts_ms
+                || (ts_ms - j.last_ts_ms) > 350.0;
+
+            if needs_reset {
+                j.initialized = true;
+                j.x = [rx, ry, safe_rz];
+                j.dx = [0.0; 3];
+                j.vel = [0.0; 3];
+                j.vis = rv;
+                j.last_ts_ms = ts_ms;
+                j.last_lead_sec = lead_sec;
+                self.any_initialized = true;
+                output[b] = rx as f32;
+                output[b + 1] = ry as f32;
+                output[b + 2] = safe_rz as f32;
+                output[b + 3] = rv;
+                continue;
+            }
+
+            let dt = clamp_f64((ts_ms - j.last_ts_ms) * 0.001, 0.004, 0.25);
+            let raw = [rx, ry, safe_rz];
+            let prev_x = j.x;
+
+            let alpha_d = realtime_one_euro_alpha(1.5, dt);
+            for k in 0..3 {
+                let raw_v = (raw[k] - prev_x[k]) / dt;
+                j.dx[k] = alpha_d * raw_v + (1.0 - alpha_d) * j.dx[k];
+            }
+
+            let filt_speed_2d = j.dx[0].hypot(j.dx[1]);
+            let cutoff = (self.min_cutoff + self.beta * filt_speed_2d).min(140.0);
+            let mut alpha_x = realtime_one_euro_alpha(cutoff, dt);
+            let step_2d = (rx - prev_x[0]).hypot(ry - prev_x[1]);
+            if step_2d < 0.0016 && filt_speed_2d < 0.06 {
+                alpha_x *= 0.45;
+            }
+
+            for k in 0..3 {
+                j.x[k] = alpha_x * raw[k] + (1.0 - alpha_x) * prev_x[k];
+                let eff_v = (j.x[k] - prev_x[k]) / dt;
+                // Instant reversal brake: if velocity changes sign or sharply stops, suppress overshoot immediately
+                if eff_v * j.vel[k] < 0.0 {
+                    j.vel[k] = eff_v * 0.25;
+                } else if eff_v.abs() < 0.025 && j.vel[k].abs() > 0.06 {
+                    j.vel[k] *= 0.20;
+                } else {
+                    j.vel[k] = j.vel[k] * 0.32 + eff_v * 0.68;
+                }
+                j.vel[k] = clamp_f64(j.vel[k], -3.2, 3.2);
+            }
+
+            j.vis = rv;
+            j.last_ts_ms = ts_ms;
+            j.last_lead_sec = lead_sec;
+            self.any_initialized = true;
+
+            let proj = Self::project_joint(j, lead_sec, self.max_lead_disp);
+            output[b] = proj[0];
+            output[b + 1] = proj[1];
+            output[b + 2] = proj[2];
+            output[b + 3] = proj[3];
+        }
+    }
+
+    pub fn extrapolate(&self, output: &mut [f32], now_ms: f64) -> bool {
+        if !self.any_initialized || !now_ms.is_finite() {
+            return false;
+        }
+        let count = self.joints.len().min(output.len() / 4);
+        let max_disp = self.max_lead_disp * 1.25;
+        for i in 0..count {
+            let b = i * 4;
+            let j = &self.joints[i];
+            if !j.initialized || j.vis < 0.05 {
+                output[b] = j.x[0] as f32;
+                output[b + 1] = j.x[1] as f32;
+                output[b + 2] = j.x[2] as f32;
+                output[b + 3] = j.vis;
+                continue;
+            }
+            let elapsed = clamp_f64((now_ms - j.last_ts_ms) * 0.001, 0.0, 0.045);
+            let decay = (-elapsed * 12.0).exp();
+            let eff_t = if self.max_lead_disp > 0.0 {
+                j.last_lead_sec + elapsed * decay
+            } else {
+                0.0
+            };
+            let proj = Self::project_joint(j, eff_t, max_disp);
+            output[b] = proj[0];
+            output[b + 1] = proj[1];
+            output[b + 2] = proj[2];
+            output[b + 3] = proj[3];
+        }
+        true
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn realtime_pose_create(
+    landmark_count: usize,
+    min_cutoff: f64,
+    beta: f64,
+    max_lead_disp: f64,
+) -> *mut RealtimePoseTracker {
+    Box::into_raw(Box::new(RealtimePoseTracker::new(
+        landmark_count,
+        min_cutoff,
+        beta,
+        max_lead_disp,
+    )))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn realtime_pose_reset(handle: *mut RealtimePoseTracker) {
+    if let Some(t) = handle.as_mut() {
+        t.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn realtime_pose_update_wasm(
+    handle: *mut RealtimePoseTracker,
+    in_ptr: *const f32,
+    out_ptr: *mut f32,
+    landmark_count: usize,
+    ts_ms: f64,
+    lead_ms: f64,
+) {
+    if handle.is_null() || in_ptr.is_null() || out_ptr.is_null() || landmark_count == 0 {
+        return;
+    }
+    let Some(tracker) = handle.as_mut() else {
+        return;
+    };
+    let len = landmark_count * 4;
+    let inp = slice::from_raw_parts(in_ptr, len);
+    let out = slice::from_raw_parts_mut(out_ptr, len);
+    tracker.update(inp, out, ts_ms, lead_ms);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn realtime_pose_extrapolate_wasm(
+    handle: *mut RealtimePoseTracker,
+    out_ptr: *mut f32,
+    landmark_count: usize,
+    now_ms: f64,
+) -> u32 {
+    if handle.is_null() || out_ptr.is_null() || landmark_count == 0 {
+        return 0;
+    }
+    let Some(tracker) = handle.as_ref() else {
+        return 0;
+    };
+    let len = landmark_count * 4;
+    let out = slice::from_raw_parts_mut(out_ptr, len);
+    if tracker.extrapolate(out, now_ms) { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn realtime_pose_free(handle: *mut RealtimePoseTracker) {
+    if !handle.is_null() {
+        let _ = Box::from_raw(handle);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1830,5 +2120,68 @@ mod tests {
             }
         }
         assert!(triggered, "rapid downward collapse MUST trigger rapid_vertical_drop_detected");
+    }
+
+    #[test]
+    fn realtime_pose_tracker_cancels_lag_without_overshoot_and_extrapolates_subframe() {
+        let mut rt = RealtimePoseTracker::new(33, 3.6, 48.0, 0.036);
+        let mut legacy = OneEuroBank::new(33, 1.8, 16.0, 1.0);
+        let mut inp = make_pose33_arm_overhead();
+        let mut rt_out = vec![0.0_f32; 33 * 4];
+        let mut legacy_out = vec![0.0_f32; 33 * 4];
+
+        // 1. Stationary micro-jitter (+/- 0.0012) must remain damped with zero lead amplification
+        for step in 0..10 {
+            let jitter = if step % 2 == 0 { 0.0012_f32 } else { -0.0012_f32 };
+            inp[16 * 4 + 1] = 0.60 + jitter;
+            rt.update(&inp, &mut rt_out, (step as f64) * 33.3, 28.0);
+        }
+        assert!(
+            (rt_out[16 * 4 + 1] - 0.60).abs() < 0.0015,
+            "stationary wrist should stay calm: {}",
+            rt_out[16 * 4 + 1]
+        );
+
+        // 2. Smooth active arm raise at 30FPS (y moving upward -0.018 per 33.3ms)
+        let mut last_raw_y = 0.60_f32;
+        for step in 10..20 {
+            last_raw_y = 0.60 - ((step - 9) as f32) * 0.018;
+            inp[16 * 4 + 1] = last_raw_y;
+            let ts = (step as f64) * 33.3;
+            rt.update(&inp, &mut rt_out, ts, 28.0);
+            legacy.filter_landmarks_4(&inp, &mut legacy_out, ts);
+        }
+        // Realtime tracker leads slightly ahead of raw camera measurement (canceling inference lag),
+        // whereas legacy One-Euro lags noticeably behind raw measurement.
+        assert!(
+            rt_out[16 * 4 + 1] < last_raw_y && legacy_out[16 * 4 + 1] > last_raw_y,
+            "realtime={} must lead raw={}, legacy={} lags behind",
+            rt_out[16 * 4 + 1],
+            last_raw_y,
+            legacy_out[16 * 4 + 1]
+        );
+
+        // 3. Intermediate 60FPS sub-frame extrapolate (+16.6ms after last camera frame) glides smoothly ahead
+        let mut sub_out = vec![0.0_f32; 33 * 4];
+        assert!(rt.extrapolate(&mut sub_out, 19.0 * 33.3 + 16.6));
+        assert!(
+            sub_out[16 * 4 + 1] < rt_out[16 * 4 + 1]
+                && (rt_out[16 * 4 + 1] - sub_out[16 * 4 + 1]) < 0.025,
+            "sub-frame extrapolate={} should smoothly advance from {}",
+            sub_out[16 * 4 + 1],
+            rt_out[16 * 4 + 1]
+        );
+
+        // 4. Sudden stop -> instant reversal brake prevents overshoot
+        for step in 20..24 {
+            inp[16 * 4 + 1] = last_raw_y;
+            rt.update(&inp, &mut rt_out, (step as f64) * 33.3, 28.0);
+        }
+        assert!(
+            (rt_out[16 * 4 + 1] - last_raw_y).abs() < 0.004,
+            "stopped wrist must settle cleanly without overshoot: got={} target={}",
+            rt_out[16 * 4 + 1],
+            last_raw_y
+        );
     }
 }

@@ -348,12 +348,26 @@ export function applyKinematicSkeletonLock<T extends ScoredLandmark>(params: {
   canvasW: number;
   canvasH: number;
   isMirrored?: boolean;
+  /** Optional elapsed ms since last pose detection frame; scales anti-teleport threshold smoothly so brisk real-time motion at 20-30FPS never drags behind. */
+  dtMs?: number;
 }): { landmarks: T[]; teleportedCount: number } {
   const { prevSmoothed, rawLandmarks, videoW, videoH, canvasW, canvasH } = params;
   const isMirrored = params.isMirrored ?? true;
   const cw = canvasW > 0 ? canvasW : 640;
   const ch = canvasH > 0 ? canvasH : 480;
   const shoulderWidthPx = computeCanvasShoulderWidth(rawLandmarks, videoW, videoH, cw, ch, isMirrored);
+  const dtScale =
+    typeof params.dtMs === 'number' && Number.isFinite(params.dtMs) && params.dtMs > 0
+      ? Math.max(1, Math.min(4.0, params.dtMs / 16.67))
+      : null;
+  const effectiveTeleportRatio =
+    dtScale !== null
+      ? Math.min(1.15, MAX_JOINT_TELEPORT_RATIO * dtScale * 1.25)
+      : MAX_JOINT_TELEPORT_RATIO;
+  const effectiveClampStepRatio =
+    dtScale !== null
+      ? Math.min(0.75, Math.max(0.28, MAX_JOINT_CLAMP_STEP_RATIO * dtScale * 1.6))
+      : MAX_JOINT_CLAMP_STEP_RATIO;
   const out: T[] = rawLandmarks.map((lm) => ({ ...lm, z: lm.z ?? 0 }));
   let teleportedCount = 0;
 
@@ -386,7 +400,7 @@ export function applyKinematicSkeletonLock<T extends ScoredLandmark>(params: {
     if (!prevValid) continue;
 
     const jumpPx = Math.hypot(rawPt.x - prevPt.x, rawPt.y - prevPt.y);
-    if (jumpPx > MAX_JOINT_TELEPORT_RATIO * shoulderWidthPx) {
+    if (jumpPx > effectiveTeleportRatio * shoulderWidthPx) {
       teleportedCount += 1;
       const nearBorder =
         rawLm.x < 0.05 || rawLm.x > 0.95 || rawLm.y < 0.05 || rawLm.y > 0.95;
@@ -394,7 +408,7 @@ export function applyKinematicSkeletonLock<T extends ScoredLandmark>(params: {
       if (nearBorder || conf < 0.65) {
         out[idx] = invalidateLimbJoint(rawLm);
       } else {
-        const stepRatio = (MAX_JOINT_CLAMP_STEP_RATIO * shoulderWidthPx) / jumpPx;
+        const stepRatio = (effectiveClampStepRatio * shoulderWidthPx) / jumpPx;
         out[idx] = {
           ...rawLm,
           x: prevLm.x + (rawLm.x - prevLm.x) * stepRatio,

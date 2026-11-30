@@ -153,11 +153,11 @@ dependencies = [
 
 [[package]]
 name = "drtech-face-wasm"
-version = "7.0.0"
+version = "8.0.0"
 
 [[package]]
 name = "drtech-pose-wasm"
-version = "5.0.0"
+version = "6.0.0"
 
 [[package]]
 name = "errno"

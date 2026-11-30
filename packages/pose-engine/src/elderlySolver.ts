@@ -640,7 +640,13 @@ export function solveElderlyClinicalJointBiomechanics(
           Math.hypot(wWr.x - wEl.x, wWr.y - wEl.y, (wWr.z ?? 0) - (wEl.z ?? 0)) >= 0.08,
       );
       elbowAngleDeg =
-        validW && wSh && wEl && wWr ? computeJointAngle3D(wSh, wEl, wWr) : computeJointAngle3D(sh, el, wr);
+        validW && wSh && wEl && wWr
+          ? computeJointAngle3D(wSh, wEl, wWr)
+          : computeJointAngle3D(
+              { x: sh.x * aspectScale, y: sh.y, z: (sh.z ?? 0) * aspectScale },
+              { x: el.x * aspectScale, y: el.y, z: (el.z ?? 0) * aspectScale },
+              { x: wr.x * aspectScale, y: wr.y, z: (wr.z ?? 0) * aspectScale },
+            );
     }
 
     // Exact anatomical goniometry: shoulder elevation is defined by humerus (shoulder->elbow);

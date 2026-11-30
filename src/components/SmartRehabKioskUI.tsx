@@ -30,10 +30,13 @@ import {
   HAND21_INDEX,
   PHASE_2_LOWER_ARM_PROMPT_BANNER_TH,
   POSE_INDEX,
+  RustRealtimePoseTracker,
   computeDtNormalizedLerpAlpha,
   computeJointAngle3D,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
+  initRustPoseWasm,
+  isRustPoseWasmReady,
   parseExerciseCodeAndSide,
   resolveActiveExerciseSide,
   solveElderlyClinicalJointBiomechanics,
@@ -3281,6 +3284,16 @@ export function SmartRehabKioskUI({
       CLINICAL_HAND_ONE_EURO_PRESET.beta,
       CLINICAL_HAND_ONE_EURO_PRESET.dCutoff,
     );
+    // Rust Pose WASM v6.0 Zero-Lag Trackers:
+    // - Render tracker uses velocity-adaptive phase-lead + 60-120FPS sub-frame extrapolation
+    //   so skeleton lines stick 1:1 onto moving limbs with zero rubber-band lag or overshoot.
+    // - Measure & 3D World trackers use leadMs = 0 (zero overshoot) with high-responsiveness
+    //   velocity cutoff so clinical joint ROM angles lock instantly to exact anatomical degrees.
+    const realtimeRenderTracker = new RustRealtimePoseTracker(33, 3.6, 48.0, 0.036);
+    const realtimeMeasureTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
+    const realtimeWorldTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
+    let avgPoseInferMs = 18;
+    let prevPoseDetectWallMs = 0;
     const boneBaselineCalibrator = new AutoBoneBaselineCalibrator();
     const rotationCycleTracker = new ClinicalRotationCycleTracker();
     let latestMeasureLandmarks: NormalizedLandmark[] | null = null;
@@ -3299,7 +3312,7 @@ export function SmartRehabKioskUI({
         return `Smoothing: OFF • [1] On/Off [2] Mode [+/-] Alpha`;
       }
       if (smoothingMode === 'one_euro') {
-        return `Smoothing: 1€ Filter (Heavy 3D+2D) • [1] On/Off [2] Mode [+/-] Alpha`;
+        return `Tracking: Rust Zero-Lag 60FPS${isRustPoseWasmReady() ? ' SIMD' : ''} • [1] On/Off [2] Mode`;
       }
       if (smoothingMode === 'adaptive_ema') {
         return `Smoothing: Adaptive EMA (min=${landmarkSmoother.minAlpha.toFixed(2)}, max=${landmarkSmoother.maxAlpha.toFixed(2)}) • [1] On/Off [2] Mode [+/-] Alpha`;
@@ -3327,6 +3340,9 @@ export function SmartRehabKioskUI({
           worldOneEuroFilter.reset();
           handOneEuroFilter.reset();
           handWorldOneEuroFilter.reset();
+          realtimeRenderTracker.reset();
+          realtimeMeasureTracker.reset();
+          realtimeWorldTracker.reset();
         }
       } else if (event.key === '2') {
         smoothingMode =
@@ -3400,6 +3416,9 @@ export function SmartRehabKioskUI({
       measurePose2dOneEuroFilter.reset();
       worldOneEuroFilter.reset();
       handOneEuroFilter.reset();
+      realtimeRenderTracker.dispose();
+      realtimeMeasureTracker.dispose();
+      realtimeWorldTracker.dispose();
       boneBaselineCalibrator.reset();
       prevStabilizedPose = null;
       prevKinematicPose = null;
@@ -3446,6 +3465,7 @@ export function SmartRehabKioskUI({
         }
         setCameraError(null);
 
+        void initRustPoseWasm();
         const poseWarmPromise = getCachedPoseLandmarker({ numPoses: 1 });
         const openCameraStream = async () => {
           const deviceId = await selectClinicalCameraDeviceId();
@@ -3583,8 +3603,16 @@ export function SmartRehabKioskUI({
               handInitRequested = false;
             });
         };
-        // Pre-warm MediaPipe 21-point HandLandmarker immediately on camera start so fingers appear on frame 1
-        ensureHandLandmarkerLoaded();
+        // Load 21-point HandLandmarker lazily ONLY on fine-hand exercises (wrist_finger, forearm_turn, thumb_pinch)
+        // so shoulder/elbow/arm/neck exercises run PoseLandmarker uncontested at full 45-60FPS with zero lag.
+        const initialMode = classifyExerciseJointMode(selectedExerciseRef.current);
+        if (
+          initialMode === 'wrist_finger' ||
+          initialMode === 'forearm_turn' ||
+          initialMode === 'thumb_pinch'
+        ) {
+          ensureHandLandmarkerLoaded();
+        }
 
         const emitPresetState = (nextPreset: DemoPresetId) => {
           if (demoPresetRef.current !== nextPreset) {
@@ -3598,6 +3626,7 @@ export function SmartRehabKioskUI({
           torsoAnchor = null;
           prevStabilizedPose = null;
           prevKinematicPose = null;
+          prevPoseDetectWallMs = 0;
           handFrameToggle = 0;
           landmarkSmoother.reset();
           measureLandmarkSmoother.reset();
@@ -3606,6 +3635,9 @@ export function SmartRehabKioskUI({
           worldOneEuroFilter.reset();
           handOneEuroFilter.reset();
           handWorldOneEuroFilter.reset();
+          realtimeRenderTracker.reset();
+          realtimeMeasureTracker.reset();
+          realtimeWorldTracker.reset();
           boneBaselineCalibrator.reset();
           rotationCycleTracker.reset();
           latestMeasureLandmarks = null;
@@ -3678,13 +3710,13 @@ export function SmartRehabKioskUI({
           const stepARules = formRulesRef.current;
           const stepACheckIdentity = !isPoseTestModeRef.current && isFormRuleActive(stepARules, 'identity');
 
-          // Interleave lightweight owner/multi-person FaceLandmarker on non-pose rAF frames (or 850ms ceiling)
+          // Interleave lightweight owner/multi-person FaceLandmarker on non-pose rAF frames (or 1350ms ceiling)
           if (
             faceLandmarker &&
             stepACheckIdentity &&
             v.readyState >= 2 &&
             v.videoWidth > 0 &&
-            ((!frameArrived && now - lastFaceCheckAt >= 450) || now - lastFaceCheckAt >= 850)
+            ((!frameArrived && now - lastFaceCheckAt >= 850) || now - lastFaceCheckAt >= 1350)
           ) {
             lastFaceCheckAt = now;
             try {
@@ -3734,7 +3766,7 @@ export function SmartRehabKioskUI({
                 aiCaptureCanvas = document.createElement('canvas');
                 aiCaptureCtx = aiCaptureCanvas.getContext('2d', { alpha: false });
               }
-              const capW = 512;
+              const capW = 384;
               const capH = Math.max(
                 144,
                 Math.round(capW * ((v.videoHeight || 360) / (v.videoWidth || 640))),
@@ -3749,6 +3781,7 @@ export function SmartRehabKioskUI({
               }
             }
 
+            const poseInferStartMs = performance.now();
             let poseRes;
             try {
               poseRes = poseLandmarker.detectForVideo(poseSourceForFrame, ts);
@@ -3757,6 +3790,13 @@ export function SmartRehabKioskUI({
               poseRes = poseLandmarker.detectForVideo(v, retryTs);
               poseSourceForFrame = v;
             }
+            const poseInferMs = Math.min(80, Math.max(4, performance.now() - poseInferStartMs));
+            avgPoseInferMs = avgPoseInferMs * 0.8 + poseInferMs * 0.2;
+            const poseFrameDtMs =
+              prevPoseDetectWallMs > 0
+                ? Math.min(120, Math.max(8, now - prevPoseDetectWallMs))
+                : 33.3;
+            prevPoseDetectWallMs = now;
 
             const allLandmarks = poseRes?.landmarks ?? [];
             latestPoseCount = allLandmarks.length;
@@ -3800,6 +3840,10 @@ export function SmartRehabKioskUI({
               measurePose2dOneEuroFilter.reset();
               worldOneEuroFilter.reset();
               handOneEuroFilter.reset();
+              realtimeRenderTracker.reset();
+              realtimeMeasureTracker.reset();
+              realtimeWorldTracker.reset();
+              prevPoseDetectWallMs = 0;
               latestMeasureLandmarks = null;
               latestHandLandmarksBySide = {};
               latestOverlayHint = null;
@@ -3861,7 +3905,9 @@ export function SmartRehabKioskUI({
                 const rawWorldLandmarks = poseRes?.worldLandmarks?.[0];
                 const worldLandmarks =
                   rawWorldLandmarks && enableCustomSmooth
-                    ? applyOneEuro(worldOneEuroFilter, rawWorldLandmarks)
+                    ? smoothingMode === 'one_euro'
+                      ? (realtimeWorldTracker.update(rawWorldLandmarks, now, 0) as NormalizedLandmark[])
+                      : applyOneEuro(worldOneEuroFilter, rawWorldLandmarks)
                     : rawWorldLandmarks;
 
                 const loopJointMode = classifyExerciseJointMode(curEx);
@@ -3887,16 +3933,22 @@ export function SmartRehabKioskUI({
                   canvasW: canvasSizeRef.current.w,
                   canvasH: canvasSizeRef.current.h,
                   isMirrored: true,
+                  dtMs: poseFrameDtMs,
                 });
                 prevKinematicPose = kinematicSafeLandmarks;
 
-                // Decouple ghost-free canvas render landmarks (`landmarks`) from full-frame biomechanical
-                // measurement landmarks (`measureLandmarks`), so portrait object-cover cropping and
-                // overhead foldback repair never blind ROM calculation.
+                // Dynamic phase-lead cancels measured camera + MediaPipe inference delay so the drawn
+                // skeleton stays glued 1:1 onto moving limbs, while measurement landmarks use leadMs=0
+                // for crisp, zero-overshoot clinical joint angles.
+                const dynamicLeadMs = Math.min(34, Math.max(14, avgPoseInferMs + 12));
                 const landmarks = !enableCustomSmooth
                   ? kinematicSafeLandmarks
                   : smoothingMode === 'one_euro'
-                    ? applyOneEuro(pose2dOneEuroFilter, kinematicSafeLandmarks)
+                    ? (realtimeRenderTracker.update(
+                        kinematicSafeLandmarks,
+                        now,
+                        dynamicLeadMs,
+                      ) as NormalizedLandmark[])
                     : landmarkSmoother.apply(kinematicSafeLandmarks).map((lm, idx) => ({
                         ...lm,
                         visibility: (kinematicSafeLandmarks[idx]?.visibility ?? 0) < 0.05 ? 0 : lm.visibility,
@@ -3904,7 +3956,11 @@ export function SmartRehabKioskUI({
                 const measureLandmarks = !enableCustomSmooth
                   ? elbowStabilizedRaw
                   : smoothingMode === 'one_euro'
-                    ? applyOneEuro(measurePose2dOneEuroFilter, elbowStabilizedRaw)
+                    ? (realtimeMeasureTracker.update(
+                        elbowStabilizedRaw,
+                        now,
+                        0,
+                      ) as NormalizedLandmark[])
                     : measureLandmarkSmoother.apply(elbowStabilizedRaw).map((lm, idx) => ({
                         ...lm,
                         visibility:
@@ -3945,13 +4001,14 @@ export function SmartRehabKioskUI({
                   loopJointMode === 'wrist_finger' ||
                   loopJointMode === 'forearm_turn' ||
                   loopJointMode === 'thumb_pinch';
-                // Always run MediaPipe 21-point HandLandmarker on full-resolution video so all 5 fingers render live
-                const needsHandLandmarker = !curEx.target_joint.includes('knee');
+                // Run heavy 21-point HandLandmarker + ROI zoom ONLY on fine-hand exercises so all
+                // arm, shoulder, elbow, and neck exercises run PoseLandmarker uncontested at 45-60FPS.
+                const needsHandLandmarker = isFineHandMode;
                 if (needsHandLandmarker) {
                   ensureHandLandmarkerLoaded();
                   handFrameToggle += 1;
                   const shouldRunHandThisFrame =
-                    isFineHandMode || handDelegate === 'GPU' || handFrameToggle % 2 === 1;
+                    handDelegate === 'GPU' || handFrameToggle % 2 === 1;
                   if (handLandmarker && shouldRunHandThisFrame) {
                     try {
                       const hTs = getNextMonotonicHandDetectTs(now);
@@ -3972,9 +4029,8 @@ export function SmartRehabKioskUI({
                         minConfidence: 0.36,
                       });
 
-                      // Stage 2: High-Resolution 256x256 Per-Hand ROI Zoom Refinement
-                      // Dramatically sharpens finger alignment on distant hands (1.5-2.5m), closed fists,
-                      // and hands gripping objects (e.g., mouse) on BOTH left and right sides simultaneously.
+                      // Stage 2: High-Resolution 256x256 Active-Side ROI Zoom Refinement
+                      // Sharpens distant hands while keeping inference bounded to 1 ROI pass per frame.
                       if (roiHandLandmarker) {
                         if (!roiHandCanvas) {
                           roiHandCanvas = document.createElement('canvas');
@@ -3984,10 +4040,17 @@ export function SmartRehabKioskUI({
                         }
                         const vidW = v.videoWidth || 1280;
                         const vidH = v.videoHeight || 720;
+                        const activeHandSide = resolveExerciseSideFromMeta(
+                          curEx,
+                          curEx.target_joint,
+                          curExpectedPlane,
+                        );
                         const sidesToRefine: Array<'left' | 'right'> =
-                          roiHandDelegate === 'GPU' || isFineHandMode
-                            ? ['left', 'right']
-                            : [handFrameToggle % 2 === 1 ? 'left' : 'right'];
+                          activeHandSide === 'LEFT'
+                            ? ['left']
+                            : activeHandSide === 'RIGHT'
+                              ? ['right']
+                              : [handFrameToggle % 2 === 1 ? 'left' : 'right'];
 
                         for (const sideKey of sidesToRefine) {
                           const existing = filteredAssigned.handsBySide[sideKey];
@@ -3998,8 +4061,8 @@ export function SmartRehabKioskUI({
                                   existing[9].y - existing[0].y,
                                 )
                               : 0;
-                          // Run zoomed 256x256 ROI when side was missed OR hand appears small/medium in full frame
-                          if (existing && existingPalmLen >= 0.16) continue;
+                          // Run zoomed 256x256 ROI only when side was missed OR hand appears small in full frame
+                          if (existing && existingPalmLen >= 0.11) continue;
 
                           const crop = computeHandRoiCropBox({
                             poseLandmarks: measureLandmarks,
@@ -4361,6 +4424,10 @@ export function SmartRehabKioskUI({
                 worldOneEuroFilter.reset();
                 handOneEuroFilter.reset();
                 handWorldOneEuroFilter.reset();
+                realtimeRenderTracker.reset();
+                realtimeMeasureTracker.reset();
+                realtimeWorldTracker.reset();
+                prevPoseDetectWallMs = 0;
                 rotationCycleTracker.reset();
                 latestHandLandmarksBySide = {};
                 latestHandWorldLandmarksBySide = {};
@@ -4466,13 +4533,20 @@ export function SmartRehabKioskUI({
               isPrivacyMode: isPrivacyModeRef.current,
             });
           } else if (rawKeypointsRef.current) {
-            // 60FPS dt-normalized Linear Interpolation glued tightly onto One-Euro landmarks
-            const renderAlpha = computeDtNormalizedLerpAlpha(wallDtMs, 16);
-            smoothedRenderKeypointsRef.current = lerpPoseLandmarksAlpha(
-              smoothedRenderKeypointsRef.current,
-              rawKeypointsRef.current,
-              renderAlpha,
-            );
+            if (enableCustomSmooth && smoothingMode === 'one_euro') {
+              // Rust WASM v6.0 Zero-Lag 60-120FPS sub-frame extrapolation: glides directly on top
+              // of live moving limbs between camera frames with zero rubber-band lerp lag!
+              const extrapolated = realtimeRenderTracker.extrapolate(now, rawKeypointsRef.current);
+              smoothedRenderKeypointsRef.current =
+                (extrapolated as NormalizedLandmark[] | null) ?? rawKeypointsRef.current;
+            } else {
+              const renderAlpha = computeDtNormalizedLerpAlpha(wallDtMs, 16);
+              smoothedRenderKeypointsRef.current = lerpPoseLandmarksAlpha(
+                smoothedRenderKeypointsRef.current,
+                rawKeypointsRef.current,
+                renderAlpha,
+              );
+            }
             const renderLandmarksList: NormalizedLandmark[][] = [
               smoothedRenderKeypointsRef.current,
               ...allRawKeypointsRef.current.slice(1),
@@ -4534,8 +4608,8 @@ export function SmartRehabKioskUI({
                 Math.abs(nextEmitRom - lastEmittedRom) >= 0.1;
               if (
                 hitBoundary ||
-                Math.abs(nextEmitRom - lastEmittedRom) >= 4 ||
-                (now - lastRomEmitAt >= 180 && Math.abs(nextEmitRom - lastEmittedRom) >= 0.5)
+                Math.abs(nextEmitRom - lastEmittedRom) >= 1.5 ||
+                (now - lastRomEmitAt >= 80 && Math.abs(nextEmitRom - lastEmittedRom) >= 0.4)
               ) {
                 lastEmittedRom = nextEmitRom;
                 lastRomEmitAt = now;

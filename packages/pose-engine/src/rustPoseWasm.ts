@@ -97,6 +97,28 @@ interface DrTechPoseWasmExports {
     outPtr: number,
   ): void;
   fall_guard_free?(handle: number): void;
+  realtime_pose_create?(
+    landmarkCount: number,
+    minCutoff: number,
+    beta: number,
+    maxLeadDisp: number,
+  ): number;
+  realtime_pose_reset?(handle: number): void;
+  realtime_pose_update_wasm?(
+    handle: number,
+    inPtr: number,
+    outPtr: number,
+    landmarkCount: number,
+    tsMs: number,
+    leadMs: number,
+  ): void;
+  realtime_pose_extrapolate_wasm?(
+    handle: number,
+    outPtr: number,
+    landmarkCount: number,
+    nowMs: number,
+  ): number;
+  realtime_pose_free?(handle: number): void;
 }
 
 export interface RustArmBiomechanicsReport {
@@ -855,6 +877,318 @@ export class RustFallSafetyGuard {
       fallRisk01: Number(out[3].toFixed(3)),
       rapidVerticalDropDetected: out[4] >= 0.5,
     };
+  }
+}
+
+// ============================================================================
+// Module 12 (v6.0 SIMD128 Rust WASM): Zero-Lag Velocity-Adaptive Phase-Lead &
+// 60-120FPS Sub-Frame Predictive Skeleton Tracker
+// ============================================================================
+
+interface FallbackRealtimeJoint {
+  init: boolean;
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  vis: number;
+  lastTs: number;
+  lastLeadSec: number;
+}
+
+function rtAlpha(cutoff: number, dt: number): number {
+  const r = 2 * Math.PI * cutoff * dt;
+  return r / (r + 1);
+}
+
+function rtClamp(v: number, lo: number, hi: number): number {
+  if (!Number.isFinite(v)) return lo;
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+/**
+ * Zero-Lag Real-Time Skeleton Tracker powered by Rust Pose WASM v6.0 (`drtech-pose-wasm`).
+ * - `update(landmarks, tsMs, leadMs)`: runs on every new camera frame to cancel camera +
+ *   MediaPipe inference delay with reversal-safe phase-lead and stationary micro-tremor damping.
+ * - `extrapolate(nowMs)`: runs on every 60-120Hz `requestAnimationFrame` tick between camera
+ *   frames so the skeleton stays glued 1:1 onto moving arms & torso with zero rubber-band lag.
+ * - Pass `maxLeadDisp = 0` & `leadMs = 0` for pure zero-lag, zero-overshoot angle measurement.
+ */
+export class RustRealtimePoseTracker {
+  private handle = 0;
+  private lastCount = 0;
+  private readonly fb: FallbackRealtimeJoint[];
+  private fbAnyInit = false;
+
+  constructor(
+    private readonly landmarkCount = 33,
+    private readonly minCutoff = 3.6,
+    private readonly beta = 48.0,
+    private readonly maxLeadDisp = 0.036,
+  ) {
+    const count = Math.max(1, Math.min(MAX_POSE_LANDMARKS, landmarkCount));
+    this.fb = Array.from({ length: count }, () => ({
+      init: false,
+      x: 0,
+      y: 0,
+      z: 0,
+      dx: 0,
+      dy: 0,
+      dz: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      vis: 0,
+      lastTs: 0,
+      lastLeadSec: 0,
+    }));
+  }
+
+  private ensureHandle(): PoseWasmRuntime | null {
+    const rt = poseRuntime;
+    if (!rt || typeof rt.exports.realtime_pose_create !== 'function') return null;
+    if (this.handle === 0) {
+      this.handle = rt.exports.realtime_pose_create(
+        this.landmarkCount,
+        this.minCutoff,
+        this.beta,
+        this.maxLeadDisp,
+      );
+    }
+    return rt;
+  }
+
+  reset(): void {
+    if (
+      poseRuntime &&
+      this.handle !== 0 &&
+      typeof poseRuntime.exports.realtime_pose_reset === 'function'
+    ) {
+      poseRuntime.exports.realtime_pose_reset(this.handle);
+    }
+    this.lastCount = 0;
+    this.fbAnyInit = false;
+    for (const j of this.fb) {
+      j.init = false;
+      j.dx = 0;
+      j.dy = 0;
+      j.dz = 0;
+      j.vx = 0;
+      j.vy = 0;
+      j.vz = 0;
+      j.vis = 0;
+      j.lastTs = 0;
+      j.lastLeadSec = 0;
+    }
+  }
+
+  dispose(): void {
+    if (
+      poseRuntime &&
+      this.handle !== 0 &&
+      typeof poseRuntime.exports.realtime_pose_free === 'function'
+    ) {
+      poseRuntime.exports.realtime_pose_free(this.handle);
+      this.handle = 0;
+    }
+    this.lastCount = 0;
+    this.fbAnyInit = false;
+  }
+
+  private projectFb(j: FallbackRealtimeJoint, effLeadSec: number, maxDisp: number): PoseLandmark {
+    if (effLeadSec <= 0 || maxDisp <= 0) {
+      return { x: j.x, y: j.y, z: j.z, visibility: j.vis };
+    }
+    const speed2d = Math.hypot(j.vx, j.vy);
+    const gate = rtClamp((speed2d - 0.055) / 0.18, 0, 1);
+    if (gate <= 0) {
+      return { x: j.x, y: j.y, z: j.z, visibility: j.vis };
+    }
+    let lx = j.vx * effLeadSec * gate;
+    let ly = j.vy * effLeadSec * gate;
+    let lz = j.vz * effLeadSec * gate * 0.5;
+    const mag = Math.hypot(lx, ly);
+    if (mag > maxDisp && mag > 1e-9) {
+      const s = maxDisp / mag;
+      lx *= s;
+      ly *= s;
+      lz *= s;
+    }
+    return {
+      x: rtClamp(j.x + lx, -0.05, 1.05),
+      y: rtClamp(j.y + ly, -0.05, 1.05),
+      z: j.z + lz,
+      visibility: j.vis,
+    };
+  }
+
+  update(
+    landmarks: readonly PoseLandmark[],
+    timestampMs: number,
+    leadMs = 24,
+  ): PoseLandmark[] {
+    const count = Math.min(landmarks.length, this.landmarkCount, MAX_POSE_LANDMARKS);
+    this.lastCount = count;
+    if (count === 0) return [];
+
+    const rt = this.ensureHandle();
+    const fn = rt?.exports.realtime_pose_update_wasm;
+    if (rt && typeof fn === 'function' && this.handle !== 0) {
+      const inView = new Float32Array(rt.exports.memory.buffer, rt.inPtr, count * 4);
+      for (let i = 0; i < count; i += 1) {
+        const lm = landmarks[i];
+        const b = i * 4;
+        inView[b] = lm.x;
+        inView[b + 1] = lm.y;
+        inView[b + 2] = lm.z ?? 0;
+        inView[b + 3] = lm.visibility !== undefined ? lm.visibility : 1;
+      }
+      fn(this.handle, rt.inPtr, rt.outLmPtr, count, timestampMs, leadMs);
+      const outView = new Float32Array(rt.exports.memory.buffer, rt.outLmPtr, count * 4);
+      const result: PoseLandmark[] = new Array(count);
+      for (let i = 0; i < count; i += 1) {
+        const b = i * 4;
+        const srcVis = landmarks[i]?.visibility;
+        result[i] = {
+          x: outView[b],
+          y: outView[b + 1],
+          z: outView[b + 2],
+          visibility: srcVis !== undefined && srcVis < 0.05 ? 0 : (outView[b + 3] ?? srcVis ?? 1),
+        };
+      }
+      return result;
+    }
+
+    // Exact deterministic TypeScript fallback while WASM finishes fetching
+    const leadSec = rtClamp(leadMs * 0.001, 0, 0.042);
+    const out: PoseLandmark[] = new Array(count);
+    for (let i = 0; i < count; i += 1) {
+      const lm = landmarks[i];
+      const rx = lm.x;
+      const ry = lm.y;
+      const rz = Number.isFinite(lm.z) ? (lm.z as number) : 0;
+      const rv = lm.visibility !== undefined ? lm.visibility : 1;
+      const j = this.fb[i];
+
+      if (!Number.isFinite(rx) || !Number.isFinite(ry) || rv < 0.05) {
+        j.init = false;
+        j.vx = 0;
+        j.vy = 0;
+        j.vz = 0;
+        j.vis = Number.isFinite(rv) ? rv : 0;
+        out[i] = { x: rx, y: ry, z: rz, visibility: rv < 0.05 ? 0 : j.vis };
+        continue;
+      }
+
+      const needsReset =
+        !j.init || !Number.isFinite(timestampMs) || timestampMs <= j.lastTs || timestampMs - j.lastTs > 350;
+      if (needsReset) {
+        j.init = true;
+        j.x = rx;
+        j.y = ry;
+        j.z = rz;
+        j.dx = 0;
+        j.dy = 0;
+        j.dz = 0;
+        j.vx = 0;
+        j.vy = 0;
+        j.vz = 0;
+        j.vis = rv;
+        j.lastTs = timestampMs;
+        j.lastLeadSec = leadSec;
+        this.fbAnyInit = true;
+        out[i] = { x: rx, y: ry, z: rz, visibility: rv };
+        continue;
+      }
+
+      const dt = rtClamp((timestampMs - j.lastTs) * 0.001, 0.004, 0.25);
+      const px = j.x;
+      const py = j.y;
+      const pz = j.z;
+      const alphaD = rtAlpha(1.5, dt);
+      j.dx = alphaD * ((rx - px) / dt) + (1 - alphaD) * j.dx;
+      j.dy = alphaD * ((ry - py) / dt) + (1 - alphaD) * j.dy;
+      j.dz = alphaD * ((rz - pz) / dt) + (1 - alphaD) * j.dz;
+
+      const filtSpeed = Math.hypot(j.dx, j.dy);
+      const cutoff = Math.min(140, this.minCutoff + this.beta * filtSpeed);
+      let alphaX = rtAlpha(cutoff, dt);
+      if (Math.hypot(rx - px, ry - py) < 0.0016 && filtSpeed < 0.06) {
+        alphaX *= 0.45;
+      }
+
+      j.x = alphaX * rx + (1 - alphaX) * px;
+      j.y = alphaX * ry + (1 - alphaX) * py;
+      j.z = alphaX * rz + (1 - alphaX) * pz;
+
+      const updateVel = (prevV: number, effV: number): number => {
+        let nextV: number;
+        if (effV * prevV < 0) nextV = effV * 0.25;
+        else if (Math.abs(effV) < 0.025 && Math.abs(prevV) > 0.06) nextV = prevV * 0.2;
+        else nextV = prevV * 0.32 + effV * 0.68;
+        return rtClamp(nextV, -3.2, 3.2);
+      };
+      j.vx = updateVel(j.vx, (j.x - px) / dt);
+      j.vy = updateVel(j.vy, (j.y - py) / dt);
+      j.vz = updateVel(j.vz, (j.z - pz) / dt);
+
+      j.vis = rv;
+      j.lastTs = timestampMs;
+      j.lastLeadSec = leadSec;
+      this.fbAnyInit = true;
+      out[i] = this.projectFb(j, leadSec, this.maxLeadDisp);
+    }
+    return out;
+  }
+
+  extrapolate(
+    nowMs: number,
+    visibilityMask?: readonly PoseLandmark[] | null,
+  ): PoseLandmark[] | null {
+    const count = this.lastCount;
+    if (count === 0) return null;
+
+    const rt = poseRuntime;
+    const fn = rt?.exports.realtime_pose_extrapolate_wasm;
+    if (rt && typeof fn === 'function' && this.handle !== 0) {
+      const ok = fn(this.handle, rt.outLmPtr, count, nowMs);
+      if (ok === 0) return null;
+      const outView = new Float32Array(rt.exports.memory.buffer, rt.outLmPtr, count * 4);
+      const result: PoseLandmark[] = new Array(count);
+      for (let i = 0; i < count; i += 1) {
+        const b = i * 4;
+        const maskVis = visibilityMask?.[i]?.visibility;
+        result[i] = {
+          x: outView[b],
+          y: outView[b + 1],
+          z: outView[b + 2],
+          visibility: maskVis !== undefined && maskVis < 0.05 ? 0 : outView[b + 3],
+        };
+      }
+      return result;
+    }
+
+    if (!this.fbAnyInit) return null;
+    const maxDisp = this.maxLeadDisp * 1.25;
+    const out: PoseLandmark[] = new Array(count);
+    for (let i = 0; i < count; i += 1) {
+      const j = this.fb[i];
+      const maskVis = visibilityMask?.[i]?.visibility;
+      if (!j.init || j.vis < 0.05 || (maskVis !== undefined && maskVis < 0.05)) {
+        out[i] = { x: j.x, y: j.y, z: j.z, visibility: maskVis !== undefined && maskVis < 0.05 ? 0 : j.vis };
+        continue;
+      }
+      const elapsed = rtClamp((nowMs - j.lastTs) * 0.001, 0, 0.045);
+      const decay = Math.exp(-elapsed * 12);
+      const effT = this.maxLeadDisp > 0 ? j.lastLeadSec + elapsed * decay : 0;
+      out[i] = this.projectFb(j, effT, maxDisp);
+    }
+    return out;
   }
 }
 
