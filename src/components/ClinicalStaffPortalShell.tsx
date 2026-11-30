@@ -6493,7 +6493,7 @@ export function ClinicalStaffPortalShell({
       {poseTestOverlayExerciseCode !== undefined && (
         <div
           data-testid="standalone-pose-test-modal"
-          className="fixed inset-0 z-50 w-screen h-screen bg-slate-100 overflow-y-auto overflow-x-hidden animate-backdrop-fade"
+          className="fixed inset-0 z-50 w-screen h-[100dvh] max-h-[100dvh] bg-slate-100 overflow-hidden flex flex-col animate-backdrop-fade"
         >
           <SmartRehabKioskUI
             isPoseTestMode

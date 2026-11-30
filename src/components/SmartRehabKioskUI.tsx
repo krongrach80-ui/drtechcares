@@ -184,6 +184,8 @@ interface SmartRehabKioskUIProps {
   prescribedExercises?: ExercisePrescriptionOption[];
   isStaffAuthorized?: boolean;
   isPoseTestMode?: boolean;
+  /** When true, fills parent flex `100dvh` shell (`flex-1 min-h-0 h-full`) so an outer top bar never pushes total height past 100dvh. */
+  embeddedInViewport?: boolean;
   initialExerciseCode?: string | null;
   onBackToAdminPortal?: () => void;
   onExerciseCompleted?: (
@@ -2392,6 +2394,7 @@ export function SmartRehabKioskUI({
   prescribedExercises,
   isStaffAuthorized = false,
   isPoseTestMode = false,
+  embeddedInViewport = false,
   initialExerciseCode = null,
   onBackToAdminPortal,
   onExerciseCompleted,
@@ -5318,11 +5321,17 @@ export function SmartRehabKioskUI({
   const elderlyLimbCue = resolveElderlyLimbCueTh(selectedExercise, currentUiSide);
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-emerald-50/40 text-slate-800 flex flex-col justify-between p-2.5 md:p-3 gap-2 select-none">
+    <div
+      className={`${
+        embeddedInViewport
+          ? 'flex-1 min-h-0 h-full max-h-full'
+          : 'h-[100dvh] max-h-[100dvh]'
+      } w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-emerald-50/40 text-slate-800 flex flex-col justify-between p-2 md:p-2.5 gap-1.5 md:gap-2 select-none`}
+    >
       {/* ZONE 1: Clean Compact Header & Controls */}
       <header
         data-testid={isPoseTestMode ? 'pose-test-switcher-bar' : undefined}
-        className="shrink-0 bg-white border-2 border-sky-100 rounded-2xl px-3 py-2 shadow-sm flex flex-col gap-1.5"
+        className="shrink-0 bg-white border-2 border-sky-100 rounded-2xl px-2.5 py-1.5 shadow-sm flex flex-col gap-1"
       >
         {/* Row 1: Brand, Status Pill, Quick Reset, Return to Admin Portal */}
         <div className="flex items-center justify-between gap-2 flex-nowrap">
@@ -5628,10 +5637,12 @@ export function SmartRehabKioskUI({
         </div>
       )}
 
-      {/* ZONE 2: Giant Flexible Camera Viewport (Takes 100% of remaining 100dvh vertical space) */}
+      {/* SINGLE-VIEWPORT STUDIO WORKSPACE: Portrait stacks vertically; Landscape/Desktop splits Camera (Left) + Scoreboard & Coach (Right) with ZERO scroll */}
+      <div className="flex-1 min-h-0 w-full flex flex-col lg:grid lg:grid-cols-12 gap-2 overflow-hidden">
+      {/* ZONE 2: Giant Flexible Camera Viewport (Full height on desktop, flexible on portrait) */}
       <section
         aria-label="หน้าจอกล้องวิเคราะห์ท่าทางสด"
-        className="flex-1 min-h-0 relative w-full rounded-2xl overflow-hidden border-2 border-emerald-400 bg-slate-900 shadow-md [&>div]:!aspect-auto [&>div]:!h-full [&>div]:!w-full [&>div]:!min-h-0 [&>div]:!rounded-none [&>div]:!border-0 [&>div]:!bg-transparent [&>div]:!shadow-none [&>div>div:nth-child(2)]:hidden"
+        className="flex-1 min-h-0 lg:col-span-7 xl:col-span-8 lg:h-full relative w-full rounded-2xl overflow-hidden border-2 border-emerald-400 bg-slate-900 shadow-md [&>div]:!aspect-auto [&>div]:!h-full [&>div]:!w-full [&>div]:!min-h-0 [&>div]:!rounded-none [&>div]:!border-0 [&>div]:!bg-transparent [&>div]:!shadow-none [&>div>div:nth-child(2)]:hidden"
       >
         <SkeletonCanvas
           payload={payload}
@@ -5932,6 +5943,8 @@ export function SmartRehabKioskUI({
         </SkeletonCanvas>
       </section>
 
+      {/* RIGHT STUDIO COLUMN ON DESKTOP / LOWER STACK ON PORTRAIT: Scoreboard + Nong MorTech Coach + Steps + Checklist */}
+      <div className="shrink-0 lg:shrink lg:col-span-5 xl:col-span-4 lg:h-full lg:min-h-0 flex flex-col gap-1.5 md:gap-2 overflow-hidden">
       {/* ZONE 3: Compact 2-Card Scoreboard Strip (Reps + Hold Timer) */}
       <section
         aria-label="สรุปผลคะแนนการทำกายภาพ"
@@ -6051,9 +6064,9 @@ export function SmartRehabKioskUI({
       {/* ZONE 4: GIANT Zoomed Nong MorTech Stage + Compact Arm Banner & Steps + Slim Checklist */}
       <section
         aria-label="ขั้นตอนการฝึกและตารางตรวจสอบเช็คลิสต์"
-        className="shrink-0 bg-white border-2 border-sky-100 rounded-2xl p-2 shadow-xs space-y-1.5"
+        className="shrink-0 lg:flex-1 lg:min-h-0 bg-white border-2 border-sky-100 rounded-2xl p-2 shadow-xs flex flex-col gap-1.5 overflow-hidden"
       >
-        <div className="grid grid-cols-12 gap-2 items-stretch">
+        <div className="flex-1 min-h-0 grid grid-cols-12 lg:flex lg:flex-col gap-1.5 items-stretch overflow-hidden">
           <Zone4CoachStageAndSteps
             exercise={selectedExercise}
             targetSide={currentUiSide}
@@ -6065,7 +6078,7 @@ export function SmartRehabKioskUI({
         </div>
 
         {/* Ultra-Slim Single-Row Checklist Toggle Bar (Zero Clutter) */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80 px-2 py-0.5">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80 px-2 py-0.5">
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[10.5px] font-black text-emerald-950">ตารางตรวจสอบเช็คลิสต์</span>
             <button
@@ -6126,6 +6139,8 @@ export function SmartRehabKioskUI({
           </div>
         </div>
       </section>
+      </div>
+      </div>
 
       {/* ZONE 5: Clean Compact Accessible Voice Coach Footer */}
       <footer className="shrink-0 relative bg-gradient-to-r from-teal-700 via-emerald-700 to-blue-800 text-white rounded-xl px-3 py-1.5 flex items-center justify-between gap-2.5 shadow-sm">

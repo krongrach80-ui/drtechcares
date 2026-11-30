@@ -1688,9 +1688,9 @@ export function Zone4CoachStageAndSteps({
 
   return (
     <>
-      {/* Left 7 Columns: EXTRA-LARGE Zoomed Nong MorTech Mascot Coach Stage */}
-      <div className="col-span-7 bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1.5 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
-        <div className="w-full flex items-center justify-between gap-1 shrink-0 z-10 mb-1">
+      {/* Left 7 Columns (Portrait) / Top Flex Stage (Desktop): Zoomed Nong MorTech Mascot Coach Stage */}
+      <div className="col-span-7 lg:flex-1 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1.5 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
+        <div className="w-full flex items-center justify-between gap-1 shrink-0 z-10 mb-0.5">
           <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-[11px] sm:text-xs font-black px-2 py-0.5 rounded-full truncate">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-white animate-pulse shrink-0" />
             <span className="truncate">น้องหมอเทคสาธิต • {frame.phaseLabelTh}</span>
@@ -1710,16 +1710,16 @@ export function Zone4CoachStageAndSteps({
           exercise={exercise}
           targetSide={targetSide}
           cycleElapsedSec={elapsedSec}
-          className="w-full h-64 sm:h-72 flex-1"
+          className="w-full h-40 sm:h-48 lg:h-full lg:min-h-0 flex-1"
         />
       </div>
 
-      {/* Right 5 Columns: Compact Arm Banner + 3 Sleek Horizontal Step Rows */}
-      <div className="col-span-5 flex flex-col justify-between gap-1.5">
+      {/* Right 5 Columns (Portrait) / Full-Width Lower Strip (Desktop): Compact Arm Banner + 3 Sleek Step Rows */}
+      <div className="col-span-5 lg:shrink-0 min-h-0 flex flex-col justify-between gap-1 overflow-hidden">
         {/* Compact Side / Arm Callout Card */}
         <div
           data-testid="zone4-elderly-arm-callout"
-          className={`shrink-0 rounded-xl border-2 px-2.5 py-2 flex flex-col justify-center gap-1 shadow-xs ${
+          className={`shrink-0 rounded-xl border-2 px-2.5 py-1.5 flex flex-col justify-center gap-0.5 shadow-xs ${
             limbCue.direction === 'left'
               ? 'border-blue-500 bg-gradient-to-r from-indigo-700 via-blue-600 to-sky-600 text-white'
               : limbCue.direction === 'both'
@@ -1728,7 +1728,7 @@ export function Zone4CoachStageAndSteps({
           }`}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-xs sm:text-sm font-extrabold text-white/95 truncate">
+            <span className="text-xs font-extrabold text-white/95 truncate">
               {conciseName}
             </span>
             <span className="shrink-0 rounded-full bg-white/20 border border-white/40 px-2 py-0.5 text-[11px] font-black text-white whitespace-nowrap">
@@ -1738,23 +1738,23 @@ export function Zone4CoachStageAndSteps({
 
           <div className="flex items-center justify-center gap-2">
             {limbCue.direction === 'left' && (
-              <svg viewBox="0 0 36 36" className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M30 18H6" />
                 <path d="M16 8L6 18l10 10" />
               </svg>
             )}
             {limbCue.direction === 'both' && (
-              <svg viewBox="0 0 36 36" className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M13 8L5 18l8 10" />
                 <path d="M23 8l8 10-8 10" />
                 <path d="M7 18h22" />
               </svg>
             )}
-            <span className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight leading-none drop-shadow-sm truncate">
+            <span className="text-lg sm:text-xl lg:text-2xl font-black tracking-tight leading-none drop-shadow-sm truncate">
               {limbCue.headlineTh}
             </span>
             {limbCue.direction === 'right' && (
-              <svg viewBox="0 0 36 36" className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 36 36" className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M6 18h24" />
                 <path d="M20 8l10 10-10 10" />
               </svg>
@@ -1763,7 +1763,7 @@ export function Zone4CoachStageAndSteps({
         </div>
 
         {/* 3 Clear, Tactile Elderly-Readable Step Rows */}
-        <div className="flex-1 flex flex-col justify-between gap-1.5">
+        <div className="flex-1 flex flex-col justify-between gap-1">
           {stepItems.map((item) => {
             const isActiveStep = frame.activeStepNumber === item.stepNum;
             return (
@@ -1771,7 +1771,7 @@ export function Zone4CoachStageAndSteps({
                 key={item.stepNum}
                 data-testid={`kiosk-step-card-${item.stepNum}`}
                 data-active-step={isActiveStep ? 'true' : 'false'}
-                className={`flex-1 rounded-xl px-3 py-2 flex items-center justify-between gap-2 transition-all duration-300 ${
+                className={`flex-1 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 transition-all duration-300 ${
                   isActiveStep
                     ? 'shadow-sm border-2 border-emerald-500 bg-emerald-50 ring-2 ring-emerald-300/60'
                     : 'bg-slate-50 border border-sky-200 opacity-95'
@@ -1779,18 +1779,18 @@ export function Zone4CoachStageAndSteps({
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`text-xs sm:text-sm font-black px-2.5 py-0.5 rounded-full shrink-0 ${
+                    className={`text-xs font-black px-2 py-0.5 rounded-full shrink-0 ${
                       isActiveStep ? 'bg-blue-700 text-white' : 'bg-sky-100 text-blue-900'
                     }`}
                   >
                     {item.title}
                   </span>
-                  <p className="text-sm sm:text-base font-black text-slate-900 leading-tight truncate">
+                  <p className="text-xs sm:text-sm font-black text-slate-900 leading-tight truncate">
                     {item.shortCue}
                   </p>
                 </div>
                 {isActiveStep && (
-                  <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-[11px] font-black px-2.5 py-1 rounded-full animate-toast-in animate-status-halo whitespace-nowrap shrink-0">
+                  <span className="inline-flex items-center gap-1 bg-emerald-600 text-white text-[10.5px] font-black px-2 py-0.5 rounded-full animate-toast-in animate-status-halo whitespace-nowrap shrink-0">
                     <Play className="w-2.5 h-2.5 fill-current shrink-0" />
                     <span>กำลังทำขั้นนี้</span>
                   </span>

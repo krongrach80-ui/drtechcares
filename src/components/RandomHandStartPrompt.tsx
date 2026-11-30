@@ -129,12 +129,14 @@ interface RandomHandStartPromptProps {
   onConfirmStart: () => void;
   initialSide?: HandChallengeSide;
   targetSide?: HandChallengeSide;
+  compact?: boolean;
 }
 
 export function RandomHandStartPrompt({
   onConfirmStart,
   initialSide,
   targetSide: controlledTargetSide,
+  compact = false,
 }: RandomHandStartPromptProps) {
   const { lang } = useClinicalI18n();
   const rhCopy = RANDOM_HAND_COPY[lang];
@@ -429,7 +431,11 @@ export function RandomHandStartPrompt({
 
   return (
     <div
-      className={`mt-5 rounded-2xl border-2 p-4 text-center space-y-3 transition-colors animate-card-enter ${
+      className={`${
+        compact
+          ? 'mt-0 flex-1 min-h-0 flex flex-col gap-2 p-2.5'
+          : 'mt-5 space-y-3 p-4'
+      } rounded-2xl border-2 text-center transition-colors animate-card-enter ${
         isLeft
           ? 'border-orange-300 bg-orange-50/60'
           : 'border-emerald-300 bg-emerald-50/70'
@@ -437,7 +443,9 @@ export function RandomHandStartPrompt({
     >
       {/* Live Mirrored Camera Preview (Clean unobstructed frame; target side shown under main card heading) */}
       <div
-        className={`relative mx-auto w-full h-72 sm:h-80 md:h-96 rounded-2xl overflow-hidden bg-gradient-to-br from-sky-100 via-emerald-50 to-white border-2 shadow-inner transition-colors ${
+        className={`relative mx-auto w-full ${
+          compact ? 'flex-1 min-h-[150px]' : 'h-72 sm:h-80 md:h-96'
+        } rounded-2xl overflow-hidden bg-gradient-to-br from-sky-100 via-emerald-50 to-white border-2 shadow-inner transition-colors ${
           isLeft ? 'border-sky-300' : 'border-emerald-300'
         }`}
       >
@@ -487,7 +495,9 @@ export function RandomHandStartPrompt({
       <button
         type="button"
         onClick={handleManualConfirm}
-        className={`btn-primary-sheen relative overflow-hidden w-full py-3.5 px-5 rounded-2xl text-white font-extrabold text-sm cursor-pointer transition-colors ${
+        className={`btn-primary-sheen shrink-0 relative overflow-hidden w-full ${
+          compact ? 'py-2.5 px-4' : 'py-3.5 px-5'
+        } rounded-2xl text-white font-extrabold text-sm cursor-pointer transition-colors ${
           isLeft
             ? 'btn-game-3d-amber bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400'
             : 'btn-game-3d-emerald bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500'
