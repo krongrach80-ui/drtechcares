@@ -40,6 +40,7 @@ import {
   normalizeImageDataLuminance,
 } from '../lib/biometricEngine';
 import {
+  RustFaceAutoZoomController,
   RustHospitalVectorIndex,
   RustParallax3DTracker,
   RustRppgHeartbeatMonitor,
@@ -69,6 +70,7 @@ import {
   wasmMatchSkeletal32D,
   wasmPackEmbeddingQ8Base64,
   wasmSha256Hex,
+  wasmSuperResolveFaceRgba,
   wasmUnpackEmbeddingQ8Base64,
   wasmVaultAeadDecryptJson,
   wasmVaultAeadEncryptJson,
@@ -126,9 +128,9 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     expect(loaded).toBe(true);
   });
 
-  it('loads compiled Rust SIMD128 WASM v700 and accelerates TrueDepth 3D Procrustes & Attention', () => {
+  it('loads compiled Rust SIMD128 WASM v800 and accelerates TrueDepth 3D Procrustes & Attention', () => {
     expect(isRustBiometricsWasmReady()).toBe(true);
-    expect(getRustBiometricsEngineVersion()).toBe(700);
+    expect(getRustBiometricsEngineVersion()).toBe(800);
 
     const realFace = buildSynthetic478Face(1.0);
     const idMat = [
@@ -613,7 +615,80 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     );
     const edgeOk = await initEdgeRustWasmFromBytes(wasmBytes);
     expect(edgeOk).toBe(true);
-    expect(getEdgeRustWasmStatus()).toEqual({ ready: true, version: 700 });
+    expect(getEdgeRustWasmStatus()).toEqual({ ready: true, version: 800 });
+  });
+
+  it('runs v8.0 Rust Auto-Zoom Controller for distant faces & Catmull-Rom + USM Super-Resolution', () => {
+    const autoZoom = new RustFaceAutoZoomController();
+    try {
+      // Close face -> stays at 1.0x
+      const close = autoZoom.step({
+        hasFace: true,
+        faceCx: 0.5,
+        faceCy: 0.48,
+        faceW: 0.28,
+        faceH: 0.40,
+        dtMs: 33,
+      });
+      expect(close.acceleratedByRustWasm).toBe(true);
+      expect(close.zoom).toBe(1);
+      expect(close.isZoomActive).toBe(false);
+
+      // Distant face (~3m away, faceH = 0.12, off-center) -> smoothly magnifies & clamps ROI
+      let far = close;
+      for (let i = 0; i < 40; i += 1) {
+        far = autoZoom.step({
+          hasFace: true,
+          faceCx: 0.72,
+          faceCy: 0.34,
+          faceW: 0.085,
+          faceH: 0.12,
+          dtMs: 33,
+          targetFaceH: 0.36,
+          maxZoom: 3.0,
+        });
+      }
+      expect(far.zoom).toBeGreaterThanOrEqual(2.5);
+      expect(far.zoom).toBeLessThanOrEqual(3.0);
+      expect(far.isZoomActive).toBe(true);
+      expect(far.farDistanceMode).toBe(true);
+      expect(far.roiX).toBeGreaterThanOrEqual(0);
+      expect(far.roiX + far.roiW).toBeLessThanOrEqual(1.001);
+      expect(far.roiY).toBeGreaterThanOrEqual(0);
+      expect(far.roiY + far.roiH).toBeLessThanOrEqual(1.001);
+
+      // Person leaves -> smoothly zooms back out to 1.0x
+      let away = far;
+      for (let i = 0; i < 80; i += 1) {
+        away = autoZoom.step({ hasFace: false, dtMs: 50 });
+      }
+      expect(away.zoom).toBeLessThanOrEqual(1.05);
+      expect(away.isZoomActive).toBe(false);
+    } finally {
+      autoZoom.dispose();
+    }
+
+    // Pillar 24 Super-Resolution: 64x64 distant face -> 224x224 sharp facial contours
+    const sw = 64;
+    const sh = 64;
+    const src = new Uint8ClampedArray(sw * sh * 4);
+    for (let y = 0; y < sh; y += 1) {
+      for (let x = 0; x < sw; x += 1) {
+        const idx = (y * sw + x) * 4;
+        const eye = Math.hypot(x - 22, y - 26) < 5 || Math.hypot(x - 42, y - 26) < 5;
+        const mouth = y >= 44 && y <= 48 && x >= 22 && x <= 42;
+        const v = eye ? 45 : mouth ? 95 : 185;
+        src[idx] = v;
+        src[idx + 1] = Math.max(0, v - 15);
+        src[idx + 2] = Math.max(0, v - 28);
+        src[idx + 3] = 255;
+      }
+    }
+    const sr224 = wasmSuperResolveFaceRgba(src, sw, sh, 224, 224, 2.8);
+    expect(sr224).not.toBeNull();
+    expect(sr224!.length).toBe(224 * 224 * 4);
+    const sharp = wasmComputeRgbaSharpness(sr224!, 224, 224)!;
+    expect(sharp).toBeGreaterThan(12);
   });
 });
 

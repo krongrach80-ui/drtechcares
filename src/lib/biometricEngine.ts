@@ -11,11 +11,13 @@ import { notifyBiometricIndexChanged } from './faceMatcher';
 import {
   deriveBrowserVaultKey32,
   initRustBiometricsWasm,
+  isRustBiometricsWasmReady,
   wasmComputeRgbaSharpness,
   wasmCosineSimilarity,
   wasmEnhanceBacklightRgba,
   wasmEuclideanDistanceNormalized,
   wasmFuseQualityWeightedTemplate,
+  wasmSuperResolveFaceRgba,
   wasmVaultAeadDecryptJson,
   wasmVaultAeadEncryptJson,
 } from './rustBiometricsWasm';
@@ -1104,6 +1106,32 @@ export interface CanonicalFaceSnapshotMetrics {
   patch384: number[] | null;
 }
 
+let reusableSrStageCanvas: HTMLCanvasElement | null = null;
+
+function tryRustSuperResolveToCanvas(
+  srcCanvas: HTMLCanvasElement,
+  srcW: number,
+  srcH: number,
+  dstCanvas: HTMLCanvasElement,
+  dstSize: number,
+  zoomRatio: number,
+): boolean {
+  if (!isRustBiometricsWasmReady() || typeof ImageData === 'undefined') return false;
+  const sCtx = srcCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  const dCtx = dstCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  if (!sCtx || !dCtx) return false;
+  try {
+    const srcImg = sCtx.getImageData(0, 0, srcW, srcH);
+    const srRgba = wasmSuperResolveFaceRgba(srcImg.data, srcW, srcH, dstSize, dstSize, zoomRatio);
+    if (!srRgba) return false;
+    const outImg = new ImageData(new Uint8ClampedArray(srRgba), dstSize, dstSize);
+    dCtx.putImageData(outImg, 0, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function renderCanonicalFaceToCanvas(
   video: HTMLVideoElement,
   faceBox: { x: number; y: number; width: number; height: number } | null | undefined,
@@ -1156,18 +1184,59 @@ function renderCanonicalFaceToCanvas(
         }
         const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
         if (!ctx) return null;
-        const scale = cropSize / faceSpan;
-        ctx.save();
-        ctx.fillStyle = '#808080';
-        ctx.fillRect(0, 0, cropSize, cropSize);
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.translate(cropSize * 0.5, cropSize * 0.5);
-        ctx.rotate(-rollRad);
-        ctx.scale(scale, scale);
-        ctx.translate(-cx, -cy);
-        ctx.drawImage(video, 0, 0, vw, vh);
-        ctx.restore();
+
+        // Far-Range Rust WASM v8.0 Super-Resolution: when face span is smaller than cropSize
+        // (person standing ~1.3m-4.0m away), capture at native pixel resolution and upscale with
+        // Rust Catmull-Rom Bicubic + Luma-Only Edge-Preserving Unsharp Masking for maximum accuracy!
+        let usedRustSuperRes = false;
+        if (faceSpan < cropSize * 0.9 && isRustBiometricsWasmReady()) {
+          const nativeSpan = Math.max(36, Math.min(cropSize - 4, Math.round(faceSpan)));
+          if (!reusableSrStageCanvas) {
+            reusableSrStageCanvas = document.createElement('canvas');
+          }
+          if (reusableSrStageCanvas.width !== nativeSpan || reusableSrStageCanvas.height !== nativeSpan) {
+            reusableSrStageCanvas.width = nativeSpan;
+            reusableSrStageCanvas.height = nativeSpan;
+          }
+          const stageCtx = reusableSrStageCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+          if (stageCtx) {
+            const nativeScale = nativeSpan / faceSpan;
+            stageCtx.save();
+            stageCtx.fillStyle = '#808080';
+            stageCtx.fillRect(0, 0, nativeSpan, nativeSpan);
+            stageCtx.imageSmoothingEnabled = true;
+            stageCtx.imageSmoothingQuality = 'high';
+            stageCtx.translate(nativeSpan * 0.5, nativeSpan * 0.5);
+            stageCtx.rotate(-rollRad);
+            stageCtx.scale(nativeScale, nativeScale);
+            stageCtx.translate(-cx, -cy);
+            stageCtx.drawImage(video, 0, 0, vw, vh);
+            stageCtx.restore();
+            usedRustSuperRes = tryRustSuperResolveToCanvas(
+              reusableSrStageCanvas,
+              nativeSpan,
+              nativeSpan,
+              canvas,
+              cropSize,
+              cropSize / faceSpan,
+            );
+          }
+        }
+
+        if (!usedRustSuperRes) {
+          const scale = cropSize / faceSpan;
+          ctx.save();
+          ctx.fillStyle = '#808080';
+          ctx.fillRect(0, 0, cropSize, cropSize);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.translate(cropSize * 0.5, cropSize * 0.5);
+          ctx.rotate(-rollRad);
+          ctx.scale(scale, scale);
+          ctx.translate(-cx, -cy);
+          ctx.drawImage(video, 0, 0, vw, vh);
+          ctx.restore();
+        }
         const normalizedImageData = applyCanonicalLuminanceToCanvas(canvas);
         return { canvas, normalizedImageData };
       }
@@ -1193,9 +1262,35 @@ function renderCanonicalFaceToCanvas(
     }
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
     if (!ctx) return null;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, cropSize, cropSize);
+
+    let usedRustSuperRes = false;
+    if (Math.min(sw, sh) < cropSize * 0.9 && isRustBiometricsWasmReady()) {
+      if (!reusableSrStageCanvas) {
+        reusableSrStageCanvas = document.createElement('canvas');
+      }
+      if (reusableSrStageCanvas.width !== sw || reusableSrStageCanvas.height !== sh) {
+        reusableSrStageCanvas.width = sw;
+        reusableSrStageCanvas.height = sh;
+      }
+      const stageCtx = reusableSrStageCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+      if (stageCtx) {
+        stageCtx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+        usedRustSuperRes = tryRustSuperResolveToCanvas(
+          reusableSrStageCanvas,
+          sw,
+          sh,
+          canvas,
+          cropSize,
+          cropSize / Math.max(1, Math.min(sw, sh)),
+        );
+      }
+    }
+
+    if (!usedRustSuperRes) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, cropSize, cropSize);
+    }
     const normalizedImageData = applyCanonicalLuminanceToCanvas(canvas);
     return { canvas, normalizedImageData };
   }

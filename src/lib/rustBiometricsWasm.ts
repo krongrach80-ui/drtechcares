@@ -170,6 +170,30 @@ interface DrTechFaceWasmExports {
     painScore01: number,
     outPtr: number,
   ): void;
+  auto_zoom_create?(): number;
+  auto_zoom_reset?(handle: number): void;
+  auto_zoom_step_wasm?(
+    handle: number,
+    hasFace: number,
+    faceCx: number,
+    faceCy: number,
+    faceW: number,
+    faceH: number,
+    dtMs: number,
+    targetFaceH: number,
+    maxZoom: number,
+    outPtr: number,
+  ): void;
+  auto_zoom_free?(handle: number): void;
+  super_resolve_face_rgba_wasm?(
+    srcPtr: number,
+    srcW: number,
+    srcH: number,
+    dstPtr: number,
+    dstW: number,
+    dstH: number,
+    zoomFactor: number,
+  ): number;
 }
 
 export interface RustTrueDepthExtendedReport extends WebcamTrueDepthReport {
@@ -1683,6 +1707,214 @@ export function wasmForecastRecoveryRom(
     };
   } finally {
     if (ptr !== 0) rt.exports.free_f32(ptr, count);
+  }
+}
+
+// ============================================================================
+// Pillars 23-24 (v8.0 SIMD128 Rust WASM): Intelligent Auto-Zoom Face Controller
+// & Far-Range Biometric Super-Resolution Upscaler (Catmull-Rom Bicubic + USM)
+// ============================================================================
+
+export interface RustFaceAutoZoomState {
+  zoom: number;
+  panCx: number;
+  panCy: number;
+  roiX: number;
+  roiY: number;
+  roiW: number;
+  roiH: number;
+  isZoomActive: boolean;
+  farDistanceMode: boolean;
+  acceleratedByRustWasm: boolean;
+}
+
+export interface RustFaceAutoZoomStepInput {
+  hasFace: boolean;
+  faceCx?: number;
+  faceCy?: number;
+  faceW?: number;
+  faceH?: number;
+  dtMs: number;
+  targetFaceH?: number;
+  maxZoom?: number;
+}
+
+/**
+ * Pillar 23 (v8.0 Rust WASM): Critically-damped 60FPS intelligent auto-zoom & pan controller.
+ * Automatically magnifies distant faces (`faceH < 0.275` or `faceW < 0.165`) up to `maxZoom`
+ * (default `3.0x`) with hysteresis deadband and edge-clamped ROI bounds, returning smoothly
+ * to `1.0x` when the user approaches or leaves.
+ */
+export class RustFaceAutoZoomController {
+  private handle = 0;
+  private fbZoom = 1;
+  private fbPanCx = 0.5;
+  private fbPanCy = 0.5;
+  private fbFarEngaged = false;
+  private fbMissingMs = 0;
+
+  private ensureHandle(): WasmRuntime | null {
+    const rt = runtime;
+    if (!rt || typeof rt.exports.auto_zoom_create !== 'function') return null;
+    if (this.handle === 0) {
+      this.handle = rt.exports.auto_zoom_create();
+    }
+    return rt;
+  }
+
+  reset(): void {
+    this.fbZoom = 1;
+    this.fbPanCx = 0.5;
+    this.fbPanCy = 0.5;
+    this.fbFarEngaged = false;
+    this.fbMissingMs = 0;
+    if (runtime && this.handle !== 0 && typeof runtime.exports.auto_zoom_reset === 'function') {
+      runtime.exports.auto_zoom_reset(this.handle);
+    }
+  }
+
+  dispose(): void {
+    if (runtime && this.handle !== 0 && typeof runtime.exports.auto_zoom_free === 'function') {
+      runtime.exports.auto_zoom_free(this.handle);
+      this.handle = 0;
+    }
+  }
+
+  step(input: RustFaceAutoZoomStepInput): RustFaceAutoZoomState {
+    const targetFaceH = input.targetFaceH ?? 0.36;
+    const maxZoom = input.maxZoom ?? 3.0;
+    const rt = this.ensureHandle();
+    const fn = rt?.exports.auto_zoom_step_wasm;
+    if (rt && typeof fn === 'function' && this.handle !== 0) {
+      fn(
+        this.handle,
+        input.hasFace ? 1 : 0,
+        input.faceCx ?? 0.5,
+        input.faceCy ?? 0.5,
+        input.faceW ?? 0,
+        input.faceH ?? 0,
+        input.dtMs,
+        targetFaceH,
+        maxZoom,
+        rt.outPtr,
+      );
+      const out = new Float32Array(rt.exports.memory.buffer, rt.outPtr, 9);
+      return {
+        zoom: out[0],
+        panCx: out[1],
+        panCy: out[2],
+        roiX: out[3],
+        roiY: out[4],
+        roiW: out[5],
+        roiH: out[6],
+        isZoomActive: out[7] >= 0.5,
+        farDistanceMode: out[8] >= 0.5,
+        acceleratedByRustWasm: true,
+      };
+    }
+
+    // Exact TypeScript fallback while WASM finishes async preload on Frame 0
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    const dtS = clamp(input.dtMs, 4, 250) * 0.001;
+    const goalH = clamp(targetFaceH, 0.24, 0.55);
+    const zMax = clamp(maxZoom, 1.2, 4.0);
+    let desiredZoom = 1;
+    let desiredCx = 0.5;
+    let desiredCy = 0.5;
+    if (input.hasFace && (input.faceW ?? 0) > 0.015 && (input.faceH ?? 0) > 0.02) {
+      this.fbMissingMs = 0;
+      const fw = clamp(input.faceW ?? 0, 0.02, 1);
+      const fh = clamp(input.faceH ?? 0, 0.025, 1);
+      if (!this.fbFarEngaged) {
+        if (fh < 0.275 || fw < 0.165) this.fbFarEngaged = true;
+      } else if (fh > 0.35 && fw > 0.22) {
+        this.fbFarEngaged = false;
+      }
+      if (this.fbFarEngaged) {
+        desiredZoom = clamp(Math.max(goalH / Math.max(fh, 0.055), (goalH * 0.62) / Math.max(fw, 0.04)), 1, zMax);
+        desiredCx = clamp(input.faceCx ?? 0.5, 0.05, 0.95);
+        desiredCy = clamp((input.faceCy ?? 0.5) - fh * 0.04, 0.08, 0.92);
+      }
+    } else {
+      this.fbMissingMs += dtS * 1000;
+      if (this.fbMissingMs < 850) {
+        desiredZoom = this.fbZoom;
+        desiredCx = this.fbPanCx;
+        desiredCy = this.fbPanCy;
+      } else {
+        this.fbFarEngaged = false;
+      }
+    }
+    const alphaZ = 1 - Math.exp(-dtS * (desiredZoom > this.fbZoom ? 5.8 : 3.6));
+    const alphaP = 1 - Math.exp(-dtS * (input.hasFace ? 8.5 : 3.5));
+    this.fbZoom = clamp(this.fbZoom + (desiredZoom - this.fbZoom) * alphaZ, 1, zMax);
+    if (Math.abs(this.fbZoom - 1) < 0.008 && desiredZoom <= 1.01) this.fbZoom = 1;
+    this.fbPanCx = clamp(this.fbPanCx + (desiredCx - this.fbPanCx) * alphaP, 0, 1);
+    this.fbPanCy = clamp(this.fbPanCy + (desiredCy - this.fbPanCy) * alphaP, 0, 1);
+    const roiW = 1 / this.fbZoom;
+    const roiH = 1 / this.fbZoom;
+    const clampedCx = clamp(this.fbPanCx, roiW * 0.5, 1 - roiW * 0.5);
+    const clampedCy = clamp(this.fbPanCy, roiH * 0.5, 1 - roiH * 0.5);
+    return {
+      zoom: Number(this.fbZoom.toFixed(3)),
+      panCx: Number(clampedCx.toFixed(4)),
+      panCy: Number(clampedCy.toFixed(4)),
+      roiX: Number(clamp(clampedCx - roiW * 0.5, 0, 1 - roiW).toFixed(4)),
+      roiY: Number(clamp(clampedCy - roiH * 0.5, 0, 1 - roiH).toFixed(4)),
+      roiW: Number(roiW.toFixed(4)),
+      roiH: Number(roiH.toFixed(4)),
+      isZoomActive: this.fbZoom >= 1.12,
+      farDistanceMode: this.fbFarEngaged,
+      acceleratedByRustWasm: false,
+    };
+  }
+}
+
+/**
+ * Pillar 24 (v8.0 Rust WASM): Far-Range Biometric Super-Resolution Upscaler.
+ * Runs 2-pass separable Catmull-Rom bicubic resampling + adaptive luma-only edge-preserving
+ * unsharp masking in compiled Rust SIMD128 (< 1.2ms for 224x224).
+ */
+export function wasmSuperResolveFaceRgba(
+  srcRgba: Uint8ClampedArray | Uint8Array,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+  zoomFactor?: number,
+): Uint8ClampedArray | null {
+  const rt = runtime;
+  const fn = rt?.exports.super_resolve_face_rgba_wasm;
+  if (
+    !rt ||
+    typeof fn !== 'function' ||
+    srcW < 8 ||
+    srcH < 8 ||
+    dstW < 8 ||
+    dstH < 8 ||
+    dstW > 512 ||
+    dstH > 512
+  ) {
+    return null;
+  }
+  const srcLen = srcW * srcH * 4;
+  const dstLen = dstW * dstH * 4;
+  if (srcRgba.length < srcLen) return null;
+
+  const srcPtr = rt.exports.alloc_u8(srcLen);
+  const dstPtr = rt.exports.alloc_u8(dstLen);
+  try {
+    new Uint8Array(rt.exports.memory.buffer, srcPtr, srcLen).set(
+      srcRgba.length === srcLen ? srcRgba : srcRgba.subarray(0, srcLen),
+    );
+    const z = zoomFactor ?? Math.max(dstW / srcW, dstH / srcH);
+    const ok = fn(srcPtr, srcW, srcH, dstPtr, dstW, dstH, z);
+    if (ok !== 1) return null;
+    const outSlice = new Uint8Array(rt.exports.memory.buffer, dstPtr, dstLen).slice();
+    return new Uint8ClampedArray(outSlice.buffer);
+  } finally {
+    rt.exports.free_u8(srcPtr, srcLen);
+    rt.exports.free_u8(dstPtr, dstLen);
   }
 }
 

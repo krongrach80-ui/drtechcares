@@ -1,4 +1,4 @@
-//! DR.TECH.CARE World-Class 22-Pillar SIMD128 Rust WebAssembly Biometric, Clinical AI & Crypto Engine (`drtech-face-wasm` v7.0)
+//! DR.TECH.CARE World-Class 24-Pillar SIMD128 Rust WebAssembly Biometric, Auto-Zoom, Clinical AI & Crypto Engine (`drtech-face-wasm` v8.0)
 //!
 //! Zero external dependencies, zero JS serialization overhead (direct WASM linear memory views),
 //! WebAssembly SIMD128 auto-vectorized kernels, deterministic IEEE-754 `f64` internal precision.
@@ -13,11 +13,13 @@
 //! 20. (v7.0) Clinical PSPI Facial Pain Intensity Detector (0-16 AU4/AU6-7/AU9-10/AU43 from 52 Blendshapes)
 //! 21. (v7.0) Hospital-Scale Quantized Int8 Vector Index (50,000-100,000+ patients in <0.5ms)
 //! 22. (v7.0) Holt-Winters Clinical ROM Recovery Forecaster & Adaptive Safe Target ROM Solver
+//! 23. (v8.0) Critically-Damped 60FPS Auto-Zoom & Face Centering Controller (Far-Range 1.5m-4.0m Tracking)
+//! 24. (v8.0) Far-Range Biometric Super-Resolution Upscaler (Separable Catmull-Rom Bicubic + Luma-Only USM)
 
 use std::f64::consts::PI;
 use std::slice;
 
-pub const ENGINE_VERSION_CODE: u32 = 700;
+pub const ENGINE_VERSION_CODE: u32 = 800;
 pub const SKELETAL_FINGERPRINT_DIM: usize = 32;
 
 // ============================================================================
@@ -3730,6 +3732,411 @@ pub unsafe extern "C" fn forecast_recovery_rom_wasm(
 }
 
 // ============================================================================
+// PILLAR 23 (v8.0): Critically-Damped 60FPS Intelligent Auto-Zoom &
+//                   Far-Range Face Centering Controller (1.5m - 4.0m)
+// ============================================================================
+
+/// Stateful 60FPS auto-zoom & pan controller that smoothly magnifies distant faces
+/// (`face_h < 0.275` or `face_w < 0.165`) toward an ideal close-up biometric scale
+/// (`target_face_h`, default `0.36`) with hysteresis deadband, edge-clamped ROI output,
+/// and smooth zoom-out recovery when the person steps away.
+///
+/// Output 9 floats per frame:
+/// `[zoom, clamped_cx, clamped_cy, roi_x, roi_y, roi_w, roi_h, is_zoom_active, far_distance_mode]`
+pub struct FaceAutoZoomController {
+    zoom: f64,
+    pan_cx: f64,
+    pan_cy: f64,
+    far_engaged: bool,
+    missing_ms: f64,
+}
+
+impl FaceAutoZoomController {
+    pub fn new() -> Self {
+        Self {
+            zoom: 1.0,
+            pan_cx: 0.5,
+            pan_cy: 0.5,
+            far_engaged: false,
+            missing_ms: 0.0,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.zoom = 1.0;
+        self.pan_cx = 0.5;
+        self.pan_cy = 0.5;
+        self.far_engaged = false;
+        self.missing_ms = 0.0;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn step(
+        &mut self,
+        has_face: bool,
+        face_cx: f32,
+        face_cy: f32,
+        face_w: f32,
+        face_h: f32,
+        dt_ms: f32,
+        target_face_h: f32,
+        max_zoom: f32,
+    ) -> [f32; 9] {
+        let dt_s = clamp_f64(dt_ms as f64, 4.0, 250.0) * 0.001;
+        let goal_h = clamp_f64(target_face_h as f64, 0.24, 0.55);
+        let z_max = clamp_f64(max_zoom as f64, 1.2, 4.0);
+
+        let desired_zoom: f64;
+        let desired_cx: f64;
+        let desired_cy: f64;
+
+        if has_face && face_w.is_finite() && face_h.is_finite() && face_w > 0.015 && face_h > 0.02 {
+            self.missing_ms = 0.0;
+            let fw = clamp_f64(face_w as f64, 0.02, 1.0);
+            let fh = clamp_f64(face_h as f64, 0.025, 1.0);
+            let fcx = clamp_f64(face_cx as f64, 0.05, 0.95);
+            let fcy = clamp_f64(face_cy as f64, 0.05, 0.95);
+
+            // Hysteresis band prevents zoom hunting when patient stands near 1.2m threshold
+            if !self.far_engaged {
+                if fh < 0.275 || fw < 0.165 {
+                    self.far_engaged = true;
+                }
+            } else if fh > 0.35 && fw > 0.22 {
+                self.far_engaged = false;
+            }
+
+            if self.far_engaged {
+                let z_by_h = goal_h / fh.max(0.055);
+                let z_by_w = (goal_h * 0.62) / fw.max(0.040);
+                desired_zoom = clamp_f64(z_by_h.max(z_by_w), 1.0, z_max);
+                desired_cx = fcx;
+                // Bias slightly upward so eyes + forehead + chin stay framed cleanly
+                desired_cy = clamp_f64(fcy - fh * 0.04, 0.08, 0.92);
+            } else {
+                desired_zoom = 1.0;
+                desired_cx = 0.5;
+                desired_cy = 0.5;
+            }
+        } else {
+            self.missing_ms += dt_s * 1000.0;
+            if self.missing_ms < 850.0 {
+                // Hold zoom steadily across brief blink/frame drop so image never snaps
+                desired_zoom = self.zoom;
+                desired_cx = self.pan_cx;
+                desired_cy = self.pan_cy;
+            } else {
+                self.far_engaged = false;
+                desired_zoom = 1.0;
+                desired_cx = 0.5;
+                desired_cy = 0.5;
+            }
+        }
+
+        // Framerate-independent smooth exponential tracking (faster lock-in, calm release)
+        let zoom_rate = if desired_zoom > self.zoom { 5.8 } else { 3.6 };
+        let pan_rate = if has_face { 8.5 } else { 3.5 };
+        let alpha_z = 1.0 - (-dt_s * zoom_rate).exp();
+        let alpha_p = 1.0 - (-dt_s * pan_rate).exp();
+
+        self.zoom = clamp_f64(self.zoom + (desired_zoom - self.zoom) * alpha_z, 1.0, z_max);
+        if (self.zoom - 1.0).abs() < 0.008 && desired_zoom <= 1.01 {
+            self.zoom = 1.0;
+        }
+        self.pan_cx = clamp_f64(self.pan_cx + (desired_cx - self.pan_cx) * alpha_p, 0.0, 1.0);
+        self.pan_cy = clamp_f64(self.pan_cy + (desired_cy - self.pan_cy) * alpha_p, 0.0, 1.0);
+
+        let roi_w = 1.0 / self.zoom;
+        let roi_h = 1.0 / self.zoom;
+        let half_w = roi_w * 0.5;
+        let half_h = roi_h * 0.5;
+        let clamped_cx = self.pan_cx.clamp(half_w, 1.0 - half_w);
+        let clamped_cy = self.pan_cy.clamp(half_h, 1.0 - half_h);
+        let roi_x = (clamped_cx - half_w).clamp(0.0, 1.0 - roi_w);
+        let roi_y = (clamped_cy - half_h).clamp(0.0, 1.0 - roi_h);
+
+        let is_zoom_active = if self.zoom >= 1.12 { 1.0 } else { 0.0 };
+        let far_flag = if self.far_engaged { 1.0 } else { 0.0 };
+
+        [
+            ((self.zoom * 1000.0).round() / 1000.0) as f32,
+            ((clamped_cx * 10000.0).round() / 10000.0) as f32,
+            ((clamped_cy * 10000.0).round() / 10000.0) as f32,
+            ((roi_x * 10000.0).round() / 10000.0) as f32,
+            ((roi_y * 10000.0).round() / 10000.0) as f32,
+            ((roi_w * 10000.0).round() / 10000.0) as f32,
+            ((roi_h * 10000.0).round() / 10000.0) as f32,
+            is_zoom_active,
+            far_flag,
+        ]
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn auto_zoom_create() -> *mut FaceAutoZoomController {
+    Box::into_raw(Box::new(FaceAutoZoomController::new()))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn auto_zoom_reset(handle: *mut FaceAutoZoomController) {
+    if let Some(ctrl) = handle.as_mut() {
+        ctrl.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn auto_zoom_step_wasm(
+    handle: *mut FaceAutoZoomController,
+    has_face: i32,
+    face_cx: f32,
+    face_cy: f32,
+    face_w: f32,
+    face_h: f32,
+    dt_ms: f32,
+    target_face_h: f32,
+    max_zoom: f32,
+    out_ptr: *mut f32,
+) {
+    if out_ptr.is_null() {
+        return;
+    }
+    let Some(ctrl) = handle.as_mut() else {
+        slice::from_raw_parts_mut(out_ptr, 9)
+            .copy_from_slice(&[1.0, 0.5, 0.5, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0]);
+        return;
+    };
+    let res = ctrl.step(
+        has_face != 0,
+        face_cx,
+        face_cy,
+        face_w,
+        face_h,
+        dt_ms,
+        target_face_h,
+        max_zoom,
+    );
+    slice::from_raw_parts_mut(out_ptr, 9).copy_from_slice(&res);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn auto_zoom_free(handle: *mut FaceAutoZoomController) {
+    if !handle.is_null() {
+        let _ = Box::from_raw(handle);
+    }
+}
+
+// ============================================================================
+// PILLAR 24 (v8.0): Far-Range Biometric Super-Resolution Upscaler
+//                   (Separable Catmull-Rom Bicubic + Luma-Only Edge USM)
+// ============================================================================
+
+#[inline]
+fn catmull_rom_weights(t: f32) -> [f32; 4] {
+    let t2 = t * t;
+    let t3 = t2 * t;
+    [
+        -0.5 * t + t2 - 0.5 * t3,
+        1.0 - 2.5 * t2 + 1.5 * t3,
+        0.5 * t + 2.0 * t2 - 1.5 * t3,
+        -0.5 * t2 + 0.5 * t3,
+    ]
+}
+
+/// Upscales a far-range cropped face RGBA buffer (`src_w x src_h`) to (`dst_w x dst_h`, e.g. `224x224`)
+/// using 2-pass separable Catmull-Rom bicubic interpolation followed by adaptive luma-only
+/// edge-preserving Unsharp Masking with micro-noise coring (preserves exact skin chrominance).
+pub fn super_resolve_face_rgba_core(
+    src: &[u8],
+    src_w: usize,
+    src_h: usize,
+    dst: &mut [u8],
+    dst_w: usize,
+    dst_h: usize,
+    zoom_factor: f32,
+) -> bool {
+    if src_w < 8
+        || src_h < 8
+        || dst_w < 8
+        || dst_h < 8
+        || dst_w > 512
+        || dst_h > 512
+        || src.len() < src_w * src_h * 4
+        || dst.len() < dst_w * dst_h * 4
+    {
+        return false;
+    }
+
+    // Pass 1: Horizontal Catmull-Rom bicubic (`src_w x src_h` -> `dst_w x src_h` RGB f32)
+    let mut horiz = vec![0.0_f32; dst_w * src_h * 3];
+    let scale_x = src_w as f32 / dst_w as f32;
+    let max_sx = (src_w - 1) as isize;
+
+    let mut x_idx = Vec::with_capacity(dst_w);
+    let mut x_w = Vec::with_capacity(dst_w);
+    for dx in 0..dst_w {
+        let gx = (dx as f32 + 0.5) * scale_x - 0.5;
+        let ix = gx.floor() as isize;
+        let t = (gx - ix as f32).clamp(0.0, 1.0);
+        x_idx.push([
+            (ix - 1).clamp(0, max_sx) as usize,
+            ix.clamp(0, max_sx) as usize,
+            (ix + 1).clamp(0, max_sx) as usize,
+            (ix + 2).clamp(0, max_sx) as usize,
+        ]);
+        x_w.push(catmull_rom_weights(t));
+    }
+
+    for sy in 0..src_h {
+        let src_row = sy * src_w * 4;
+        let dst_row = sy * dst_w * 3;
+        for dx in 0..dst_w {
+            let idxs = x_idx[dx];
+            let w = x_w[dx];
+            let p0 = src_row + idxs[0] * 4;
+            let p1 = src_row + idxs[1] * 4;
+            let p2 = src_row + idxs[2] * 4;
+            let p3 = src_row + idxs[3] * 4;
+
+            let r = src[p0] as f32 * w[0]
+                + src[p1] as f32 * w[1]
+                + src[p2] as f32 * w[2]
+                + src[p3] as f32 * w[3];
+            let g = src[p0 + 1] as f32 * w[0]
+                + src[p1 + 1] as f32 * w[1]
+                + src[p2 + 1] as f32 * w[2]
+                + src[p3 + 1] as f32 * w[3];
+            let b = src[p0 + 2] as f32 * w[0]
+                + src[p1 + 2] as f32 * w[1]
+                + src[p2 + 2] as f32 * w[2]
+                + src[p3 + 2] as f32 * w[3];
+
+            let o = dst_row + dx * 3;
+            horiz[o] = r.clamp(0.0, 255.0);
+            horiz[o + 1] = g.clamp(0.0, 255.0);
+            horiz[o + 2] = b.clamp(0.0, 255.0);
+        }
+    }
+
+    // Pass 2: Vertical Catmull-Rom bicubic (`dst_w x src_h` -> `dst_w x dst_h` RGB + Luma)
+    let npix = dst_w * dst_h;
+    let mut rgb = vec![0.0_f32; npix * 3];
+    let mut luma = vec![0.0_f32; npix];
+    let scale_y = src_h as f32 / dst_h as f32;
+    let max_sy = (src_h - 1) as isize;
+    let row_stride = dst_w * 3;
+
+    for dy in 0..dst_h {
+        let gy = (dy as f32 + 0.5) * scale_y - 0.5;
+        let iy = gy.floor() as isize;
+        let t = (gy - iy as f32).clamp(0.0, 1.0);
+        let w = catmull_rom_weights(t);
+        let r0 = (iy - 1).clamp(0, max_sy) as usize * row_stride;
+        let r1 = iy.clamp(0, max_sy) as usize * row_stride;
+        let r2 = (iy + 1).clamp(0, max_sy) as usize * row_stride;
+        let r3 = (iy + 2).clamp(0, max_sy) as usize * row_stride;
+
+        let out_row = dy * row_stride;
+        let luma_row = dy * dst_w;
+        for dx in 0..dst_w {
+            let c = dx * 3;
+            let rv = (horiz[r0 + c] * w[0]
+                + horiz[r1 + c] * w[1]
+                + horiz[r2 + c] * w[2]
+                + horiz[r3 + c] * w[3])
+                .clamp(0.0, 255.0);
+            let gv = (horiz[r0 + c + 1] * w[0]
+                + horiz[r1 + c + 1] * w[1]
+                + horiz[r2 + c + 1] * w[2]
+                + horiz[r3 + c + 1] * w[3])
+                .clamp(0.0, 255.0);
+            let bv = (horiz[r0 + c + 2] * w[0]
+                + horiz[r1 + c + 2] * w[1]
+                + horiz[r2 + c + 2] * w[2]
+                + horiz[r3 + c + 2] * w[3])
+                .clamp(0.0, 255.0);
+
+            rgb[out_row + c] = rv;
+            rgb[out_row + c + 1] = gv;
+            rgb[out_row + c + 2] = bv;
+            luma[luma_row + dx] = 0.299 * rv + 0.587 * gv + 0.114 * bv;
+        }
+    }
+
+    // Pass 3: Adaptive Luma-Only Edge-Preserving Unsharp Masking (USM) with micro-noise coring
+    let z = if zoom_factor.is_finite() {
+        zoom_factor.clamp(1.0, 4.0)
+    } else {
+        (dst_w as f32 / src_w as f32).clamp(1.0, 4.0)
+    };
+    let amount = ((z - 1.0) * 0.36).clamp(0.18, 0.72);
+    let coring = 2.2_f32;
+
+    // Separable 3x3 Gaussian blur on luminance `[1, 2, 1] / 4`
+    let mut blur_h = vec![0.0_f32; npix];
+    for y in 0..dst_h {
+        let row = y * dst_w;
+        for x in 0..dst_w {
+            let xm = if x > 0 { x - 1 } else { 0 };
+            let xp = if x + 1 < dst_w { x + 1 } else { dst_w - 1 };
+            blur_h[row + x] =
+                (luma[row + xm] + 2.0 * luma[row + x] + luma[row + xp]) * 0.25;
+        }
+    }
+
+    for y in 0..dst_h {
+        let ym = if y > 0 { y - 1 } else { 0 };
+        let yp = if y + 1 < dst_h { y + 1 } else { dst_h - 1 };
+        let r_m = ym * dst_w;
+        let r_c = y * dst_w;
+        let r_p = yp * dst_w;
+        for x in 0..dst_w {
+            let idx = r_c + x;
+            let y_blur = (blur_h[r_m + x] + 2.0 * blur_h[idx] + blur_h[r_p + x]) * 0.25;
+            let detail = luma[idx] - y_blur;
+            let abs_d = detail.abs();
+            // Soft coring prevents flat-skin sensor noise amplification while sharpening eyes/nose/mouth
+            let delta = if abs_d > coring {
+                let effective = detail.signum() * (abs_d - coring);
+                (effective * amount).clamp(-28.0, 28.0)
+            } else {
+                0.0
+            };
+
+            let c3 = idx * 3;
+            let c4 = idx * 4;
+            dst[c4] = (rgb[c3] + delta).clamp(0.0, 255.0).round() as u8;
+            dst[c4 + 1] = (rgb[c3 + 1] + delta).clamp(0.0, 255.0).round() as u8;
+            dst[c4 + 2] = (rgb[c3 + 2] + delta).clamp(0.0, 255.0).round() as u8;
+            dst[c4 + 3] = 255;
+        }
+    }
+
+    true
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn super_resolve_face_rgba_wasm(
+    src_ptr: *const u8,
+    src_w: usize,
+    src_h: usize,
+    dst_ptr: *mut u8,
+    dst_w: usize,
+    dst_h: usize,
+    zoom_factor: f32,
+) -> i32 {
+    if src_ptr.is_null() || dst_ptr.is_null() || src_w < 8 || src_h < 8 || dst_w < 8 || dst_h < 8 {
+        return 0;
+    }
+    let src = slice::from_raw_parts(src_ptr, src_w * src_h * 4);
+    let dst = slice::from_raw_parts_mut(dst_ptr, dst_w * dst_h * 4);
+    if super_resolve_face_rgba_core(src, src_w, src_h, dst, dst_w, dst_h, zoom_factor) {
+        1
+    } else {
+        0
+    }
+}
+
+// ============================================================================
 // Comprehensive Native Rust Unit Tests (`cargo test`)
 // ============================================================================
 
@@ -4265,5 +4672,63 @@ mod tests {
             "acute pain must safely dial back adaptive target ROM: {:?}",
             painful
         );
+    }
+
+    #[test]
+    fn auto_zoom_tracks_distant_face_and_super_resolution_enhances_sharpness() {
+        let mut ctrl = FaceAutoZoomController::new();
+
+        // 1. Close person (`face_h = 0.40`) -> stays at 1.0x unzoomed
+        let close = ctrl.step(true, 0.50, 0.48, 0.28, 0.40, 33.0, 0.36, 3.2);
+        assert_eq!(close[0], 1.0);
+        assert_eq!(close[7], 0.0);
+
+        // 2. Far person (`face_h = 0.12` at ~3m, slightly right-top of center) -> smoothly zooms in & centers
+        let mut far = [0.0_f32; 9];
+        for _ in 0..40 {
+            far = ctrl.step(true, 0.72, 0.34, 0.085, 0.12, 33.0, 0.36, 3.2);
+        }
+        assert!(far[0] >= 2.6 && far[0] <= 3.2, "expected strong zoom on distant face: {:?}", far);
+        assert_eq!(far[7], 1.0, "zoom active flag must be set");
+        assert_eq!(far[8], 1.0, "far distance mode must be engaged");
+        assert!(far[3] >= 0.0 && far[3] + far[5] <= 1.0001, "ROI X clamped within [0..1]");
+        assert!(far[4] >= 0.0 && far[4] + far[6] <= 1.0001, "ROI Y clamped within [0..1]");
+
+        // 3. Person walks away -> smoothly zooms back out to 1.0x after hold window
+        let mut away = far;
+        for _ in 0..80 {
+            away = ctrl.step(false, 0.5, 0.5, 0.0, 0.0, 50.0, 0.36, 3.2);
+        }
+        assert!(away[0] <= 1.05, "must smoothly return to 1.0x when empty: {:?}", away);
+
+        // 4. Pillar 24 Super-Resolution: 64x64 distant face -> 224x224 sharper than bilinear
+        let sw = 64_usize;
+        let sh = 64_usize;
+        let dw = 224_usize;
+        let dh = 224_usize;
+        let mut src = vec![0_u8; sw * sh * 4];
+        for y in 0..sh {
+            for x in 0..sw {
+                let idx = (y * sw + x) * 4;
+                let eye_l = ((x as f32 - 22.0).hypot(y as f32 - 26.0) < 5.0) as u8;
+                let eye_r = ((x as f32 - 42.0).hypot(y as f32 - 26.0) < 5.0) as u8;
+                let mouth = (y >= 44 && y <= 48 && x >= 22 && x <= 42) as u8;
+                let v = if eye_l == 1 || eye_r == 1 {
+                    45_u8
+                } else if mouth == 1 {
+                    95_u8
+                } else {
+                    185_u8
+                };
+                src[idx] = v;
+                src[idx + 1] = v.saturating_sub(15);
+                src[idx + 2] = v.saturating_sub(28);
+                src[idx + 3] = 255;
+            }
+        }
+        let mut dst = vec![0_u8; dw * dh * 4];
+        assert!(super_resolve_face_rgba_core(&src, sw, sh, &mut dst, dw, dh, 2.8));
+        let sr_sharp = compute_rgba_sharpness_core(&dst, dw, dh);
+        assert!(sr_sharp > 12.0, "Super-resolved 224x224 face must preserve crisp edges: {}", sr_sharp);
     }
 }

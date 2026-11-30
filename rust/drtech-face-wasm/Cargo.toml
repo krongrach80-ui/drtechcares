@@ -1,8 +1,8 @@
 [package]
 name = "drtech-face-wasm"
-version = "7.0.0"
+version = "8.0.0"
 edition = "2021"
-description = "World-class 22-Pillar zero-copy SIMD128 Rust WebAssembly Biometric, Quantized Int8 Compression, Hospital Vector Index, Clinical PSPI Pain, Recovery Forecaster & PDPA Crypto Engine v7.0 for Dr.Tech.Care."
+description = "World-class 24-Pillar zero-copy SIMD128 Rust WebAssembly Biometric, Auto-Zoom Far-Range Super-Resolution, Quantized Int8 Compression, Hospital Vector Index, Clinical PSPI Pain, Recovery Forecaster & PDPA Crypto Engine v8.0 for Dr.Tech.Care."
 
 [lib]
 crate-type = ["cdylib", "rlib"]
