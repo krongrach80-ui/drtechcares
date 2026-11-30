@@ -4245,6 +4245,20 @@ export function KioskBiometricLoginView({
                       universalHealthLinkCode: localNewMatch.patient.universalHealthLinkCode,
                     },
                     rehabSchedules: localNewMatch.patient.rehabSchedules,
+                    biometricTemplate:
+                      Array.isArray(localNewMatch.patient.masterEmbedding) &&
+                      localNewMatch.patient.masterEmbedding.length >= 128
+                        ? {
+                            patientId: localNewMatch.patient.id,
+                            hn: localNewMatch.patient.hn,
+                            fullName: localNewMatch.patient.fullName,
+                            masterEmbedding: localNewMatch.patient.masterEmbedding,
+                            angleEmbeddings: localNewMatch.patient.angleEmbeddings,
+                            exemplarEmbeddings: localNewMatch.patient.exemplarEmbeddings,
+                            biometricEngine: localNewMatch.patient.biometricEngine,
+                            geometricRatios: localNewMatch.patient.geometricRatios,
+                          }
+                        : null,
                   };
                 };
 
@@ -4396,6 +4410,20 @@ export function KioskBiometricLoginView({
                       universalHealthLinkCode: offlineLocalMatch.patient.universalHealthLinkCode,
                     },
                     rehabSchedules: offlineLocalMatch.patient.rehabSchedules,
+                    biometricTemplate:
+                      Array.isArray(offlineLocalMatch.patient.masterEmbedding) &&
+                      offlineLocalMatch.patient.masterEmbedding.length >= 128
+                        ? {
+                            patientId: offlineLocalMatch.patient.id,
+                            hn: offlineLocalMatch.patient.hn,
+                            fullName: offlineLocalMatch.patient.fullName,
+                            masterEmbedding: offlineLocalMatch.patient.masterEmbedding,
+                            angleEmbeddings: offlineLocalMatch.patient.angleEmbeddings,
+                            exemplarEmbeddings: offlineLocalMatch.patient.exemplarEmbeddings,
+                            biometricEngine: offlineLocalMatch.patient.biometricEngine,
+                            geometricRatios: offlineLocalMatch.patient.geometricRatios,
+                          }
+                        : null,
                   };
                 } else {
                   const errReason: BiometricVerifyReasonCode =
@@ -6130,12 +6158,34 @@ export function KioskBiometricLoginView({
       const normalized = digits.trim();
       const pinRes = await apiClient.verifyKioskPinLogin(normalized).catch(() => null);
       if (pinRes?.matched && pinRes.patient) {
+        const pinServerTpl = pinRes.biometricTemplate;
+        const pinOwnerTemplate: OwnerBiometricTemplate | undefined =
+          pinServerTpl &&
+          Array.isArray(pinServerTpl.masterEmbedding) &&
+          pinServerTpl.masterEmbedding.length >= 128
+            ? {
+                patientId: pinRes.patient.id,
+                hn: pinRes.patient.hn,
+                fullName: pinRes.patient.fullName,
+                masterEmbedding: pinServerTpl.masterEmbedding,
+                angleEmbeddings: pinServerTpl.angleEmbeddings,
+                exemplarEmbeddings: pinServerTpl.exemplarEmbeddings,
+                biometricEngine: pinServerTpl.biometricEngine,
+                geometricRatios: pinServerTpl.geometricRatios,
+              }
+            : undefined;
         const pinPayload = buildKioskLoginSuccessPayload({
           patient: {
             id: pinRes.patient.id,
             hn: pinRes.patient.hn,
             fullName: pinRes.patient.fullName,
             nextAppointmentDate: pinRes.patient.nextAppointmentDate,
+            careGroup: pinRes.patient.careGroup,
+            affectedSide: pinRes.patient.affectedSide,
+            motorAssessmentScore: pinRes.patient.motorAssessmentScore,
+            adlDressingScore: pinRes.patient.adlDressingScore,
+            maxSafeRomDeg: pinRes.patient.maxSafeRomDeg,
+            universalHealthLinkCode: pinRes.patient.universalHealthLinkCode,
           },
           todayRoutine: pinRes.todayRoutine ?? null,
           confidencePercent: 100,
@@ -6143,6 +6193,7 @@ export function KioskBiometricLoginView({
           recentSessions: pinRes.recentSessions,
           serverTodayExercises: pinRes.todayExercises,
           serverCompletedToday: pinRes.completedToday,
+          directBiometricTemplate: pinOwnerTemplate,
         });
         setShowPinModal(false);
         setCameraPaused(false);

@@ -1596,8 +1596,10 @@ export function solveElderlyClinicalJointBiomechanics(
 
           const image2dSidewaysForFlexion =
             sideRomDeg <= 152 &&
-            ((wrOutLat >= 0.62 && elOutLat >= 0.36) || elOutLat >= 0.56) &&
-            dxMetric > forwardProxy * 0.75;
+            ((wrOutLat >= 0.58 && elOutLat >= 0.34) ||
+              (elOutLat >= 0.46 && wrOutLat >= 0.50) ||
+              elOutLat >= 0.54) &&
+            dxMetric > forwardProxy * 0.72;
           const worldSidewaysForFlexion =
             hasValidWEl &&
             sideRomDeg <= 155 &&

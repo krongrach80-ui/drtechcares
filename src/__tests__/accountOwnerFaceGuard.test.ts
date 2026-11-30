@@ -518,6 +518,13 @@ describe('Continuous Account-Owner Face Guard & Biometric Exercise Lock', () => 
     // sessions (where no localhost Python WebSocket sets isDemoMode = true) and only disable on autoCycleDemo.
     expect(rehabUiSrc).toMatch(/const ownerGuardEnabled =[\s\S]{0,120}!autoCycleDemo/);
     expect(rehabUiSrc).not.toMatch(/const ownerGuardEnabled =[\s\S]{0,120}!isDemoMode/);
+    // Regression guard: PIN login MUST forward pinRes.biometricTemplate so PIN logins cannot bypass Owner Face Guard.
+    const loginViewSrc = fs.readFileSync(
+      path.join(root, 'src', 'components', 'KioskBiometricLoginView.tsx'),
+      'utf8',
+    );
+    expect(loginViewSrc).toContain('const pinServerTpl = pinRes.biometricTemplate;');
+    expect(loginViewSrc).toContain('directBiometricTemplate: pinOwnerTemplate,');
     expect(rehabUiSrc).toContain('ระงับการฝึกชั่วคราว: ตรวจพบบุคคลอื่นหน้ากล้อง');
     expect(rehabUiSrc).toContain('สลับบัญชี / สแกนใบหน้าใหม่');
     expect(rehabUiSrc).toContain('เจ้าของบัญชี:');
