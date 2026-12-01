@@ -88,6 +88,7 @@ import {
 import { ClinicalPdfReportModal } from './ClinicalPdfReportModal';
 import { ClinicalRomLiveMeasureModal } from './ClinicalRomLiveMeasureModal';
 import { DrTechCareMascot } from './DrTechCareMascot';
+import { resolveClinicalRankTier } from './GameJuiceEffects';
 import { PatientProgressSummaryModal } from './PatientProgressSummaryModal';
 import { RehabStockPerformanceCard } from './RehabStockPerformanceCard';
 
@@ -1621,8 +1622,10 @@ export function PatientClinicalRecordPanel({
     );
   }
 
+  const latestHistoryEntry = filteredUnifiedTimeline[0] ?? null;
+
   return (
-    <div className="flex-1 min-h-0 h-full flex flex-col gap-2 overflow-hidden animate-view-enter">
+    <div className="flex-1 min-h-0 h-full flex flex-col gap-2.5 overflow-hidden animate-view-enter">
       {toast && (
         <div
           className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-xs animate-toast-in ${
@@ -1637,13 +1640,17 @@ export function PatientClinicalRecordPanel({
         </div>
       )}
 
-      {/* SECTION A: Refined Executive Patient Selector, Identity Bar & Primary 2-Mode Switcher */}
-      <div className="shrink-0 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-[0_2px_12px_rgba(15,76,129,0.05)] space-y-2.5">
-        {/* Row 1: Search + Patient Picker + Primary & Secondary Action Cluster */}
-        <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 h-9 w-36 sm:w-44 shrink-0 focus-within:border-[#0F4C81] focus-within:bg-white transition-colors">
-              <Search className="h-3.5 w-3.5 text-slate-400 mr-1.5 shrink-0" />
+      {/* 2-Column Executive Clinical Workspace (Left Patient Rail + Right Main Analytics/Assessment Canvas) */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[272px_minmax(0,1fr)] xl:grid-cols-[296px_minmax(0,1fr)] gap-3.5 overflow-hidden">
+        {/* LEFT RAIL: Search, Patient Profile + Mode Switcher, Clinical Observation & Latest History */}
+        <aside
+          data-testid="clinical-patient-left-rail"
+          className="h-full min-h-0 flex flex-col gap-3 overflow-y-auto pr-0.5"
+        >
+          {/* Search + Patient Selector Card */}
+          <div className="shrink-0 rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-[0_2px_10px_rgba(15,76,129,0.04)] space-y-2">
+            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 h-9 focus-within:border-[#0F4C81] focus-within:bg-white transition-colors">
+              <Search className="h-4 w-4 text-slate-400 mr-2 shrink-0" />
               <input
                 value={patientQuery}
                 onChange={(e) => setPatientQuery(e.target.value)}
@@ -1655,7 +1662,7 @@ export function PatientClinicalRecordPanel({
               aria-label="เลือกผู้ป่วยรายบุคคล"
               value={selectedPatient?.id ?? ''}
               onChange={(e) => onSelectPatientId(e.target.value)}
-              className="h-9 flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-xs sm:text-sm font-bold text-slate-900 focus:border-[#0F4C81] focus:outline-none shadow-2xs truncate"
+              className="h-8.5 w-full rounded-xl border border-slate-200/90 bg-slate-50/50 px-2.5 text-xs font-bold text-slate-800 focus:border-[#0F4C81] focus:bg-white focus:outline-none truncate cursor-pointer"
             >
               {filteredPatients.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -1665,16 +1672,237 @@ export function PatientClinicalRecordPanel({
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 shrink-0">
+          {/* Patient Identity + Universal EHR Link + 2 Stacked Mode Buttons */}
+          {selectedPatient && (
+            <div className="shrink-0 rounded-3xl border border-slate-200/90 bg-white p-3.5 shadow-[0_2px_12px_rgba(15,76,129,0.05)] space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#166D5B] text-base font-black text-white shadow-xs">
+                  {selectedPatient.fullName.trim().slice(0, 1) || 'ผ'}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h2 className="text-base font-black text-slate-900 leading-tight truncate">
+                    {selectedPatient.fullName}
+                  </h2>
+                  <p className="text-xs font-bold text-slate-500">
+                    {selectedPatient.hn} • อายุ {selectedPatient.age} ปี • {selectedPatient.gender || 'ไม่ระบุ'}
+                  </p>
+                  {selectedPatient.affectedSide && selectedPatient.affectedSide !== 'NONE' && (
+                    <span className="inline-block rounded-lg bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                      เน้นฝึก{selectedPatient.affectedSide === 'LEFT' ? 'ข้างซ้าย' : selectedPatient.affectedSide === 'RIGHT' ? 'ข้างขวา' : 'ทั้ง 2 ข้าง'}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* EHR Universal Code Copy Strip */}
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5">
+                <span className="font-mono text-xs font-bold text-slate-700 truncate">
+                  {universalLinkCode}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLinkCode()}
+                  title={copiedCode ? 'คัดลอกแล้ว' : 'คัดลอกรหัสเชื่อมโยง EHR'}
+                  className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-extrabold text-slate-500 hover:bg-white hover:text-emerald-700 cursor-pointer transition-colors shrink-0"
+                >
+                  {copiedCode ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedCode && <span className="text-emerald-700">แล้ว</span>}
+                </button>
+              </div>
+
+              {/* Stacked 2-Mode Switcher Buttons */}
+              <div
+                data-testid="primary-clinical-mode-bar"
+                className="flex flex-col gap-2 pt-0.5"
+              >
+                <button
+                  type="button"
+                  data-testid="primary-mode-dashboard-btn"
+                  onClick={() => setPrimaryPanelMode('DASHBOARD')}
+                  className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-black transition-all cursor-pointer ${
+                    primaryPanelMode === 'DASHBOARD'
+                      ? 'bg-[#1A537E] text-white shadow-sm'
+                      : 'border border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <BarChart3 className="h-4 w-4 shrink-0" />
+                  <span>ภาพรวมและกราฟสถิติ</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="primary-mode-assess-btn"
+                  onClick={() => setPrimaryPanelMode('ASSESS_AND_COURSE')}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-black transition-all cursor-pointer ${
+                    primaryPanelMode === 'ASSESS_AND_COURSE'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40'
+                  }`}
+                >
+                  <FileText className="h-4 w-4 shrink-0" />
+                  <span>คอร์ส &amp; บันทึกประเมิน (0-6)</span>
+                  {courseSummariesAll.length > 0 && (
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-black ${
+                        primaryPanelMode === 'ASSESS_AND_COURSE'
+                          ? 'bg-white/25 text-white'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      [{courseSummariesAll.length} ท่า]
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Warm Clinical Verdict & Observation Card */}
+          <div
+            data-testid="unified-progress-verdict-card"
+            className={`shrink-0 rounded-3xl border-2 p-3.5 shadow-2xs space-y-2.5 ${
+              unifiedSummary.overall.verdict.tone === 'emerald'
+                ? 'border-emerald-200/90 bg-gradient-to-br from-[#ECFDF5] via-[#E6F9F0] to-[#DCFCE7]/70'
+                : unifiedSummary.overall.verdict.tone === 'amber'
+                  ? 'border-amber-200/90 bg-gradient-to-br from-[#FFF9EB] via-[#FEF3D5] to-[#FDECC4]/80'
+                  : 'border-sky-200/90 bg-gradient-to-br from-[#F0F9FF] via-[#E0F2FE]/70 to-white'
+            }`}
+          >
+            <div className="flex items-center gap-1.5">
+              <span
+                data-testid="unified-verdict-badge"
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap ${verdictBadgeClasses(unifiedSummary.overall.verdict.tone)}`}
+              >
+                {unifiedSummary.overall.verdict.code === 'IMPROVED' ? (
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                ) : unifiedSummary.overall.verdict.code === 'TRY_HARDER' ? (
+                  <ArrowDownRight className="h-3.5 w-3.5 shrink-0" />
+                ) : unifiedSummary.overall.verdict.code === 'STABLE' ? (
+                  <Minus className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <Award className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>{unifiedSummary.overall.verdict.badgeTh}</span>
+              </span>
+            </div>
+
+            <div className="space-y-0.5">
+              <div className="text-xs font-extrabold text-slate-700">ข้อสังเกตทางคลินิก:</div>
+              <h3
+                data-testid="unified-verdict-headline"
+                className="text-xs sm:text-[13px] font-black text-slate-900 leading-snug"
+              >
+                {unifiedSummary.overall.verdict.headlineTh}
+              </h3>
+              <span className="sr-only">
+                {unifiedSummary.overall.verdict.detailTh} {unifiedSummary.overall.verdict.adviceTh}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+              <button
+                type="button"
+                data-testid="verdict-domain-rehab"
+                onClick={() => {
+                  setPrimaryPanelMode('DASHBOARD');
+                  setActiveWorkspaceTab('ROM');
+                }}
+                className="rounded-xl border border-white/80 bg-white/90 hover:bg-white px-2 py-1.5 text-center cursor-pointer transition-colors shadow-2xs"
+              >
+                <div className="text-[10px] font-bold text-slate-500">กายภาพ:</div>
+                <div className="text-xs font-black text-slate-900 tabular-nums">
+                  {unifiedSummary.rehab.totalVisits} ครั้ง
+                </div>
+              </button>
+              <button
+                type="button"
+                data-testid="verdict-domain-minigame"
+                onClick={() => {
+                  setPrimaryPanelMode('DASHBOARD');
+                  setActiveWorkspaceTab('MINIGAME');
+                }}
+                className="rounded-xl border border-white/80 bg-white/90 hover:bg-white px-2 py-1.5 text-center cursor-pointer transition-colors shadow-2xs"
+              >
+                <div className="text-[10px] font-bold text-slate-500">มินิเกม:</div>
+                <div className="text-xs font-black text-slate-900 tabular-nums">
+                  {unifiedSummary.minigame.totalRounds} รอบ
+                </div>
+              </button>
+              <div
+                data-testid="unified-combined-score-pct"
+                className={`rounded-xl border px-2 py-1.5 text-center shadow-2xs ${
+                  unifiedSummary.overall.verdict.tone === 'amber'
+                    ? 'border-amber-300 bg-amber-200/80 text-amber-950'
+                    : 'border-emerald-300 bg-emerald-100/90 text-emerald-950'
+                }`}
+              >
+                <div className="text-[10px] font-bold opacity-80">รวม:</div>
+                <div className="text-xs font-black tabular-nums">
+                  {unifiedSummary.overall.combinedScorePct !== null
+                    ? `${unifiedSummary.overall.combinedScorePct.toFixed(1)}%`
+                    : '-'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Latest Rehab History Compact Card */}
+          <div
+            data-testid="clinical-latest-history-card"
+            className="shrink-0 rounded-3xl border border-slate-200/90 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,76,129,0.04)] space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs sm:text-sm font-black text-slate-900">ประวัติการฟื้นฟูล่าสุด</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryPanelMode('DASHBOARD');
+                  setActiveWorkspaceTab('TIMELINE');
+                }}
+                className="text-[11px] font-extrabold text-[#0F4C81] hover:underline cursor-pointer"
+              >
+                ดูทั้งหมด
+              </button>
+            </div>
+            {latestHistoryEntry ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryPanelMode('DASHBOARD');
+                  setActiveWorkspaceTab('TIMELINE');
+                }}
+                className="w-full text-left rounded-2xl border border-slate-100 bg-slate-50/80 hover:bg-slate-100/70 p-2.5 space-y-1 cursor-pointer transition-colors"
+              >
+                <div className="text-[11px] font-extrabold text-slate-500">บันทึกล่าสุด</div>
+                <div className="text-xs font-black text-slate-900 leading-snug line-clamp-2">
+                  {formatThaiShortDate(latestHistoryEntry.timestampIso)} •{' '}
+                  {formatFriendlyExerciseLabel(latestHistoryEntry.titleTh)}
+                </div>
+                <div className="text-[11px] font-bold text-emerald-700 truncate">
+                  {latestHistoryEntry.primaryMetricLabel}
+                  {latestHistoryEntry.secondaryMetricLabel ? ` • ${latestHistoryEntry.secondaryMetricLabel}` : ''}
+                </div>
+              </button>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-3 text-xs font-semibold text-slate-400 text-center">
+                ยังไม่มีประวัติการฟื้นฟู
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* RIGHT MAIN COLUMN: Top Right Action Strip + 4 KPI Cards + Clean Tabs + Full Chart Arena */}
+        <div className="flex-1 min-h-0 h-full flex flex-col gap-3 min-w-0 overflow-hidden">
+          {/* Top-Right Clinical Action Toolbar */}
+          <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
               data-testid="ehr-open-pdf-report-btn"
               disabled={!selectedPatient}
               onClick={() => setPdfReportModalOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#0F4C81] hover:bg-[#0c3f6b] px-3 h-9 text-xs font-extrabold text-white shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 h-9 text-xs font-extrabold text-slate-800 shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
               title="เปิดและพิมพ์ใบรายงานสรุปผลการฟื้นฟูระดับโรงพยาบาลพร้อม QR Code (PDF)"
             >
-              <Printer className="h-3.5 w-3.5 shrink-0" />
+              <Printer className="h-3.5 w-3.5 text-slate-600 shrink-0" />
               <span>พิมพ์ PDF</span>
             </button>
             <button
@@ -1682,12 +1910,12 @@ export function PatientClinicalRecordPanel({
               data-testid="ehr-open-patient-summary-btn"
               disabled={!selectedPatient}
               onClick={() => setPatientSummaryModalOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 h-9 text-xs font-extrabold text-white shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#1A8A6A] hover:bg-[#147056] px-3.5 h-9 text-xs font-extrabold text-white shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
             >
-              <Award className="h-3.5 w-3.5 shrink-0" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
               <span>สรุปผลคนไข้</span>
             </button>
-            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50/80 p-0.5 gap-0.5">
+            <div className="inline-flex items-center rounded-xl border border-slate-200/90 bg-white p-0.5 gap-0.5 shadow-2xs">
               <button
                 type="button"
                 disabled={!selectedPatient || syncingCrossFacility}
@@ -1695,7 +1923,7 @@ export function PatientClinicalRecordPanel({
                   void loadPatientHistory(selectedPatient, true);
                   void loadPatientCourseContext(selectedPatient);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-white hover:text-[#0F4C81] hover:shadow-2xs disabled:opacity-50 cursor-pointer transition-all"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-[#0F4C81] disabled:opacity-50 cursor-pointer transition-all"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncingCrossFacility ? 'animate-spin' : ''}`} />
                 <span>ซิงก์</span>
@@ -1704,7 +1932,7 @@ export function PatientClinicalRecordPanel({
                 type="button"
                 disabled={!selectedPatient || summary.totalVisits === 0}
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-white hover:text-emerald-700 hover:shadow-2xs disabled:opacity-45 cursor-pointer transition-all"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-emerald-700 disabled:opacity-45 cursor-pointer transition-all"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>CSV</span>
@@ -1713,7 +1941,7 @@ export function PatientClinicalRecordPanel({
                 <button
                   type="button"
                   onClick={() => onOpenUniversalEhrModal(selectedPatient)}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-white hover:text-indigo-700 hover:shadow-2xs cursor-pointer transition-all"
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-indigo-700 cursor-pointer transition-all"
                 >
                   <Link2 className="h-3.5 w-3.5" />
                   <span>EHR</span>
@@ -1721,96 +1949,9 @@ export function PatientClinicalRecordPanel({
               )}
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Cohesive Patient Identity Strip + Sleek Segmented Mode Switcher */}
-        <div className="flex flex-col gap-2 2xl:flex-row 2xl:items-center 2xl:justify-between border-t border-slate-100 pt-2">
-          {selectedPatient && (
-            <div className="flex-1 min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-[#0F4C81] text-xs font-black text-white shadow-2xs">
-                  {selectedPatient.fullName.trim().slice(0, 1) || 'ผ'}
-                </div>
-                <span className="text-sm font-black text-slate-900 truncate">
-                  {selectedPatient.fullName}
-                </span>
-                <span className="rounded-md bg-sky-100/90 px-2 py-0.5 text-[11px] font-black text-[#0F4C81]">
-                  {selectedPatient.hn}
-                </span>
-                <span className="text-xs font-semibold text-slate-500">
-                  อายุ {selectedPatient.age} ปี • {selectedPatient.gender || 'ไม่ระบุ'}
-                </span>
-                {selectedPatient.affectedSide && selectedPatient.affectedSide !== 'NONE' && (
-                  <span className="rounded-md bg-emerald-100/90 px-2 py-0.5 text-[11px] font-extrabold text-emerald-800">
-                    เน้นฝึกข้าง{selectedPatient.affectedSide === 'LEFT' ? 'ซ้าย' : selectedPatient.affectedSide === 'RIGHT' ? 'ขวา' : 'ทั้ง 2 ข้าง'}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="font-mono text-[11px] font-bold text-slate-600 bg-white border border-slate-200 rounded-lg px-2 py-0.5">
-                  {universalLinkCode}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLinkCode()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-50 cursor-pointer transition-colors"
-                >
-                  {copiedCode ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                  <span>{copiedCode ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Sleek Segmented 2-Mode Switcher */}
-          <div
-            data-testid="primary-clinical-mode-bar"
-            className="grid grid-cols-2 2xl:inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 shrink-0 w-full 2xl:w-auto"
-          >
-            <button
-              type="button"
-              data-testid="primary-mode-dashboard-btn"
-              onClick={() => setPrimaryPanelMode('DASHBOARD')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
-                primaryPanelMode === 'DASHBOARD'
-                  ? 'bg-[#0F4C81] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <BarChart3 className="h-3.5 w-3.5 shrink-0" />
-              <span>ภาพรวมและกราฟสถิติ</span>
-            </button>
-            <button
-              type="button"
-              data-testid="primary-mode-assess-btn"
-              onClick={() => setPrimaryPanelMode('ASSESS_AND_COURSE')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
-                primaryPanelMode === 'ASSESS_AND_COURSE'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5 shrink-0" />
-              <span>คอร์ส &amp; บันทึกประเมิน (0-6)</span>
-              {courseSummariesAll.length > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-black ${
-                    primaryPanelMode === 'ASSESS_AND_COURSE'
-                      ? 'bg-white/25 text-white'
-                      : 'bg-emerald-100 text-emerald-800'
-                  }`}
-                >
-                  {courseSummariesAll.length} ท่า
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Full-Width Zero-Scroll Clinical Workspace (100% Width per Mode — Zero Cramped Half-Screen Columns!) */}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          {/* Main Workspace Container (Mode 1 Dashboard vs Mode 2 Course & Assessment Form) */}
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {/* MODE 2: Full-Width Course Quests (Left 6 Cols) + Spacious 0-6 Assessment Form (Right 6 Cols) */}
         <div
           hidden={primaryPanelMode !== 'ASSESS_AND_COURSE'}
@@ -2285,122 +2426,43 @@ export function PatientClinicalRecordPanel({
           </form>
         </div>
 
-        {/* MODE 1 (DEFAULT): FULL 100% WIDTH Clinical Dashboard & Statistics Workspace */}
+        {/* MODE 1 (DEFAULT): Clean 4-KPI + Underline Tabs + Chart Workspace */}
         <div
           hidden={primaryPanelMode !== 'DASHBOARD'}
           className={
             primaryPanelMode === 'DASHBOARD'
-              ? 'flex-1 min-h-0 flex flex-col gap-2.5 min-w-0 overflow-hidden animate-view-enter'
+              ? 'flex-1 min-h-0 flex flex-col gap-3 min-w-0 overflow-hidden animate-view-enter'
               : 'hidden'
           }
         >
-          {/* Elevated Clean Verdict Banner (Zero cramped truncation!) */}
-          <div
-            data-testid="unified-progress-verdict-card"
-            className={`shrink-0 rounded-2xl border border-l-4 px-3.5 py-2 shadow-2xs ${
-              unifiedSummary.overall.verdict.tone === 'emerald'
-                ? 'border-emerald-200/90 border-l-emerald-500 bg-gradient-to-r from-emerald-50/70 via-white to-white'
-                : unifiedSummary.overall.verdict.tone === 'amber'
-                  ? 'border-amber-200/90 border-l-amber-500 bg-gradient-to-r from-amber-50/70 via-white to-white'
-                  : 'border-sky-200/90 border-l-[#0F4C81] bg-gradient-to-r from-sky-50/70 via-white to-white'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                <span
-                  data-testid="unified-verdict-badge"
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap shrink-0 ${verdictBadgeClasses(unifiedSummary.overall.verdict.tone)}`}
-                >
-                  {unifiedSummary.overall.verdict.code === 'IMPROVED' ? (
-                    <ArrowUpRight className="h-3 w-3 shrink-0" />
-                  ) : unifiedSummary.overall.verdict.code === 'TRY_HARDER' ? (
-                    <ArrowDownRight className="h-3 w-3 shrink-0" />
-                  ) : unifiedSummary.overall.verdict.code === 'STABLE' ? (
-                    <Minus className="h-3 w-3 shrink-0" />
-                  ) : (
-                    <Award className="h-3 w-3 shrink-0" />
-                  )}
-                  <span>{unifiedSummary.overall.verdict.badgeTh}</span>
-                </span>
-                <h3
-                  data-testid="unified-verdict-headline"
-                  className="text-xs sm:text-sm font-black text-slate-900 leading-snug"
-                >
-                  {unifiedSummary.overall.verdict.headlineTh}
-                </h3>
-                <span className="sr-only">
-                  {unifiedSummary.overall.verdict.detailTh} {unifiedSummary.overall.verdict.adviceTh}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  data-testid="verdict-domain-rehab"
-                  onClick={() => setActiveWorkspaceTab('ROM')}
-                  className="rounded-lg border border-slate-200 bg-white hover:border-sky-300 hover:text-[#0F4C81] px-2.5 py-1 text-[11px] font-extrabold text-slate-700 whitespace-nowrap cursor-pointer transition-colors"
-                >
-                  กายภาพ {unifiedSummary.rehab.totalVisits} ครั้ง
-                </button>
-                <button
-                  type="button"
-                  data-testid="verdict-domain-minigame"
-                  onClick={() => setActiveWorkspaceTab('MINIGAME')}
-                  className="rounded-lg border border-slate-200 bg-white hover:border-indigo-300 hover:text-indigo-700 px-2.5 py-1 text-[11px] font-extrabold text-slate-700 whitespace-nowrap cursor-pointer transition-colors"
-                >
-                  มินิเกมฝึกสมอง {unifiedSummary.minigame.totalRounds} รอบ
-                </button>
-                {unifiedSummary.overall.combinedScorePct !== null && (
-                  <span
-                    data-testid="unified-combined-score-pct"
-                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-black text-white tabular-nums whitespace-nowrap shadow-2xs"
-                  >
-                    รวม {unifiedSummary.overall.combinedScorePct.toFixed(1)}%
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 4 Polished Medical-Grade KPI Metric Cards */}
-          <div className="shrink-0 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          {/* 4 Spacious Executive Medical KPI Cards (Matching Clean Clinical Redesign) */}
+          <div className="shrink-0 grid grid-cols-2 gap-3 xl:grid-cols-4">
             {(() => {
               const scorePctVal = rehabStockIndex.latestPoint
                 ? rehabStockIndex.latestPoint.smartTotalPct
                 : summary.latestTargetAchievementPct !== null
                   ? Math.min(100, summary.latestTargetAchievementPct)
                   : 0;
+              const rankTier = resolveClinicalRankTier(scorePctVal);
               return (
                 <button
                   type="button"
                   onClick={() => setActiveWorkspaceTab('STOCK')}
-                  className={`text-left rounded-2xl border bg-white px-3.5 py-2.5 flex flex-col justify-between gap-2 shadow-2xs transition-all cursor-pointer ${
+                  className={`text-left rounded-3xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_10px_rgba(15,76,129,0.04)] transition-all cursor-pointer ${
                     activeWorkspaceTab === 'STOCK'
-                      ? 'border-emerald-400 ring-2 ring-emerald-500/15 bg-gradient-to-br from-emerald-50/40 via-white to-white'
+                      ? 'border-emerald-300 ring-2 ring-emerald-500/15'
                       : 'border-slate-200/85 hover:border-emerald-300 hover:shadow-xs'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-extrabold text-slate-500 truncate">คะแนนฟื้นฟูรวม</span>
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-                      <TrendingUp className="h-3.5 w-3.5" />
-                    </span>
+                  <span className="text-xs font-extrabold text-slate-600 truncate">คะแนนฟื้นฟูรวม</span>
+                  <div className="text-3xl sm:text-[34px] font-black text-[#17725B] tabular-nums leading-none">
+                    {scorePctVal.toFixed(1)}%
                   </div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-2xl font-black text-emerald-700 tabular-nums leading-none">
-                      {scorePctVal.toFixed(1)}%
-                    </span>
-                    <span className="text-[11px] font-extrabold text-slate-500 tabular-nums">
-                      {rehabStockIndex.latestPoint
-                        ? `${rehabStockIndex.latestPoint.smartEarnedScore}/${rehabStockIndex.maxTotalScore}`
-                        : `${rehabStockIndex.totalPrescribedExercises} ท่า`}
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"
-                      style={{ width: `${Math.max(4, Math.min(100, scorePctVal))}%` }}
-                    />
+                  <div className="text-xs font-bold text-slate-600 tabular-nums truncate">
+                    {rehabStockIndex.latestPoint
+                      ? `${rehabStockIndex.latestPoint.smartEarnedScore}/${rehabStockIndex.maxTotalScore}`
+                      : `${rehabStockIndex.totalPrescribedExercises} ท่า`}{' '}
+                    • Rank {rankTier.grade}
                   </div>
                 </button>
               );
@@ -2412,63 +2474,42 @@ export function PatientClinicalRecordPanel({
                 setActiveWorkspaceTab('ROM');
                 setChartViewMode('SESSIONS');
               }}
-              className={`text-left rounded-2xl border bg-white px-3.5 py-2.5 flex flex-col justify-between gap-2 shadow-2xs transition-all cursor-pointer ${
+              className={`text-left rounded-3xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_10px_rgba(15,76,129,0.04)] transition-all cursor-pointer ${
                 activeWorkspaceTab === 'ROM'
-                  ? 'border-sky-400 ring-2 ring-sky-500/15 bg-gradient-to-br from-sky-50/40 via-white to-white'
+                  ? 'border-sky-300 ring-2 ring-sky-500/15'
                   : 'border-slate-200/85 hover:border-sky-300 hover:shadow-xs'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold text-slate-500 truncate">องศาเทียบเป้า</span>
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-[#0F4C81]">
-                  <Target className="h-3.5 w-3.5" />
-                </span>
+              <span className="text-xs font-extrabold text-slate-600 truncate">องศาเทียบเป้า (ROM)</span>
+              <div className="text-3xl sm:text-[34px] font-black text-[#184B73] tabular-nums leading-none">
+                {summary.latestTargetAchievementPct !== null
+                  ? `${summary.latestTargetAchievementPct.toFixed(0)}%`
+                  : '-'}
               </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-black text-[#0F4C81] tabular-nums leading-none">
-                  {summary.latestTargetAchievementPct !== null
-                    ? `${summary.latestTargetAchievementPct.toFixed(0)}%`
-                    : '-'}
-                </span>
-                <span className="text-[11px] font-extrabold text-slate-500 tabular-nums">
-                  {summary.latestRom !== null ? `ROM ${summary.latestRom.toFixed(0)}°` : '-'}
-                </span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#0F4C81] to-sky-400"
-                  style={{ width: `${Math.max(4, Math.min(100, summary.latestTargetAchievementPct ?? 0))}%` }}
-                />
+              <div className="text-xs font-bold text-slate-600 tabular-nums">
+                {summary.latestRom !== null ? `ROM ${summary.latestRom.toFixed(0)}°` : 'รอวัดองศา'}
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveWorkspaceTab('MONTHLY')}
-              className={`text-left rounded-2xl border bg-white px-3.5 py-2.5 flex flex-col justify-between gap-2 shadow-2xs transition-all cursor-pointer ${
+              className={`text-left rounded-3xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_10px_rgba(15,76,129,0.04)] transition-all cursor-pointer ${
                 activeWorkspaceTab === 'MONTHLY'
-                  ? 'border-teal-400 ring-2 ring-teal-500/15 bg-gradient-to-br from-teal-50/40 via-white to-white'
+                  ? 'border-teal-300 ring-2 ring-teal-500/15'
                   : 'border-slate-200/85 hover:border-teal-300 hover:shadow-xs'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold text-slate-500 truncate">กำลังกล้ามเนื้อ</span>
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
-                  <Activity className="h-3.5 w-3.5" />
-                </span>
+              <span className="text-xs font-extrabold text-slate-600 truncate">กำลังกล้ามเนื้อ (0-6)</span>
+              <div className="text-3xl sm:text-[34px] font-black text-slate-900 tabular-nums leading-none">
+                {summary.latestScore !== null ? `${summary.latestScore} / 6` : '-'}
               </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-black text-slate-900 tabular-nums leading-none">
-                  {summary.latestScore !== null ? `${summary.latestScore}/6` : '-'}
-                </span>
-                <span className="text-[11px] font-extrabold text-teal-700">เกณฑ์มหิดล</span>
-              </div>
-              <div className="grid grid-cols-6 gap-1">
+              <div className="grid grid-cols-6 gap-1.5 pt-0.5">
                 {[1, 2, 3, 4, 5, 6].map((lvl) => (
                   <span
                     key={lvl}
-                    className={`h-1.5 rounded-full ${
-                      (summary.latestScore ?? 0) >= lvl ? 'bg-teal-500' : 'bg-slate-100'
+                    className={`h-2.5 rounded-md transition-colors ${
+                      (summary.latestScore ?? 0) >= lvl ? 'bg-[#48B89F]' : 'bg-slate-100'
                     }`}
                   />
                 ))}
@@ -2478,59 +2519,53 @@ export function PatientClinicalRecordPanel({
             <button
               type="button"
               onClick={() => setActiveWorkspaceTab(unifiedSummary.minigame.totalRounds > 0 ? 'MINIGAME' : 'TIMELINE')}
-              className={`text-left rounded-2xl border bg-white px-3.5 py-2.5 flex flex-col justify-between gap-2 shadow-2xs transition-all cursor-pointer ${
+              className={`text-left rounded-3xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_10px_rgba(15,76,129,0.04)] transition-all cursor-pointer ${
                 activeWorkspaceTab === 'MINIGAME' || activeWorkspaceTab === 'TIMELINE'
-                  ? 'border-indigo-400 ring-2 ring-indigo-500/15 bg-gradient-to-br from-indigo-50/40 via-white to-white'
-                  : 'border-slate-200/85 hover:border-indigo-300 hover:shadow-xs'
+                  ? 'border-violet-300 ring-2 ring-violet-500/15'
+                  : 'border-slate-200/85 hover:border-violet-300 hover:shadow-xs'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold text-slate-500 truncate">ประวัติฝึก / มินิเกม</span>
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
-                  <Gamepad2 className="h-3.5 w-3.5" />
-                </span>
+              <span className="text-xs font-extrabold text-slate-600 truncate">มินิเกมฝึกสมอง</span>
+              <div className="text-3xl sm:text-[34px] font-black text-[#6D35A8] tabular-nums leading-none">
+                {unifiedSummary.minigame.latestSession
+                  ? `${unifiedSummary.minigame.latestSession.accuracyPct}%`
+                  : `${summary.totalVisits} ครั้ง`}
               </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-black text-indigo-700 tabular-nums leading-none">
-                  {unifiedSummary.minigame.latestSession
-                    ? `${unifiedSummary.minigame.latestSession.accuracyPct}%`
-                    : `${summary.totalVisits} ครั้ง`}
+              {unifiedSummary.minigame.latestSession ? (
+                <span
+                  className={`inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold w-fit ${
+                    unifiedSummary.minigame.latestSession.accuracyPct >= 75
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-amber-100/90 text-amber-900'
+                  }`}
+                >
+                  {unifiedSummary.minigame.totalRounds} รอบเกม •{' '}
+                  {unifiedSummary.minigame.latestSession.accuracyPct >= 75 ? 'ดีเยี่ยม' : 'ควรเสริม'}
                 </span>
-                <span className="text-[11px] font-extrabold text-slate-500">
-                  {unifiedSummary.minigame.totalRounds > 0 ? `${unifiedSummary.minigame.totalRounds} รอบเกม` : 'กายภาพ'}
+              ) : (
+                <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 w-fit">
+                  ยังไม่มีรอบมินิเกม
                 </span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-400"
-                  style={{
-                    width: `${
-                      unifiedSummary.minigame.latestSession
-                        ? Math.max(8, unifiedSummary.minigame.latestSession.accuracyPct)
-                        : Math.min(100, Math.max(10, summary.totalVisits * 15))
-                    }%`,
-                  }}
-                />
-              </div>
+              )}
             </button>
           </div>
 
-          {/* Sleek Modern Pill-Dock Graph Switcher */}
+          {/* Clean Underline Graph & Analytics Tab Strip */}
           <div
             data-testid="clinical-chart-tab-switcher"
-            className="shrink-0 rounded-2xl border border-slate-200/90 bg-slate-100/80 p-1 flex flex-wrap items-center justify-between gap-1.5"
+            className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 px-1"
           >
-            <div role="tablist" aria-label="สลับมุมมองกราฟและรายงาน" className="flex flex-wrap items-center gap-1">
+            <div role="tablist" aria-label="สลับมุมมองกราฟและรายงาน" className="flex flex-wrap items-center gap-1 sm:gap-2">
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeWorkspaceTab === 'STOCK'}
                 data-testid="workspace-tab-STOCK"
                 onClick={() => setActiveWorkspaceTab('STOCK')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 border-b-[3px] px-2.5 py-2 text-xs sm:text-[13px] font-black transition-all cursor-pointer -mb-[1px] ${
                   activeWorkspaceTab === 'STOCK'
-                    ? 'bg-white text-emerald-700 shadow-xs ring-1 ring-emerald-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    ? 'border-[#17856B] text-[#0F4C5C]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <TrendingUp className="h-3.5 w-3.5 shrink-0" />
@@ -2543,10 +2578,10 @@ export function PatientClinicalRecordPanel({
                 aria-selected={activeWorkspaceTab === 'ROM'}
                 data-testid="workspace-tab-ROM"
                 onClick={() => setActiveWorkspaceTab('ROM')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 border-b-[3px] px-2.5 py-2 text-xs sm:text-[13px] font-black transition-all cursor-pointer -mb-[1px] ${
                   activeWorkspaceTab === 'ROM'
-                    ? 'bg-white text-[#0F4C81] shadow-xs ring-1 ring-sky-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    ? 'border-[#0F4C81] text-[#0F4C81]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <Activity className="h-3.5 w-3.5 shrink-0" />
@@ -2559,10 +2594,10 @@ export function PatientClinicalRecordPanel({
                 aria-selected={activeWorkspaceTab === 'MINIGAME'}
                 data-testid="workspace-tab-MINIGAME"
                 onClick={() => setActiveWorkspaceTab('MINIGAME')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 border-b-[3px] px-2.5 py-2 text-xs sm:text-[13px] font-black transition-all cursor-pointer -mb-[1px] ${
                   activeWorkspaceTab === 'MINIGAME'
-                    ? 'bg-white text-indigo-700 shadow-xs ring-1 ring-indigo-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    ? 'border-indigo-600 text-indigo-700'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <Gamepad2 className="h-3.5 w-3.5 shrink-0" />
@@ -2575,10 +2610,10 @@ export function PatientClinicalRecordPanel({
                 aria-selected={activeWorkspaceTab === 'MONTHLY'}
                 data-testid="workspace-tab-MONTHLY"
                 onClick={() => setActiveWorkspaceTab('MONTHLY')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 border-b-[3px] px-2.5 py-2 text-xs sm:text-[13px] font-black transition-all cursor-pointer -mb-[1px] ${
                   activeWorkspaceTab === 'MONTHLY'
-                    ? 'bg-white text-teal-700 shadow-xs ring-1 ring-teal-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    ? 'border-teal-600 text-teal-700'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <BarChart3 className="h-3.5 w-3.5 shrink-0" />
@@ -2591,10 +2626,10 @@ export function PatientClinicalRecordPanel({
                 aria-selected={activeWorkspaceTab === 'TABLE'}
                 data-testid="workspace-tab-TABLE"
                 onClick={() => setActiveWorkspaceTab('TABLE')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 border-b-[3px] px-2.5 py-2 text-xs sm:text-[13px] font-black transition-all cursor-pointer -mb-[1px] ${
                   activeWorkspaceTab === 'TABLE'
-                    ? 'bg-white text-[#0F4C81] shadow-xs ring-1 ring-sky-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    ? 'border-[#0F4C81] text-[#0F4C81]'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <Table2 className="h-3.5 w-3.5 shrink-0" />
@@ -2607,10 +2642,10 @@ export function PatientClinicalRecordPanel({
                 aria-selected={activeWorkspaceTab === 'TIMELINE'}
                 data-testid="workspace-tab-TIMELINE"
                 onClick={() => setActiveWorkspaceTab('TIMELINE')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 border-b-[3px] px-2.5 py-2 text-xs sm:text-[13px] font-black transition-all cursor-pointer -mb-[1px] ${
                   activeWorkspaceTab === 'TIMELINE'
-                    ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                    ? 'border-slate-800 text-slate-900'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <History className="h-3.5 w-3.5 shrink-0" />
@@ -2618,7 +2653,7 @@ export function PatientClinicalRecordPanel({
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 pb-1.5 shrink-0">
               <button
                 type="button"
                 data-testid="toggle-clinical-filters-btn"
@@ -2626,7 +2661,7 @@ export function PatientClinicalRecordPanel({
                 className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold cursor-pointer transition-colors ${
                   showFilterBar || activeFilterCount > 0
                     ? 'border-sky-300 bg-white text-[#0F4C81] shadow-2xs'
-                    : 'border-transparent bg-transparent text-slate-600 hover:bg-white/70'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
                 <Filter className="h-3.5 w-3.5" />
@@ -4730,6 +4765,8 @@ export function PatientClinicalRecordPanel({
                 = มินิเกมฝึกสมอง (%)
               </span>
             </div>
+          </div>
+          </div>
           </div>
           </div>
         </div>

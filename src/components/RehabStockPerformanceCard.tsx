@@ -387,36 +387,41 @@ export function RehabStockPerformanceCard({
             : 'rounded-3xl border border-slate-200/90 bg-white p-5 shadow-md space-y-4 animate-view-enter'
       }
     >
-      {/* Clean Balanced Card Header */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-2.5">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="inline-flex items-center rounded-lg bg-[#0F4C81] px-2.5 py-1 text-[11px] font-black tracking-wide text-white shadow-2xs">
-            REHAB INDEX • {patientHn || 'PATIENT'}
+      {/* Clean Balanced Executive Card Header */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 pb-1">
+        <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
+          <span className="text-base sm:text-lg font-black tracking-tight text-slate-900">
+            REHAB INDEX
           </span>
+          <span className="sr-only">REHAB INDEX • {patientHn || 'PATIENT'}</span>
+          <span className="text-slate-300 font-black">•</span>
           <span
             data-testid="stock-index-current-pct"
             className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums leading-none ${
-              headlineTrend === 'DOWN' ? 'text-rose-600' : 'text-emerald-700'
+              headlineTrend === 'DOWN' ? 'text-rose-600' : 'text-[#17725B]'
             }`}
           >
             {activePoint ? `${currentPct.toFixed(1)}%` : '0.0%'}
           </span>
           <span
             data-testid="stock-index-score-fraction"
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-black text-slate-800 tabular-nums"
+            className="text-xs sm:text-sm font-bold text-slate-600 tabular-nums"
           >
-            {formatPoints(currentEarned)} / {stockIndex.maxTotalScore} คะแนน
+            ({formatPoints(currentEarned)} / {stockIndex.maxTotalScore} คะแนน • ฝึกแล้ว{' '}
+            {activePoint
+              ? `${activePoint.completedExercisesCount}/${activePoint.totalExercisesCount}`
+              : `0/${stockIndex.totalPrescribedExercises}`}{' '}
+            ท่า)
           </span>
           <span className="sr-only">
             คะแนนเต็มรวม {stockIndex.maxTotalScore} คะแนน ({stockIndex.totalPrescribedExercises} ท่าที่แพทย์/PT กำหนด)
           </span>
-          <GameRankBadge pct={activePoint ? currentPct : 0} />
-          <span className="rounded-lg bg-teal-50 border border-teal-200/80 px-2 py-0.5 text-[11px] font-extrabold text-teal-800">
-            ฝึกแล้ว {activePoint ? `${activePoint.completedExercisesCount}/${activePoint.totalExercisesCount}` : `0/${stockIndex.totalPrescribedExercises}`} ท่า
+          <span className="hidden 2xl:inline-flex">
+            <GameRankBadge pct={activePoint ? currentPct : 0} />
           </span>
           {currentDeltaPct !== null && (
             <span
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${
                 currentDeltaPct > 0
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                   : currentDeltaPct < 0
@@ -430,17 +435,17 @@ export function RehabStockPerformanceCard({
           )}
         </div>
 
-        {/* Sleek Segmented View Switch + Collapsible Chart Settings */}
+        {/* Sleek Segmented View Switch + Compact Settings Toggle */}
         <div className="flex items-center gap-1.5 shrink-0">
           {stockIndex.points.length > 0 && (
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 text-xs font-black">
+            <div className="inline-flex rounded-full border border-slate-200 bg-slate-100/90 p-0.5 text-xs font-black">
               <button
                 type="button"
                 data-testid="stock-view-daily-trend"
                 onClick={() => setManualVisualView('DAILY_TREND')}
-                className={`rounded-lg px-3 py-1 cursor-pointer transition-all ${
+                className={`rounded-full px-3.5 py-1 cursor-pointer transition-all ${
                   effectiveVisualView === 'DAILY_TREND'
-                    ? 'bg-[#0F4C81] text-white shadow-xs'
+                    ? 'bg-[#1A537E] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -450,9 +455,9 @@ export function RehabStockPerformanceCard({
                 type="button"
                 data-testid="stock-view-exercise-bars"
                 onClick={() => setManualVisualView('EXERCISE_BARS')}
-                className={`rounded-lg px-3 py-1 cursor-pointer transition-all ${
+                className={`rounded-full px-3.5 py-1 cursor-pointer transition-all ${
                   effectiveVisualView === 'EXERCISE_BARS'
-                    ? 'bg-emerald-600 text-white shadow-xs'
+                    ? 'bg-[#17856B] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -464,7 +469,7 @@ export function RehabStockPerformanceCard({
           <button
             type="button"
             onClick={() => setShowAdvancedControls((v) => !v)}
-            className={`rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+            className={`rounded-full border px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
               showAdvancedControls
                 ? 'border-sky-300 bg-sky-50 text-[#0F4C81]'
                 : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -733,14 +738,22 @@ export function RehabStockPerformanceCard({
               >
               <defs>
                 <linearGradient id="stockUpAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#059669" stopOpacity="0.30" />
-                  <stop offset="75%" stopColor="#10b981" stopOpacity="0.06" />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.16" />
+                  <stop offset="75%" stopColor="#34d399" stopOpacity="0.04" />
+                  <stop offset="100%" stopColor="#34d399" stopOpacity="0.0" />
                 </linearGradient>
                 <linearGradient id="stockDownAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#e11d48" stopOpacity="0.25" />
-                  <stop offset="75%" stopColor="#f43f5e" stopOpacity="0.05" />
+                  <stop offset="0%" stopColor="#e11d48" stopOpacity="0.18" />
+                  <stop offset="75%" stopColor="#f43f5e" stopOpacity="0.04" />
                   <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.0" />
+                </linearGradient>
+                <linearGradient id="stockMintColGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#65D0B1" stopOpacity="0.72" />
+                  <stop offset="100%" stopColor="#A7E8D4" stopOpacity="0.45" />
+                </linearGradient>
+                <linearGradient id="stockMintColActiveGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#1A9C7E" stopOpacity="0.95" />
+                  <stop offset="100%" stopColor="#34C29E" stopOpacity="0.82" />
                 </linearGradient>
               </defs>
 
@@ -750,7 +763,7 @@ export function RehabStockPerformanceCard({
                 width={svgGeom.plotW}
                 height={svgGeom.yForPct(80) - svgGeom.yForPct(100)}
                 fill="#10b981"
-                fillOpacity="0.08"
+                fillOpacity="0.10"
               />
               <rect
                 x={svgGeom.padL}
@@ -758,8 +771,30 @@ export function RehabStockPerformanceCard({
                 width={svgGeom.plotW}
                 height={svgGeom.yForPct(60) - svgGeom.yForPct(80)}
                 fill="#0284c7"
-                fillOpacity="0.05"
+                fillOpacity="0.04"
               />
+
+              {/* Clean Translucent Mint Column Bars Behind the Trend Line */}
+              {chartStyle === 'AREA' &&
+                svgGeom.mapped.map((m) => {
+                  if (m.pctVal <= 0) return null;
+                  const isSelected = activeMapped?.node.key === m.node.key;
+                  const colW = Math.min(44, Math.max(18, (svgGeom.plotW / Math.max(3, svgGeom.mapped.length)) * 0.42));
+                  const baseY = svgGeom.yForPct(0);
+                  const colH = Math.max(6, baseY - m.y);
+                  return (
+                    <rect
+                      key={`col-${m.node.key}`}
+                      x={m.x - colW / 2}
+                      y={m.y}
+                      width={colW}
+                      height={colH}
+                      rx="8"
+                      fill={isSelected ? 'url(#stockMintColActiveGrad)' : 'url(#stockMintColGrad)'}
+                      pointerEvents="none"
+                    />
+                  );
+                })}
 
               {[0, 25, 50, 75, 100].map((pctTick) => {
                 const y = svgGeom.yForPct(pctTick);
