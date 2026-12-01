@@ -1227,20 +1227,26 @@ export function buildPatientProgressSummaryReport(params: {
     verdict: mg.verdict,
   };
 
+  const formatThaiPoseName = (label: string): string => {
+    const clean = label.trim();
+    if (!clean) return 'ท่ากายภาพ';
+    return clean.startsWith('ท่า') ? clean : `ท่า${clean}`;
+  };
+
   // Compose personalized, warm, clinically accurate Thai recommendation text
   const improvedNames = exerciseBars
     .filter((b) => b.status === 'IMPROVED')
-    .map((b) => `${b.shortLabelTh} (+${(b.deltaDeg ?? 0).toFixed(1)}°)`);
+    .map((b) => `${formatThaiPoseName(b.shortLabelTh)} (+${(b.deltaDeg ?? 0).toFixed(1)}°)`);
   const focusNames = exerciseBars
     .filter((b) => b.status === 'TRY_HARDER' || b.achievedPct < 85)
     .sort((a, b) => a.achievedPct - b.achievedPct)
-    .map((b) => b.shortLabelTh);
+    .map((b) => formatThaiPoseName(b.shortLabelTh));
 
   const parts: string[] = [];
   if (unifiedSummary.overall.verdict.code === 'IMPROVED') {
     if (improvedNames.length > 0) {
       parts.push(
-        `ผู้ป่วยมีพัฒนาการที่ดีขึ้นอย่างต่อเนื่องในท่า${improvedNames.join(' และ ')} สามารถยกข้อต่อได้สูงขึ้นกว่าครั้งก่อนชัดเจน`,
+        `ผู้ป่วยมีพัฒนาการที่ดีขึ้นอย่างต่อเนื่องใน${improvedNames.join(' และ ')} สามารถยกข้อต่อได้สูงขึ้นกว่าครั้งก่อนชัดเจน`,
       );
     } else {
       parts.push(unifiedSummary.overall.verdict.headlineTh);
@@ -1289,7 +1295,7 @@ export function buildPatientProgressSummaryReport(params: {
   }
 
   if (focusNames.length > 0) {
-    parts.push(`ควรเน้นฝึกท่า${focusNames[0]}เพิ่มเติมในรอบถัดไปเพื่อขยายมุมองศาให้สมบูรณ์ยิ่งขึ้นครับ`);
+    parts.push(`ควรเน้นฝึก${focusNames[0]}เพิ่มเติมในรอบถัดไปเพื่อขยายมุมองศาให้สมบูรณ์ยิ่งขึ้นครับ`);
   } else if (exerciseBars.length > 0) {
     parts.push('สามารถฝึกต่อเนื่องตามตารางนัดเพื่อคงความแข็งแรงของข้อต่อและกล้ามเนื้อครับ');
   }
@@ -1297,7 +1303,13 @@ export function buildPatientProgressSummaryReport(params: {
   const recommendationTh = parts.join(' ');
   const voiceScorePart =
     avgScoreOutOf10 !== null ? ` คะแนนประเมินเฉลี่ย ${avgScoreOutOf10.toFixed(1)} เต็ม 10 คะแนน` : '';
-  const voiceSummaryTh = `สรุปผลการฝึกของคุณ${patientName} ความคืบหน้าภาพรวม ${overallProgressPct} เปอร์เซ็นต์${voiceScorePart} ${unifiedSummary.overall.verdict.headlineTh} ${recommendationTh}`;
+  const cleanPatientSalutation = patientName.trim().startsWith('คุณ')
+    ? patientName.trim()
+    : `คุณ${patientName.trim()}`;
+  const headlineTh = unifiedSummary.overall.verdict.headlineTh.trim();
+  const voiceHeadlinePart =
+    headlineTh && !recommendationTh.includes(headlineTh) ? ` ${headlineTh}` : '';
+  const voiceSummaryTh = `สรุปผลการฝึกของ${cleanPatientSalutation} ความคืบหน้าภาพรวม ${overallProgressPct} เปอร์เซ็นต์${voiceScorePart}${voiceHeadlinePart} ${recommendationTh}`;
 
   return {
     patientName,

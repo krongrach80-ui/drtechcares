@@ -623,6 +623,12 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     expect(html).toContain('คำแนะนำจากนักกายภาพและน้องหมอเทค');
     expect(html).toContain('พิมพ์ใบสรุป');
     expect(html).toContain('ปิดหน้าต่าง');
+    // Guard against duplicate card titles (each of the 4 metric card titles appears strictly once)
+    expect(html.match(/ฝึกไปแล้ว/g)?.length).toBe(1);
+    expect(html.match(/คะแนนการฝึก/g)?.length).toBe(1);
+    expect(html.match(/ยกแขนได้สูงสุด/g)?.length).toBe(1);
+    expect(report.voiceSummaryTh).not.toContain('คุณคุณ');
+    expect(report.recommendationTh).not.toContain('ท่าท่า');
     expect(EMOJI_RE.test(html)).toBe(false);
   });
 
