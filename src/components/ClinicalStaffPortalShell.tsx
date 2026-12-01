@@ -3103,11 +3103,7 @@ export function ClinicalStaffPortalShell({
         </header>
 
         {/* Single-Screen Workspace Body */}
-        <main
-          className={`flex-1 min-w-0 min-h-0 p-2.5 sm:p-3 overflow-x-hidden flex flex-col gap-2.5 ${
-            activeTab === 'assessments' ? 'overflow-hidden' : 'overflow-y-auto'
-          }`}
-        >
+        <main className="flex-1 min-w-0 min-h-0 p-2.5 sm:p-3 overflow-x-hidden overflow-y-auto flex flex-col gap-2.5">
           {bannerMessage && (
             <div
               key={bannerMessage.text}

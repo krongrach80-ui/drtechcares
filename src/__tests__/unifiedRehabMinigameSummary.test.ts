@@ -459,6 +459,21 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
       }),
     );
 
+    expect(html).toContain('data-testid="google-classroom-clinical-workspace"');
+    expect(html).toContain('data-testid="classroom-top-navbar"');
+    expect(html).toContain('data-testid="classroom-tab-STREAM"');
+    expect(html).toContain('data-testid="classroom-tab-CLASSWORK"');
+    expect(html).toContain('data-testid="classroom-tab-PEOPLE"');
+    expect(html).toContain('data-testid="classroom-tab-GRADES"');
+    expect(html).toContain('data-testid="classroom-hero-banner"');
+    expect(html).toContain('data-testid="classroom-customize-theme-btn"');
+    expect(html).toContain('data-testid="classroom-stream-composer"');
+    expect(html).toContain('data-testid="classroom-gradebook-matrix"');
+    expect(html).toContain('สตรีม');
+    expect(html).toContain('งานของชั้นเรียน');
+    expect(html).toContain('ผู้คน');
+    expect(html).toContain('คะแนน');
+    expect(html).toContain('สมุดคะแนนห้องเรียนฟื้นฟู (Gradebook)');
     expect(html).toContain('data-testid="unified-progress-verdict-card"');
     expect(html).toContain('data-testid="clinical-chart-tab-switcher"');
     expect(html).toContain('data-testid="workspace-tab-STOCK"');

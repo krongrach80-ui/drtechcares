@@ -15,9 +15,11 @@ import {
   ArrowUpRight,
   Award,
   BarChart3,
+  BookOpen,
   Brain,
   Camera,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -29,17 +31,26 @@ import {
   Filter,
   Gamepad2,
   GitCompare,
+  GraduationCap,
   History,
+  Info,
   Link2,
+  Megaphone,
+  MessageSquare,
   Minus,
+  Palette,
+  Pin,
+  Plus,
   Printer,
   RefreshCw,
   Search,
+  Send,
   Sparkles,
   Table2,
   Target,
   Trash2,
   TrendingUp,
+  Users,
 } from 'lucide-react';
 import {
   CLINICAL_FACILITY_PRESETS,
@@ -117,6 +128,104 @@ type ChartMetricMode = 'ROM_DEG' | 'TARGET_PCT';
 type ChartViewMode = 'SESSIONS' | 'COMPARE';
 type WorkspaceChartTab = 'STOCK' | 'ROM' | 'MINIGAME' | 'MONTHLY' | 'TABLE' | 'TIMELINE';
 type TimelineKindFilter = 'ALL' | 'PHYSIO' | 'MINIGAME';
+type ClassroomTab = 'STREAM' | 'CLASSWORK' | 'PEOPLE' | 'GRADES';
+type ClassroomPostTag = 'คำชม/กำลังใจ' | 'การบ้านกายภาพ' | 'ข้อควรระวัง' | 'บันทึกส่งต่อ PT';
+
+interface ClassroomStreamComment {
+  id: string;
+  authorName: string;
+  text: string;
+  createdAtIso: string;
+}
+
+interface ClassroomStreamPost {
+  id: string;
+  authorName: string;
+  authorRoleTh: string;
+  tag: ClassroomPostTag;
+  text: string;
+  pinned?: boolean;
+  createdAtIso: string;
+  comments: ClassroomStreamComment[];
+}
+
+const CLASSROOM_BANNER_THEMES: ReadonlyArray<{
+  id: string;
+  nameTh: string;
+  gradientClass: string;
+  accentText: string;
+  accentBorder: string;
+  accentBg: string;
+}> = [
+  {
+    id: 'classroom-blue',
+    nameTh: 'น้ำเงิน Classroom',
+    gradientClass: 'from-[#1967D2] via-[#1558B0] to-[#0D9488]',
+    accentText: 'text-[#1967D2]',
+    accentBorder: 'border-[#1967D2]',
+    accentBg: 'bg-[#1967D2]',
+  },
+  {
+    id: 'rehab-emerald',
+    nameTh: 'เขียวมรกตคลินิก',
+    gradientClass: 'from-[#137333] via-[#0F766E] to-[#0284C7]',
+    accentText: 'text-[#137333]',
+    accentBorder: 'border-[#137333]',
+    accentBg: 'bg-[#137333]',
+  },
+  {
+    id: 'cognitive-indigo',
+    nameTh: 'ม่วงครามฝึกสมอง',
+    gradientClass: 'from-[#3949AB] via-[#5E35B1] to-[#0284C7]',
+    accentText: 'text-[#3949AB]',
+    accentBorder: 'border-[#3949AB]',
+    accentBg: 'bg-[#3949AB]',
+  },
+  {
+    id: 'warm-care',
+    nameTh: 'ส้มอบอุ่นดูแลผู้ป่วย',
+    gradientClass: 'from-[#C2410C] via-[#D97706] to-[#0D9488]',
+    accentText: 'text-[#C2410C]',
+    accentBorder: 'border-[#C2410C]',
+    accentBg: 'bg-[#C2410C]',
+  },
+];
+
+const CLASSROOM_QUICK_CHIPS: ReadonlyArray<{ tag: ClassroomPostTag; text: string }> = [
+  { tag: 'คำชม/กำลังใจ', text: 'เยี่ยมมากครับ! สัปดาห์นี้ทำท่ากายภาพได้ตรงตามเป้าหมายและมุมองศาดีขึ้นชัดเจน' },
+  { tag: 'การบ้านกายภาพ', text: 'ฝากฝึกท่ายกแขนตรงไปด้านหน้าและกางแขนด้านข้างวันละ 2 รอบ ค้างท่าละ 3 วินาทีนะครับ' },
+  { tag: 'ข้อควรระวัง', text: 'ขณะยกแขนให้ผ่อนไหล่สบายๆ อย่ายักไหล่ช่วย และหยุดพักทันทีหากมีอาการตึงมากครับ' },
+  { tag: 'บันทึกส่งต่อ PT', text: 'แนะนำเสริมรอบมินิเกมฝึกสมองอีก 1-2 รอบในนัดครั้งถัดไปเพื่อกระตุ้นความจำควบคู่กายภาพ' },
+];
+
+function getClassroomPostsStorageKey(patientId: string): string {
+  return `drtechcares.classroom.posts.v1.${patientId}`;
+}
+
+function getClassroomThemeStorageKey(patientId: string): string {
+  return `drtechcares.classroom.theme.v1.${patientId}`;
+}
+
+function readClassroomPosts(patientId: string): ClassroomStreamPost[] {
+  if (typeof window === 'undefined' || !patientId) return [];
+  try {
+    const raw = window.localStorage.getItem(getClassroomPostsStorageKey(patientId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ClassroomStreamPost[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveClassroomPosts(patientId: string, posts: ClassroomStreamPost[]): void {
+  if (typeof window === 'undefined' || !patientId) return;
+  try {
+    window.localStorage.setItem(getClassroomPostsStorageKey(patientId), JSON.stringify(posts));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 const WORKSPACE_CHART_TABS: readonly WorkspaceChartTab[] = [
   'STOCK',
@@ -274,7 +383,17 @@ export function PatientClinicalRecordPanel({
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
   const [chartMetricMode, setChartMetricMode] = useState<ChartMetricMode>('ROM_DEG');
   const [chartViewMode, setChartViewMode] = useState<ChartViewMode>('SESSIONS');
-  const [primaryPanelMode, setPrimaryPanelMode] = useState<'DASHBOARD' | 'ASSESS_AND_COURSE'>('DASHBOARD');
+  const [classroomTab, setClassroomTab] = useState<ClassroomTab>('STREAM');
+  const [classroomThemeIdx, setClassroomThemeIdx] = useState<number>(0);
+  const [classroomPosts, setClassroomPosts] = useState<ClassroomStreamPost[]>([]);
+  const [classroomComposerOpen, setClassroomComposerOpen] = useState<boolean>(false);
+  const [classroomDraftText, setClassroomDraftText] = useState<string>('');
+  const [classroomDraftTag, setClassroomDraftTag] = useState<ClassroomPostTag>('คำชม/กำลังใจ');
+  const [commentDraftByPostId, setCommentDraftByPostId] = useState<Record<string, string>>({});
+  const [expandedClassworkKey, setExpandedClassworkKey] = useState<string | null>(null);
+  const [showBannerClassInfo, setShowBannerClassInfo] = useState<boolean>(false);
+  const [streamActivityPage, setStreamActivityPage] = useState<number>(0);
+  const assessmentFormSectionRef = useRef<HTMLDivElement | null>(null);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<WorkspaceChartTab>('STOCK');
   const [showFilterBar, setShowFilterBar] = useState<boolean>(false);
   const [coursePage, setCoursePage] = useState<number>(0);
@@ -1580,7 +1699,136 @@ export function PatientClinicalRecordPanel({
     setMonthlyPage(0);
     setTablePage(0);
     setTimelinePage(0);
+    setStreamActivityPage(0);
   }, [selectedPatient?.id, exerciseFilter, sideFilter, dateRangeFilter, sourceFilter, timelineKindFilter, selectedMonthKey]);
+
+  // Sync Google Classroom per-patient Stream posts and custom banner theme
+  useEffect(() => {
+    const pid = selectedPatient?.id ?? '';
+    if (!pid) {
+      setClassroomPosts([]);
+      setClassroomThemeIdx(0);
+      return;
+    }
+    setClassroomPosts(readClassroomPosts(pid));
+    setClassroomComposerOpen(false);
+    setClassroomDraftText('');
+    setCommentDraftByPostId({});
+    setExpandedClassworkKey(null);
+    if (typeof window !== 'undefined') {
+      try {
+        const storedTheme = window.localStorage.getItem(getClassroomThemeStorageKey(pid));
+        const parsedIdx = storedTheme ? Number(storedTheme) : 0;
+        setClassroomThemeIdx(
+          Number.isInteger(parsedIdx) && parsedIdx >= 0 && parsedIdx < CLASSROOM_BANNER_THEMES.length
+            ? parsedIdx
+            : 0,
+        );
+      } catch {
+        setClassroomThemeIdx(0);
+      }
+    }
+  }, [selectedPatient?.id]);
+
+  const activeClassroomTheme =
+    CLASSROOM_BANNER_THEMES[classroomThemeIdx] ?? CLASSROOM_BANNER_THEMES[0];
+
+  const handleCycleClassroomTheme = () => {
+    const nextIdx = (classroomThemeIdx + 1) % CLASSROOM_BANNER_THEMES.length;
+    setClassroomThemeIdx(nextIdx);
+    if (selectedPatient?.id && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(getClassroomThemeStorageKey(selectedPatient.id), String(nextIdx));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    showToast('info', `เปลี่ยนธีมห้องเรียนเป็น "${CLASSROOM_BANNER_THEMES[nextIdx].nameTh}"`);
+  };
+
+  const handlePublishClassroomPost = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanText = classroomDraftText.trim();
+    if (!cleanText || !selectedPatient?.id) return;
+    const newPost: ClassroomStreamPost = {
+      id: `post-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      authorName: currentUser.fullName || 'นักกายภาพบำบัด',
+      authorRoleTh: currentUser.role === 'super_admin' ? 'ผู้ดูแลระบบ / ทีมฟื้นฟู' : 'นักกายภาพบำบัด',
+      tag: classroomDraftTag,
+      text: cleanText,
+      pinned: false,
+      createdAtIso: new Date().toISOString(),
+      comments: [],
+    };
+    const nextPosts = [newPost, ...classroomPosts];
+    setClassroomPosts(nextPosts);
+    saveClassroomPosts(selectedPatient.id, nextPosts);
+    setClassroomDraftText('');
+    setClassroomComposerOpen(false);
+    showToast('success', 'โพสต์ประกาศลงสตรีมห้องเรียนเรียบร้อยแล้ว');
+  };
+
+  const handleTogglePinClassroomPost = (postId: string) => {
+    if (!selectedPatient?.id) return;
+    const nextPosts = classroomPosts.map((post) =>
+      post.id === postId ? { ...post, pinned: !post.pinned } : post,
+    );
+    setClassroomPosts(nextPosts);
+    saveClassroomPosts(selectedPatient.id, nextPosts);
+  };
+
+  const handleDeleteClassroomPost = (postId: string) => {
+    if (!selectedPatient?.id) return;
+    const nextPosts = classroomPosts.filter((post) => post.id !== postId);
+    setClassroomPosts(nextPosts);
+    saveClassroomPosts(selectedPatient.id, nextPosts);
+    showToast('info', 'ลบประกาศออกจากสตรีมแล้ว');
+  };
+
+  const handleAddClassroomComment = (postId: string) => {
+    const draft = (commentDraftByPostId[postId] ?? '').trim();
+    if (!draft || !selectedPatient?.id) return;
+    const nextComment: ClassroomStreamComment = {
+      id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      authorName: currentUser.fullName || 'นักกายภาพบำบัด',
+      text: draft,
+      createdAtIso: new Date().toISOString(),
+    };
+    const nextPosts = classroomPosts.map((post) =>
+      post.id === postId ? { ...post, comments: [...post.comments, nextComment] } : post,
+    );
+    setClassroomPosts(nextPosts);
+    saveClassroomPosts(selectedPatient.id, nextPosts);
+    setCommentDraftByPostId((prev) => ({ ...prev, [postId]: '' }));
+  };
+
+  const sortedClassroomPosts = useMemo(() => {
+    return classroomPosts.slice().sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return new Date(b.createdAtIso).getTime() - new Date(a.createdAtIso).getTime();
+    });
+  }, [classroomPosts]);
+
+  const handleOpenGradingForExercise = (
+    exCode: string,
+    side: AssessmentTargetSide,
+    courseResult?: CourseAutoAssessmentResult | null,
+  ) => {
+    setClassroomTab('CLASSWORK');
+    if (courseResult) {
+      formManuallyEditedRef.current = false;
+      applyCourseResultToForm(courseResult, true);
+    } else {
+      formManuallyEditedRef.current = true;
+      handleExerciseChange(exCode);
+      setTargetSide(side);
+    }
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        assessmentFormSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
 
   const courseSummariesAll = courseAutoBundle?.exerciseSummaries ?? [];
   const courseTotalPages = Math.max(1, Math.ceil(courseSummariesAll.length / Math.max(1, coursePerPage)));
@@ -1622,13 +1870,33 @@ export function PatientClinicalRecordPanel({
     );
   }
 
-  const latestHistoryEntry = filteredUnifiedTimeline[0] ?? null;
+  const classroomScorePctVal = rehabStockIndex.latestPoint
+    ? rehabStockIndex.latestPoint.smartTotalPct
+    : summary.latestTargetAchievementPct !== null
+      ? Math.min(100, summary.latestTargetAchievementPct)
+      : 0;
+  const classroomRankTier = resolveClinicalRankTier(classroomScorePctVal);
+  const classroomAvgScoreOutOf10 = patientSummaryReport?.avgScoreOutOf10 ?? null;
+  const completedCourseExercisesCount = courseSummariesAll.filter((c) => Boolean(c.latestResult)).length;
+  const STREAM_ACTIVITY_PER_PAGE = 6;
+  const streamActivityTotalPages = Math.max(
+    1,
+    Math.ceil(filteredUnifiedTimeline.length / STREAM_ACTIVITY_PER_PAGE),
+  );
+  const safeStreamActivityPage = Math.min(streamActivityPage, streamActivityTotalPages - 1);
+  const visibleStreamActivities = filteredUnifiedTimeline.slice(
+    safeStreamActivityPage * STREAM_ACTIVITY_PER_PAGE,
+    (safeStreamActivityPage + 1) * STREAM_ACTIVITY_PER_PAGE,
+  );
 
   return (
-    <div className="flex-1 min-h-0 h-full flex flex-col gap-2.5 overflow-hidden animate-view-enter">
+    <div
+      data-testid="google-classroom-clinical-workspace"
+      className="w-full min-h-full flex flex-col gap-4 pb-8 animate-view-enter"
+    >
       {toast && (
         <div
-          className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-xs animate-toast-in ${
+          className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-bold shadow-xs animate-toast-in ${
             toast.kind === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : toast.kind === 'error'
@@ -1640,331 +1908,1159 @@ export function PatientClinicalRecordPanel({
         </div>
       )}
 
-      {/* 2-Column Executive Clinical Workspace (Left Patient Rail + Right Main Analytics/Assessment Canvas) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[272px_minmax(0,1fr)] xl:grid-cols-[296px_minmax(0,1fr)] gap-3.5 overflow-hidden">
-        {/* LEFT RAIL: Search, Patient Profile + Mode Switcher, Clinical Observation & Latest History */}
-        <aside
-          data-testid="clinical-patient-left-rail"
-          className="h-full min-h-0 flex flex-col gap-3 overflow-y-auto pr-0.5"
-        >
-          {/* Search + Patient Selector Card */}
-          <div className="shrink-0 rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-[0_2px_10px_rgba(15,76,129,0.04)] space-y-2">
-            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 h-9 focus-within:border-[#0F4C81] focus-within:bg-white transition-colors">
-              <Search className="h-4 w-4 text-slate-400 mr-2 shrink-0" />
-              <input
-                value={patientQuery}
-                onChange={(e) => setPatientQuery(e.target.value)}
-                placeholder="ค้นหาชื่อ, HN..."
-                className="w-full bg-transparent text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none"
-              />
-            </div>
-            <select
-              aria-label="เลือกผู้ป่วยรายบุคคล"
-              value={selectedPatient?.id ?? ''}
-              onChange={(e) => onSelectPatientId(e.target.value)}
-              className="h-8.5 w-full rounded-xl border border-slate-200/90 bg-slate-50/50 px-2.5 text-xs font-bold text-slate-800 focus:border-[#0F4C81] focus:bg-white focus:outline-none truncate cursor-pointer"
+      {/* STICKY GOOGLE CLASSROOM NAVIGATION BAR */}
+      <header
+        data-testid="classroom-top-navbar"
+        className="sticky top-0 z-20 rounded-2xl border border-slate-200/95 bg-white/95 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.05)] px-3 sm:px-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 min-h-[58px]">
+          {/* Left: Google Classroom Brand + Quick Patient Room Switcher */}
+          <div className="flex items-center gap-2.5 min-w-0 py-1.5">
+            <span
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs ${activeClassroomTheme.accentBg}`}
             >
-              {filteredPatients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.fullName} ({p.hn}) — {resolvePatientUniversalLinkCode(p)}
-                </option>
-              ))}
-            </select>
+              <BookOpen className="h-4.5 w-4.5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 leading-none">
+                Dr.Tech.Care Classroom
+              </div>
+              <select
+                aria-label="เลือกผู้ป่วยรายบุคคล"
+                value={selectedPatient?.id ?? ''}
+                onChange={(e) => onSelectPatientId(e.target.value)}
+                className="mt-0.5 max-w-[200px] sm:max-w-[260px] bg-transparent text-xs sm:text-sm font-black text-slate-900 focus:outline-none truncate cursor-pointer pr-1"
+              >
+                {patients.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName} ({p.hn}) — {resolvePatientUniversalLinkCode(p)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          {/* Patient Identity + Universal EHR Link + 2 Stacked Mode Buttons */}
-          {selectedPatient && (
-            <div className="shrink-0 rounded-3xl border border-slate-200/90 bg-white p-3.5 shadow-[0_2px_12px_rgba(15,76,129,0.05)] space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#166D5B] text-base font-black text-white shadow-xs">
-                  {selectedPatient.fullName.trim().slice(0, 1) || 'ผ'}
-                </div>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <h2 className="text-base font-black text-slate-900 leading-tight truncate">
-                    {selectedPatient.fullName}
-                  </h2>
-                  <p className="text-xs font-bold text-slate-500">
-                    {selectedPatient.hn} • อายุ {selectedPatient.age} ปี • {selectedPatient.gender || 'ไม่ระบุ'}
-                  </p>
-                  {selectedPatient.affectedSide && selectedPatient.affectedSide !== 'NONE' && (
-                    <span className="inline-block rounded-lg bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
-                      เน้นฝึก{selectedPatient.affectedSide === 'LEFT' ? 'ข้างซ้าย' : selectedPatient.affectedSide === 'RIGHT' ? 'ข้างขวา' : 'ทั้ง 2 ข้าง'}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* EHR Universal Code Copy Strip */}
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5">
-                <span className="font-mono text-xs font-bold text-slate-700 truncate">
-                  {universalLinkCode}
-                </span>
+          {/* Center: Exact 4 Google Classroom Tabs (สตรีม / งานของชั้นเรียน / ผู้คน / คะแนน) */}
+          <nav
+            role="tablist"
+            aria-label="แท็บห้องเรียนฟื้นฟูแบบ Google Classroom"
+            className="flex items-stretch gap-1 sm:gap-2 overflow-x-auto"
+          >
+            {(
+              [
+                { id: 'STREAM', label: 'สตรีม', badge: sortedClassroomPosts.length + filteredUnifiedTimeline.length },
+                { id: 'CLASSWORK', label: 'งานของชั้นเรียน', badge: courseSummariesAll.length },
+                { id: 'PEOPLE', label: 'ผู้คน', badge: patients.length },
+                { id: 'GRADES', label: 'คะแนน', badge: null },
+              ] as const
+            ).map((tab) => {
+              const active = classroomTab === tab.id;
+              return (
                 <button
+                  key={tab.id}
                   type="button"
-                  onClick={() => void handleCopyLinkCode()}
-                  title={copiedCode ? 'คัดลอกแล้ว' : 'คัดลอกรหัสเชื่อมโยง EHR'}
-                  className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-extrabold text-slate-500 hover:bg-white hover:text-emerald-700 cursor-pointer transition-colors shrink-0"
-                >
-                  {copiedCode ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedCode && <span className="text-emerald-700">แล้ว</span>}
-                </button>
-              </div>
-
-              {/* Stacked 2-Mode Switcher Buttons */}
-              <div
-                data-testid="primary-clinical-mode-bar"
-                className="flex flex-col gap-2 pt-0.5"
-              >
-                <button
-                  type="button"
-                  data-testid="primary-mode-dashboard-btn"
-                  onClick={() => setPrimaryPanelMode('DASHBOARD')}
-                  className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-black transition-all cursor-pointer ${
-                    primaryPanelMode === 'DASHBOARD'
-                      ? 'bg-[#1A537E] text-white shadow-sm'
-                      : 'border border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`classroom-tab-${tab.id}`}
+                  onClick={() => setClassroomTab(tab.id)}
+                  className={`relative inline-flex items-center gap-1.5 px-3 sm:px-4 py-4 text-xs sm:text-sm font-black whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? activeClassroomTheme.accentText
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
-                  <BarChart3 className="h-4 w-4 shrink-0" />
-                  <span>ภาพรวมและกราฟสถิติ</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="primary-mode-assess-btn"
-                  onClick={() => setPrimaryPanelMode('ASSESS_AND_COURSE')}
-                  className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-black transition-all cursor-pointer ${
-                    primaryPanelMode === 'ASSESS_AND_COURSE'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/40'
-                  }`}
-                >
-                  <FileText className="h-4 w-4 shrink-0" />
-                  <span>คอร์ส &amp; บันทึกประเมิน (0-6)</span>
-                  {courseSummariesAll.length > 0 && (
+                  <span>{tab.label}</span>
+                  {tab.badge !== null && tab.badge > 0 && (
                     <span
-                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-black ${
-                        primaryPanelMode === 'ASSESS_AND_COURSE'
-                          ? 'bg-white/25 text-white'
-                          : 'bg-slate-100 text-slate-700'
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                        active
+                          ? 'bg-sky-50 text-[#1967D2] border border-sky-200'
+                          : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      [{courseSummariesAll.length} ท่า]
+                      {tab.badge}
                     </span>
                   )}
+                  {active && (
+                    <span
+                      className={`absolute bottom-0 left-2 right-2 h-[3.5px] rounded-t-full ${activeClassroomTheme.accentBg}`}
+                    />
+                  )}
                 </button>
-              </div>
-            </div>
-          )}
+              );
+            })}
+          </nav>
 
-          {/* Warm Clinical Verdict & Observation Card */}
-          <div
-            data-testid="unified-progress-verdict-card"
-            className={`shrink-0 rounded-3xl border-2 p-3.5 shadow-2xs space-y-2.5 ${
-              unifiedSummary.overall.verdict.tone === 'emerald'
-                ? 'border-emerald-200/90 bg-gradient-to-br from-[#ECFDF5] via-[#E6F9F0] to-[#DCFCE7]/70'
-                : unifiedSummary.overall.verdict.tone === 'amber'
-                  ? 'border-amber-200/90 bg-gradient-to-br from-[#FFF9EB] via-[#FEF3D5] to-[#FDECC4]/80'
-                  : 'border-sky-200/90 bg-gradient-to-br from-[#F0F9FF] via-[#E0F2FE]/70 to-white'
-            }`}
-          >
-            <div className="flex items-center gap-1.5">
-              <span
-                data-testid="unified-verdict-badge"
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap ${verdictBadgeClasses(unifiedSummary.overall.verdict.tone)}`}
-              >
-                {unifiedSummary.overall.verdict.code === 'IMPROVED' ? (
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                ) : unifiedSummary.overall.verdict.code === 'TRY_HARDER' ? (
-                  <ArrowDownRight className="h-3.5 w-3.5 shrink-0" />
-                ) : unifiedSummary.overall.verdict.code === 'STABLE' ? (
-                  <Minus className="h-3.5 w-3.5 shrink-0" />
-                ) : (
-                  <Award className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span>{unifiedSummary.overall.verdict.badgeTh}</span>
-              </span>
-            </div>
-
-            <div className="space-y-0.5">
-              <div className="text-xs font-extrabold text-slate-700">ข้อสังเกตทางคลินิก:</div>
-              <h3
-                data-testid="unified-verdict-headline"
-                className="text-xs sm:text-[13px] font-black text-slate-900 leading-snug"
-              >
-                {unifiedSummary.overall.verdict.headlineTh}
-              </h3>
-              <span className="sr-only">
-                {unifiedSummary.overall.verdict.detailTh} {unifiedSummary.overall.verdict.adviceTh}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5 pt-0.5">
-              <button
-                type="button"
-                data-testid="verdict-domain-rehab"
-                onClick={() => {
-                  setPrimaryPanelMode('DASHBOARD');
-                  setActiveWorkspaceTab('ROM');
-                }}
-                className="rounded-xl border border-white/80 bg-white/90 hover:bg-white px-2 py-1.5 text-center cursor-pointer transition-colors shadow-2xs"
-              >
-                <div className="text-[10px] font-bold text-slate-500">กายภาพ:</div>
-                <div className="text-xs font-black text-slate-900 tabular-nums">
-                  {unifiedSummary.rehab.totalVisits} ครั้ง
-                </div>
-              </button>
-              <button
-                type="button"
-                data-testid="verdict-domain-minigame"
-                onClick={() => {
-                  setPrimaryPanelMode('DASHBOARD');
-                  setActiveWorkspaceTab('MINIGAME');
-                }}
-                className="rounded-xl border border-white/80 bg-white/90 hover:bg-white px-2 py-1.5 text-center cursor-pointer transition-colors shadow-2xs"
-              >
-                <div className="text-[10px] font-bold text-slate-500">มินิเกม:</div>
-                <div className="text-xs font-black text-slate-900 tabular-nums">
-                  {unifiedSummary.minigame.totalRounds} รอบ
-                </div>
-              </button>
-              <div
-                data-testid="unified-combined-score-pct"
-                className={`rounded-xl border px-2 py-1.5 text-center shadow-2xs ${
-                  unifiedSummary.overall.verdict.tone === 'amber'
-                    ? 'border-amber-300 bg-amber-200/80 text-amber-950'
-                    : 'border-emerald-300 bg-emerald-100/90 text-emerald-950'
-                }`}
-              >
-                <div className="text-[10px] font-bold opacity-80">รวม:</div>
-                <div className="text-xs font-black tabular-nums">
-                  {unifiedSummary.overall.combinedScorePct !== null
-                    ? `${unifiedSummary.overall.combinedScorePct.toFixed(1)}%`
-                    : '-'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Latest Rehab History Compact Card */}
-          <div
-            data-testid="clinical-latest-history-card"
-            className="shrink-0 rounded-3xl border border-slate-200/90 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,76,129,0.04)] space-y-2"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs sm:text-sm font-black text-slate-900">ประวัติการฟื้นฟูล่าสุด</h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setPrimaryPanelMode('DASHBOARD');
-                  setActiveWorkspaceTab('TIMELINE');
-                }}
-                className="text-[11px] font-extrabold text-[#0F4C81] hover:underline cursor-pointer"
-              >
-                ดูทั้งหมด
-              </button>
-            </div>
-            {latestHistoryEntry ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setPrimaryPanelMode('DASHBOARD');
-                  setActiveWorkspaceTab('TIMELINE');
-                }}
-                className="w-full text-left rounded-2xl border border-slate-100 bg-slate-50/80 hover:bg-slate-100/70 p-2.5 space-y-1 cursor-pointer transition-colors"
-              >
-                <div className="text-[11px] font-extrabold text-slate-500">บันทึกล่าสุด</div>
-                <div className="text-xs font-black text-slate-900 leading-snug line-clamp-2">
-                  {formatThaiShortDate(latestHistoryEntry.timestampIso)} •{' '}
-                  {formatFriendlyExerciseLabel(latestHistoryEntry.titleTh)}
-                </div>
-                <div className="text-[11px] font-bold text-emerald-700 truncate">
-                  {latestHistoryEntry.primaryMetricLabel}
-                  {latestHistoryEntry.secondaryMetricLabel ? ` • ${latestHistoryEntry.secondaryMetricLabel}` : ''}
-                </div>
-              </button>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-3 text-xs font-semibold text-slate-400 text-center">
-                ยังไม่มีประวัติการฟื้นฟู
-              </div>
-            )}
-          </div>
-        </aside>
-
-        {/* RIGHT MAIN COLUMN: Top Right Action Strip + 4 KPI Cards + Clean Tabs + Full Chart Arena */}
-        <div className="flex-1 min-h-0 h-full flex flex-col gap-3 min-w-0 overflow-hidden">
-          {/* Top-Right Clinical Action Toolbar */}
-          <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              data-testid="ehr-open-pdf-report-btn"
-              disabled={!selectedPatient}
-              onClick={() => setPdfReportModalOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 h-9 text-xs font-extrabold text-slate-800 shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
-              title="เปิดและพิมพ์ใบรายงานสรุปผลการฟื้นฟูระดับโรงพยาบาลพร้อม QR Code (PDF)"
-            >
-              <Printer className="h-3.5 w-3.5 text-slate-600 shrink-0" />
-              <span>พิมพ์ PDF</span>
-            </button>
+          {/* Right: Clinical Actions (Patient Summary, PDF, Sync, CSV, EHR) */}
+          <div className="flex items-center gap-1.5 py-1.5 shrink-0">
             <button
               type="button"
               data-testid="ehr-open-patient-summary-btn"
               disabled={!selectedPatient}
               onClick={() => setPatientSummaryModalOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#1A8A6A] hover:bg-[#147056] px-3.5 h-9 text-xs font-extrabold text-white shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#1A8A6A] hover:bg-[#147056] px-3 h-8.5 text-xs font-extrabold text-white shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" />
-              <span>สรุปผลคนไข้</span>
+              <span className="hidden sm:inline">สรุปผลคนไข้</span>
             </button>
-            <div className="inline-flex items-center rounded-xl border border-slate-200/90 bg-white p-0.5 gap-0.5 shadow-2xs">
+            <button
+              type="button"
+              data-testid="ehr-open-pdf-report-btn"
+              disabled={!selectedPatient}
+              onClick={() => setPdfReportModalOpen(true)}
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 h-8.5 text-xs font-extrabold text-slate-800 shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
+              title="เปิดและพิมพ์ใบรายงานสรุปผลการฟื้นฟูระดับโรงพยาบาลพร้อม QR Code (PDF)"
+            >
+              <Printer className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+              <span>พิมพ์ PDF</span>
+            </button>
+            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50/70 p-0.5 gap-0.5">
               <button
                 type="button"
                 disabled={!selectedPatient || syncingCrossFacility}
                 onClick={() => {
+                  if (!selectedPatient) return;
                   void loadPatientHistory(selectedPatient, true);
                   void loadPatientCourseContext(selectedPatient);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-[#0F4C81] disabled:opacity-50 cursor-pointer transition-all"
+                title="ซิงก์ข้อมูลล่าสุด"
+                className="inline-flex items-center gap-1 rounded-lg px-2 h-7.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-[#1967D2] disabled:opacity-50 cursor-pointer transition-all"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncingCrossFacility ? 'animate-spin' : ''}`} />
-                <span>ซิงก์</span>
+                <span className="hidden xl:inline">ซิงก์</span>
               </button>
               <button
                 type="button"
                 disabled={!selectedPatient || summary.totalVisits === 0}
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-emerald-700 disabled:opacity-45 cursor-pointer transition-all"
+                title="ส่งออก CSV"
+                className="inline-flex items-center gap-1 rounded-lg px-2 h-7.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-emerald-700 disabled:opacity-45 cursor-pointer transition-all"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>CSV</span>
+                <span className="hidden xl:inline">CSV</span>
               </button>
               {selectedPatient && onOpenUniversalEhrModal && (
                 <button
                   type="button"
                   onClick={() => onOpenUniversalEhrModal(selectedPatient)}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 h-8 text-xs font-bold text-slate-700 hover:bg-slate-50 hover:text-indigo-700 cursor-pointer transition-all"
+                  title="เชื่อมโยง EHR ข้ามโรงพยาบาล"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 h-7.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-indigo-700 cursor-pointer transition-all"
                 >
                   <Link2 className="h-3.5 w-3.5" />
-                  <span>EHR</span>
+                  <span className="hidden xl:inline">EHR</span>
                 </button>
               )}
             </div>
           </div>
+        </div>
+      </header>
 
-          {/* Main Workspace Container (Mode 1 Dashboard vs Mode 2 Course & Assessment Form) */}
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* MODE 2: Full-Width Course Quests (Left 6 Cols) + Spacious 0-6 Assessment Form (Right 6 Cols) */}
-        <div
-          hidden={primaryPanelMode !== 'ASSESS_AND_COURSE'}
-          className={
-            primaryPanelMode === 'ASSESS_AND_COURSE'
-              ? 'flex-1 min-h-0 grid grid-cols-1 gap-3 lg:grid-cols-12 overflow-hidden animate-view-enter'
-              : 'hidden'
-          }
-        >
+      {/* =====================================================================
+          CLASSROOM TAB 1: สตรีม (STREAM) — Authentic Google Classroom Feed
+         ===================================================================== */}
+      <section
+        role="tabpanel"
+        data-testid="classroom-panel-STREAM"
+        hidden={classroomTab !== 'STREAM'}
+        className={
+          classroomTab === 'STREAM'
+            ? 'w-full max-w-5xl mx-auto flex flex-col gap-5 animate-view-enter'
+            : 'hidden'
+        }
+      >
+        {/* Google Classroom Hero Theme Banner Card */}
+        {selectedPatient && (
+          <div
+            data-testid="classroom-hero-banner"
+            className="rounded-2xl overflow-hidden border border-slate-200/80 bg-white shadow-[0_4px_20px_rgba(15,23,42,0.08)]"
+          >
+            <div
+              className={`relative bg-gradient-to-br ${activeClassroomTheme.gradientClass} px-5 sm:px-7 pt-5 pb-6 text-white overflow-hidden`}
+            >
+              {/* Subtle Google Classroom Geometric Background Illustration */}
+              <svg
+                className="pointer-events-none absolute right-0 top-0 h-full w-72 opacity-20"
+                viewBox="0 0 320 220"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="250" cy="40" r="95" fill="white" fillOpacity="0.24" />
+                <circle cx="290" cy="185" r="78" fill="white" fillOpacity="0.18" />
+                <path
+                  d="M110 220C140 135 215 95 320 110"
+                  stroke="white"
+                  strokeWidth="18"
+                  strokeLinecap="round"
+                  strokeOpacity="0.22"
+                />
+                <rect
+                  x="165"
+                  y="24"
+                  width="54"
+                  height="54"
+                  rx="14"
+                  transform="rotate(14 165 24)"
+                  stroke="white"
+                  strokeWidth="5"
+                  strokeOpacity="0.3"
+                />
+              </svg>
+
+              {/* Top Banner Row: Customize Theme Button */}
+              <div className="relative z-10 flex items-center justify-between gap-2 mb-5">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 px-3 py-1 text-[11px] font-extrabold text-white">
+                  <GraduationCap className="h-3.5 w-3.5" />
+                  <span>
+                    {courseAutoBundle?.courseTitle || 'ห้องเรียนกายภาพบำบัดและฝึกสมองเฉพาะบุคคล'}
+                  </span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="classroom-customize-theme-btn"
+                    onClick={handleCycleClassroomTheme}
+                    className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-800 hover:bg-slate-50 px-3 py-1.5 text-xs font-extrabold shadow-xs cursor-pointer transition-all"
+                  >
+                    <Palette className="h-3.5 w-3.5 text-[#1967D2]" />
+                    <span>ปรับแต่ง</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="แสดงรายละเอียดชั้นเรียน"
+                    onClick={() => setShowBannerClassInfo((v) => !v)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+                  >
+                    <Info className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Bottom Banner Row: Patient Class Title + Mascot & Score Glass Card */}
+              <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div className="space-y-1.5 min-w-0">
+                  <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight truncate">
+                    {selectedPatient.fullName}
+                  </h1>
+                  <p className="text-xs sm:text-sm font-bold text-white/90">
+                    {selectedPatient.hn} • อายุ {selectedPatient.age} ปี •{' '}
+                    {selectedPatient.gender || 'ไม่ระบุ'} •{' '}
+                    {formatFriendlyDiagnosis(selectedPatient.diagnosis)}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {selectedPatient.affectedSide && selectedPatient.affectedSide !== 'NONE' && (
+                      <span className="rounded-lg bg-white/20 backdrop-blur-xs px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                        เน้นฝึก
+                        {selectedPatient.affectedSide === 'LEFT'
+                          ? 'ข้างซ้าย'
+                          : selectedPatient.affectedSide === 'RIGHT'
+                            ? 'ข้างขวา'
+                            : 'ทั้ง 2 ข้าง'}
+                      </span>
+                    )}
+                    <span className="rounded-lg bg-white/20 backdrop-blur-xs px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                      กำลังกล้ามเนื้อ {summary.latestScore !== null ? `${summary.latestScore}/6` : '-'}
+                    </span>
+                    <span className="rounded-lg bg-white/20 backdrop-blur-xs px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                      Rank {classroomRankTier.grade}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right Glass Score Showcase + Mascot */}
+                <div className="flex items-center gap-3 self-start sm:self-end shrink-0">
+                  <div className="rounded-2xl bg-white/18 backdrop-blur-md border border-white/25 px-4 py-2.5 text-right">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-white/85">
+                      คะแนนเฉลี่ยห้องเรียน
+                    </div>
+                    <div className="text-2xl font-black text-white tabular-nums leading-tight">
+                      {classroomAvgScoreOutOf10 !== null
+                        ? `${classroomAvgScoreOutOf10.toFixed(1)} / 10`
+                        : `${classroomScorePctVal.toFixed(0)}%`}
+                    </div>
+                    <div className="text-[11px] font-bold text-white/90 tabular-nums">
+                      REHAB INDEX {classroomScorePctVal.toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="hidden sm:flex h-16 w-16 items-center justify-center rounded-2xl bg-white/90 p-1 shadow-sm">
+                    <DrTechCareMascot size="sm" pose="greeting" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Expandable Google Classroom Info Drawer */}
+            {showBannerClassInfo && (
+              <div className="border-t border-slate-100 bg-white px-6 py-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs animate-view-enter">
+                <div>
+                  <div className="font-bold text-slate-400">รหัสเชื่อมโยงเวชระเบียน (EHR)</div>
+                  <div className="font-mono font-black text-slate-800 mt-0.5">{universalLinkCode}</div>
+                </div>
+                <div>
+                  <div className="font-bold text-slate-400">การวินิจฉัย / แผนฟื้นฟู</div>
+                  <div className="font-bold text-slate-800 mt-0.5">
+                    {formatFriendlyDiagnosis(selectedPatient.diagnosis)}
+                  </div>
+                </div>
+                <div>
+                  <div className="font-bold text-slate-400">สถานพยาบาล / นักกายภาพผู้ดูแล</div>
+                  <div className="font-bold text-slate-800 mt-0.5">
+                    {facilityName} • {currentUser.fullName}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Authentic 2-Column Google Classroom Stream Body */}
+        <div className="grid grid-cols-1 md:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">
+          {/* LEFT COLUMN: Class Code, Upcoming Assignments, Clinical Verdict */}
+          <aside className="flex flex-col gap-4">
+            {/* 1. Google Classroom Class Code Card */}
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_4px_rgba(15,23,42,0.04)] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-slate-700">รหัสชั้นเรียน (EHR)</span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLinkCode()}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#1967D2] hover:bg-sky-50 cursor-pointer transition-colors"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      <span className="text-emerald-700">คัดลอกแล้ว</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>คัดลอก</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <div
+                className={`font-mono text-base font-black tracking-tight break-all ${activeClassroomTheme.accentText}`}
+              >
+                {universalLinkCode}
+              </div>
+              <p className="text-[11px] font-semibold text-slate-500">
+                ใช้เชื่อมต่อข้อมูลการฝึกจากตู้ Kiosk และส่งต่อโรงพยาบาลอื่น
+              </p>
+            </div>
+
+            {/* 2. Google Classroom "Upcoming / งานที่ครบกำหนด" Card */}
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_4px_rgba(15,23,42,0.04)] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-black text-slate-800">งานที่ครบกำหนด</h3>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-black text-emerald-700">
+                  {completedCourseExercisesCount}/{courseSummariesAll.length} ท่า
+                </span>
+              </div>
+
+              {courseSummariesAll.length > 0 ? (
+                <div className="space-y-2">
+                  {courseSummariesAll.slice(0, 3).map((item) => {
+                    const friendly = formatFriendlyExerciseLabel(
+                      item.definition.exerciseNameTh,
+                      item.definition.exerciseCode,
+                    );
+                    const done = Boolean(item.latestResult);
+                    return (
+                      <button
+                        key={item.definition.key}
+                        type="button"
+                        onClick={() =>
+                          handleOpenGradingForExercise(
+                            item.definition.exerciseCode,
+                            item.definition.targetSide,
+                            item.latestResult,
+                          )
+                        }
+                        className="w-full text-left rounded-lg border border-slate-100 bg-slate-50/70 hover:border-sky-200 hover:bg-sky-50/50 px-2.5 py-2 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-bold text-slate-800 truncate">{friendly}</span>
+                          {done ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <span className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                          {item.latestResult
+                            ? `ส่งแล้ว • ROM ${item.latestResult.effectiveRomDeg.toFixed(0)}° • ระดับ ${item.latestResult.calculatedScore0To6}/6`
+                            : `มอบหมายแล้ว • เป้า ${Math.round(item.definition.targetRomDeg)}°`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs font-medium text-slate-500">
+                  เยี่ยมมาก! ไม่มีงานกายภาพที่ค้างส่งในตอนนี้
+                </p>
+              )}
+
+              <div className="flex justify-end pt-1 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setClassroomTab('CLASSWORK')}
+                  className={`text-xs font-black hover:underline cursor-pointer ${activeClassroomTheme.accentText}`}
+                >
+                  ดูงานทั้งหมด
+                </button>
+              </div>
+            </div>
+
+            {/* 3. Clinical Progress Verdict Card (Preserved with all testids) */}
+            <div
+              data-testid="unified-progress-verdict-card"
+              className={`rounded-xl border p-4 shadow-[0_1px_4px_rgba(15,23,42,0.04)] space-y-2.5 ${
+                unifiedSummary.overall.verdict.tone === 'emerald'
+                  ? 'border-emerald-200 bg-gradient-to-br from-[#ECFDF5] via-white to-[#F0FDF9]'
+                  : unifiedSummary.overall.verdict.tone === 'amber'
+                    ? 'border-amber-200 bg-gradient-to-br from-[#FFFBEB] via-white to-[#FEF3C7]/40'
+                    : 'border-sky-200 bg-gradient-to-br from-[#F0F9FF] via-white to-slate-50/40'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  data-testid="unified-verdict-badge"
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap ${verdictBadgeClasses(unifiedSummary.overall.verdict.tone)}`}
+                >
+                  {unifiedSummary.overall.verdict.code === 'IMPROVED' ? (
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                  ) : unifiedSummary.overall.verdict.code === 'TRY_HARDER' ? (
+                    <ArrowDownRight className="h-3.5 w-3.5 shrink-0" />
+                  ) : unifiedSummary.overall.verdict.code === 'STABLE' ? (
+                    <Minus className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Award className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>{unifiedSummary.overall.verdict.badgeTh}</span>
+                </span>
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-extrabold text-slate-500">สรุปพัฒนาการคลินิก</div>
+                <h3
+                  data-testid="unified-verdict-headline"
+                  className="text-xs sm:text-[13px] font-black text-slate-900 leading-snug"
+                >
+                  {unifiedSummary.overall.verdict.headlineTh}
+                </h3>
+                <span className="sr-only">
+                  {unifiedSummary.overall.verdict.detailTh} {unifiedSummary.overall.verdict.adviceTh}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  data-testid="verdict-domain-rehab"
+                  onClick={() => {
+                    setClassroomTab('GRADES');
+                    setActiveWorkspaceTab('ROM');
+                  }}
+                  className="rounded-lg border border-slate-200/80 bg-white hover:border-sky-300 px-1.5 py-1.5 text-center cursor-pointer transition-colors"
+                >
+                  <div className="text-[10px] font-bold text-slate-500">กายภาพ</div>
+                  <div className="text-xs font-black text-slate-900 tabular-nums">
+                    {unifiedSummary.rehab.totalVisits} ครั้ง
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  data-testid="verdict-domain-minigame"
+                  onClick={() => {
+                    setClassroomTab('GRADES');
+                    setActiveWorkspaceTab('MINIGAME');
+                  }}
+                  className="rounded-lg border border-slate-200/80 bg-white hover:border-indigo-300 px-1.5 py-1.5 text-center cursor-pointer transition-colors"
+                >
+                  <div className="text-[10px] font-bold text-slate-500">มินิเกม</div>
+                  <div className="text-xs font-black text-slate-900 tabular-nums">
+                    {unifiedSummary.minigame.totalRounds} รอบ
+                  </div>
+                </button>
+                <div
+                  data-testid="unified-combined-score-pct"
+                  className={`rounded-lg border px-1.5 py-1.5 text-center ${
+                    unifiedSummary.overall.verdict.tone === 'amber'
+                      ? 'border-amber-300 bg-amber-100/80 text-amber-950'
+                      : 'border-emerald-300 bg-emerald-100/80 text-emerald-950'
+                  }`}
+                >
+                  <div className="text-[10px] font-bold opacity-80">รวม</div>
+                  <div className="text-xs font-black tabular-nums">
+                    {unifiedSummary.overall.combinedScorePct !== null
+                      ? `${unifiedSummary.overall.combinedScorePct.toFixed(1)}%`
+                      : '-'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* RIGHT COLUMN: Google Classroom Announcement Composer + Stream Posts + Kiosk Submissions */}
+          <div className="flex flex-col gap-4 min-w-0">
+            {/* 1. Interactive "ประกาศบางอย่างกับชั้นเรียนของคุณ..." Composer */}
+            <div
+              data-testid="classroom-stream-composer"
+              className="rounded-xl border border-slate-200 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.06)] overflow-hidden transition-all"
+            >
+              {!classroomComposerOpen ? (
+                <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                  <button
+                    type="button"
+                    onClick={() => setClassroomComposerOpen(true)}
+                    className="flex flex-1 items-center gap-3 text-left group cursor-pointer min-w-0"
+                  >
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-black text-white ${activeClassroomTheme.accentBg}`}
+                    >
+                      {(currentUser.fullName || 'น').trim().slice(0, 1)}
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-500 group-hover:text-slate-800 truncate">
+                      ประกาศข้อความ คำชม หรือสั่งการบ้านกายภาพถึง {selectedPatient?.fullName ?? 'ผู้ป่วย'}...
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClassroomDraftTag('การบ้านกายภาพ');
+                      setClassroomComposerOpen(true);
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 cursor-pointer"
+                  >
+                    <Megaphone className="h-3.5 w-3.5 text-[#1967D2]" />
+                    <span className="hidden sm:inline">ประกาศ</span>
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handlePublishClassroomPost} className="p-4 space-y-3 animate-view-enter">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-700">
+                      ประกาศถึงห้องเรียนของ {selectedPatient?.fullName}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          'คำชม/กำลังใจ',
+                          'การบ้านกายภาพ',
+                          'ข้อควรระวัง',
+                          'บันทึกส่งต่อ PT',
+                        ] as ClassroomPostTag[]
+                      ).map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setClassroomDraftTag(tag)}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
+                            classroomDraftTag === tag
+                              ? `${activeClassroomTheme.accentBg} text-white`
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={3}
+                    value={classroomDraftText}
+                    onChange={(e) => setClassroomDraftText(e.target.value)}
+                    placeholder="พิมพ์คำชม การบ้านท่ากายภาพ หรือบันทึกส่งต่อทีมแพทย์ที่นี่..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#1967D2] p-3 text-xs sm:text-sm font-medium text-slate-800 focus:outline-none"
+                  />
+
+                  {/* One-click Clinical Quick Chips */}
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold text-slate-400">ข้อความด่วนสำหรับนักกายภาพ:</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CLASSROOM_QUICK_CHIPS.map((chip) => (
+                        <button
+                          key={chip.tag}
+                          type="button"
+                          onClick={() => {
+                            setClassroomDraftTag(chip.tag);
+                            setClassroomDraftText(chip.text);
+                          }}
+                          className="rounded-lg border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 cursor-pointer transition-colors"
+                        >
+                          + {chip.tag}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClassroomComposerOpen(false);
+                        setClassroomDraftText('');
+                      }}
+                      className="rounded-lg px-3.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!classroomDraftText.trim()}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-black text-white shadow-xs disabled:opacity-45 cursor-pointer ${activeClassroomTheme.accentBg}`}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>โพสต์</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+
+            {/* 2. Posted & Pinned Clinician Announcements */}
+            {sortedClassroomPosts.map((post) => (
+              <article
+                key={post.id}
+                className={`rounded-xl border bg-white shadow-[0_1px_4px_rgba(15,23,42,0.05)] overflow-hidden card-hover-lift animate-card-enter ${
+                  post.pinned ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'
+                }`}
+              >
+                <div className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-black text-white ${activeClassroomTheme.accentBg}`}
+                      >
+                        {post.authorName.trim().slice(0, 1) || 'น'}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-black text-slate-900 truncate">
+                            {post.authorName}
+                          </span>
+                          <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10.5px] font-extrabold text-[#1967D2]">
+                            {post.tag}
+                          </span>
+                          {post.pinned && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-800">
+                              <Pin className="h-2.5 w-2.5" />
+                              ปักหมุด
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {post.authorRoleTh} • {formatThaiClinicalDate(post.createdAtIso)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePinClassroomPost(post.id)}
+                        title={post.pinned ? 'เลิกปักหมุด' : 'ปักหมุดไว้บนสุด'}
+                        className={`rounded-lg p-1.5 cursor-pointer transition-colors ${
+                          post.pinned
+                            ? 'bg-amber-50 text-amber-700'
+                            : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                        }`}
+                      >
+                        <Pin className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteClassroomPost(post.id)}
+                        title="ลบประกาศ"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="text-sm font-medium text-slate-800 whitespace-pre-wrap leading-relaxed">
+                    {post.text}
+                  </p>
+                </div>
+
+                {/* Google Classroom Class Comments Section */}
+                <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-3 space-y-2.5">
+                  {post.comments.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-slate-500">
+                        <MessageSquare className="h-3.5 w-3.5" />
+                        <span>ความคิดเห็นในชั้นเรียน {post.comments.length} รายการ</span>
+                      </div>
+                      {post.comments.map((cmt) => (
+                        <div key={cmt.id} className="flex items-start gap-2.5 text-xs">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-700 text-[10px] font-black text-white">
+                            {cmt.authorName.trim().slice(0, 1) || 'น'}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <span className="font-black text-slate-900 mr-1.5">{cmt.authorName}</span>
+                            <span className="text-[10.5px] font-semibold text-slate-400">
+                              {formatThaiShortDate(cmt.createdAtIso)}
+                            </span>
+                            <p className="text-slate-700 font-medium mt-0.5">{cmt.text}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-black text-slate-700">
+                      {(currentUser.fullName || 'น').trim().slice(0, 1)}
+                    </span>
+                    <input
+                      type="text"
+                      value={commentDraftByPostId[post.id] ?? ''}
+                      onChange={(e) =>
+                        setCommentDraftByPostId((prev) => ({ ...prev, [post.id]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddClassroomComment(post.id);
+                        }
+                      }}
+                      placeholder="เพิ่มความคิดเห็นในชั้นเรียน..."
+                      className="h-8.5 flex-1 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#1967D2] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!(commentDraftByPostId[post.id] ?? '').trim()}
+                      onClick={() => handleAddClassroomComment(post.id)}
+                      aria-label="ส่งความคิดเห็น"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#1967D2] hover:bg-sky-50 disabled:opacity-35 cursor-pointer"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+
+            {/* 3. Live Kiosk Rehab Submissions & Minigame Quizzes (Google Classroom Feed Cards) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className="text-xs font-extrabold text-slate-500">
+                  กิจกรรมส่งงานและแบบทดสอบล่าสุด ({filteredUnifiedTimeline.length} รายการ)
+                </span>
+                {streamActivityTotalPages > 1 && (
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5">
+                    <button
+                      type="button"
+                      aria-label="สตรีมหน้าก่อนหน้า"
+                      onClick={() =>
+                        setStreamActivityPage(
+                          (p) => (p - 1 + streamActivityTotalPages) % streamActivityTotalPages,
+                        )
+                      }
+                      className="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="px-1.5 text-[11px] font-black text-slate-700 tabular-nums">
+                      {safeStreamActivityPage + 1}/{streamActivityTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="สตรีมหน้าถัดไป"
+                      onClick={() =>
+                        setStreamActivityPage((p) => (p + 1) % streamActivityTotalPages)
+                      }
+                      className="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {visibleStreamActivities.length > 0 ? (
+                visibleStreamActivities.map((item) => {
+                  const isMinigameItem = item.kind === 'minigame';
+                  const friendlyTitle = formatFriendlyExerciseLabel(
+                    item.titleTh,
+                    item.physioRecord?.exercise_code,
+                  );
+                  return (
+                    <div
+                      key={`stream-${item.id}`}
+                      className="rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] hover:border-sky-300 hover:shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-2xs ${
+                            isMinigameItem ? 'bg-indigo-600' : activeClassroomTheme.accentBg
+                          }`}
+                        >
+                          {isMinigameItem ? (
+                            <Gamepad2 className="h-4.5 w-4.5" />
+                          ) : (
+                            <ClipboardList className="h-4.5 w-4.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
+                            {isMinigameItem ? 'ส่งแบบทดสอบมินิเกม: ' : 'ส่งงานกายภาพ: '}
+                            <span className={activeClassroomTheme.accentText}>{friendlyTitle}</span>
+                          </div>
+                          <div className="text-[11px] font-semibold text-slate-500">
+                            {item.dateFullTh} • {item.facilityName}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-800">
+                              {item.primaryMetricLabel}
+                            </span>
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[11px] font-black text-white ${
+                                isMinigameItem ? 'bg-indigo-600' : 'bg-emerald-600'
+                              }`}
+                            >
+                              {item.secondaryMetricLabel}
+                            </span>
+                            {item.deltaLabel && (
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[10.5px] font-black ${
+                                  item.deltaPositive
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                }`}
+                              >
+                                {item.deltaLabel}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                        {!isMinigameItem && item.physioRecord && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenGradingForExercise(
+                                item.physioRecord!.exercise_code,
+                                item.physioRecord!.target_side,
+                              )
+                            }
+                            className="rounded-lg border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 cursor-pointer"
+                          >
+                            ตรวจงาน
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClassroomTab('GRADES');
+                            setActiveWorkspaceTab(isMinigameItem ? 'MINIGAME' : 'STOCK');
+                          }}
+                          className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold text-white cursor-pointer ${
+                            isMinigameItem ? 'bg-indigo-600 hover:bg-indigo-700' : activeClassroomTheme.accentBg
+                          }`}
+                        >
+                          ดูกราฟ
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-8 text-center space-y-2">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sky-50 text-[#1967D2]">
+                    <BookOpen className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-sm font-black text-slate-800">
+                    ห้องเรียนฟื้นฟูพร้อมใช้งานแล้ว
+                  </h3>
+                  <p className="text-xs font-medium text-slate-500 max-w-md mx-auto">
+                    เมื่อผู้ป่วยฝึกกายภาพหรือเล่นมินิเกมที่ตู้ Kiosk หรือเมื่อนักกายภาพบันทึกประเมิน 0-6
+                    รายการส่งงานจะปรากฏในสตรีมนี้โดยอัตโนมัติ
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setClassroomTab('CLASSWORK')}
+                    className={`mt-1 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-black text-white shadow-xs cursor-pointer ${activeClassroomTheme.accentBg}`}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>ไปที่งานของชั้นเรียนเพื่อบันทึกประเมิน</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          CLASSROOM TAB 2: งานของชั้นเรียน (CLASSWORK) — Assignments, Quizzes & 0-6 Grading
+         ===================================================================== */}
+      <section
+        role="tabpanel"
+        data-testid="classroom-panel-CLASSWORK"
+        hidden={classroomTab !== 'CLASSWORK'}
+        className={
+          classroomTab === 'CLASSWORK'
+            ? 'w-full max-w-5xl mx-auto flex flex-col gap-6 animate-view-enter'
+            : 'hidden'
+        }
+      >
+        {/* Signature Google Classroom "+ สร้าง" Pill Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="classroom-create-assessment-btn"
+              onClick={() => {
+                assessmentFormSectionRef.current?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start',
+                });
+              }}
+              className={`btn-tactile inline-flex items-center gap-2 rounded-full px-5 h-11 text-sm font-black text-white shadow-md hover:brightness-105 cursor-pointer ${activeClassroomTheme.accentBg}`}
+            >
+              <Plus className="h-4.5 w-4.5" />
+              <span>สร้างงาน / บันทึกประเมิน (0-6)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLiveMeasureModalOpen(true)}
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white hover:bg-sky-50 hover:border-sky-300 px-4 h-10 text-xs font-extrabold text-slate-800 shadow-2xs cursor-pointer"
+            >
+              <Camera className="h-4 w-4 text-[#1967D2]" />
+              <span>วัดองศา ROM สด (กล้อง AI)</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs font-extrabold text-slate-600">
+            <span className="rounded-full bg-white border border-slate-200 px-3 py-1">
+              ท่าในคอร์ส {courseSummariesAll.length} ท่า
+            </span>
+            <span className="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-emerald-700">
+              ส่งงานแล้ว {completedCourseExercisesCount} ท่า
+            </span>
+          </div>
+        </div>
+
+        {/* TOPIC 1: งานกายภาพบำบัดตามคอร์ส (Expandable Google Classroom Assignment List) */}
+        <div className="space-y-3">
+          <div className={`flex items-center justify-between border-b-2 pb-2 ${activeClassroomTheme.accentBorder}`}>
+            <h2 className={`text-lg sm:text-xl font-black ${activeClassroomTheme.accentText}`}>
+              งานกายภาพบำบัดตามคอร์ส
+            </h2>
+            <span className="text-xs font-bold text-slate-500">
+              {courseAutoBundle?.courseTitle || 'คอร์สฟื้นฟูมาตรฐาน'}
+            </span>
+          </div>
+
+          {courseSummariesAll.length > 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-2xs overflow-hidden">
+              {courseSummariesAll.map((item) => {
+                const latest = item.latestResult;
+                const friendlyName = formatFriendlyExerciseLabel(
+                  item.definition.exerciseNameTh,
+                  item.definition.exerciseCode,
+                );
+                const isExpanded = expandedClassworkKey === item.definition.key;
+                const romPct = latest
+                  ? Math.min(100, Math.round((latest.effectiveRomDeg / Math.max(1, latest.targetRomDeg)) * 100))
+                  : 0;
+                return (
+                  <div key={`cw-${item.definition.key}`} className="transition-colors">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedClassworkKey(isExpanded ? null : item.definition.key)
+                      }
+                      className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-slate-50 cursor-pointer ${
+                        isExpanded ? 'bg-sky-50/40' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${
+                            latest ? activeClassroomTheme.accentBg : 'bg-slate-400'
+                          }`}
+                        >
+                          <ClipboardList className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-black text-slate-900 truncate">
+                              {friendlyName}
+                            </span>
+                            <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10.5px] font-extrabold text-[#0F4C81]">
+                              ข้าง{formatSideTh(item.definition.targetSide)}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                            เป้าหมาย {Math.round(item.definition.targetRomDeg)}° •{' '}
+                            {item.definition.targetReps} ครั้ง × {item.definition.targetSets} เซต
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        {latest ? (
+                          <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-xs font-black text-emerald-700">
+                            ตรวจแล้ว • ระดับ {latest.calculatedScore0To6}/6
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-500">
+                            มอบหมายแล้ว
+                          </span>
+                        )}
+                        {isExpanded ? (
+                          <ChevronUp className="h-4 w-4 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 text-slate-400" />
+                        )}
+                      </div>
+                    </button>
+
+                    {/* Expanded Google Classroom Assignment Drawer */}
+                    {isExpanded && (
+                      <div className="border-t border-slate-100 bg-white px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 animate-view-enter">
+                        <div className="flex-1 space-y-2 min-w-0">
+                          <div className="text-xs font-bold text-slate-500">
+                            {latest
+                              ? `ส่งงานล่าสุดเมื่อ ${formatThaiClinicalDate(latest.assessedAt)} • ${latest.facilityName}`
+                              : 'ยังไม่มีประวัติส่งงานท่านี้จากตู้ Kiosk — สามารถประเมินด้วยมือหรือกล้อง AI ได้ทันที'}
+                          </div>
+                          {latest && (
+                            <div className="space-y-1.5 max-w-md">
+                              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400"
+                                  style={{ width: `${romPct}%` }}
+                                />
+                              </div>
+                              <p className="text-xs font-semibold text-slate-700">
+                                {latest.breakdownSummaryTh}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-4 shrink-0 border-t md:border-t-0 md:border-l border-slate-100 pt-3 md:pt-0 md:pl-5">
+                          <div className="text-center">
+                            <div className="text-xl font-black text-slate-900 tabular-nums">
+                              {item.completedSessionsCount}
+                            </div>
+                            <div className="text-[11px] font-bold text-slate-500">ส่งแล้ว (ครั้ง)</div>
+                          </div>
+                          <div className="text-center">
+                            <div className="text-xl font-black text-emerald-700 tabular-nums">
+                              {item.bestRomDeg !== null ? `${item.bestRomDeg.toFixed(0)}°` : '-'}
+                            </div>
+                            <div className="text-[11px] font-bold text-slate-500">ROM สูงสุด</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenGradingForExercise(
+                                item.definition.exerciseCode,
+                                item.definition.targetSide,
+                                latest,
+                              )
+                            }
+                            className={`rounded-xl px-3.5 py-2 text-xs font-black text-white shadow-xs cursor-pointer ${activeClassroomTheme.accentBg}`}
+                          >
+                            ตรวจให้คะแนนท่านี้
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs font-semibold text-slate-500">
+              ยังไม่มีท่ากายภาพในคอร์สเฉพาะบุคคลสำหรับผู้ป่วยรายนี้ — สามารถเลือกท่าและบันทึกประเมิน 0-6 ด้านล่างได้ทันที
+            </div>
+          )}
+        </div>
+
+        {/* TOPIC 2: แบบทดสอบมินิเกมฝึกสมอง (Google Classroom Quiz Topic) */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between border-b-2 border-indigo-600 pb-2">
+            <h2 className="text-lg sm:text-xl font-black text-indigo-700">
+              แบบทดสอบมินิเกมฝึกสมอง
+            </h2>
+            <span className="text-xs font-bold text-slate-500">
+              รวม {unifiedSummary.minigame.totalRounds} รอบ
+            </span>
+          </div>
+
+          {unifiedSummary.minigame.sessions.length > 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-2xs overflow-hidden">
+              {unifiedSummary.minigame.sessions
+                .slice()
+                .reverse()
+                .slice(0, 5)
+                .map((mg) => (
+                  <div
+                    key={`cw-mg-${mg.id}`}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-indigo-50/30 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white">
+                        <Gamepad2 className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-black text-slate-900 truncate">
+                          รอบที่ {mg.roundNumber} • {mg.titleTh}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {mg.dateFullTh} • {mg.facilityName}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-1 text-xs font-black text-indigo-800 tabular-nums">
+                        {mg.correct}/{mg.total} ข้อ ({mg.accuracyPct}%)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClassroomTab('GRADES');
+                          setActiveWorkspaceTab('MINIGAME');
+                        }}
+                        className="rounded-lg border border-indigo-200 bg-white hover:bg-indigo-50 px-2.5 py-1 text-xs font-extrabold text-indigo-700 cursor-pointer"
+                      >
+                        ดูวิเคราะห์
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-indigo-200 bg-white p-5 text-center text-xs font-semibold text-slate-500">
+              ยังไม่มีประวัติทำแบบทดสอบมินิเกมฝึกสมองสำหรับผู้ป่วยรายนี้
+            </div>
+          )}
+        </div>
+
+        {/* TOPIC 3: ห้องตรวจให้คะแนน & คอร์สอัตโนมัติ (Course Auto-Scoring + Mahidol 0-6 Grading Form) */}
+        <div ref={assessmentFormSectionRef} className="space-y-3">
+          <div className="flex items-center justify-between border-b-2 border-emerald-600 pb-2">
+            <h2 className="text-lg sm:text-xl font-black text-emerald-700">
+              ห้องตรวจให้คะแนน &amp; บันทึกประเมิน (0-6)
+            </h2>
+            <span className="text-xs font-bold text-slate-500">Mahidol 0-6 + AI Auto-Sync</span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
           {/* Assigned Course & Automatic 0-6 Scoring Quest Card */}
           <div
             data-testid="assigned-course-auto-score-card"
-            className="lg:col-span-6 h-full min-h-0 flex flex-col overflow-hidden rounded-2xl border-2 border-emerald-200/90 bg-gradient-to-br from-white via-[#F0FDF9] to-[#EFF6FF] p-3.5 shadow-sm gap-2.5 animate-view-enter"
+            className="lg:col-span-6 flex flex-col rounded-2xl border-2 border-emerald-200/90 bg-gradient-to-br from-white via-[#F0FDF9] to-[#EFF6FF] p-4 shadow-sm gap-3 animate-view-enter"
           >
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 pb-2">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -2141,10 +3237,10 @@ export function PatientClinicalRecordPanel({
             )}
           </div>
 
-          {/* Spacious Large-Font 0-6 Assessment Form (Right 6 Cols of Mode 2) */}
+          {/* Spacious Large-Font 0-6 Assessment Form (Right 6 Cols of Topic 3) */}
           <form
             onSubmit={(e) => void handleSubmitAssessment(e)}
-            className="lg:col-span-6 h-full min-h-0 flex flex-col justify-between rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm gap-3 overflow-y-auto"
+            className="lg:col-span-6 flex flex-col justify-between rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm gap-3"
           >
             <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
@@ -2424,136 +3520,507 @@ export function PatientClinicalRecordPanel({
               {saving ? 'กำลังบันทึก...' : 'บันทึกผลประเมิน (0-6)'}
             </button>
           </form>
+          </div>
         </div>
+      </section>
 
-        {/* MODE 1 (DEFAULT): Clean 4-KPI + Underline Tabs + Chart Workspace */}
-        <div
-          hidden={primaryPanelMode !== 'DASHBOARD'}
-          className={
-            primaryPanelMode === 'DASHBOARD'
-              ? 'flex-1 min-h-0 flex flex-col gap-3 min-w-0 overflow-hidden animate-view-enter'
-              : 'hidden'
-          }
-        >
-          {/* 4 Spacious Executive Medical KPI Cards (Matching Clean Clinical Redesign) */}
-          <div className="shrink-0 grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {(() => {
-              const scorePctVal = rehabStockIndex.latestPoint
-                ? rehabStockIndex.latestPoint.smartTotalPct
-                : summary.latestTargetAchievementPct !== null
-                  ? Math.min(100, summary.latestTargetAchievementPct)
-                  : 0;
-              const rankTier = resolveClinicalRankTier(scorePctVal);
-              return (
-                <button
-                  type="button"
-                  onClick={() => setActiveWorkspaceTab('STOCK')}
-                  className={`text-left rounded-3xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_10px_rgba(15,76,129,0.04)] transition-all cursor-pointer ${
-                    activeWorkspaceTab === 'STOCK'
-                      ? 'border-emerald-300 ring-2 ring-emerald-500/15'
-                      : 'border-slate-200/85 hover:border-emerald-300 hover:shadow-xs'
-                  }`}
-                >
-                  <span className="text-xs font-extrabold text-slate-600 truncate">คะแนนฟื้นฟูรวม</span>
-                  <div className="text-3xl sm:text-[34px] font-black text-[#17725B] tabular-nums leading-none">
-                    {scorePctVal.toFixed(1)}%
-                  </div>
-                  <div className="text-xs font-bold text-slate-600 tabular-nums truncate">
-                    {rehabStockIndex.latestPoint
-                      ? `${rehabStockIndex.latestPoint.smartEarnedScore}/${rehabStockIndex.maxTotalScore}`
-                      : `${rehabStockIndex.totalPrescribedExercises} ท่า`}{' '}
-                    • Rank {rankTier.grade}
-                  </div>
-                </button>
-              );
-            })()}
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveWorkspaceTab('ROM');
-                setChartViewMode('SESSIONS');
-              }}
-              className={`text-left rounded-3xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_10px_rgba(15,76,129,0.04)] transition-all cursor-pointer ${
-                activeWorkspaceTab === 'ROM'
-                  ? 'border-sky-300 ring-2 ring-sky-500/15'
-                  : 'border-slate-200/85 hover:border-sky-300 hover:shadow-xs'
-              }`}
-            >
-              <span className="text-xs font-extrabold text-slate-600 truncate">องศาเทียบเป้า (ROM)</span>
-              <div className="text-3xl sm:text-[34px] font-black text-[#184B73] tabular-nums leading-none">
-                {summary.latestTargetAchievementPct !== null
-                  ? `${summary.latestTargetAchievementPct.toFixed(0)}%`
-                  : '-'}
-              </div>
-              <div className="text-xs font-bold text-slate-600 tabular-nums">
-                {summary.latestRom !== null ? `ROM ${summary.latestRom.toFixed(0)}°` : 'รอวัดองศา'}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveWorkspaceTab('MONTHLY')}
-              className={`text-left rounded-3xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_10px_rgba(15,76,129,0.04)] transition-all cursor-pointer ${
-                activeWorkspaceTab === 'MONTHLY'
-                  ? 'border-teal-300 ring-2 ring-teal-500/15'
-                  : 'border-slate-200/85 hover:border-teal-300 hover:shadow-xs'
-              }`}
-            >
-              <span className="text-xs font-extrabold text-slate-600 truncate">กำลังกล้ามเนื้อ (0-6)</span>
-              <div className="text-3xl sm:text-[34px] font-black text-slate-900 tabular-nums leading-none">
-                {summary.latestScore !== null ? `${summary.latestScore} / 6` : '-'}
-              </div>
-              <div className="grid grid-cols-6 gap-1.5 pt-0.5">
-                {[1, 2, 3, 4, 5, 6].map((lvl) => (
-                  <span
-                    key={lvl}
-                    className={`h-2.5 rounded-md transition-colors ${
-                      (summary.latestScore ?? 0) >= lvl ? 'bg-[#48B89F]' : 'bg-slate-100'
-                    }`}
-                  />
-                ))}
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveWorkspaceTab(unifiedSummary.minigame.totalRounds > 0 ? 'MINIGAME' : 'TIMELINE')}
-              className={`text-left rounded-3xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_10px_rgba(15,76,129,0.04)] transition-all cursor-pointer ${
-                activeWorkspaceTab === 'MINIGAME' || activeWorkspaceTab === 'TIMELINE'
-                  ? 'border-violet-300 ring-2 ring-violet-500/15'
-                  : 'border-slate-200/85 hover:border-violet-300 hover:shadow-xs'
-              }`}
-            >
-              <span className="text-xs font-extrabold text-slate-600 truncate">มินิเกมฝึกสมอง</span>
-              <div className="text-3xl sm:text-[34px] font-black text-[#6D35A8] tabular-nums leading-none">
-                {unifiedSummary.minigame.latestSession
-                  ? `${unifiedSummary.minigame.latestSession.accuracyPct}%`
-                  : `${summary.totalVisits} ครั้ง`}
-              </div>
-              {unifiedSummary.minigame.latestSession ? (
-                <span
-                  className={`inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold w-fit ${
-                    unifiedSummary.minigame.latestSession.accuracyPct >= 75
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                      : 'bg-amber-100/90 text-amber-900'
-                  }`}
-                >
-                  {unifiedSummary.minigame.totalRounds} รอบเกม •{' '}
-                  {unifiedSummary.minigame.latestSession.accuracyPct >= 75 ? 'ดีเยี่ยม' : 'ควรเสริม'}
-                </span>
-              ) : (
-                <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 w-fit">
-                  ยังไม่มีรอบมินิเกม
-                </span>
-              )}
-            </button>
+      {/* =====================================================================
+          CLASSROOM TAB 3: ผู้คน (PEOPLE) — Clinicians & Searchable Patient Roster
+         ===================================================================== */}
+      <section
+        role="tabpanel"
+        data-testid="classroom-panel-PEOPLE"
+        hidden={classroomTab !== 'PEOPLE'}
+        className={
+          classroomTab === 'PEOPLE'
+            ? 'w-full max-w-4xl mx-auto flex flex-col gap-7 animate-view-enter'
+            : 'hidden'
+        }
+      >
+        {/* Teachers / Physical Therapists Section */}
+        <div className="space-y-3">
+          <div className={`flex items-center justify-between border-b-2 pb-2.5 ${activeClassroomTheme.accentBorder}`}>
+            <h2 className={`text-xl font-black flex items-center gap-2 ${activeClassroomTheme.accentText}`}>
+              <GraduationCap className="h-5 w-5" />
+              <span>ผู้สอน / ทีมนักกายภาพบำบัด</span>
+            </h2>
+            <span className="text-xs font-extrabold text-slate-500">1 ผู้ดูแลประจำห้อง</span>
           </div>
 
+          <div className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <span
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-black text-white shadow-xs ${activeClassroomTheme.accentBg}`}
+                >
+                  {(currentUser.fullName || 'น').trim().slice(0, 1)}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm sm:text-base font-black text-slate-900 truncate">
+                    {currentUser.fullName}
+                  </div>
+                  <div className="text-xs font-semibold text-slate-500">
+                    {currentUser.role === 'super_admin' ? 'ผู้ดูแลระบบ / แพทย์เวชศาสตร์ฟื้นฟู' : 'นักกายภาพบำบัดประจำเคส'} •{' '}
+                    {facilityName}
+                  </div>
+                </div>
+              </div>
+              <span className="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-extrabold text-emerald-700">
+                กำลังออนไลน์
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Students / Patients Roster Section */}
+        <div className="space-y-3">
+          <div className={`flex flex-wrap items-center justify-between gap-3 border-b-2 pb-2.5 ${activeClassroomTheme.accentBorder}`}>
+            <h2 className={`text-xl font-black flex items-center gap-2 ${activeClassroomTheme.accentText}`}>
+              <Users className="h-5 w-5" />
+              <span>ผู้ป่วยในชั้นเรียนฟื้นฟู</span>
+            </h2>
+            <div className="flex items-center gap-2.5">
+              <div className="flex items-center rounded-full border border-slate-200 bg-white px-3 h-9 focus-within:border-[#1967D2] transition-colors">
+                <Search className="h-3.5 w-3.5 text-slate-400 mr-2 shrink-0" />
+                <input
+                  value={patientQuery}
+                  onChange={(e) => setPatientQuery(e.target.value)}
+                  placeholder="ค้นหาชื่อ, HN หรือรหัส EHR..."
+                  className="w-44 sm:w-56 bg-transparent text-xs font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                />
+              </div>
+              <span className="text-xs font-extrabold text-slate-500 whitespace-nowrap">
+                {filteredPatients.length} คน
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-2xs overflow-hidden">
+            {filteredPatients.map((p) => {
+              const isSelected = selectedPatient?.id === p.id;
+              const pCode = resolvePatientUniversalLinkCode(p);
+              return (
+                <div
+                  key={`people-${p.id}`}
+                  className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors ${
+                    isSelected ? 'bg-sky-50/60' : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-black text-white shadow-2xs ${
+                        isSelected ? activeClassroomTheme.accentBg : 'bg-slate-600'
+                      }`}
+                    >
+                      {p.fullName.trim().slice(0, 1) || 'ผ'}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-black text-slate-900 truncate">
+                          {p.fullName}
+                        </span>
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-bold text-slate-600">
+                          {p.hn}
+                        </span>
+                        {p.affectedSide && p.affectedSide !== 'NONE' && (
+                          <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10.5px] font-extrabold text-emerald-700">
+                            {p.affectedSide === 'LEFT'
+                              ? 'ข้างซ้าย'
+                              : p.affectedSide === 'RIGHT'
+                                ? 'ข้างขวา'
+                                : 'ทั้ง 2 ข้าง'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-500 truncate mt-0.5">
+                        อายุ {p.age} ปี • {p.gender || 'ไม่ระบุ'} • {formatFriendlyDiagnosis(p.diagnosis)} •{' '}
+                        <span className="font-mono text-[11px]">{pCode}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isSelected ? (
+                      <>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-black text-emerald-700">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>กำลังเปิดห้องนี้</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPatientSummaryModalOpen(true)}
+                          className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 cursor-pointer"
+                        >
+                          สรุปผล
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectPatientId(p.id);
+                          setClassroomTab('STREAM');
+                        }}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-black text-white shadow-2xs cursor-pointer ${activeClassroomTheme.accentBg}`}
+                      >
+                        เข้าห้องเรียนนี้
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {filteredPatients.length === 0 && (
+              <div className="p-8 text-center text-xs font-semibold text-slate-400">
+                ไม่พบรายชื่อผู้ป่วยที่ตรงกับคำค้นหา "{patientQuery}"
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          CLASSROOM TAB 4: คะแนน (GRADES) — Gradebook Matrix + Full Clinical Analytics
+         ===================================================================== */}
+      <section
+        role="tabpanel"
+        data-testid="classroom-panel-GRADES"
+        hidden={classroomTab !== 'GRADES'}
+        className={
+          classroomTab === 'GRADES'
+            ? 'w-full max-w-6xl mx-auto flex flex-col gap-5 animate-view-enter'
+            : 'hidden'
+        }
+      >
+        {/* Signature Google Classroom Gradebook Spreadsheet Matrix */}
+        {selectedPatient && (
+          <div
+            data-testid="classroom-gradebook-matrix"
+            className="rounded-2xl border border-slate-200 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.05)] overflow-hidden"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5 bg-slate-50/60">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${activeClassroomTheme.accentBg}`}
+                >
+                  <GraduationCap className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm sm:text-base font-black text-slate-900">
+                    สมุดคะแนนห้องเรียนฟื้นฟู (Gradebook)
+                  </h2>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    คลิกช่องคะแนนแต่ละท่าเพื่อเปิดหน้าตรวจประเมิน 0-6 ได้ทันที
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full bg-white border border-slate-200 px-3 py-1 text-xs font-black text-slate-700 tabular-nums">
+                เฉลี่ยรวม{' '}
+                {classroomAvgScoreOutOf10 !== null
+                  ? `${classroomAvgScoreOutOf10.toFixed(1)} / 10`
+                  : `${classroomScorePctVal.toFixed(1)}%`}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-white text-xs text-slate-600">
+                    <th className="py-3 px-4 font-black text-slate-800 w-[210px] border-r border-slate-100">
+                      ผู้ป่วย / รายวิชาฟื้นฟู
+                    </th>
+                    <th className="py-3 px-3 font-black text-[#1967D2] text-center border-r border-slate-100 whitespace-nowrap">
+                      <div>คะแนนเฉลี่ย</div>
+                      <div className="text-[10px] font-bold text-slate-400">เต็ม 10</div>
+                    </th>
+                    {(courseSummariesAll.length > 0
+                      ? courseSummariesAll
+                      : overallBreakdown.slice(0, 4).map((b) => ({
+                          definition: {
+                            key: `${b.exerciseCode}-${b.targetSide}`,
+                            exerciseCode: b.exerciseCode,
+                            exerciseNameTh: b.exerciseNameTh,
+                            targetSide: b.targetSide,
+                            targetRomDeg: b.targetRomDeg,
+                          },
+                          latestResult: null,
+                          fallbackBreakdown: b,
+                        }))
+                    ).map((col) => {
+                      const friendlyCol = formatFriendlyExerciseLabel(
+                        col.definition.exerciseNameTh,
+                        col.definition.exerciseCode,
+                      );
+                      return (
+                        <th
+                          key={`gb-head-${col.definition.key}`}
+                          className="py-3 px-3 font-extrabold text-slate-700 border-r border-slate-100 min-w-[130px]"
+                        >
+                          <div className="truncate max-w-[155px]" title={friendlyCol}>
+                            {friendlyCol}
+                          </div>
+                          <div className="text-[10px] font-bold text-slate-400">
+                            เป้า {Math.round(col.definition.targetRomDeg)}° • เต็ม 6
+                          </div>
+                        </th>
+                      );
+                    })}
+                    <th className="py-3 px-3 font-extrabold text-indigo-700 text-center min-w-[125px]">
+                      <div>มินิเกมฝึกสมอง</div>
+                      <div className="text-[10px] font-bold text-slate-400">เต็ม 100%</div>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {/* Google Classroom Signature "Class Average / Clinical Target" Row */}
+                  <tr className="bg-slate-50/70 text-slate-500">
+                    <td className="py-2.5 px-4 font-bold border-r border-slate-100">
+                      เกณฑ์มาตรฐานคลินิก
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-extrabold text-slate-600 border-r border-slate-100 tabular-nums">
+                      8.0 / 10
+                    </td>
+                    {(courseSummariesAll.length > 0
+                      ? courseSummariesAll
+                      : overallBreakdown.slice(0, 4).map((b) => ({
+                          definition: {
+                            key: `${b.exerciseCode}-${b.targetSide}`,
+                            targetRomDeg: b.targetRomDeg,
+                          },
+                        }))
+                    ).map((col) => (
+                      <td
+                        key={`gb-avg-${col.definition.key}`}
+                        className="py-2.5 px-3 font-bold text-slate-500 border-r border-slate-100 tabular-nums"
+                      >
+                        ระดับ 5/6 ({Math.round(col.definition.targetRomDeg)}°)
+                      </td>
+                    ))}
+                    <td className="py-2.5 px-3 text-center font-bold text-indigo-500 tabular-nums">
+                      80% ขึ้นไป
+                    </td>
+                  </tr>
+
+                  {/* Active Patient Grade Row */}
+                  <tr className="bg-white hover:bg-sky-50/30 transition-colors">
+                    <td className="py-3.5 px-4 border-r border-slate-100">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-black text-white ${activeClassroomTheme.accentBg}`}
+                        >
+                          {selectedPatient.fullName.trim().slice(0, 1) || 'ผ'}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-black text-slate-900 truncate">
+                            {selectedPatient.fullName}
+                          </div>
+                          <div className="text-[10.5px] font-bold text-slate-500">
+                            {selectedPatient.hn}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-3 text-center border-r border-slate-100">
+                      <div className="text-base font-black text-[#1967D2] tabular-nums">
+                        {classroomAvgScoreOutOf10 !== null
+                          ? classroomAvgScoreOutOf10.toFixed(1)
+                          : (classroomScorePctVal / 10).toFixed(1)}
+                      </div>
+                      <div className="text-[10px] font-extrabold text-emerald-700">
+                        Rank {classroomRankTier.grade}
+                      </div>
+                    </td>
+                    {courseSummariesAll.length > 0
+                      ? courseSummariesAll.map((item) => {
+                          const latest = item.latestResult;
+                          return (
+                            <td
+                              key={`gb-cell-${item.definition.key}`}
+                              className="py-3 px-3 border-r border-slate-100"
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleOpenGradingForExercise(
+                                    item.definition.exerciseCode,
+                                    item.definition.targetSide,
+                                    latest,
+                                  )
+                                }
+                                className="w-full text-left rounded-lg px-2 py-1 hover:bg-sky-50 transition-colors cursor-pointer"
+                              >
+                                {latest ? (
+                                  <>
+                                    <div className="font-black text-emerald-700 tabular-nums">
+                                      {latest.calculatedScore0To6} / 6
+                                    </div>
+                                    <div className="text-[10.5px] font-bold text-slate-500 tabular-nums">
+                                      ROM {latest.effectiveRomDeg.toFixed(0)}°
+                                    </div>
+                                  </>
+                                ) : (
+                                  <span className="font-bold text-slate-400">รอส่งงาน</span>
+                                )}
+                              </button>
+                            </td>
+                          );
+                        })
+                      : overallBreakdown.slice(0, 4).map((b) => (
+                          <td
+                            key={`gb-cell-b-${b.exerciseCode}-${b.targetSide}`}
+                            className="py-3 px-3 border-r border-slate-100"
+                          >
+                            <div className="font-black text-emerald-700 tabular-nums">
+                              {b.latestScore} / 6
+                            </div>
+                            <div className="text-[10.5px] font-bold text-slate-500 tabular-nums">
+                              ROM {b.latestRomDeg.toFixed(0)}°
+                            </div>
+                          </td>
+                        ))}
+                    <td className="py-3.5 px-3 text-center">
+                      {unifiedSummary.minigame.latestSession ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveWorkspaceTab('MINIGAME')}
+                          className="rounded-lg px-2 py-1 hover:bg-indigo-50 cursor-pointer"
+                        >
+                          <div className="font-black text-indigo-700 tabular-nums">
+                            {unifiedSummary.minigame.latestSession.accuracyPct}%
+                          </div>
+                          <div className="text-[10.5px] font-bold text-slate-500 tabular-nums">
+                            {unifiedSummary.minigame.latestSession.correct}/
+                            {unifiedSummary.minigame.latestSession.total} ข้อ
+                          </div>
+                        </button>
+                      ) : (
+                        <span className="font-bold text-slate-400">ยังไม่ได้ทำ</span>
+                      )}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* 4 Spacious Executive Medical KPI Cards */}
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {(() => {
+            const scorePctVal = classroomScorePctVal;
+            const rankTier = classroomRankTier;
+            return (
+              <button
+                type="button"
+                onClick={() => setActiveWorkspaceTab('STOCK')}
+                className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
+                  activeWorkspaceTab === 'STOCK'
+                    ? 'border-emerald-300 ring-2 ring-emerald-500/15'
+                    : 'border-slate-200/85 hover:border-emerald-300 hover:shadow-xs'
+                }`}
+              >
+                <span className="text-xs font-extrabold text-slate-600 truncate">คะแนนฟื้นฟูรวม</span>
+                <div className="text-3xl sm:text-[34px] font-black text-[#17725B] tabular-nums leading-none">
+                  {scorePctVal.toFixed(1)}%
+                </div>
+                <div className="text-xs font-bold text-slate-600 tabular-nums truncate">
+                  {rehabStockIndex.latestPoint
+                    ? `${rehabStockIndex.latestPoint.smartEarnedScore}/${rehabStockIndex.maxTotalScore}`
+                    : `${rehabStockIndex.totalPrescribedExercises} ท่า`}{' '}
+                  • Rank {rankTier.grade}
+                </div>
+              </button>
+            );
+          })()}
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveWorkspaceTab('ROM');
+              setChartViewMode('SESSIONS');
+            }}
+            className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
+              activeWorkspaceTab === 'ROM'
+                ? 'border-sky-300 ring-2 ring-sky-500/15'
+                : 'border-slate-200/85 hover:border-sky-300 hover:shadow-xs'
+            }`}
+          >
+            <span className="text-xs font-extrabold text-slate-600 truncate">องศาเทียบเป้า (ROM)</span>
+            <div className="text-3xl sm:text-[34px] font-black text-[#184B73] tabular-nums leading-none">
+              {summary.latestTargetAchievementPct !== null
+                ? `${summary.latestTargetAchievementPct.toFixed(0)}%`
+                : '-'}
+            </div>
+            <div className="text-xs font-bold text-slate-600 tabular-nums">
+              {summary.latestRom !== null ? `ROM ${summary.latestRom.toFixed(0)}°` : 'รอวัดองศา'}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveWorkspaceTab('MONTHLY')}
+            className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
+              activeWorkspaceTab === 'MONTHLY'
+                ? 'border-teal-300 ring-2 ring-teal-500/15'
+                : 'border-slate-200/85 hover:border-teal-300 hover:shadow-xs'
+            }`}
+          >
+            <span className="text-xs font-extrabold text-slate-600 truncate">กำลังกล้ามเนื้อ (0-6)</span>
+            <div className="text-3xl sm:text-[34px] font-black text-slate-900 tabular-nums leading-none">
+              {summary.latestScore !== null ? `${summary.latestScore} / 6` : '-'}
+            </div>
+            <div className="grid grid-cols-6 gap-1.5 pt-0.5">
+              {[1, 2, 3, 4, 5, 6].map((lvl) => (
+                <span
+                  key={lvl}
+                  className={`h-2.5 rounded-md transition-colors ${
+                    (summary.latestScore ?? 0) >= lvl ? 'bg-[#48B89F]' : 'bg-slate-100'
+                  }`}
+                />
+              ))}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveWorkspaceTab(unifiedSummary.minigame.totalRounds > 0 ? 'MINIGAME' : 'TIMELINE')}
+            className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
+              activeWorkspaceTab === 'MINIGAME' || activeWorkspaceTab === 'TIMELINE'
+                ? 'border-violet-300 ring-2 ring-violet-500/15'
+                : 'border-slate-200/85 hover:border-violet-300 hover:shadow-xs'
+            }`}
+          >
+            <span className="text-xs font-extrabold text-slate-600 truncate">มินิเกมฝึกสมอง</span>
+            <div className="text-3xl sm:text-[34px] font-black text-[#6D35A8] tabular-nums leading-none">
+              {unifiedSummary.minigame.latestSession
+                ? `${unifiedSummary.minigame.latestSession.accuracyPct}%`
+                : `${summary.totalVisits} ครั้ง`}
+            </div>
+            {unifiedSummary.minigame.latestSession ? (
+              <span
+                className={`inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold w-fit ${
+                  unifiedSummary.minigame.latestSession.accuracyPct >= 75
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : 'bg-amber-100/90 text-amber-900'
+                }`}
+              >
+                {unifiedSummary.minigame.totalRounds} รอบเกม •{' '}
+                {unifiedSummary.minigame.latestSession.accuracyPct >= 75 ? 'ดีเยี่ยม' : 'ควรเสริม'}
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 w-fit">
+                ยังไม่มีรอบมินิเกม
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Full 6-Tab Clinical Analytics Card (No overflow-hidden void on portrait monitors!) */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] space-y-4">
           {/* Clean Underline Graph & Analytics Tab Strip */}
           <div
             data-testid="clinical-chart-tab-switcher"
-            className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 px-1"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 px-1"
           >
             <div role="tablist" aria-label="สลับมุมมองกราฟและรายงาน" className="flex flex-wrap items-center gap-1 sm:gap-2">
               <button
@@ -2699,7 +4166,7 @@ export function PatientClinicalRecordPanel({
             hidden={!showFilterBar}
             className={
               showFilterBar
-                ? 'shrink-0 rounded-xl border border-sky-200 bg-sky-50/50 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 animate-view-enter'
+                ? 'rounded-xl border border-sky-200 bg-sky-50/50 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 animate-view-enter'
                 : 'hidden'
             }
           >
@@ -2778,7 +4245,7 @@ export function PatientClinicalRecordPanel({
             hidden={activeWorkspaceTab !== 'STOCK'}
             className={
               activeWorkspaceTab === 'STOCK'
-                ? 'flex-1 min-h-0 flex flex-col overflow-hidden animate-view-enter'
+                ? 'flex flex-col gap-3 animate-view-enter'
                 : 'hidden'
             }
           >
@@ -2788,7 +4255,7 @@ export function PatientClinicalRecordPanel({
                 patientHn={selectedPatient.hn}
                 stockIndex={rehabStockIndex}
                 compact
-                fillHeight
+                fillHeight={false}
                 doctorBrief={doctorBrief}
               />
             )}
@@ -2801,7 +4268,7 @@ export function PatientClinicalRecordPanel({
             hidden={activeWorkspaceTab !== 'ROM'}
             className={
               activeWorkspaceTab === 'ROM'
-                ? 'flex-1 min-h-0 flex flex-col gap-2 overflow-hidden animate-view-enter'
+                ? 'flex flex-col gap-3 animate-view-enter'
                 : 'hidden'
             }
           >
@@ -3722,7 +5189,7 @@ export function PatientClinicalRecordPanel({
             hidden={activeWorkspaceTab !== 'MINIGAME'}
             className={
               activeWorkspaceTab === 'MINIGAME'
-                ? 'flex-1 min-h-0 flex flex-col overflow-hidden animate-view-enter'
+                ? 'flex flex-col gap-3 animate-view-enter'
                 : 'hidden'
             }
           >
@@ -3967,7 +5434,7 @@ export function PatientClinicalRecordPanel({
             hidden={activeWorkspaceTab !== 'MONTHLY'}
             className={
               activeWorkspaceTab === 'MONTHLY'
-                ? 'flex-1 min-h-0 flex flex-col overflow-hidden animate-view-enter'
+                ? 'flex flex-col gap-3 animate-view-enter'
                 : 'hidden'
             }
           >
@@ -4312,7 +5779,7 @@ export function PatientClinicalRecordPanel({
             hidden={activeWorkspaceTab !== 'TABLE'}
             className={
               activeWorkspaceTab === 'TABLE'
-                ? 'flex-1 min-h-0 flex flex-col overflow-hidden animate-view-enter'
+                ? 'flex flex-col gap-3 animate-view-enter'
                 : 'hidden'
             }
           >
@@ -4537,7 +6004,7 @@ export function PatientClinicalRecordPanel({
             hidden={activeWorkspaceTab !== 'TIMELINE'}
             className={
               activeWorkspaceTab === 'TIMELINE'
-                ? 'flex-1 min-h-0 flex flex-col overflow-hidden animate-view-enter'
+                ? 'flex flex-col gap-3 animate-view-enter'
                 : 'hidden'
             }
           >
@@ -4767,10 +6234,8 @@ export function PatientClinicalRecordPanel({
             </div>
           </div>
           </div>
-          </div>
-          </div>
         </div>
-      </div>
+      </section>
 
       {/* Patient-Friendly Weekly / Progress Summary Modal (with Comparison Bar Chart & Print) */}
       {patientSummaryReport && (
