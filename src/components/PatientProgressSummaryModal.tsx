@@ -1,16 +1,18 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
-  Activity,
-  Award,
   Brain,
   Calendar,
+  Check,
   CheckCircle2,
   Printer,
+  Sparkles,
+  Star,
   TrendingUp,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { DrTechCareMascot } from './DrTechCareMascot';
 import {
   buildTtsProxyUrl,
   pickSpeechVoice,
@@ -29,34 +31,92 @@ export interface PatientProgressSummaryModalProps {
   closeLabelTh?: string;
 }
 
-function resolveVerdictChipClasses(tone: ProgressVerdictTone): string {
+interface HeroToneTheme {
+  bannerClass: string;
+  pillClass: string;
+  ringTrack: string;
+  ringStroke: string;
+  ringTextClass: string;
+  ringBadgeBg: string;
+}
+
+function resolveHeroToneTheme(tone: ProgressVerdictTone): HeroToneTheme {
   switch (tone) {
-    case 'emerald':
-      return 'bg-emerald-700 text-white';
-    case 'sky':
-      return 'bg-[#0F4C81] text-white';
     case 'amber':
-      return 'bg-amber-600 text-white';
+      return {
+        bannerClass:
+          'border-amber-200/90 bg-gradient-to-r from-[#FFF8E6] via-[#FFFBEB] to-[#FEF3C7]/75',
+        pillClass: 'bg-amber-600 text-white',
+        ringTrack: '#FDE68A',
+        ringStroke: '#D97706',
+        ringTextClass: 'text-amber-800',
+        ringBadgeBg: 'bg-amber-600',
+      };
+    case 'sky':
+      return {
+        bannerClass:
+          'border-sky-200/90 bg-gradient-to-r from-[#E8F6FE] via-[#F0F9FF] to-[#E6F8F5]',
+        pillClass: 'bg-[#0F4C81] text-white',
+        ringTrack: '#BAE6FD',
+        ringStroke: '#0284C7',
+        ringTextClass: 'text-[#0F4C81]',
+        ringBadgeBg: 'bg-[#0F4C81]',
+      };
     case 'indigo':
-      return 'bg-indigo-600 text-white';
+      return {
+        bannerClass:
+          'border-indigo-200/90 bg-gradient-to-r from-[#EEF2FF] via-[#F5F3FF] to-[#ECFEFF]',
+        pillClass: 'bg-indigo-600 text-white',
+        ringTrack: '#C7D2FE',
+        ringStroke: '#4F46E5',
+        ringTextClass: 'text-indigo-800',
+        ringBadgeBg: 'bg-indigo-600',
+      };
     default:
-      return 'bg-slate-600 text-white';
+      return {
+        bannerClass:
+          'border-emerald-200/90 bg-gradient-to-r from-[#E4F9EE] via-[#EDFCF4] to-[#E6F8F0]',
+        pillClass: 'bg-[#1D7F62] text-white',
+        ringTrack: '#C6EFE0',
+        ringStroke: '#1D8465',
+        ringTextClass: 'text-[#156C52]',
+        ringBadgeBg: 'bg-[#1D8465]',
+      };
   }
 }
 
-function resolveVerdictBoxClasses(tone: ProgressVerdictTone): string {
-  switch (tone) {
-    case 'emerald':
-      return 'border-emerald-200 bg-emerald-50/75 text-emerald-950';
-    case 'sky':
-      return 'border-sky-200 bg-sky-50/75 text-slate-900';
-    case 'amber':
-      return 'border-amber-300 bg-amber-50/85 text-amber-950';
-    case 'indigo':
-      return 'border-indigo-200 bg-indigo-50/75 text-indigo-950';
-    default:
-      return 'border-slate-200 bg-slate-50 text-slate-800';
+function formatScoreOutOf10Display(score: number): string {
+  return Number.isInteger(score) ? `${score}` : score.toFixed(1);
+}
+
+function resolveScoreTierLabel(score: number | null): string {
+  if (score === null) return 'รอข้อมูลการฝึก';
+  if (score >= 8) return 'ทำได้ดีมาก';
+  if (score >= 6) return 'อยู่ในเกณฑ์ดี';
+  return 'พัฒนาต่อได้อีก';
+}
+
+function resolveHeroHeadline(report: PatientProgressSummaryReport): string {
+  if (report.overallProgressPct >= 85 && report.weeklyGoalMet) {
+    return 'เยี่ยมมาก! ฝึกครบตามเป้าแล้ว';
   }
+  if (report.overallVerdict.code === 'IMPROVED' && report.weeklyGoalMet) {
+    return 'เยี่ยมมาก! ฝึกครบตามเป้าแล้ว';
+  }
+  if (report.overallVerdict.code === 'IMPROVED') {
+    return 'เยี่ยมมาก! พัฒนาการดีขึ้นชัดเจน';
+  }
+  if (report.overallVerdict.code === 'STABLE' && report.weeklyGoalMet) {
+    return 'ทำได้ดีมาก! ฝึกครบตามเป้าแล้ว';
+  }
+  return report.overallVerdict.headlineTh;
+}
+
+function resolveHeroSubBadge(report: PatientProgressSummaryReport): string {
+  if (report.overallVerdict.code === 'IMPROVED') {
+    return 'พัฒนาการดีขึ้นกว่าครั้งก่อน';
+  }
+  return report.overallVerdict.badgeTh;
 }
 
 export function PatientProgressSummaryModal({
@@ -66,6 +126,7 @@ export function PatientProgressSummaryModal({
   onClose,
   closeLabelTh = 'ปิดหน้าต่าง',
 }: PatientProgressSummaryModalProps) {
+  const uid = useId().replace(/:/g, '');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -174,60 +235,91 @@ export function PatientProgressSummaryModal({
     currRatio: number;
     prevLabel: string | null;
     currLabel: string;
-    deltaText: string | null;
-    deltaPositive: boolean | null;
+    subCaption: string;
+    captionTone: 'emerald' | 'violet' | 'amber';
     isMinigame: boolean;
-  }> = report.exerciseBars.map((bar) => ({
-    key: bar.exerciseCode,
-    label: bar.shortLabelTh,
-    prevRatio:
-      bar.previousRomDeg !== null ? Math.max(0, Math.min(1, bar.previousRomDeg / maxBarRom)) : null,
-    currRatio: Math.max(0.04, Math.min(1, bar.currentRomDeg / maxBarRom)),
-    prevLabel: bar.previousRomDeg !== null ? `${bar.previousRomDeg.toFixed(0)}°` : null,
-    currLabel: `${bar.currentRomDeg.toFixed(0)}°`,
-    deltaText:
-      bar.deltaDeg !== null
-        ? bar.deltaDeg === 0
-          ? 'เท่าเดิม'
-          : `${bar.deltaDeg > 0 ? '+' : ''}${bar.deltaDeg.toFixed(1)}°`
-        : `${bar.achievedPct.toFixed(0)}% เป้า`,
-    deltaPositive: bar.deltaDeg !== null ? bar.deltaDeg >= 0 : bar.achievedPct >= 80,
-    isMinigame: false,
-  }));
+  }> = report.exerciseBars.map((bar) => {
+    const friendlyLabel = bar.shortLabelTh.startsWith('ท่า')
+      ? bar.shortLabelTh
+      : `ท่า${bar.shortLabelTh}`;
+    let subCaption = `${bar.achievedPct.toFixed(0)}% เป้า`;
+    let captionTone: 'emerald' | 'violet' | 'amber' = bar.achievedPct >= 80 ? 'emerald' : 'amber';
+    if (bar.deltaDeg !== null) {
+      if (bar.deltaDeg > 0) {
+        subCaption = `+${bar.deltaDeg.toFixed(1)}° ดีขึ้น!`;
+        captionTone = 'emerald';
+      } else if (bar.deltaDeg < 0) {
+        subCaption = `${bar.deltaDeg.toFixed(1)}° สู้ต่อนะ`;
+        captionTone = 'amber';
+      } else {
+        subCaption = bar.achievedPct >= 95 ? 'ทำได้เต็มที่!' : 'คงระดับได้ดี';
+        captionTone = 'emerald';
+      }
+    } else if (bar.achievedPct >= 95) {
+      subCaption = 'ทำได้เต็มที่!';
+      captionTone = 'emerald';
+    }
+
+    return {
+      key: bar.exerciseCode,
+      label: friendlyLabel,
+      prevRatio:
+        bar.previousRomDeg !== null ? Math.max(0, Math.min(1, bar.previousRomDeg / maxBarRom)) : null,
+      currRatio: Math.max(0.05, Math.min(1, bar.currentRomDeg / maxBarRom)),
+      prevLabel: bar.previousRomDeg !== null ? `${bar.previousRomDeg.toFixed(0)}°` : null,
+      currLabel: `${bar.currentRomDeg.toFixed(0)}°`,
+      subCaption,
+      captionTone,
+      isMinigame: false,
+    };
+  });
 
   if (report.minigameComparison.played && report.minigameComparison.currentAccuracyPct !== null) {
     const prevAcc = report.minigameComparison.previousAccuracyPct;
     const currAcc = report.minigameComparison.currentAccuracyPct;
     const deltaAcc = report.minigameComparison.deltaAccuracyPct;
+    let mgSubCaption = `${report.minigameComparison.currentCorrect}/${report.minigameComparison.currentTotal} ข้อ`;
+    let mgTone: 'emerald' | 'violet' | 'amber' = currAcc >= 75 ? 'violet' : 'amber';
+    if (deltaAcc !== null) {
+      if (deltaAcc > 0) {
+        mgSubCaption = `+${deltaAcc}% เก่งขึ้นมาก!`;
+        mgTone = 'violet';
+      } else if (deltaAcc === 0) {
+        mgSubCaption = currAcc >= 90 ? 'ทำได้ยอดเยี่ยม!' : 'เท่าเดิม';
+        mgTone = 'violet';
+      } else {
+        mgSubCaption = `${deltaAcc}% ฝึกเพิ่มอีกนิด`;
+        mgTone = 'amber';
+      }
+    } else if (currAcc >= 90) {
+      mgSubCaption = 'ตอบถูกเกือบครบ!';
+      mgTone = 'violet';
+    }
+
     chartGroups.push({
       key: 'MINIGAME_COGNITIVE',
-      label: 'มินิเกม',
+      label: 'เกมฝึกสมอง',
       prevRatio: prevAcc !== null ? Math.max(0, Math.min(1, prevAcc / 100)) : null,
-      currRatio: Math.max(0.05, Math.min(1, currAcc / 100)),
+      currRatio: Math.max(0.06, Math.min(1, currAcc / 100)),
       prevLabel: prevAcc !== null ? `${prevAcc}%` : null,
       currLabel: `${currAcc}%`,
-      deltaText:
-        deltaAcc !== null
-          ? deltaAcc === 0
-            ? 'เท่าเดิม'
-            : `${deltaAcc > 0 ? '+' : ''}${deltaAcc}%`
-          : `${report.minigameComparison.currentCorrect}/${report.minigameComparison.currentTotal}`,
-      deltaPositive: deltaAcc !== null ? deltaAcc >= 0 : currAcc >= 75,
+      subCaption: mgSubCaption,
+      captionTone: mgTone,
       isMinigame: true,
     });
   }
 
-  const svgW = Math.max(640, chartGroups.length * 160 + 96);
+  const svgW = Math.max(660, chartGroups.length * 195 + 110);
   const svgH = 290;
-  const padL = 58;
-  const padR = 24;
-  const padT = 36;
-  const padB = 62;
+  const padL = 62;
+  const padR = 28;
+  const padT = 44;
+  const padB = 64;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
   const groupW = chartGroups.length > 0 ? plotW / chartGroups.length : plotW;
-  const barW = Math.min(48, Math.max(28, groupW * 0.28));
-  const barGap = 12;
+  const barW = Math.min(62, Math.max(36, groupW * 0.28));
+  const barGap = 14;
 
   const displayScoreOutOf10 =
     typeof report.avgScoreOutOf10 === 'number' && Number.isFinite(report.avgScoreOutOf10)
@@ -236,67 +328,89 @@ export function PatientProgressSummaryModal({
         ? Math.max(0, Math.min(10, Math.round((report.avgScore0To6 / 6) * 100) / 10))
         : null;
 
-  const romDeltaHeadline =
+  const peakRomDeg =
+    report.exerciseBars.length > 0
+      ? Math.max(...report.exerciseBars.map((b) => b.currentRomDeg))
+      : report.avgRomDeg;
+
+  const romTrendShortText =
     report.avgRomDeltaDeg !== null
       ? report.avgRomDeltaDeg >= 1
-        ? `เพิ่มขึ้น +${report.avgRomDeltaDeg.toFixed(1)}° เทียบกับครั้งก่อน`
+        ? `เพิ่มขึ้น +${report.avgRomDeltaDeg.toFixed(1)}° เทียบครั้งก่อน`
         : report.avgRomDeltaDeg <= -1
-          ? `ลดลง ${Math.abs(report.avgRomDeltaDeg).toFixed(1)}° เทียบกับครั้งก่อน`
-          : 'เท่าเดิม (0.0°) เทียบกับครั้งก่อน'
-      : report.avgRomDeg !== null
-        ? `เฉลี่ย ${report.avgRomDeg.toFixed(1)}° (บันทึกฐานครั้งแรก)`
+          ? `ลดลง ${Math.abs(report.avgRomDeltaDeg).toFixed(1)}° เทียบครั้งก่อน`
+          : 'เท่าเดิมเทียบครั้งก่อน'
+      : peakRomDeg !== null
+        ? 'บันทึกฐานครั้งแรก'
         : 'รอข้อมูลวัดองศา ROM';
 
-  const romDeltaColor =
-    report.avgRomDeltaDeg !== null
-      ? report.avgRomDeltaDeg >= 1
-        ? 'text-emerald-700'
-        : report.avgRomDeltaDeg <= -1
-          ? 'text-amber-700'
-          : 'text-[#0F4C81]'
-      : 'text-slate-800';
+  const minigameDeltaText = (() => {
+    const mg = report.minigameComparison;
+    if (!mg.played || mg.currentAccuracyPct === null) return null;
+    if (mg.deltaAccuracyPct !== null) {
+      if (mg.deltaAccuracyPct > 0) return `ดีขึ้น +${mg.deltaAccuracyPct}%`;
+      if (mg.deltaAccuracyPct < 0) return `ลดลง ${Math.abs(mg.deltaAccuracyPct)}%`;
+      return 'เท่าเดิม';
+    }
+    return `${mg.currentAccuracyPct}%`;
+  })();
+
+  const heroTheme = resolveHeroToneTheme(report.overallVerdict.tone);
+  const clampedPct = Math.max(0, Math.min(100, Math.round(report.overallProgressPct)));
+  const ringRadius = 46;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCircumference * (1 - clampedPct / 100);
+  const heroHeadline = resolveHeroHeadline(report);
+  const heroSubBadge = resolveHeroSubBadge(report);
+  const scoreTierLabel = resolveScoreTierLabel(displayScoreOutOf10);
 
   const cardBody = (
     <div
       data-testid="patient-progress-summary-card"
-      className="w-full max-w-4xl lg:max-w-[920px] max-h-[92dvh] flex flex-col rounded-[32px] border-2 border-slate-200 bg-white shadow-2xl overflow-hidden text-left animate-popup-spring"
+      className="w-full max-w-4xl lg:max-w-[920px] max-h-[93dvh] flex flex-col rounded-[32px] border-2 border-emerald-100/90 bg-white shadow-2xl overflow-hidden text-left animate-popup-spring"
     >
-      {/* Top Header matching Weekly Summary Mockup (Enlarged for Kiosk & Elderly Readability) */}
-      <div className="shrink-0 px-6 sm:px-8 pt-6 pb-4 border-b border-slate-100 flex items-start justify-between gap-4">
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex items-center gap-2.5">
-            <Calendar className="h-7 w-7 text-[#0F4C81] shrink-0" />
-            <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 leading-snug">
-              {report.periodTitleTh}
-            </h2>
+      {/* 1. Soft Mint Header Banner + Read Aloud Summary Button */}
+      <div className="shrink-0 bg-gradient-to-r from-[#D5F5E7] via-[#E7FAF1] to-[#F3FDF9] px-5 sm:px-8 pt-5 pb-4 sm:pt-6 sm:pb-5 border-b border-emerald-100 flex items-start justify-between gap-3 sm:gap-4">
+        <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+          <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-emerald-200/75 text-[#146C53] flex items-center justify-center shrink-0 shadow-2xs">
+            <Calendar className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 text-sm sm:text-base font-bold text-slate-600">
-            <span className="inline-flex items-center gap-1.5">
-              <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
-              <span>{report.periodRangeTh}</span>
-            </span>
-            {report.patientName && (
-              <span className="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-0.5 text-xs sm:text-sm font-black text-emerald-800">
-                {report.patientName}
-                {report.patientHn ? ` (${report.patientHn})` : ''}
+          <div className="space-y-1 min-w-0">
+            <h2 className="text-xl sm:text-2xl md:text-[28px] font-black text-slate-900 leading-tight">
+              สรุปผลการฝึกของคุณ (Progress Summary)
+            </h2>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-base font-bold text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-emerald-700/70 shrink-0" />
+                <span>{report.periodRangeTh}</span>
               </span>
-            )}
+              {report.patientName && (
+                <>
+                  <span className="text-slate-400">•</span>
+                  <span className="font-extrabold text-slate-800">
+                    {report.patientName}
+                    {report.patientHn ? ` (${report.patientHn})` : ''}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            data-testid="summary-read-aloud-btn"
             onClick={handleToggleReadAloud}
-            title={isSpeaking ? 'หยุดเสียงอ่านสรุป' : 'ฟังเสียงอ่านสรุปผล'}
-            className={`inline-flex items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 text-sm sm:text-base font-extrabold cursor-pointer transition-colors ${
+            title={isSpeaking ? 'หยุดเสียงอ่านสรุป' : 'ฟังเสียงสรุปผลการฝึก'}
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-extrabold cursor-pointer transition-all shadow-sm ${
               isSpeaking
-                ? 'border-emerald-500 bg-emerald-600 text-white'
-                : 'border-sky-200 bg-sky-50 text-[#0F4C81] hover:bg-sky-100'
+                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                : 'bg-[#1F4E79] text-white hover:bg-[#163A5C]'
             }`}
           >
-            {isSpeaking ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-            <span>{isSpeaking ? 'หยุดฟัง' : 'ฟังสรุป'}</span>
+            {isSpeaking ? <VolumeX className="h-5 w-5 shrink-0" /> : <Volume2 className="h-5 w-5 shrink-0" />}
+            <span>{isSpeaking ? 'หยุดฟัง' : 'ฟังเสียงสรุป'}</span>
           </button>
           {variant === 'modal' && onClose && (
             <button
@@ -306,7 +420,7 @@ export function PatientProgressSummaryModal({
                 onClose();
               }}
               aria-label="ปิดหน้าต่างสรุปผล"
-              className="rounded-2xl p-2.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              className="rounded-2xl p-2 text-slate-500 hover:bg-emerald-100/80 hover:text-slate-800 cursor-pointer transition-colors"
             >
               <X className="h-6 w-6" />
             </button>
@@ -314,134 +428,231 @@ export function PatientProgressSummaryModal({
         </div>
       </div>
 
-      {/* Body Content */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 py-6 space-y-6">
-        {/* 1. Overall Rehab & Minigame Progress Bar */}
-        <div className="space-y-2.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-lg sm:text-xl font-black text-slate-900">
-              ความคืบหน้าภาพรวม (Rehab Progress):
-            </span>
-            <span
-              data-testid="summary-overall-progress-pct"
-              className="text-2xl sm:text-3xl font-black text-emerald-700 tabular-nums"
-            >
-              {report.overallProgressPct}%
-            </span>
-          </div>
-          <div className="h-5 w-full overflow-hidden rounded-full bg-slate-200/90">
+      {/* Scrollable Body Content */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-8 py-5 sm:py-6 space-y-5 bg-gradient-to-b from-white via-slate-50/40 to-white">
+        {/* 2. Hero Progress Ring + Verdict Headline + Nong MorTech Mascot */}
+        <div
+          data-testid="summary-modal-verdict-banner"
+          className={`rounded-3xl border-2 px-5 sm:px-7 py-4 sm:py-5 flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6 shadow-2xs ${heroTheme.bannerClass}`}
+        >
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0 w-full sm:w-auto">
+            {/* Circular Progress Ring */}
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#0F766E] via-[#059669] to-[#10B981] transition-all duration-500"
-              style={{ width: `${Math.max(4, Math.min(100, report.overallProgressPct))}%` }}
+              className="relative h-24 w-24 sm:h-28 sm:w-28 shrink-0 flex items-center justify-center"
+              aria-label={`ความคืบหน้าภาพรวม ${clampedPct}%`}
+            >
+              <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90" aria-hidden="true">
+                <circle
+                  cx="56"
+                  cy="56"
+                  r={ringRadius}
+                  fill="#FFFFFF"
+                  fillOpacity="0.65"
+                  stroke={heroTheme.ringTrack}
+                  strokeWidth="10"
+                />
+                <circle
+                  cx="56"
+                  cy="56"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={heroTheme.ringStroke}
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringDashOffset}
+                />
+              </svg>
+              <span
+                data-testid="summary-overall-progress-pct"
+                className={`absolute text-2xl sm:text-[28px] font-black tabular-nums ${heroTheme.ringTextClass}`}
+              >
+                {clampedPct}%
+              </span>
+              <span
+                className={`absolute -bottom-0.5 right-0.5 h-8 w-8 rounded-full ${heroTheme.ringBadgeBg} text-white border-[3px] border-[#E8FAF1] flex items-center justify-center shadow-xs`}
+                aria-hidden="true"
+              >
+                <Check className="h-4 w-4 stroke-[3.5]" />
+              </span>
+            </div>
+
+            {/* Center Verdict Headline & Badge */}
+            <div className="space-y-2 min-w-0 flex-1">
+              <p className="text-xl sm:text-2xl md:text-[30px] font-black text-slate-900 leading-tight">
+                {heroHeadline}
+              </p>
+              <span
+                className={`inline-flex items-center rounded-full px-4 py-1.5 text-sm sm:text-base font-extrabold shadow-2xs ${heroTheme.pillClass}`}
+              >
+                {heroSubBadge}
+              </span>
+            </div>
+          </div>
+
+          {/* Right: Nong MorTech Mascot */}
+          <div className="shrink-0 hidden sm:flex items-center justify-center -my-2">
+            <DrTechCareMascot
+              pose={report.overallVerdict.code === 'TRY_HARDER' ? 'encouraging' : 'celebrating'}
+              isSpeaking={isSpeaking}
+              size="md"
             />
           </div>
         </div>
 
-        {/* 2. Clear Patient Verdict Callout (ดีขึ้น / เท่าเดิม / ท่านทำได้ไม่เลว พยายามมากขึ้นกว่านี้นะครับ) */}
+        {/* 3. 2x2 Friendly Metric Summary Cards */}
         <div
-          data-testid="summary-modal-verdict-banner"
-          className={`rounded-2xl border-2 px-5 py-4 space-y-1.5 ${resolveVerdictBoxClasses(report.overallVerdict.tone)}`}
+          data-testid="summary-metric-cards-grid"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-4"
         >
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-sm font-black ${resolveVerdictChipClasses(report.overallVerdict.tone)}`}
-            >
-              <Award className="h-4 w-4 shrink-0" />
-              <span>{report.overallVerdict.badgeTh}</span>
-            </span>
-            <span className="text-sm font-extrabold opacity-80">
-              เปรียบเทียบกับรอบก่อนหน้า
-            </span>
-          </div>
-          <p className="text-base sm:text-xl font-black leading-snug">
-            {report.overallVerdict.headlineTh}
-          </p>
-        </div>
-
-        {/* 3. Crisp Key Metric Rows (Enlarged + Averaged Out of 10) */}
-        <div className="space-y-3 text-base sm:text-lg border-y-2 border-slate-100 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-extrabold text-slate-800">จำนวนครั้งที่ฝึก:</span>
-            <span className="font-black text-slate-900 text-right">
-              {report.weeklySessionCount} ครั้ง / สัปดาห์{' '}
-              <span className={report.weeklyGoalMet ? 'text-emerald-700' : 'text-amber-700'}>
-                ({report.weeklyGoalMet ? 'เป็นไปตามเป้าหมาย' : `เป้าหมาย ${report.weeklyGoalCount} ครั้ง`})
+          {/* Card 1: Weekly Sessions Completed */}
+          <div className="rounded-3xl border-2 border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between gap-2.5">
+            <div className="flex items-center gap-3">
+              <span className="h-10 w-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="h-5 w-5" />
               </span>
-            </span>
+              <span className="text-base sm:text-lg font-extrabold text-slate-700">ฝึกไปแล้ว</span>
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-3xl sm:text-4xl font-black text-slate-900 tabular-nums leading-tight">
+                {report.weeklySessionCount} ครั้ง
+              </div>
+              <span
+                className={`inline-flex items-center rounded-full px-3.5 py-1 text-xs sm:text-sm font-extrabold ${
+                  report.weeklyGoalMet
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                }`}
+              >
+                {report.weeklyGoalMet
+                  ? 'ครบตามเป้าสัปดาห์นี้'
+                  : `เป้าหมาย ${report.weeklyGoalCount} ครั้ง / สัปดาห์`}
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-extrabold text-slate-800">คะแนนการประเมินเฉลี่ย:</span>
-            <span
-              data-testid="summary-avg-score-out-of-10"
-              className="font-black text-lg sm:text-2xl text-[#0F4C81] tabular-nums text-right"
-            >
-              {displayScoreOutOf10 !== null ? (
+          {/* Card 2: Averaged Training Score (Strictly Out of 10) */}
+          <div className="rounded-3xl border-2 border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between gap-2.5">
+            <div className="flex items-center gap-3">
+              <span className="h-10 w-10 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                <Star className="h-5 w-5" />
+              </span>
+              <span className="text-base sm:text-lg font-extrabold text-slate-700">คะแนนการฝึก</span>
+            </div>
+            <div className="space-y-1">
+              <div
+                data-testid="summary-avg-score-out-of-10"
+                className="text-3xl sm:text-4xl font-black text-[#146C53] tabular-nums leading-tight"
+              >
+                {displayScoreOutOf10 !== null
+                  ? `${formatScoreOutOf10Display(displayScoreOutOf10)} / 10 คะแนน`
+                  : '-'}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 text-sm sm:text-base font-bold text-slate-600">
+                <span className="text-slate-800">{scoreTierLabel}</span>
+                {report.scoredActivityCount > 0 && (
+                  <span className="text-xs sm:text-sm text-slate-500">
+                    (เฉลี่ยจาก {report.scoredActivityCount} ครั้ง)
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Highest Arm ROM Angle */}
+          <div className="rounded-3xl border-2 border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between gap-2.5">
+            <div className="flex items-center gap-3">
+              <span className="h-10 w-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <TrendingUp className="h-5 w-5" />
+              </span>
+              <span className="text-base sm:text-lg font-extrabold text-slate-700">ยกแขนได้สูงสุด</span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <span className="text-3xl sm:text-4xl font-black text-[#146C53] tabular-nums leading-tight">
+                {peakRomDeg !== null ? `${peakRomDeg.toFixed(1)}°` : '-'}
+              </span>
+              <span className="text-sm sm:text-base font-bold text-slate-600">
+                {romTrendShortText}
+              </span>
+            </div>
+          </div>
+
+          {/* Card 4: Brain Minigame Performance */}
+          <div className="rounded-3xl border-2 border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between gap-2.5">
+            <div className="flex items-center gap-3">
+              <span className="h-10 w-10 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+                <Brain className="h-5 w-5" />
+              </span>
+              <span className="text-base sm:text-lg font-extrabold text-slate-700">เกมฝึกสมอง</span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              {report.minigameComparison.played &&
+              report.minigameComparison.currentCorrect !== null &&
+              report.minigameComparison.currentTotal !== null ? (
                 <>
-                  <span>{displayScoreOutOf10.toFixed(1)} / 10 คะแนน</span>
-                  {report.scoredActivityCount > 0 && (
-                    <span className="ml-2 text-xs sm:text-sm font-bold text-slate-500">
-                      (เฉลี่ยจาก {report.scoredActivityCount} ครั้ง)
+                  <span className="text-3xl sm:text-4xl font-black text-violet-700 tabular-nums leading-tight">
+                    {report.minigameComparison.currentCorrect} / {report.minigameComparison.currentTotal} ข้อ
+                  </span>
+                  {minigameDeltaText && (
+                    <span className="text-base sm:text-lg font-black text-violet-700">
+                      {minigameDeltaText}
                     </span>
                   )}
                 </>
               ) : (
-                '-'
+                <span className="text-lg sm:text-xl font-bold text-slate-500">
+                  ยังไม่ได้เล่นเกมในรอบนี้
+                </span>
               )}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-extrabold text-slate-800">องศาการเคลื่อนไหว (ROM) เฉลี่ย:</span>
-            <span className={`font-black text-right ${romDeltaColor}`}>
-              {report.avgRomDeg !== null && report.avgRomDeltaDeg !== null
-                ? `${report.avgRomDeg.toFixed(1)}° • ${romDeltaHeadline}`
-                : romDeltaHeadline}
-            </span>
-          </div>
-
-          {report.minigameComparison.played && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              <span className="font-extrabold text-indigo-900 inline-flex items-center gap-2">
-                <Brain className="h-5 w-5 text-indigo-600 shrink-0" />
-                <span>ผลมินิเกมฝึกสมอง:</span>
-              </span>
-              <span className="font-black text-indigo-800 text-right">
-                {report.minigameComparison.currentCorrect}/{report.minigameComparison.currentTotal} ข้อ (
-                {report.minigameComparison.currentAccuracyPct}%) •{' '}
-                {report.minigameComparison.verdict.badgeTh}
-              </span>
             </div>
-          )}
+          </div>
         </div>
 
-        {/* 4. Side-by-Side Comparison Bar Chart (Previous vs Latest for Every Exercise + Minigame) */}
+        {/* 4. Side-by-Side Comparison Bar Chart Card */}
         {chartGroups.length > 0 && (
-          <div data-testid="summary-comparison-bar-chart" className="space-y-3">
+          <div
+            data-testid="summary-comparison-bar-chart"
+            className="rounded-3xl border-2 border-slate-200/80 bg-white p-5 sm:p-6 shadow-2xs space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-center gap-6 text-sm sm:text-base font-extrabold text-slate-700">
               <span className="inline-flex items-center gap-2">
-                <span className="h-4 w-4 rounded bg-slate-400/80 inline-block" />
+                <span className="h-4 w-4 rounded-md bg-slate-400/80 inline-block" />
                 <span>ครั้งก่อนหน้า</span>
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="h-4 w-4 rounded bg-emerald-700 inline-block" />
+                <span className="h-4 w-4 rounded-md bg-emerald-600 inline-block" />
                 <span>ครั้งนี้ (กายภาพ)</span>
               </span>
               {report.minigameComparison.played && (
                 <span className="inline-flex items-center gap-2">
-                  <span className="h-4 w-4 rounded bg-indigo-600 inline-block" />
+                  <span className="h-4 w-4 rounded-md bg-indigo-600 inline-block" />
                   <span>ครั้งนี้ (มินิเกม %)</span>
                 </span>
               )}
             </div>
 
-            <div className="w-full overflow-x-auto rounded-2xl border-2 border-slate-100 bg-slate-50/55 p-4">
+            <div className="w-full overflow-x-auto">
               <svg
                 viewBox={`0 0 ${svgW} ${svgH}`}
-                className="w-full h-auto min-w-[440px]"
+                className="w-full h-auto min-w-[460px]"
                 role="img"
-                aria-label="กราฟแท่งเปรียบเทียบองศากายภาพและคะแนนมินิเกมระหว่างครั้งก่อนหน้ากับครั้งนี้"
+                aria-label="กราฟแท่งเปรียบเทียบองศากายภาพและคะแนนเกมฝึกสมองระหว่างครั้งก่อนหน้ากับครั้งนี้"
               >
+                <defs>
+                  <linearGradient id={`prev-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#B4BECA" />
+                    <stop offset="100%" stopColor="#94A3B8" />
+                  </linearGradient>
+                  <linearGradient id={`physio-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#34D399" />
+                    <stop offset="100%" stopColor="#10B981" />
+                  </linearGradient>
+                  <linearGradient id={`minigame-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#6366F1" />
+                    <stop offset="100%" stopColor="#4338CA" />
+                  </linearGradient>
+                </defs>
+
                 {[0, 0.5, 1].map((frac) => {
                   const yVal = padT + plotH * (1 - frac);
                   const degLabel = Math.round(maxBarRom * frac);
@@ -452,16 +663,16 @@ export function PatientProgressSummaryModal({
                         y1={yVal}
                         x2={svgW - padR}
                         y2={yVal}
-                        stroke={frac === 0 ? '#cbd5e1' : '#e2e8f0'}
-                        strokeDasharray={frac === 0 ? undefined : '4 4'}
+                        stroke={frac === 0 ? '#CBD5E1' : '#E2E8F0'}
+                        strokeDasharray={frac === 0 ? undefined : '4 5'}
                         strokeWidth="1.5"
                       />
                       <text
-                        x={padL - 8}
-                        y={yVal + 4.5}
+                        x={padL - 10}
+                        y={yVal + 5}
                         textAnchor="end"
-                        fill="#64748b"
-                        fontSize="13"
+                        fill="#64748B"
+                        fontSize="14"
                         fontWeight="700"
                       >
                         {hasRomBars ? `${degLabel}°` : `${Math.round(frac * 100)}%`}
@@ -472,15 +683,23 @@ export function PatientProgressSummaryModal({
 
                 {chartGroups.map((g, idx) => {
                   const cx = padL + groupW * idx + groupW / 2;
-                  const currH = Math.max(10, g.currRatio * plotH);
+                  const currH = Math.max(12, g.currRatio * plotH);
                   const currY = padT + plotH - currH;
                   const hasPrev = g.prevRatio !== null;
-                  const prevH = hasPrev ? Math.max(10, (g.prevRatio as number) * plotH) : 0;
+                  const prevH = hasPrev ? Math.max(12, (g.prevRatio as number) * plotH) : 0;
                   const prevY = padT + plotH - prevH;
 
                   const prevX = cx - barW - barGap / 2;
                   const currX = hasPrev ? cx + barGap / 2 : cx - barW / 2;
-                  const currFill = g.isMinigame ? '#4f46e5' : '#047857';
+                  const currFill = g.isMinigame
+                    ? `url(#minigame-grad-${uid})`
+                    : `url(#physio-grad-${uid})`;
+                  const captionColor =
+                    g.captionTone === 'violet'
+                      ? '#5B21B6'
+                      : g.captionTone === 'amber'
+                        ? '#B45309'
+                        : '#047857';
 
                   return (
                     <g key={g.key} data-testid={`summary-bar-${g.key}`}>
@@ -491,15 +710,25 @@ export function PatientProgressSummaryModal({
                             y={prevY}
                             width={barW}
                             height={prevH}
-                            rx="8"
-                            fill="#94a3b8"
+                            rx="10"
+                            fill={`url(#prev-grad-${uid})`}
                           />
                           <text
                             x={prevX + barW / 2}
-                            y={Math.max(16, prevY - 7)}
+                            y={Math.max(16, prevY - 24)}
                             textAnchor="middle"
-                            fill="#64748b"
-                            fontSize="13"
+                            fill="#64748B"
+                            fontSize="12.5"
+                            fontWeight="700"
+                          >
+                            ครั้งก่อน
+                          </text>
+                          <text
+                            x={prevX + barW / 2}
+                            y={Math.max(32, prevY - 8)}
+                            textAnchor="middle"
+                            fill="#475569"
+                            fontSize="14"
                             fontWeight="800"
                           >
                             {g.prevLabel}
@@ -512,15 +741,15 @@ export function PatientProgressSummaryModal({
                         y={currY}
                         width={barW}
                         height={currH}
-                        rx="8"
+                        rx="10"
                         fill={currFill}
                       />
                       <text
                         x={currX + barW / 2}
-                        y={Math.max(16, currY - 7)}
+                        y={Math.max(22, currY - 10)}
                         textAnchor="middle"
-                        fill={g.isMinigame ? '#3730a3' : '#065f46'}
-                        fontSize="14"
+                        fill={g.isMinigame ? '#3730A3' : '#047857'}
+                        fontSize="15"
                         fontWeight="900"
                       >
                         {g.currLabel}
@@ -528,26 +757,24 @@ export function PatientProgressSummaryModal({
 
                       <text
                         x={cx}
-                        y={padT + plotH + 24}
+                        y={padT + plotH + 26}
                         textAnchor="middle"
-                        fill="#1e293b"
-                        fontSize="15"
-                        fontWeight="800"
+                        fill="#0F172A"
+                        fontSize="16"
+                        fontWeight="900"
                       >
                         {g.label}
                       </text>
-                      {g.deltaText && (
-                        <text
-                          x={cx}
-                          y={padT + plotH + 45}
-                          textAnchor="middle"
-                          fill={g.deltaPositive ? '#047857' : '#b45309'}
-                          fontSize="13"
-                          fontWeight="800"
-                        >
-                          {g.deltaText}
-                        </text>
-                      )}
+                      <text
+                        x={cx}
+                        y={padT + plotH + 48}
+                        textAnchor="middle"
+                        fill={captionColor}
+                        fontSize="14"
+                        fontWeight="800"
+                      >
+                        {g.subCaption}
+                      </text>
                     </g>
                   );
                 })}
@@ -556,36 +783,37 @@ export function PatientProgressSummaryModal({
           </div>
         )}
 
-        {/* 5. Personalized Clinical & Encouragement Feedback Section */}
-        <div className="rounded-2xl border-2 border-slate-200/90 bg-slate-50/75 p-5 space-y-2">
-          <div className="flex items-center gap-2 text-base sm:text-lg font-black text-slate-900">
-            {report.overallVerdict.code === 'IMPROVED' ? (
-              <TrendingUp className="h-5 w-5 text-emerald-700 shrink-0" />
-            ) : report.overallVerdict.code === 'STABLE' ? (
-              <CheckCircle2 className="h-5 w-5 text-[#0F4C81] shrink-0" />
-            ) : (
-              <Activity className="h-5 w-5 text-amber-700 shrink-0" />
-            )}
-            <span>ความเห็น/ข้อเสนอแนะนักกายภาพและระบบ AI</span>
+        {/* 5. Personalized Advice Banner (Clinician & Nong MorTech) */}
+        <div className="rounded-3xl border-2 border-emerald-200/80 bg-gradient-to-r from-[#E4F8EF] via-[#ECFDF5] to-[#E5F7F5] px-5 sm:px-6 py-4 sm:py-5 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-base sm:text-lg font-black text-[#0F4C5C]">
+              <Sparkles className="h-5 w-5 text-emerald-700 shrink-0" />
+              <span>คำแนะนำจากนักกายภาพและน้องหมอเทค</span>
+            </div>
+            <Brain className="h-6 w-6 text-teal-600/80 shrink-0" />
           </div>
           <p
             data-testid="summary-modal-recommendation"
-            className="text-sm sm:text-base font-semibold text-slate-700 leading-relaxed"
+            className="text-sm sm:text-base md:text-lg font-semibold text-slate-800 leading-relaxed"
           >
             {report.recommendationTh}
           </p>
         </div>
       </div>
 
-      {/* 6. Footer Action Buttons (Enlarged Tactile Buttons) */}
-      <div className="shrink-0 px-6 sm:px-8 py-4 sm:py-5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-end gap-3">
+      {/* 6. Full-Width 2-Column Tactile Footer Buttons */}
+      <div
+        className={`shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t border-slate-100 bg-white grid gap-3 sm:gap-4 ${
+          onClose ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+        }`}
+      >
         <button
           type="button"
           onClick={handlePrint}
-          className="btn-tactile inline-flex items-center gap-2 rounded-2xl border-2 border-slate-300 bg-white px-6 py-3.5 text-base sm:text-lg font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
+          className="btn-tactile w-full inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-slate-300 bg-white px-6 py-3.5 text-base sm:text-lg font-extrabold text-slate-800 hover:bg-slate-50 cursor-pointer transition-colors"
         >
-          <Printer className="h-5 w-5 text-slate-600" />
-          <span>พิมพ์สรุป</span>
+          <Printer className="h-5 w-5 text-slate-600 shrink-0" />
+          <span>พิมพ์ใบสรุป</span>
         </button>
         {onClose && (
           <button
@@ -595,7 +823,7 @@ export function PatientProgressSummaryModal({
               stopVoice();
               onClose();
             }}
-            className="btn-tactile inline-flex items-center gap-2 rounded-2xl bg-emerald-700 hover:bg-emerald-800 px-7 py-3.5 text-base sm:text-lg font-black text-white shadow-sm cursor-pointer"
+            className="btn-tactile w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1A8A6A] hover:bg-[#147056] px-7 py-3.5 text-base sm:text-lg font-black text-white shadow-sm cursor-pointer transition-colors"
           >
             <span>{closeLabelTh}</span>
           </button>
@@ -613,7 +841,7 @@ export function PatientProgressSummaryModal({
       data-testid="patient-progress-summary-modal"
       role="dialog"
       aria-modal="true"
-      aria-label="สรุปผลการกายภาพและมินิเกม"
+      aria-label="สรุปผลการฝึกของคุณ"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6 md:p-8 backdrop-blur-[3px]"
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) {
@@ -626,4 +854,3 @@ export function PatientProgressSummaryModal({
     </div>
   );
 }
-
