@@ -962,7 +962,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeSh.x, y: activeSh.y },
         targetNorm: { x: oppSh.x, y: oppSh.y },
         currentNorm: { x: activeWr.x, y: activeWr.y },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
         labelTh: 'แตะไหล่ตรงข้าม',
       };
     } else {
@@ -999,7 +999,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeSh.x, y: activeSh.y },
         targetNorm: crownNorm,
         currentNorm: { x: activeWr.x, y: activeWr.y },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
         labelTh: 'ยกมือแตะศีรษะ',
       };
     } else {
@@ -1089,7 +1089,7 @@ export function solveElderlyClinicalJointBiomechanics(
       overlayHint = {
         pivotNorm: { x: midX, y: midY },
         targetNorm: { x: midX, y: midY - shoulderSpanX * 0.05 },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.85,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
         labelTh: 'ประสานมือดันเหยียดศอกไปด้านหน้า',
       };
     }
@@ -1117,7 +1117,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeEl.x, y: activeEl.y },
         targetNorm: { x: activeSh.x, y: activeSh.y + shoulderSpanX * 0.12 },
         currentNorm: activeWr ? { x: activeWr.x, y: activeWr.y } : undefined,
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
         labelTh: exerciseSide === 'BOTH' ? 'พับศอกทั้ง 2 ข้าง' : 'พับศอกเข้าหาไหล่',
       };
     }
@@ -1420,7 +1420,7 @@ export function solveElderlyClinicalJointBiomechanics(
         overlayHint = {
           pivotNorm: { x: (lSh.x + rSh.x) / 2, y: nose.y },
           targetNorm: { x: clamp(nose.x + targetDx, 0.1, 0.9), y: nose.y },
-          inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+          inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
           labelTh: `หันศีรษะ (${(rawPrimaryRomDeg ?? 0).toFixed(0)}°)`,
         };
       }
@@ -1494,7 +1494,7 @@ export function solveElderlyClinicalJointBiomechanics(
       overlayHint = {
         pivotNorm: { x: midX, y: midY },
         targetNorm: { x: midX, y: Math.max(0.06, midY - baseline.upperArmLen * 1.15) },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.85,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
         labelTh: 'ประสานมือยกแขนเหนือศีรษะ',
       };
     }
@@ -1690,7 +1690,7 @@ export function solveElderlyClinicalJointBiomechanics(
           y: clamp(activeSh.y + targetOffsetY, 0.04, 0.94),
         },
         currentNorm: activeWr ? { x: activeWr.x, y: activeWr.y } : undefined,
-        inTargetZone: !wrongPlaneRaised && (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+        inTargetZone: !wrongPlaneRaised && (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
         labelTh:
           exerciseSide === 'BOTH'
             ? expectedPlane === 'abduction'
@@ -1978,6 +1978,28 @@ export function evaluateActiveWristsLowered(params: {
  *   the patient lowers arm(s) (`activeRom <= max(48, targetRom * 0.62)` or `wrist.y > sh.y + 0.15 * shW`)
  *   for 3 consecutive frames (or >= 1.2s for fine-motor wrist/finger exercises), then resets to `0.0s` for next rep!
  */
+export const MIN_REHAB_COUNT_ROM_DEG = 90;
+
+/**
+ * Resolves the minimum ROM angle (in degrees) required to start the hold timer and count +1 rep.
+ * For standard upper-limb / full-ROM rehab exercises (target >= 90°), counting begins strictly at
+ * >= 90° (never forcing elderly patients to hit 148° on a 180° target, and never counting below 90°).
+ * Small-ROM exercises (neck, wrist, forearm, shoulder rotation < 90°) scale proportionally at 82%.
+ */
+export function resolveRehabCountMinRomDeg(
+  targetRomDeg: number,
+  opts?: { isKneeExercise?: boolean; isSmallRomExercise?: boolean },
+): number {
+  const safeTargetRom = Math.max(15, targetRomDeg || 110);
+  if (opts?.isKneeExercise) {
+    return Number((safeTargetRom + 12).toFixed(1));
+  }
+  if (!opts?.isSmallRomExercise && safeTargetRom >= MIN_REHAB_COUNT_ROM_DEG) {
+    return MIN_REHAB_COUNT_ROM_DEG;
+  }
+  return Number((safeTargetRom * 0.82).toFixed(1));
+}
+
 export function stepElderlyHoldAndRepStateMachine(
   input: ElderlyHoldRepStepInput,
 ): ElderlyHoldRepStepResult {
@@ -2055,7 +2077,14 @@ export function stepElderlyHoldAndRepStateMachine(
   }
 
   const isKneeFlex = Boolean(input.isKneeExercise && safeTargetRom < 140);
-  const loweredRomThreshold = Math.min(Math.max(36, safeTargetRom * 0.56), safeTargetRom * 0.68);
+  const holdEntryRomDeg = resolveRehabCountMinRomDeg(safeTargetRom, {
+    isKneeExercise: isKneeFlex,
+    isSmallRomExercise: input.isSmallRomExercise,
+  });
+  const baseLowerThreshold = Math.min(Math.max(36, safeTargetRom * 0.56), safeTargetRom * 0.68);
+  const loweredRomThreshold = isKneeFlex
+    ? baseLowerThreshold
+    : Math.min(baseLowerThreshold, Math.max(28, holdEntryRomDeg - 25));
   const rotationGate = input.rotationGate;
   const requiresRealRotation = Boolean(rotationGate?.required);
   const exCodeUpper = String(input.exerciseCode ?? '').toUpperCase();
@@ -2161,12 +2190,12 @@ export function stepElderlyHoldAndRepStateMachine(
     };
   }
 
-  // 4. PHASE_1_HOLDING -> Exact Anatomical Angle Gate (>= 82% of target ROM) + Real Rotation Verification
+  // 4. PHASE_1_HOLDING -> Minimum Counting ROM Gate (>= 90 deg for full-ROM rehab, 82% for small-ROM) + Real Rotation
   const romReachedExactTarget =
     Boolean(input.handsOutOfFrameRaised) ||
     (rom !== null &&
       Number.isFinite(rom) &&
-      (isKneeFlex ? rom <= safeTargetRom + 12 : rom >= safeTargetRom * 0.82));
+      (isKneeFlex ? rom <= holdEntryRomDeg : rom >= holdEntryRomDeg));
   const inTargetHoldZone = requiresRealRotation
     ? Boolean(rotationGate?.rotationVerified) && romReachedExactTarget
     : romReachedExactTarget;

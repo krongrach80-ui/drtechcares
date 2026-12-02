@@ -23,7 +23,9 @@ import {
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
   mergeDuplicateSideExercises,
+  MIN_REHAB_COUNT_ROM_DEG,
   resolveActiveExerciseSide,
+  resolveRehabCountMinRomDeg,
   solveElderlyClinicalJointBiomechanics,
   stepElderlyHoldAndRepStateMachine,
   stepRepPlaneTrajectoryLock,
@@ -3918,6 +3920,86 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
       }
     }
     expect(repState.completedReps).toBe(10);
+  });
+
+  it('requires strictly >= 90 deg to start holding & counting 1 rep on 180-deg upper-limb exercises without auto-spamming', () => {
+    expect(MIN_REHAB_COUNT_ROM_DEG).toBe(90);
+    expect(resolveRehabCountMinRomDeg(180)).toBe(90);
+    expect(resolveRehabCountMinRomDeg(120)).toBe(90);
+    expect(resolveRehabCountMinRomDeg(90)).toBe(90);
+    expect(resolveRehabCountMinRomDeg(30, { isSmallRomExercise: true })).toBeCloseTo(24.6, 1);
+
+    let repState: ElderlyHoldRepState = {
+      phase: 'PHASE_1_HOLDING',
+      holdElapsedSec: 0,
+      completedReps: 0,
+      cooldownStartedAtMs: 0,
+      repCelebrateUntilMs: 0,
+      loweredFrameStreak: 0,
+    };
+    let nowMs = 20_000;
+
+    const runStep = (romDeg: number, dtSec = 0.1) => {
+      nowMs += Math.round(dtSec * 1000);
+      const res = stepElderlyHoldAndRepStateMachine({
+        state: repState,
+        activeRomDeg: romDeg,
+        leftArmRomDeg: 10,
+        rightArmRomDeg: romDeg,
+        exerciseCode: 'ELDERLY_SH_FLEX_R',
+        exerciseSide: 'RIGHT',
+        targetRomDeg: 180,
+        targetHoldSec: 3.0,
+        targetReps: 10,
+        dtSec,
+        nowMs,
+        sideViolation: 'NONE',
+        wrongSideBannerTh: null,
+        wrongPlaneRaised: false,
+        wrongPlaneBannerTh: null,
+        isCompensatedNow: false,
+        postureBannerTh: null,
+      });
+      repState = res.nextState;
+      return res;
+    };
+
+    // 1. 89 deg (< 90 deg) MUST NOT start hold timer or count!
+    for (let i = 0; i < 10; i += 1) {
+      const below = runStep(89, 0.1);
+      expect(below.justCompletedRep).toBe(false);
+    }
+    expect(repState.holdElapsedSec).toBe(0);
+    expect(repState.completedReps).toBe(0);
+
+    // 2. Reaching 90 deg (>= 90 deg) immediately starts holding and scores +1 after 3.0s!
+    let scoredAt90 = false;
+    for (let i = 0; i < 32; i += 1) {
+      const at90 = runStep(90, 0.1);
+      if (at90.justCompletedRep) {
+        scoredAt90 = true;
+        break;
+      }
+    }
+    expect(scoredAt90).toBe(true);
+    expect(repState.completedReps).toBe(1);
+    expect(repState.phase).toBe('PHASE_2_WAIT_LOWER_TO_SCORE');
+
+    // 3. Keeping arm at 95 deg MUST stay locked in Phase 2 (no auto-spam above 65 deg hysteresis floor)
+    for (let i = 0; i < 10; i += 1) {
+      const kept = runStep(95, 0.1);
+      expect(kept.unlockedToReady).toBeUndefined();
+      expect(kept.justCompletedRep).toBe(false);
+    }
+    expect(repState.completedReps).toBe(1);
+
+    // 4. Lowering arm to 55 deg (<= 65 deg) for 3 frames cleanly unlocks for rep #2!
+    runStep(55, 0.033);
+    runStep(55, 0.033);
+    const unlocked = runStep(55, 0.033);
+    expect(unlocked.unlockedToReady).toBe(true);
+    expect(repState.phase).toBe('PHASE_1_HOLDING');
+    expect(repState.holdElapsedSec).toBe(0);
   });
 });
 

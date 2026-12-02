@@ -1941,9 +1941,11 @@ export function Zone4CoachStageAndSteps({
 
         <div className="w-full grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-white/18 border border-white/35 px-2.5 py-2 flex flex-col items-center justify-center">
-            <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">เป้ามุม</span>
+            <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">
+              {targetRomDeg >= 90 ? 'เริ่มนับ / เป้ามุม' : 'เป้ามุม'}
+            </span>
             <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-white">
-              {targetRomDeg}°
+              {targetRomDeg >= 90 ? `90°+ / ${targetRomDeg}°` : `${targetRomDeg}°`}
             </span>
           </div>
           <div className="rounded-xl bg-white/18 border border-white/35 px-2.5 py-2 flex flex-col items-center justify-center">

@@ -33,6 +33,7 @@ import {
   RustRealtimePoseTracker,
   computeDtNormalizedLerpAlpha,
   computeJointAngle3D,
+  MIN_REHAB_COUNT_ROM_DEG,
   createRepPlaneTrajectoryLockState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
@@ -949,10 +950,13 @@ export function resolveUnifiedKioskCoachingBanner(params: {
           ? 'ยกแขนข้างขวาขึ้นถึงมุมเป้าหมาย'
           : 'เคลื่อนไหวตามท่าทางเป้าหมายอย่างต่อเนื่อง';
 
+  const minCountDeg =
+    params.targetRomDeg >= MIN_REHAB_COUNT_ROM_DEG ? MIN_REHAB_COUNT_ROM_DEG : Math.round(params.targetRomDeg * 0.82);
+
   return {
     tone: 'emerald',
     titleTh: movePrompt,
-    subtitleTh: `มุมปัจจุบัน ${Math.round(params.currentRomDeg)}° / เป้าหมาย ${Math.round(params.targetRomDeg)}° • ค้าง ${params.holdTargetSec.toFixed(1)} วินาที แล้วลดแขนลงเพื่อนับ +1 ครั้ง`,
+    subtitleTh: `มุมปัจจุบัน ${Math.round(params.currentRomDeg)}° (เริ่มนับ ≥ ${minCountDeg}° • เป้า ${Math.round(params.targetRomDeg)}°) • ค้าง ${params.holdTargetSec.toFixed(1)} วินาที แล้วลดแขนลงเพื่อนับ +1 ครั้ง`,
     badgeTh: `${Math.round(params.currentRomDeg)}° / ${Math.round(params.targetRomDeg)}°`,
   };
 }
@@ -4740,10 +4744,14 @@ export function SmartRehabKioskUI({
               const el = activeLms[side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW];
               const wr = activeLms[side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
               if (!sh || (sh.visibility ?? 0) < 0.3) return false;
+              const minClipCountDeg =
+                !isSmallRomEx && effectiveTargetRomRef.current >= MIN_REHAB_COUNT_ROM_DEG
+                  ? MIN_REHAB_COUNT_ROM_DEG
+                  : effectiveTargetRomRef.current * 0.82;
               const armElevated =
                 Boolean(el && (el.visibility ?? 0) >= 0.3 && el.y <= sh.y + 0.02) &&
-                ((targetRomDeg ?? 0) >= effectiveTargetRomRef.current * 0.65 ||
-                  Boolean(el && el.y < sh.y - 0.04));
+                ((targetRomDeg ?? 0) >= minClipCountDeg ||
+                  Boolean(el && el.y < sh.y - 0.06));
               const wristClippedTopOrSide =
                 !wr ||
                 wr.y <= 0.12 ||
@@ -5938,6 +5946,14 @@ export function SmartRehabKioskUI({
             >
               {Math.round(activeRom)}° / {effectiveTargetRomDeg}°
             </div>
+            {effectiveTargetRomDeg >= MIN_REHAB_COUNT_ROM_DEG && (
+              <div
+                data-testid="kiosk-min-count-rom-badge"
+                className="rounded-xl bg-emerald-600/95 border border-emerald-300 text-white text-xs sm:text-sm font-black px-3 py-0.5 shadow-sm tabular-mono"
+              >
+                เริ่มนับ {MIN_REHAB_COUNT_ROM_DEG}° ขึ้นไป
+              </div>
+            )}
           </div>
 
           {/* Bottom Coaching Banner Inside Camera (Concise Giant Elderly Font) */}
