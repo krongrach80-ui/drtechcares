@@ -7,6 +7,7 @@ import {
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
   MAHIDOL_MOTOR_SCALE,
+  clearPatientCompletedTodayInStorage,
   resolveNextAppointmentDate,
   sanitizeAccidentalDefaultKneePrefix,
   type AffectedSide,
@@ -2638,7 +2639,8 @@ export function ScheduleCreatorAndDayModal({
     const sanitizedSchedules = sanitizeAccidentalDefaultKneePrefix(patient?.rehabSchedules ?? []);
     const nextSideMap: Record<string, ExerciseSideCode> = {};
     for (const item of sanitizedSchedules) {
-      if (item.scheduledDate !== anchorIso || item.status === 'REST') continue;
+      // Only pre-select pending ACTIVE items so adding a new round on the same day starts clean
+      if (item.scheduledDate !== anchorIso || item.status !== 'ACTIVE') continue;
       const rawCode = item.exerciseCode || item.effectiveCode || item.exerciseId;
       if (!rawCode) continue;
       const parsed = parseExerciseCodeAndSide(rawCode, item.side);
@@ -2819,19 +2821,38 @@ export function ScheduleCreatorAndDayModal({
         }
       }
 
+      // Preserve all previously COMPLETED rounds on selected dates so patients can do
+      // multiple courses on the same day without losing earlier completed rounds or waiting until tomorrow.
       const keptExisting = sanitizeAccidentalDefaultKneePrefix(activePatient.rehabSchedules ?? []).filter(
-        (item) => !finalSelectedDateSet.has(item.scheduledDate),
+        (item) => !finalSelectedDateSet.has(item.scheduledDate) || item.status === 'COMPLETED',
       );
       const merged = [...keptExisting, ...generated].sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
-      const nextAppt = computeNextAppointmentDate(merged, todayIso) || finalSelectedDates[0] || '';
+      const includesToday = finalSelectedDateSet.has(todayIso);
+      const nextAppt =
+        resolveNextAppointmentDate({
+          rehabSchedules: merged,
+          todayIso,
+          completedToday: false,
+        }) ||
+        finalSelectedDates[0] ||
+        '';
 
       await apiClient.updatePatient(activePatient.id, {
         nextAppointmentDate: nextAppt,
         rehabSchedules: merged,
       });
 
+      if (includesToday) {
+        clearPatientCompletedTodayInStorage([activePatient.id, activePatient.hn], todayIso);
+      }
+
+      const completedTodayCount = keptExisting.filter(
+        (item) => item.scheduledDate === todayIso && item.status === 'COMPLETED',
+      ).length;
       await onSaved(
-        `บันทึกตารางกายภาพ ${selectedEntries.length} ท่า จำนวน ${finalSelectedDates.length} วัน (${generated.length} รายการ) ให้ ${activePatient.fullName} แล้ว`,
+        includesToday && completedTodayCount > 0
+          ? `เพิ่มคอร์สรอบใหม่วันนี้ ${selectedEntries.length} ท่าให้ ${activePatient.fullName} แล้ว — สามารถเข้าฝึกที่ตู้ Kiosk ต่อได้ทันที`
+          : `บันทึกตารางกายภาพ ${selectedEntries.length} ท่า จำนวน ${finalSelectedDates.length} วัน (${generated.length} รายการ) ให้ ${activePatient.fullName} แล้ว`,
       );
       onClose();
     } catch (err) {
@@ -2970,9 +2991,19 @@ export function ScheduleCreatorAndDayModal({
                                   s.id === item.id ? { ...s, status: btn.status } : s,
                                 );
                                 await apiClient.updatePatient(activePatient.id, {
-                                  nextAppointmentDate: computeNextAppointmentDate(nextList, todayIso),
+                                  nextAppointmentDate: resolveNextAppointmentDate({
+                                    rehabSchedules: nextList,
+                                    todayIso,
+                                    completedToday: btn.status === 'ACTIVE' ? false : undefined,
+                                  }),
                                   rehabSchedules: nextList,
                                 });
+                                if (btn.status === 'ACTIVE' && selectedDateIso === todayIso) {
+                                  clearPatientCompletedTodayInStorage(
+                                    [activePatient.id, activePatient.hn],
+                                    todayIso,
+                                  );
+                                }
                                 await onSaved(`เปลี่ยนสถานะวันที่ ${selectedDateIso} เป็น ${btn.label}`);
                               } catch (err) {
                                 setScheduleErrMsg(err instanceof Error ? err.message : 'เปลี่ยนสถานะไม่สำเร็จ');
@@ -3025,6 +3056,25 @@ export function ScheduleCreatorAndDayModal({
 
         {/* Section B & C: Posture Selector + Dual-Mode Date Builder */}
         <form onSubmit={handleSaveSchedule} className="space-y-5">
+          {(() => {
+            const completedOnAnchor = (activePatient?.rehabSchedules ?? []).filter(
+              (item) => item.scheduledDate === anchorIso && item.status === 'COMPLETED',
+            ).length;
+            if (completedOnAnchor === 0) return null;
+            return (
+              <div
+                data-testid="same-day-multi-course-banner"
+                className="rounded-2xl border border-emerald-300 bg-emerald-50/90 px-4 py-2.5 text-xs font-bold text-emerald-900 flex flex-wrap items-center justify-between gap-2 animate-toast-in"
+              >
+                <span>
+                  วันที่ {anchorIso} ทำกายภาพครบแล้ว {completedOnAnchor} รายการ — สามารถเลือกท่าเพื่อเพิ่มคอร์สรอบใหม่ในวันเดียวกันได้ทันที (ทำได้หลายครั้งต่อวัน ไม่ต้องรอวันถัดไป)
+                </span>
+                <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10.5px] font-black text-white whitespace-nowrap">
+                  รองรับหลายรอบ/วัน
+                </span>
+              </div>
+            );
+          })()}
           {/* Patient & PT Selection */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

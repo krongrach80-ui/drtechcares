@@ -3055,31 +3055,68 @@ export function resolveTodayPatientSchedule(input: {
         isSameCalendarDate(s.createdAt, todayIso) &&
         (s.activityType === 'minigame' || (s.completedReps ?? 0) > 0 || (s.completedSets ?? 0) > 0),
     );
-    const completedExerciseIdsToday = new Set(
-      sessionsToday.map((s) => (s.exerciseId ?? '').trim().toLowerCase()).filter(Boolean),
-    );
-    const hasMinigameDoneToday = sessionsToday.some(
-      (s) =>
-        s.activityType === 'minigame' ||
-        (typeof s.minigameScore === 'number' ? s.minigameScore : s.minigameScore?.correct ?? 0) > 0,
-    );
-    const isScheduleItemCompleted = (item: RehabScheduleItem): boolean => {
-      if (item.status === 'COMPLETED') return true;
-      const candidates = [item.effectiveCode, item.exerciseCode, item.exerciseId, item.modpackId]
+    // Support multiple courses/rounds on the same day:
+    // 1) Each already-COMPLETED schedule item consumes 1 matching earlier session from today.
+    // 2) Newly added ACTIVE schedule items (created after an earlier completed session, or
+    //    when all earlier sessions were already consumed by COMPLETED items) remain ACTIVE
+    //    so patients can immediately perform a new course on the same day without waiting.
+    const extractScheduleCreatedMs = (item: RehabScheduleItem): number | null => {
+      const match = /^sched-(\d{12,15})(?:-|$)/.exec(String(item.id ?? ''));
+      if (!match) return null;
+      const ms = Number(match[1]);
+      return Number.isFinite(ms) ? ms : null;
+    };
+    const itemCandidateKeys = (item: RehabScheduleItem): string[] =>
+      [item.effectiveCode, item.exerciseCode, item.exerciseId, item.modpackId]
         .map((v) => (v ?? '').trim().toLowerCase())
         .filter(Boolean);
-      return candidates.some((c) => completedExerciseIdsToday.has(c));
-    };
-    const allScheduledCompleted =
-      scheduledToday.every(isScheduleItemCompleted) ||
-      (scheduledToday.length === 1 && hasCompletedSessionToday);
-    const completedToday = Boolean(
-      input.completedTodayOverride || allScheduledCompleted || (scheduledToday.length <= 1 && hasMinigameDoneToday),
-    );
-    const todayExercises: TodayPrescribedExerciseItem[] = scheduledToday.map((item) => {
+
+    const unconsumedPhysioSessions = sessionsToday
+      .filter((s) => s.activityType !== 'minigame')
+      .map((s) => ({
+        key: (s.exerciseId ?? '').trim().toLowerCase(),
+        createdMs: Number.isFinite(Date.parse(s.createdAt)) ? Date.parse(s.createdAt) : 0,
+        used: false,
+      }));
+
+    // Pass 1: Explicit COMPLETED schedule items consume matching earlier sessions first
+    for (const item of scheduledToday) {
+      if (item.status !== 'COMPLETED') continue;
+      const keys = itemCandidateKeys(item);
+      const found = unconsumedPhysioSessions.find((s) => !s.used && keys.includes(s.key));
+      if (found) found.used = true;
+    }
+
+    // Pass 2: Evaluate each schedule item; newly added ACTIVE courses stay ACTIVE
+    const itemCompletionFlags = scheduledToday.map((item) => {
+      if (item.status === 'COMPLETED') return true;
+      const keys = itemCandidateKeys(item);
+      const itemCreatedMs = extractScheduleCreatedMs(item);
+      const matched = unconsumedPhysioSessions.find(
+        (s) =>
+          !s.used &&
+          keys.includes(s.key) &&
+          (itemCreatedMs === null || s.createdMs === 0 || s.createdMs >= itemCreatedMs - 5_000),
+      );
+      if (matched) {
+        matched.used = true;
+        return true;
+      }
+      return false;
+    });
+
+    const hasPendingActiveToday = itemCompletionFlags.some((done) => !done);
+    const allScheduledCompleted = !hasPendingActiveToday;
+    // Never let a stale completedTodayOverride lock out brand-new ACTIVE courses added on the same day
+    const completedToday = hasPendingActiveToday
+      ? false
+      : Boolean(input.completedTodayOverride || allScheduledCompleted);
+    const todayExercises: TodayPrescribedExerciseItem[] = scheduledToday.map((item, idx) => {
       const exId = item.effectiveCode || item.exerciseId || item.exerciseCode || item.modpackId || 'minigame';
       const meta = buildExerciseSummary(exId, catalog, fallbackById, item.modpackId, item.side);
-      const itemCompleted = Boolean(input.completedTodayOverride || isScheduleItemCompleted(item));
+      const itemCompleted = hasPendingActiveToday
+        ? Boolean(itemCompletionFlags[idx])
+        : Boolean(input.completedTodayOverride || itemCompletionFlags[idx]);
       return {
         id: item.id,
         exerciseId: item.exerciseId || exId,

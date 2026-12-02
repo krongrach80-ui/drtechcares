@@ -9,6 +9,8 @@ import {
 import {
   ApiError,
   DrTechCaresApiClient,
+  clearPatientCompletedTodayInStorage,
+  formatLocalIsoDate,
   isPatientCompletedTodayInStorage,
   resolveTodayPatientSchedule,
   type BiometricLibraryStatsResponse,
@@ -860,20 +862,31 @@ export function buildKioskLoginSuccessPayload(params: {
   const resolvedSchedules = params.rehabSchedules ?? params.indexEntry?.rehabSchedules;
   const resolvedRoutine = params.todayRoutine ?? params.indexEntry?.todayRoutine ?? null;
   const serverExercises = params.serverTodayExercises ?? params.indexEntry?.todayExercises;
-  const storedDone =
-    isPatientCompletedTodayInStorage(params.patient.id) ||
-    isPatientCompletedTodayInStorage(params.patient.hn);
-  const completedOverride = Boolean(
-    params.serverCompletedToday || params.indexEntry?.completedToday || storedDone,
+  const nowDate = new Date();
+  const todayIso = formatLocalIsoDate(nowDate);
+  const hasPendingActiveToday = (resolvedSchedules ?? []).some(
+    (s) => s.scheduledDate === todayIso && s.status === 'ACTIVE',
   );
+  if (hasPendingActiveToday) {
+    // A fresh ACTIVE course was added for today — clear any stale local completion flag from earlier rounds
+    clearPatientCompletedTodayInStorage([params.patient.id, params.patient.hn], todayIso);
+  }
+  const storedDone =
+    !hasPendingActiveToday &&
+    (isPatientCompletedTodayInStorage(params.patient.id, todayIso) ||
+      isPatientCompletedTodayInStorage(params.patient.hn, todayIso));
+  const completedOverride = hasPendingActiveToday
+    ? false
+    : Boolean(params.serverCompletedToday || params.indexEntry?.completedToday || storedDone);
   const todaySchedule = resolveTodayPatientSchedule({
     rehabSchedules: resolvedSchedules,
+    rehabSessions: params.recentSessions,
     todayRoutine: resolvedRoutine,
     nextAppointmentDate: params.patient.nextAppointmentDate,
     fallbackNextAppointmentDate: params.patient.nextAppointmentDate,
     serverTodayExercises: serverExercises,
     completedTodayOverride: completedOverride,
-    now: new Date(),
+    now: nowDate,
   });
   const biometricTemplate: OwnerBiometricTemplate | undefined =
     params.directBiometricTemplate ??

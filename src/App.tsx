@@ -130,12 +130,12 @@ export function getKioskOverviewVoiceNarration(
   const side = params.handSide ?? 'right';
   if (params.status === 'completed_today') {
     if (lang === 'en') {
-      return `You have already completed today's physical therapy, ${name}. Only 1 session per day is allowed, and today's results are saved. See you next visit.`;
+      return `You have already completed today's physical therapy, ${name}. Your results are saved, and you can start another session today anytime.`;
     }
     if (lang === 'cn') {
-      return `您今天已完成物理康复训练，${name}。每日限做 1 次物理康复训练，今日记录已保存完毕，请于下次预约日再来训练。`;
+      return `您今天已完成物理康复训练，${name}。今日记录已保存，您今天随时可以追加课程并再次训练。`;
     }
-    return `คุณได้ทำการกายภาพของวันนี้ไปแล้ว คุณ ${name} ระบบอนุญาตให้ทำ 1 ครั้งต่อ 1 วันเท่านั้น และบันทึกผลวันนี้เรียบร้อยแล้วครับ`;
+    return `คุณได้ทำการกายภาพของวันนี้ไปแล้ว คุณ ${name} บันทึกผลรอบนี้เรียบร้อยแล้ว และสามารถเพิ่มคอร์สหรือฝึกรอบถัดไปในวันนี้ได้ทันทีครับ`;
   }
   if (params.status === 'rest_day') {
     if (lang === 'en') {
@@ -208,12 +208,12 @@ const KIOSK_TRAINING_COPY: Record<
     patientLabel: 'ผู้ป่วย:',
     smartRehabUiBtn: 'หน้าวิเคราะห์ชีวกลศาสตร์ (Smart Rehab UI)',
     telemetryModeLabel: 'โหมดวิเคราะห์ชีวกลศาสตร์กายภาพบำบัด',
-    completedHeaderBadge: 'Completed Today • ทำกายภาพวันนี้เรียบร้อยแล้ว',
-    completedDailyLimitBadge: (date) => `จำกัดการทำกายภาพบำบัด 1 ครั้งต่อ 1 วัน • ประจำวันที่ ${date}`,
-    completedHeading: (name) => `คุณได้ทำการกายภาพของวันนี้ไปแล้ว ( ${name} )`,
-    completedDescPart1: 'ระบบอนุญาตให้ทำกายภาพบำบัดได้',
-    completedDescLimit: '1 ครั้ง ต่อ 1 วันเท่านั้น',
-    completedDescPart2: 'และได้บันทึกผลการกายภาพของคุณในวันนี้เรียบร้อยแล้ว',
+    completedHeaderBadge: 'Completed Round • ทำกายภาพรอบนี้เรียบร้อยแล้ว',
+    completedDailyLimitBadge: (date) => `บันทึกผลกายภาพรอบนี้แล้ว • รองรับการฝึกหลายรอบในวันเดียวกัน (${date})`,
+    completedHeading: (name) => `ทำกายภาพรอบนี้เรียบร้อยแล้ว ( ${name} )`,
+    completedDescPart1: 'บันทึกผลการกายภาพของคุณในรอบนี้แล้ว',
+    completedDescLimit: 'สามารถเพิ่มคอร์สใหม่หรือเริ่มฝึกรอบถัดไปในวันนี้ได้ทันที',
+    completedDescPart2: 'โดยไม่ต้องรอวันถัดไป',
     completedNextAppt: (date) =>
       date
         ? `กรุณากลับมาฝึกอีกครั้งในวันนัดหมายถัดไป (${date})`
@@ -256,13 +256,13 @@ const KIOSK_TRAINING_COPY: Record<
     patientLabel: 'Patient:',
     smartRehabUiBtn: 'Biomechanics Telemetry (Smart Rehab UI)',
     telemetryModeLabel: 'Biomechanics Physical Therapy Mode',
-    completedHeaderBadge: 'Completed Today • Session Finished',
+    completedHeaderBadge: 'Completed Round • Session Finished',
     completedDailyLimitBadge: (date) =>
-      `Limited to 1 physical therapy session per day • Date: ${date}`,
-    completedHeading: (name) => `You have already completed today's physical therapy ( ${name} )`,
-    completedDescPart1: 'The system permits',
-    completedDescLimit: 'only 1 session per day',
-    completedDescPart2: 'and your physical therapy results for today have been saved.',
+      `Multiple sessions per day supported • Date: ${date}`,
+    completedHeading: (name) => `Physical therapy round completed ( ${name} )`,
+    completedDescPart1: 'Your results for this round are saved.',
+    completedDescLimit: 'You can add another course or start another round today',
+    completedDescPart2: 'without waiting until tomorrow.',
     completedNextAppt: (date) =>
       date
         ? `Please return on your next scheduled appointment (${date})`
@@ -305,12 +305,12 @@ const KIOSK_TRAINING_COPY: Record<
     patientLabel: '患者:',
     smartRehabUiBtn: '生物力学分析界面 (Smart Rehab UI)',
     telemetryModeLabel: '生物力学康复训练模式',
-    completedHeaderBadge: '今日已完成 • 康复训练已完成',
-    completedDailyLimitBadge: (date) => `每日限做 1 次物理康复训练 • 日期: ${date}`,
-    completedHeading: (name) => `您今天已完成物理康复训练 ( ${name} )`,
-    completedDescPart1: '系统规定每位患者每日仅可进行',
-    completedDescLimit: '1 次物理康复训练',
-    completedDescPart2: '，且您今日的康复训练记录已保存完毕。',
+    completedHeaderBadge: '本轮已完成 • 康复训练已保存',
+    completedDailyLimitBadge: (date) => `支持同日多次训练与追加课程 • 日期: ${date}`,
+    completedHeading: (name) => `本轮物理康复训练已完成 ( ${name} )`,
+    completedDescPart1: '您本轮的康复训练记录已保存完毕，',
+    completedDescLimit: '今日可随时追加新课程或继续下一轮训练',
+    completedDescPart2: '，无需等到明天。',
     completedNextAppt: (date) =>
       date ? `请于下次预约日再来继续训练 (${date})` : '请于下次预约日再来继续训练',
     doneTodayTag: '今日已完成',
@@ -620,6 +620,7 @@ export function App() {
     }
     const todaySchedule = resolveTodayPatientSchedule({
       rehabSchedules: authenticatedPatient.rehabSchedules,
+      rehabSessions: liveKioskSessions,
       todayRoutine: authenticatedPatient.todayRoutine,
       nextAppointmentDate: authenticatedPatient.patient.nextAppointmentDate,
       fallbackNextAppointmentDate: authenticatedPatient.patient.nextAppointmentDate,
@@ -630,23 +631,29 @@ export function App() {
     });
     const hasAppointmentToday =
       authenticatedPatient.hasAppointmentToday ?? todaySchedule.hasAppointmentToday;
-    const todayExercises =
+    const allTodayExercises =
       todaySchedule.todayExercises.length > 0
         ? todaySchedule.todayExercises
         : (authenticatedPatient.todayExercises ?? []);
+    const pendingActiveTodayExercises = allTodayExercises.filter((ex) => ex.status !== 'COMPLETED');
+    const hasPendingActiveToday = pendingActiveTodayExercises.length > 0;
+    // When a brand-new course/round is added on the same day, focus Kiosk on the pending ACTIVE exercises
+    const todayExercises = hasPendingActiveToday ? pendingActiveTodayExercises : allTodayExercises;
     const prescribedFromSchedules = resolvePrescribedExercisesFromSchedules(
       authenticatedPatient.rehabSchedules,
     );
     const effectiveKioskExercises =
       todayExercises.length > 0 ? todayExercises : prescribedFromSchedules;
-    const hasCompletedRehabToday = Boolean(
-      !bypassDailyLimit &&
-        (completedTodaySession ||
-          authenticatedPatient.completedToday ||
-          todaySchedule.completedToday ||
-          isPatientCompletedTodayInStorage(authenticatedPatient.patient.id, todaySchedule.todayIso) ||
-          isPatientCompletedTodayInStorage(authenticatedPatient.patient.hn, todaySchedule.todayIso)),
-    );
+    const hasCompletedRehabToday = hasPendingActiveToday
+      ? false
+      : Boolean(
+          !bypassDailyLimit &&
+            (completedTodaySession ||
+              authenticatedPatient.completedToday ||
+              todaySchedule.completedToday ||
+              isPatientCompletedTodayInStorage(authenticatedPatient.patient.id, todaySchedule.todayIso) ||
+              isPatientCompletedTodayInStorage(authenticatedPatient.patient.hn, todaySchedule.todayIso)),
+        );
     return {
       todaySchedule,
       hasAppointmentToday,
@@ -654,7 +661,7 @@ export function App() {
       effectiveKioskExercises,
       hasCompletedRehabToday,
     };
-  }, [route, authenticatedPatient, completedTodaySession, bypassDailyLimit]);
+  }, [route, authenticatedPatient, liveKioskSessions, completedTodaySession, bypassDailyLimit]);
 
   const activeOverviewStatus: KioskOverviewStatus | null =
     overviewScheduleState && trainingStage === 'overview'
@@ -1312,6 +1319,21 @@ export function App() {
                 )}
 
                 <div className="mt-7 space-y-2.5">
+                  <button
+                    type="button"
+                    data-testid="kiosk-start-another-round-today-btn"
+                    onClick={handleRetestPosture}
+                    className="btn-primary-sheen btn-game-3d-emerald w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#0284C7] hover:opacity-95 text-white font-black text-sm sm:text-base cursor-pointer transition inline-flex items-center justify-center gap-2"
+                  >
+                    <RotateCcw className="h-5 w-5 shrink-0" />
+                    <span>
+                      {lang === 'en'
+                        ? 'Start Another Rehab Round Today'
+                        : lang === 'cn'
+                          ? '今天继续下一轮康复训练'
+                          : 'เริ่มฝึกกายภาพรอบถัดไปในวันนี้ทันที'}
+                    </span>
+                  </button>
                   {kioskPatientSummaryReport && (
                     <button
                       type="button"
@@ -1326,7 +1348,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={handleExitToLogin}
-                    className="btn-primary-sheen btn-game-3d-emerald w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#10B981] hover:opacity-95 text-white font-black text-sm sm:text-base cursor-pointer transition"
+                    className="btn-tactile w-full py-3.5 px-6 rounded-2xl border-2 border-slate-200 bg-white hover:bg-slate-50 text-[#0F4C81] font-black text-sm sm:text-base cursor-pointer transition"
                   >
                     {kc.backToLogin}
                   </button>

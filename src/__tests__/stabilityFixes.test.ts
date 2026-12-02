@@ -166,6 +166,139 @@ describe('Project Stability, Face Scan & Pose Detection Hardening', () => {
     expect(res.todayExercises[1]?.status).toBe('ACTIVE');
   });
 
+  it('allows adding and immediately training multiple courses on the exact same day without waiting until tomorrow', () => {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const round1Ts = now.getTime() - 10 * 60_000;
+    const round1SessionIso = new Date(round1Ts + 60_000).toISOString();
+    const round2Ts = now.getTime() - 2 * 60_000;
+
+    // 1. After finishing Round 1 (exercise + minigame), Round 1 is completed
+    const afterRound1 = resolveTodayPatientSchedule({
+      now,
+      rehabSchedules: [
+        {
+          id: `sched-${round1Ts}-1`,
+          patientId: 'p-multi',
+          ptId: 'pt1',
+          exerciseId: 'ELDERLY_SH_FLEX_RIGHT',
+          exerciseCode: 'ELDERLY_SH_FLEX',
+          side: 'RIGHT',
+          effectiveCode: 'ELDERLY_SH_FLEX_RIGHT',
+          scheduledDate: todayIso,
+          sets: 3,
+          reps: 10,
+          status: 'COMPLETED',
+        },
+      ],
+      rehabSessions: [
+        {
+          id: 'sess-r1-physio',
+          patientId: 'p-multi',
+          activityType: 'physio_exercise',
+          exerciseId: 'ELDERLY_SH_FLEX_RIGHT',
+          exerciseName: 'Flexion',
+          completedSets: 3,
+          completedReps: 10,
+          accuracyPercent: 95,
+          maxRomDeg: 175,
+          painStopTriggered: false,
+          aiFeedback: 'OK',
+          kinematicsReplay: [],
+          createdAt: round1SessionIso,
+        },
+        {
+          id: 'sess-r1-mini',
+          patientId: 'p-multi',
+          activityType: 'minigame',
+          exerciseId: 'cognitive-card-game',
+          exerciseName: 'มินิเกมฝึกสมอง',
+          completedSets: 1,
+          completedReps: 10,
+          accuracyPercent: 90,
+          maxRomDeg: 0,
+          painStopTriggered: false,
+          aiFeedback: 'OK',
+          kinematicsReplay: [],
+          createdAt: round1SessionIso,
+        },
+      ],
+    });
+    expect(afterRound1.completedToday).toBe(true);
+
+    // 2. PT adds Round 2 on the SAME DAY (even with the exact same exercise!) — must unlock immediately
+    const afterAddingRound2SameDay = resolveTodayPatientSchedule({
+      now,
+      completedTodayOverride: true, // Even stale Round 1 lock must NOT block newly added ACTIVE Round 2
+      rehabSchedules: [
+        {
+          id: `sched-${round1Ts}-1`,
+          patientId: 'p-multi',
+          ptId: 'pt1',
+          exerciseId: 'ELDERLY_SH_FLEX_RIGHT',
+          exerciseCode: 'ELDERLY_SH_FLEX',
+          side: 'RIGHT',
+          effectiveCode: 'ELDERLY_SH_FLEX_RIGHT',
+          scheduledDate: todayIso,
+          sets: 3,
+          reps: 10,
+          status: 'COMPLETED',
+        },
+        {
+          id: `sched-${round2Ts}-1`,
+          patientId: 'p-multi',
+          ptId: 'pt1',
+          exerciseId: 'ELDERLY_SH_FLEX_RIGHT',
+          exerciseCode: 'ELDERLY_SH_FLEX',
+          side: 'RIGHT',
+          effectiveCode: 'ELDERLY_SH_FLEX_RIGHT',
+          scheduledDate: todayIso,
+          sets: 3,
+          reps: 10,
+          status: 'ACTIVE',
+        },
+      ],
+      rehabSessions: [
+        {
+          id: 'sess-r1-physio',
+          patientId: 'p-multi',
+          activityType: 'physio_exercise',
+          exerciseId: 'ELDERLY_SH_FLEX_RIGHT',
+          exerciseName: 'Flexion',
+          completedSets: 3,
+          completedReps: 10,
+          accuracyPercent: 95,
+          maxRomDeg: 175,
+          painStopTriggered: false,
+          aiFeedback: 'OK',
+          kinematicsReplay: [],
+          createdAt: round1SessionIso,
+        },
+        {
+          id: 'sess-r1-mini',
+          patientId: 'p-multi',
+          activityType: 'minigame',
+          exerciseId: 'cognitive-card-game',
+          exerciseName: 'มินิเกมฝึกสมอง',
+          completedSets: 1,
+          completedReps: 10,
+          accuracyPercent: 90,
+          maxRomDeg: 0,
+          painStopTriggered: false,
+          aiFeedback: 'OK',
+          kinematicsReplay: [],
+          createdAt: round1SessionIso,
+        },
+      ],
+    });
+    expect(afterAddingRound2SameDay.hasAppointmentToday).toBe(true);
+    expect(afterAddingRound2SameDay.completedToday).toBe(false);
+    expect(afterAddingRound2SameDay.nextAppointmentDate).toBe(todayIso);
+    expect(afterAddingRound2SameDay.todayExercises).toHaveLength(2);
+    expect(afterAddingRound2SameDay.todayExercises[0]?.status).toBe('COMPLETED');
+    expect(afterAddingRound2SameDay.todayExercises[1]?.status).toBe('ACTIVE');
+  });
+
   it('guards NaN coordinates in computeJointAngle3D and RomGauge, and supports seated cropped-hip upper-body mode', () => {
     expect(
       computeJointAngle3D(

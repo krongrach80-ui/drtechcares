@@ -7630,15 +7630,21 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         );
         const existingSchedules = [...(matchedPatient.rehabSchedules ?? [])];
         let matchedAnyToday = false;
+        let consumedSingleExerciseMatch = false;
         let updatedSchedules = existingSchedules.map((item) => {
           if (!targetDates.has(item.scheduledDate)) return item;
           matchedAnyToday = true;
-          if (
-            body.markDailyCompleted === true ||
-            session.activityType === 'minigame' ||
+          if (item.status !== 'ACTIVE') return item;
+          if (body.markDailyCompleted === true || session.activityType === 'minigame') {
+            return { ...item, status: 'COMPLETED' as const };
+          }
+          const matchesThisExercise =
             item.exerciseId === session.exerciseId ||
-            (!item.exerciseId && item.modpackId === session.exerciseId)
-          ) {
+            item.effectiveCode === session.exerciseId ||
+            item.exerciseCode === session.exerciseId ||
+            (!item.exerciseId && item.modpackId === session.exerciseId);
+          if (matchesThisExercise && !consumedSingleExerciseMatch) {
+            consumedSingleExerciseMatch = true;
             return { ...item, status: 'COMPLETED' as const };
           }
           return item;
