@@ -17,6 +17,7 @@ import {
   BarChart3,
   BookOpen,
   Brain,
+  CalendarDays,
   Camera,
   Check,
   CheckCircle2,
@@ -95,6 +96,7 @@ import {
   isMinigameRehabSession,
   resolveExerciseRowVerdict,
   type ProgressVerdictTone,
+  type UnifiedActivityTimelineItem,
 } from '../utils/unifiedRehabMinigameSummary';
 import { ClinicalPdfReportModal } from './ClinicalPdfReportModal';
 import { ClinicalRomLiveMeasureModal } from './ClinicalRomLiveMeasureModal';
@@ -339,6 +341,204 @@ function toLocalDateTimeInputValue(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const THAI_WEEKDAY_FULL = [
+  'อาทิตย์',
+  'จันทร์',
+  'อังคาร',
+  'พุธ',
+  'พฤหัสบดี',
+  'ศุกร์',
+  'เสาร์',
+] as const;
+
+const THAI_MONTH_FULL = [
+  'มกราคม',
+  'กุมภาพันธ์',
+  'มีนาคม',
+  'เมษายน',
+  'พฤษภาคม',
+  'มิถุนายน',
+  'กรกฎาคม',
+  'สิงหาคม',
+  'กันยายน',
+  'ตุลาคม',
+  'พฤศจิกายน',
+  'ธันวาคม',
+] as const;
+
+const THAI_MONTH_SHORT = [
+  'ม.ค.',
+  'ก.พ.',
+  'มี.ค.',
+  'เม.ย.',
+  'พ.ค.',
+  'มิ.ย.',
+  'ก.ค.',
+  'ส.ค.',
+  'ก.ย.',
+  'ต.ค.',
+  'พ.ย.',
+  'ธ.ค.',
+] as const;
+
+export interface StreamDailyGroup {
+  dayKey: string;
+  dateHeadingTh: string;
+  shortDateBadgeTh: string;
+  dayOfMonthNum: string;
+  monthShortTh: string;
+  isToday: boolean;
+  items: UnifiedActivityTimelineItem[];
+  physioCount: number;
+  minigameCount: number;
+  maxRomDeg: number | null;
+  bestScore0To6: number | null;
+  bestMinigameLabel: string | null;
+  timeRangeTh: string;
+  previewTags: string[];
+  extraPreviewCount: number;
+}
+
+function toLocalDayKey(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function formatThaiClockHHMM(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function groupStreamTimelineByDay(
+  items: UnifiedActivityTimelineItem[],
+  todayDayKeyOverride?: string,
+): StreamDailyGroup[] {
+  if (!items || items.length === 0) return [];
+  const resolvedTodayKey = todayDayKeyOverride ?? toLocalDayKey(new Date());
+
+  const buckets = new Map<
+    string,
+    {
+      sampleDate: Date | null;
+      items: UnifiedActivityTimelineItem[];
+    }
+  >();
+
+  for (const item of items) {
+    const parsed = new Date(item.timestampIso);
+    const valid = Number.isFinite(parsed.getTime());
+    const key = valid ? toLocalDayKey(parsed) : 'unknown';
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      buckets.set(key, {
+        sampleDate: valid ? parsed : null,
+        items: [item],
+      });
+    }
+  }
+
+  const sortedKeys = Array.from(buckets.keys()).sort((a, b) => {
+    if (a === 'unknown') return 1;
+    if (b === 'unknown') return -1;
+    return b.localeCompare(a);
+  });
+
+  return sortedKeys.map((dayKey) => {
+    const bucket = buckets.get(dayKey)!;
+    const sortedItems = bucket.items.slice().sort((a, b) => {
+      const ta = new Date(a.timestampIso).getTime();
+      const tb = new Date(b.timestampIso).getTime();
+      return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+    });
+
+    const sampleDate = bucket.sampleDate;
+    const beYear = sampleDate ? sampleDate.getFullYear() + 543 : null;
+    const dateHeadingTh = sampleDate
+      ? `วัน${THAI_WEEKDAY_FULL[sampleDate.getDay()]}ที่ ${sampleDate.getDate()} ${THAI_MONTH_FULL[sampleDate.getMonth()]} ${beYear}`
+      : 'ไม่ระบุวันที่';
+    const shortDateBadgeTh = sampleDate
+      ? `${sampleDate.getDate()} ${THAI_MONTH_SHORT[sampleDate.getMonth()]} ${String(beYear).slice(-2)}`
+      : '-';
+    const dayOfMonthNum = sampleDate ? String(sampleDate.getDate()) : '-';
+    const monthShortTh = sampleDate ? THAI_MONTH_SHORT[sampleDate.getMonth()] : 'วัน';
+
+    let physioCount = 0;
+    let minigameCount = 0;
+    let maxRomDeg: number | null = null;
+    let bestScore0To6: number | null = null;
+    let bestMinigameAcc = -1;
+    let bestMinigameLabel: string | null = null;
+    const uniqueLabels: string[] = [];
+    const seenLabels = new Set<string>();
+    const validDates: Date[] = [];
+
+    for (const item of sortedItems) {
+      const d = new Date(item.timestampIso);
+      if (Number.isFinite(d.getTime())) validDates.push(d);
+
+      const friendly = formatFriendlyExerciseLabel(
+        item.titleTh,
+        item.physioRecord?.exercise_code,
+      );
+      if (friendly && !seenLabels.has(friendly)) {
+        seenLabels.add(friendly);
+        uniqueLabels.push(friendly);
+      }
+
+      if (item.kind === 'minigame') {
+        minigameCount += 1;
+        const mg = item.minigameSession;
+        if (mg && mg.accuracyPct >= bestMinigameAcc) {
+          bestMinigameAcc = mg.accuracyPct;
+          bestMinigameLabel = `${mg.correct}/${mg.total} (${Math.round(mg.accuracyPct)}%)`;
+        }
+      } else {
+        physioCount += 1;
+        const pr = item.physioRecord;
+        if (pr) {
+          if (Number.isFinite(pr.measured_rom_deg)) {
+            maxRomDeg = maxRomDeg === null ? pr.measured_rom_deg : Math.max(maxRomDeg, pr.measured_rom_deg);
+          }
+          if (Number.isFinite(pr.initial_score_0_to_6)) {
+            bestScore0To6 =
+              bestScore0To6 === null
+                ? pr.initial_score_0_to_6
+                : Math.max(bestScore0To6, pr.initial_score_0_to_6);
+          }
+        }
+      }
+    }
+
+    let timeRangeTh = '';
+    if (validDates.length > 0) {
+      const sortedAsc = validDates.slice().sort((a, b) => a.getTime() - b.getTime());
+      const firstStr = formatThaiClockHHMM(sortedAsc[0]);
+      const lastStr = formatThaiClockHHMM(sortedAsc[sortedAsc.length - 1]);
+      timeRangeTh = firstStr === lastStr ? `${firstStr} น.` : `${firstStr} - ${lastStr} น.`;
+    }
+
+    return {
+      dayKey,
+      dateHeadingTh,
+      shortDateBadgeTh,
+      dayOfMonthNum,
+      monthShortTh,
+      isToday: dayKey === resolvedTodayKey,
+      items: sortedItems,
+      physioCount,
+      minigameCount,
+      maxRomDeg,
+      bestScore0To6,
+      bestMinigameLabel,
+      timeRangeTh,
+      previewTags: uniqueLabels.slice(0, 3),
+      extraPreviewCount: Math.max(0, uniqueLabels.length - 3),
+    };
+  });
+}
+
 function normalizeDefaultSide(patient: PatientRecord | null, exCode: string): AssessmentTargetSide {
   const matched = CLINICAL_EXERCISES.find((e) => e.code === exCode || e.id === exCode);
   if (matched?.detection.side === 'both') return 'BOTH';
@@ -395,7 +595,8 @@ export function PatientClinicalRecordPanel({
   const [commentDraftByPostId, setCommentDraftByPostId] = useState<Record<string, string>>({});
   const [expandedClassworkKey, setExpandedClassworkKey] = useState<string | null>(null);
   const [showBannerClassInfo, setShowBannerClassInfo] = useState<boolean>(false);
-  const [streamActivityPage, setStreamActivityPage] = useState<number>(0);
+  const [expandedStreamDayKeys, setExpandedStreamDayKeys] = useState<Record<string, boolean>>({});
+  const [visibleStreamDayLimit, setVisibleStreamDayLimit] = useState<number>(5);
   const assessmentFormSectionRef = useRef<HTMLDivElement | null>(null);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<WorkspaceChartTab>('STOCK');
   const [showFilterBar, setShowFilterBar] = useState<boolean>(false);
@@ -1723,7 +1924,8 @@ export function PatientClinicalRecordPanel({
     setMonthlyPage(0);
     setTablePage(0);
     setTimelinePage(0);
-    setStreamActivityPage(0);
+    setExpandedStreamDayKeys({});
+    setVisibleStreamDayLimit(5);
   }, [selectedPatient?.id, exerciseFilter, sideFilter, dateRangeFilter, sourceFilter, timelineKindFilter, selectedMonthKey]);
 
   // Sync Google Classroom per-patient Stream posts and custom banner theme
@@ -1886,6 +2088,11 @@ export function PatientClinicalRecordPanel({
     (safeTimelinePage + 1) * TIMELINE_PER_PAGE,
   );
 
+  const streamDailyGroups = useMemo(
+    () => groupStreamTimelineByDay(filteredUnifiedTimeline),
+    [filteredUnifiedTimeline],
+  );
+
   if (patients.length === 0) {
     return (
       <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm animate-view-enter">
@@ -1902,16 +2109,28 @@ export function PatientClinicalRecordPanel({
   const classroomRankTier = resolveClinicalRankTier(classroomScorePctVal);
   const classroomAvgScoreOutOf10 = patientSummaryReport?.avgScoreOutOf10 ?? null;
   const completedCourseExercisesCount = courseSummariesAll.filter((c) => Boolean(c.latestResult)).length;
-  const STREAM_ACTIVITY_PER_PAGE = 6;
-  const streamActivityTotalPages = Math.max(
-    1,
-    Math.ceil(filteredUnifiedTimeline.length / STREAM_ACTIVITY_PER_PAGE),
-  );
-  const safeStreamActivityPage = Math.min(streamActivityPage, streamActivityTotalPages - 1);
-  const visibleStreamActivities = filteredUnifiedTimeline.slice(
-    safeStreamActivityPage * STREAM_ACTIVITY_PER_PAGE,
-    (safeStreamActivityPage + 1) * STREAM_ACTIVITY_PER_PAGE,
-  );
+  const visibleStreamDailyGroups = streamDailyGroups.slice(0, visibleStreamDayLimit);
+  const remainingStreamDaysCount = Math.max(0, streamDailyGroups.length - visibleStreamDailyGroups.length);
+  const allVisibleStreamDaysExpanded =
+    visibleStreamDailyGroups.length > 0 &&
+    visibleStreamDailyGroups.every((group) => Boolean(expandedStreamDayKeys[group.dayKey]));
+  const handleToggleStreamDay = (dayKey: string) => {
+    setExpandedStreamDayKeys((prev) => ({
+      ...prev,
+      [dayKey]: !prev[dayKey],
+    }));
+  };
+  const handleToggleAllStreamDays = () => {
+    if (allVisibleStreamDaysExpanded) {
+      setExpandedStreamDayKeys({});
+      return;
+    }
+    const nextState: Record<string, boolean> = {};
+    for (const group of visibleStreamDailyGroups) {
+      nextState[group.dayKey] = true;
+    }
+    setExpandedStreamDayKeys(nextState);
+  };
   // In live browsers mount ONLY the active Classroom tab for zero-jank DOM performance;
   // in SSR tests mount all panels with `hidden` so automated coverage checks inspect all tabs.
   const mountAllTabsForSsr = typeof window === 'undefined';
@@ -2503,132 +2722,283 @@ export function PatientClinicalRecordPanel({
               </article>
             ))}
 
-            {/* 3. Live Kiosk Rehab Submissions & Minigame Quizzes (Google Classroom Feed Cards) */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 px-0.5">
-                <span className="text-xs font-extrabold text-slate-500">
-                  กิจกรรมส่งงานและแบบทดสอบล่าสุด ({filteredUnifiedTimeline.length} รายการ)
-                </span>
-                {streamActivityTotalPages > 1 && (
-                  <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5">
-                    <button
-                      type="button"
-                      aria-label="สตรีมหน้าก่อนหน้า"
-                      onClick={() =>
-                        setStreamActivityPage(
-                          (p) => (p - 1 + streamActivityTotalPages) % streamActivityTotalPages,
-                        )
-                      }
-                      className="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="px-1.5 text-[11px] font-black text-slate-700 tabular-nums">
-                      {safeStreamActivityPage + 1}/{streamActivityTotalPages}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="สตรีมหน้าถัดไป"
-                      onClick={() =>
-                        setStreamActivityPage((p) => (p + 1) % streamActivityTotalPages)
-                      }
-                      className="flex h-6 w-6 items-center justify-center rounded text-slate-600 hover:bg-slate-100 cursor-pointer"
-                    >
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+            {/* 3. Live Kiosk Rehab Submissions & Minigame Quizzes — Big Daily Topic Cards (Expandable) */}
+            <div className="space-y-3.5" data-testid="classroom-stream-daily-feed">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-black text-slate-800">
+                    <CalendarDays className={`h-4 w-4 ${activeClassroomTheme.accentText}`} />
+                    <span>หัวข้อกิจกรรมรายวัน</span>
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-600 tabular-nums">
+                    {streamDailyGroups.length} วัน • {filteredUnifiedTimeline.length} รายการ
+                  </span>
+                </div>
+                {visibleStreamDailyGroups.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="classroom-stream-toggle-all-days-btn"
+                    onClick={handleToggleAllStreamDays}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50 px-3 py-1 text-xs font-extrabold text-slate-700 transition-colors cursor-pointer"
+                  >
+                    {allVisibleStreamDaysExpanded ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" />
+                        <span>ย่อทั้งหมด</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                        <span>ขยายทั้งหมด</span>
+                      </>
+                    )}
+                  </button>
                 )}
               </div>
 
-              {visibleStreamActivities.length > 0 ? (
-                visibleStreamActivities.map((item) => {
-                  const isMinigameItem = item.kind === 'minigame';
-                  const friendlyTitle = formatFriendlyExerciseLabel(
-                    item.titleTh,
-                    item.physioRecord?.exercise_code,
-                  );
-                  return (
-                    <div
-                      key={`stream-${item.id}`}
-                      className="rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] hover:border-sky-300 hover:shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <span
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-2xs ${
-                            isMinigameItem ? 'bg-indigo-600' : activeClassroomTheme.accentBg
-                          }`}
-                        >
-                          {isMinigameItem ? (
-                            <Gamepad2 className="h-4.5 w-4.5" />
-                          ) : (
-                            <ClipboardList className="h-4.5 w-4.5" />
-                          )}
-                        </span>
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
-                            {isMinigameItem ? 'ส่งแบบทดสอบมินิเกม: ' : 'ส่งงานกายภาพ: '}
-                            <span className={activeClassroomTheme.accentText}>{friendlyTitle}</span>
-                          </div>
-                          <div className="text-[11px] font-semibold text-slate-500">
-                            {item.dateFullTh} • {item.facilityName}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-800">
-                              {item.primaryMetricLabel}
-                            </span>
-                            <span
-                              className={`rounded-md px-2 py-0.5 text-[11px] font-black text-white ${
-                                isMinigameItem ? 'bg-indigo-600' : 'bg-emerald-600'
-                              }`}
-                            >
-                              {item.secondaryMetricLabel}
-                            </span>
-                            {item.deltaLabel && (
-                              <span
-                                className={`rounded-md px-2 py-0.5 text-[10.5px] font-black ${
-                                  item.deltaPositive
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
-                                }`}
-                              >
-                                {item.deltaLabel}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
-                        {!isMinigameItem && item.physioRecord && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleOpenGradingForExercise(
-                                item.physioRecord!.exercise_code,
-                                item.physioRecord!.target_side,
-                              )
-                            }
-                            className="rounded-lg border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 cursor-pointer"
-                          >
-                            ตรวจงาน
-                          </button>
-                        )}
+              {visibleStreamDailyGroups.length > 0 ? (
+                <div className="space-y-3.5">
+                  {visibleStreamDailyGroups.map((group) => {
+                    const isDayExpanded = Boolean(expandedStreamDayKeys[group.dayKey]);
+                    return (
+                      <article
+                        key={`stream-day-${group.dayKey}`}
+                        data-testid={`classroom-stream-daily-group-${group.dayKey}`}
+                        className={`rounded-2xl border bg-white overflow-hidden transition-all ${
+                          isDayExpanded
+                            ? 'border-sky-300 shadow-[0_6px_22px_rgba(25,103,210,0.09)] ring-1 ring-sky-100'
+                            : 'border-slate-200 shadow-[0_2px_10px_rgba(15,23,42,0.05)] hover:border-sky-300 hover:shadow-[0_4px_16px_rgba(15,23,42,0.07)]'
+                        }`}
+                      >
                         <button
                           type="button"
-                          onClick={() => {
-                            setClassroomTab('GRADES');
-                            setActiveWorkspaceTab(isMinigameItem ? 'MINIGAME' : 'STOCK');
-                          }}
-                          className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold text-white cursor-pointer ${
-                            isMinigameItem ? 'bg-indigo-600 hover:bg-indigo-700' : activeClassroomTheme.accentBg
-                          }`}
+                          data-testid={`classroom-stream-day-toggle-${group.dayKey}`}
+                          aria-expanded={isDayExpanded}
+                          onClick={() => handleToggleStreamDay(group.dayKey)}
+                          className="group w-full text-left px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 cursor-pointer transition-colors hover:bg-slate-50/70"
                         >
-                          ดูกราฟ
+                          <div className="flex items-start gap-3.5 min-w-0">
+                            <div
+                              className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl text-white shadow-sm ${activeClassroomTheme.accentBg}`}
+                            >
+                              <span className="text-[10px] font-bold tracking-wide opacity-90 leading-none">
+                                {group.monthShortTh}
+                              </span>
+                              <span className="text-2xl font-black leading-none mt-1 tabular-nums">
+                                {group.dayOfMonthNum}
+                              </span>
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight leading-snug">
+                                  {group.dateHeadingTh}
+                                </h3>
+                                {group.isToday && (
+                                  <span className="rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-black text-emerald-800">
+                                    วันนี้
+                                  </span>
+                                )}
+                                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-black text-slate-700 tabular-nums">
+                                  {group.items.length} รายการ
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {group.physioCount > 0 && (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-xs font-extrabold text-sky-800">
+                                    <ClipboardList className="h-3.5 w-3.5" />
+                                    <span>กายภาพ {group.physioCount} ท่า</span>
+                                  </span>
+                                )}
+                                {group.minigameCount > 0 && (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-extrabold text-indigo-800">
+                                    <Gamepad2 className="h-3.5 w-3.5" />
+                                    <span>มินิเกม {group.minigameCount} รอบ</span>
+                                  </span>
+                                )}
+                                {group.maxRomDeg !== null && (
+                                  <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-extrabold text-slate-800 tabular-nums">
+                                    ROM สูงสุด {group.maxRomDeg.toFixed(0)}°
+                                  </span>
+                                )}
+                                {group.bestScore0To6 !== null && (
+                                  <span className="rounded-lg bg-emerald-600 px-2.5 py-0.5 text-xs font-black text-white tabular-nums">
+                                    ระดับ {group.bestScore0To6}/6
+                                  </span>
+                                )}
+                                {group.bestMinigameLabel && (
+                                  <span className="rounded-lg bg-indigo-600 px-2.5 py-0.5 text-xs font-black text-white tabular-nums">
+                                    มินิเกม {group.bestMinigameLabel}
+                                  </span>
+                                )}
+                              </div>
+
+                              {(group.timeRangeTh || group.previewTags.length > 0) && (
+                                <p className="text-xs font-semibold text-slate-500 truncate">
+                                  {group.timeRangeTh ? `${group.timeRangeTh} • ` : ''}
+                                  {group.previewTags.join(' • ')}
+                                  {group.extraPreviewCount > 0
+                                    ? ` • +อีก ${group.extraPreviewCount} รายการ`
+                                    : ''}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-end shrink-0 self-end sm:self-center">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-black transition-all ${
+                                isDayExpanded
+                                  ? 'bg-slate-900 text-white shadow-xs'
+                                  : 'bg-sky-50 text-[#1967D2] border border-sky-200 group-hover:bg-[#1967D2] group-hover:text-white group-hover:border-[#1967D2]'
+                              }`}
+                            >
+                              <span>
+                                {isDayExpanded
+                                  ? 'ซ่อนรายละเอียด'
+                                  : `ดูเพิ่มเติม (${group.items.length})`}
+                              </span>
+                              {isDayExpanded ? (
+                                <ChevronUp className="h-4 w-4" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4" />
+                              )}
+                            </span>
+                          </div>
                         </button>
-                      </div>
+
+                        {isDayExpanded && (
+                          <div
+                            data-testid={`classroom-stream-daily-items-${group.dayKey}`}
+                            className="border-t border-slate-100 bg-slate-50/70 px-3.5 sm:px-5 py-3.5 space-y-2.5 animate-view-enter"
+                          >
+                            {group.items.map((item) => {
+                              const isMinigameItem = item.kind === 'minigame';
+                              const friendlyTitle = formatFriendlyExerciseLabel(
+                                item.titleTh,
+                                item.physioRecord?.exercise_code,
+                              );
+                              return (
+                                <div
+                                  key={`stream-${item.id}`}
+                                  className="rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] hover:border-sky-300 hover:shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                >
+                                  <div className="flex items-start gap-3 min-w-0">
+                                    <span
+                                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-2xs ${
+                                        isMinigameItem
+                                          ? 'bg-indigo-600'
+                                          : activeClassroomTheme.accentBg
+                                      }`}
+                                    >
+                                      {isMinigameItem ? (
+                                        <Gamepad2 className="h-4.5 w-4.5" />
+                                      ) : (
+                                        <ClipboardList className="h-4.5 w-4.5" />
+                                      )}
+                                    </span>
+                                    <div className="min-w-0 space-y-0.5">
+                                      <div className="text-xs sm:text-sm font-black text-slate-900 leading-snug">
+                                        {isMinigameItem ? 'ส่งแบบทดสอบมินิเกม: ' : 'ส่งงานกายภาพ: '}
+                                        <span className={activeClassroomTheme.accentText}>
+                                          {friendlyTitle}
+                                        </span>
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-slate-500">
+                                        {item.dateFullTh} • {item.facilityName}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-800">
+                                          {item.primaryMetricLabel}
+                                        </span>
+                                        <span
+                                          className={`rounded-md px-2 py-0.5 text-[11px] font-black text-white ${
+                                            isMinigameItem ? 'bg-indigo-600' : 'bg-emerald-600'
+                                          }`}
+                                        >
+                                          {item.secondaryMetricLabel}
+                                        </span>
+                                        {item.deltaLabel && (
+                                          <span
+                                            className={`rounded-md px-2 py-0.5 text-[10.5px] font-black ${
+                                              item.deltaPositive
+                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                            }`}
+                                          >
+                                            {item.deltaLabel}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                                    {!isMinigameItem && item.physioRecord && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleOpenGradingForExercise(
+                                            item.physioRecord!.exercise_code,
+                                            item.physioRecord!.target_side,
+                                          )
+                                        }
+                                        className="rounded-lg border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 cursor-pointer"
+                                      >
+                                        ตรวจงาน
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setClassroomTab('GRADES');
+                                        setActiveWorkspaceTab(isMinigameItem ? 'MINIGAME' : 'STOCK');
+                                      }}
+                                      className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold text-white cursor-pointer ${
+                                        isMinigameItem
+                                          ? 'bg-indigo-600 hover:bg-indigo-700'
+                                          : activeClassroomTheme.accentBg
+                                      }`}
+                                    >
+                                      ดูกราฟ
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+
+                  {(remainingStreamDaysCount > 0 || visibleStreamDayLimit > 5) && (
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      {remainingStreamDaysCount > 0 && (
+                        <button
+                          type="button"
+                          data-testid="classroom-stream-load-more-days-btn"
+                          onClick={() => setVisibleStreamDayLimit((limit) => limit + 5)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white hover:bg-sky-50 px-5 py-2 text-xs sm:text-sm font-black text-[#1967D2] shadow-2xs transition-colors cursor-pointer"
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                          <span>ดูวันเพิ่มเติม (อีก {remainingStreamDaysCount} วัน)</span>
+                        </button>
+                      )}
+                      {visibleStreamDayLimit > 5 && streamDailyGroups.length > 5 && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleStreamDayLimit(5)}
+                          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2 text-xs font-extrabold text-slate-600 cursor-pointer"
+                        >
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          <span>แสดงเฉพาะ 5 วันล่าสุด</span>
+                        </button>
+                      )}
                     </div>
-                  );
-                })
+                  )}
+                </div>
               ) : (
                 <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-8 text-center space-y-2">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sky-50 text-[#1967D2]">

@@ -23,7 +23,10 @@ import {
   isMinigameRehabSession,
   shortenThaiExerciseLabel,
 } from '../utils/unifiedRehabMinigameSummary';
-import { PatientClinicalRecordPanel } from '../components/PatientClinicalRecordPanel';
+import {
+  PatientClinicalRecordPanel,
+  groupStreamTimelineByDay,
+} from '../components/PatientClinicalRecordPanel';
 import { PatientProgressSummaryModal } from '../components/PatientProgressSummaryModal';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
@@ -468,6 +471,10 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     expect(html).toContain('data-testid="classroom-hero-banner"');
     expect(html).toContain('data-testid="classroom-customize-theme-btn"');
     expect(html).toContain('data-testid="classroom-stream-composer"');
+    expect(html).toContain('data-testid="classroom-stream-daily-feed"');
+    expect(html).toContain('data-testid="classroom-stream-toggle-all-days-btn"');
+    expect(html).toContain('หัวข้อกิจกรรมรายวัน');
+    expect(html).toContain('ดูเพิ่มเติม (');
     expect(html).toContain('data-testid="classroom-gradebook-matrix"');
     expect(html).toContain('สตรีม');
     expect(html).toContain('งานของชั้นเรียน');
@@ -671,6 +678,84 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     // 0 sessions -> null
     const none = computeAverageScoreOutOf10({ assessments: [], minigameSessions: [] });
     expect(none).toEqual({ avgScoreOutOf10: null, scoredActivityCount: 0 });
+  });
+
+  it('groups Classroom Stream timeline items into newest-first daily topic summaries', () => {
+    const records: PatientClinicalAssessmentRecord[] = [
+      makeAssessment({
+        id: 'day1-flex',
+        visit_number: 1,
+        assessed_at: '2026-12-01T09:15:00+07:00',
+        exercise_code: 'ELDERLY_SHOULDER_FLEXION',
+        exercise_name_th: 'ยกแขนไปด้านหน้า',
+        initial_score_0_to_6: 4,
+        measured_rom_deg: 120,
+        target_rom_deg: 180,
+      }),
+      makeAssessment({
+        id: 'day2-flex',
+        visit_number: 2,
+        assessed_at: '2026-12-02T14:34:00+07:00',
+        exercise_code: 'ELDERLY_SHOULDER_FLEXION',
+        exercise_name_th: 'ยกแขนไปด้านหน้า',
+        initial_score_0_to_6: 6,
+        measured_rom_deg: 180,
+        target_rom_deg: 180,
+      }),
+      makeAssessment({
+        id: 'day2-abd',
+        visit_number: 3,
+        assessed_at: '2026-12-02T14:38:00+07:00',
+        exercise_code: 'ELDERLY_SHOULDER_ABDUCTION',
+        exercise_name_th: 'กางแขนด้านข้าง',
+        initial_score_0_to_6: 6,
+        measured_rom_deg: 175,
+        target_rom_deg: 180,
+      }),
+    ];
+    const sessions: RehabSessionRecord[] = [
+      makeMinigameSession({
+        id: 'day2-mg',
+        patientId: 'pat-sync-1',
+        createdAt: '2026-12-02T14:39:00+07:00',
+        correct: 9,
+        total: 10,
+        accuracyPercent: 90,
+      }),
+    ];
+
+    const summary = computeLongitudinalProgressSummary(records);
+    const unified = buildUnifiedRehabMinigameSummary({
+      patientId: 'pat-sync-1',
+      sessions,
+      longitudinalSummary: summary,
+    });
+
+    const groups = groupStreamTimelineByDay(unified.timeline, '2026-12-02');
+    expect(groups).toHaveLength(2);
+
+    expect(groups[0].dayKey).toBe('2026-12-02');
+    expect(groups[0].isToday).toBe(true);
+    expect(groups[0].dateHeadingTh).toBe('วันพุธที่ 2 ธันวาคม 2569');
+    expect(groups[0].dayOfMonthNum).toBe('2');
+    expect(groups[0].monthShortTh).toBe('ธ.ค.');
+    expect(groups[0].items).toHaveLength(3);
+    expect(groups[0].physioCount).toBe(2);
+    expect(groups[0].minigameCount).toBe(1);
+    expect(groups[0].maxRomDeg).toBe(180);
+    expect(groups[0].bestScore0To6).toBe(6);
+    expect(groups[0].bestMinigameLabel).toBe('9/10 (90%)');
+    expect(groups[0].previewTags.length).toBeGreaterThanOrEqual(2);
+
+    expect(groups[1].dayKey).toBe('2026-12-01');
+    expect(groups[1].isToday).toBe(false);
+    expect(groups[1].dateHeadingTh).toBe('วันอังคารที่ 1 ธันวาคม 2569');
+    expect(groups[1].items).toHaveLength(1);
+    expect(groups[1].physioCount).toBe(1);
+    expect(groups[1].minigameCount).toBe(0);
+    expect(groups[1].maxRomDeg).toBe(120);
+    expect(groups[1].bestScore0To6).toBe(4);
+    expect(groups[1].bestMinigameLabel).toBeNull();
   });
 });
 
