@@ -25,6 +25,7 @@ import {
 } from '../utils/unifiedRehabMinigameSummary';
 import {
   PatientClinicalRecordPanel,
+  buildGradebookExerciseItems,
   groupStreamTimelineByDay,
 } from '../components/PatientClinicalRecordPanel';
 import { PatientProgressSummaryModal } from '../components/PatientProgressSummaryModal';
@@ -481,6 +482,15 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     expect(html).toContain('ผู้คน');
     expect(html).toContain('คะแนน');
     expect(html).toContain('data-testid="classroom-gradebook-patient-name"');
+    expect(html).toContain('data-testid="gradebook-exercise-scroll-list"');
+    expect(html).toContain('data-testid="classroom-grades-kpi-strip"');
+    expect(html).toContain('data-testid="kpi-card-max-rom"');
+    expect(html).toContain('data-testid="kpi-card-min-rom"');
+    expect(html).toContain('data-testid="kpi-card-muscle-score"');
+    expect(html).toContain('องศาสูงสุดในท่านี้');
+    expect(html).toContain('องศาน้อยที่สุดในท่านี้');
+    expect(html).not.toContain('เกณฑ์มาตรฐานคลินิก');
+    expect(html).not.toContain('ผู้ป่วย / รายวิชาฟื้นฟู');
     expect(html).toContain(patient.fullName);
     expect(html).not.toContain('สมุดคะแนนห้องเรียนฟื้นฟู (Gradebook)');
     expect(html).not.toContain('คลิกช่องคะแนนแต่ละท่าเพื่อเปิดหน้าตรวจประเมิน 0-6 ได้ทันที');
@@ -759,6 +769,63 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     expect(groups[1].maxRomDeg).toBe(120);
     expect(groups[1].bestScore0To6).toBe(4);
     expect(groups[1].bestMinigameLabel).toBeNull();
+  });
+
+  it('builds per-exercise scrollable gradebook items with accurate percentage, max ROM, and min ROM', () => {
+    const records: PatientClinicalAssessmentRecord[] = [
+      makeAssessment({
+        id: 'ex-1',
+        visit_number: 1,
+        assessed_at: '2026-12-01T09:00:00+07:00',
+        exercise_code: 'ELDERLY_SHOULDER_FLEXION',
+        exercise_name_th: 'ยกแขนไปด้านหน้า',
+        target_side: 'RIGHT',
+        initial_score_0_to_6: 4,
+        measured_rom_deg: 90,
+        target_rom_deg: 180,
+      }),
+      makeAssessment({
+        id: 'ex-2',
+        visit_number: 2,
+        assessed_at: '2026-12-02T09:00:00+07:00',
+        exercise_code: 'ELDERLY_SHOULDER_FLEXION',
+        exercise_name_th: 'ยกแขนไปด้านหน้า',
+        target_side: 'RIGHT',
+        initial_score_0_to_6: 6,
+        measured_rom_deg: 162,
+        target_rom_deg: 180,
+      }),
+      makeAssessment({
+        id: 'ex-3',
+        visit_number: 3,
+        assessed_at: '2026-12-02T09:10:00+07:00',
+        exercise_code: 'ELDERLY_SHOULDER_ABDUCTION',
+        exercise_name_th: 'กางแขนด้านข้าง',
+        target_side: 'BOTH',
+        initial_score_0_to_6: 5,
+        measured_rom_deg: 120,
+        target_rom_deg: 150,
+      }),
+    ];
+
+    const items = buildGradebookExerciseItems({ records, courseSummaries: [] });
+    expect(items).toHaveLength(2);
+
+    // Most recently practiced first (Abduction at 09:10)
+    expect(items[0].exerciseCode).toBe('ELDERLY_SHOULDER_ABDUCTION');
+    expect(items[0].achievementPct).toBe(80);
+    expect(items[0].maxRomDeg).toBe(120);
+    expect(items[0].minRomDeg).toBe(120);
+    expect(items[0].latestScore0To6).toBe(5);
+    expect(items[0].sessionCount).toBe(1);
+
+    // Shoulder flexion across 2 visits: min 90°, max 162°, latest 162/180 = 90%
+    expect(items[1].exerciseCode).toBe('ELDERLY_SHOULDER_FLEXION');
+    expect(items[1].achievementPct).toBe(90);
+    expect(items[1].maxRomDeg).toBe(162);
+    expect(items[1].minRomDeg).toBe(90);
+    expect(items[1].latestScore0To6).toBe(6);
+    expect(items[1].sessionCount).toBe(2);
   });
 });
 

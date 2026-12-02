@@ -539,6 +539,175 @@ export function groupStreamTimelineByDay(
   });
 }
 
+export interface GradebookExerciseStatItem {
+  key: string;
+  exerciseCode: string;
+  exerciseNameTh: string;
+  targetSide: AssessmentTargetSide;
+  targetRomDeg: number;
+  achievementPct: number | null;
+  maxRomDeg: number | null;
+  minRomDeg: number | null;
+  latestRomDeg: number | null;
+  latestScore0To6: MahidolScore0To6 | null;
+  bestScore0To6: MahidolScore0To6 | null;
+  sessionCount: number;
+  latestAssessedAtIso: string | null;
+  courseResult?: CourseAutoAssessmentResult | null;
+}
+
+export function buildGradebookExerciseItems(params: {
+  records: PatientClinicalAssessmentRecord[];
+  courseSummaries: ReadonlyArray<{
+    definition: {
+      key: string;
+      exerciseCode: string;
+      exerciseNameTh: string;
+      targetSide: AssessmentTargetSide;
+      targetRomDeg: number;
+    };
+    latestResult?: CourseAutoAssessmentResult | null;
+  }>;
+}): GradebookExerciseStatItem[] {
+  const map = new Map<
+    string,
+    {
+      key: string;
+      exerciseCode: string;
+      exerciseNameTh: string;
+      targetSide: AssessmentTargetSide;
+      targetRomDeg: number;
+      romValues: number[];
+      latestRomDeg: number | null;
+      latestScore0To6: MahidolScore0To6 | null;
+      bestScore0To6: MahidolScore0To6 | null;
+      latestTs: number;
+      latestAssessedAtIso: string | null;
+      sessionCount: number;
+      courseResult?: CourseAutoAssessmentResult | null;
+    }
+  >();
+
+  const makeKey = (code: string, side: AssessmentTargetSide) =>
+    `${code.trim().toUpperCase()}__${side}`;
+
+  for (const cs of params.courseSummaries) {
+    const k = makeKey(cs.definition.exerciseCode, cs.definition.targetSide);
+    const friendly = formatFriendlyExerciseLabel(
+      cs.definition.exerciseNameTh,
+      cs.definition.exerciseCode,
+    );
+    const latest = cs.latestResult ?? null;
+    map.set(k, {
+      key: k,
+      exerciseCode: cs.definition.exerciseCode,
+      exerciseNameTh: friendly,
+      targetSide: cs.definition.targetSide,
+      targetRomDeg: cs.definition.targetRomDeg > 0 ? cs.definition.targetRomDeg : 90,
+      romValues: [],
+      latestRomDeg: latest && Number.isFinite(latest.effectiveRomDeg) ? latest.effectiveRomDeg : null,
+      latestScore0To6: latest ? latest.calculatedScore0To6 : null,
+      bestScore0To6: latest ? latest.calculatedScore0To6 : null,
+      latestTs: latest ? new Date(latest.assessedAt).getTime() || 0 : 0,
+      latestAssessedAtIso: latest?.assessedAt ?? null,
+      sessionCount: 0,
+      courseResult: latest,
+    });
+  }
+
+  for (const rec of params.records) {
+    const code = (rec.exercise_code || '').trim();
+    if (!code) continue;
+    const k = makeKey(code, rec.target_side);
+    const friendly = formatFriendlyExerciseLabel(rec.exercise_name_th, code);
+    const ts = new Date(rec.assessed_at).getTime();
+    const validTs = Number.isFinite(ts) ? ts : 0;
+    const existing = map.get(k);
+    if (!existing) {
+      map.set(k, {
+        key: k,
+        exerciseCode: code,
+        exerciseNameTh: friendly,
+        targetSide: rec.target_side,
+        targetRomDeg: rec.target_rom_deg > 0 ? rec.target_rom_deg : 90,
+        romValues: Number.isFinite(rec.measured_rom_deg) ? [rec.measured_rom_deg] : [],
+        latestRomDeg: Number.isFinite(rec.measured_rom_deg) ? rec.measured_rom_deg : null,
+        latestScore0To6: rec.initial_score_0_to_6,
+        bestScore0To6: rec.initial_score_0_to_6,
+        latestTs: validTs,
+        latestAssessedAtIso: rec.assessed_at,
+        sessionCount: 1,
+        courseResult: null,
+      });
+    } else {
+      existing.sessionCount += 1;
+      if (Number.isFinite(rec.measured_rom_deg)) {
+        existing.romValues.push(rec.measured_rom_deg);
+      }
+      if (rec.target_rom_deg > 0 && existing.targetRomDeg <= 0) {
+        existing.targetRomDeg = rec.target_rom_deg;
+      }
+      if (
+        existing.bestScore0To6 === null ||
+        rec.initial_score_0_to_6 > existing.bestScore0To6
+      ) {
+        existing.bestScore0To6 = rec.initial_score_0_to_6;
+      }
+      if (validTs >= existing.latestTs || existing.latestRomDeg === null) {
+        existing.latestTs = validTs;
+        existing.latestAssessedAtIso = rec.assessed_at;
+        existing.latestRomDeg = Number.isFinite(rec.measured_rom_deg)
+          ? rec.measured_rom_deg
+          : existing.latestRomDeg;
+        existing.latestScore0To6 = rec.initial_score_0_to_6;
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .map((entry): GradebookExerciseStatItem => {
+      const romPool =
+        entry.romValues.length > 0
+          ? entry.romValues
+          : entry.latestRomDeg !== null
+            ? [entry.latestRomDeg]
+            : [];
+      const maxRomDeg = romPool.length > 0 ? Math.max(...romPool) : null;
+      const minRomDeg = romPool.length > 0 ? Math.min(...romPool) : null;
+      const effectiveSessionCount =
+        entry.sessionCount > 0 ? entry.sessionCount : entry.latestRomDeg !== null ? 1 : 0;
+      const basisRom = entry.latestRomDeg ?? maxRomDeg;
+      const rawPct =
+        basisRom !== null ? computeTargetAchievementPct(basisRom, entry.targetRomDeg) : null;
+      const achievementPct = rawPct !== null ? Math.round(Math.min(100, rawPct)) : null;
+
+      return {
+        key: entry.key,
+        exerciseCode: entry.exerciseCode,
+        exerciseNameTh: entry.exerciseNameTh,
+        targetSide: entry.targetSide,
+        targetRomDeg: entry.targetRomDeg,
+        achievementPct,
+        maxRomDeg,
+        minRomDeg,
+        latestRomDeg: entry.latestRomDeg,
+        latestScore0To6: entry.latestScore0To6,
+        bestScore0To6: entry.bestScore0To6,
+        sessionCount: effectiveSessionCount,
+        latestAssessedAtIso: entry.latestAssessedAtIso,
+        courseResult: entry.courseResult ?? null,
+      };
+    })
+    .sort((a, b) => {
+      if ((b.sessionCount > 0 ? 1 : 0) !== (a.sessionCount > 0 ? 1 : 0)) {
+        return (b.sessionCount > 0 ? 1 : 0) - (a.sessionCount > 0 ? 1 : 0);
+      }
+      const ta = a.latestAssessedAtIso ? new Date(a.latestAssessedAtIso).getTime() : 0;
+      const tb = b.latestAssessedAtIso ? new Date(b.latestAssessedAtIso).getTime() : 0;
+      return tb - ta;
+    });
+}
+
 function normalizeDefaultSide(patient: PatientRecord | null, exCode: string): AssessmentTargetSide {
   const matched = CLINICAL_EXERCISES.find((e) => e.code === exCode || e.id === exCode);
   if (matched?.detection.side === 'both') return 'BOTH';
@@ -597,6 +766,8 @@ export function PatientClinicalRecordPanel({
   const [showBannerClassInfo, setShowBannerClassInfo] = useState<boolean>(false);
   const [expandedStreamDayKeys, setExpandedStreamDayKeys] = useState<Record<string, boolean>>({});
   const [visibleStreamDayLimit, setVisibleStreamDayLimit] = useState<number>(5);
+  const [selectedGradebookExerciseKey, setSelectedGradebookExerciseKey] = useState<string | null>(null);
+  const gradebookScrollRef = useRef<HTMLDivElement | null>(null);
   const assessmentFormSectionRef = useRef<HTMLDivElement | null>(null);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<WorkspaceChartTab>('STOCK');
   const [showFilterBar, setShowFilterBar] = useState<boolean>(false);
@@ -1926,6 +2097,7 @@ export function PatientClinicalRecordPanel({
     setTimelinePage(0);
     setExpandedStreamDayKeys({});
     setVisibleStreamDayLimit(5);
+    setSelectedGradebookExerciseKey(null);
   }, [selectedPatient?.id, exerciseFilter, sideFilter, dateRangeFilter, sourceFilter, timelineKindFilter, selectedMonthKey]);
 
   // Sync Google Classroom per-patient Stream posts and custom banner theme
@@ -2091,6 +2263,15 @@ export function PatientClinicalRecordPanel({
   const streamDailyGroups = useMemo(
     () => groupStreamTimelineByDay(filteredUnifiedTimeline),
     [filteredUnifiedTimeline],
+  );
+
+  const gradebookExerciseItems = useMemo(
+    () =>
+      buildGradebookExerciseItems({
+        records: effectiveRecords,
+        courseSummaries: courseSummariesAll,
+      }),
+    [effectiveRecords, courseSummariesAll],
   );
 
   if (patients.length === 0) {
@@ -4006,328 +4187,299 @@ export function PatientClinicalRecordPanel({
           </div>
         </div>
 
-        {/* Signature Google Classroom Gradebook Spreadsheet Matrix */}
-        {selectedPatient && (
-          <div
-            data-testid="classroom-gradebook-matrix"
-            className="rounded-2xl border border-slate-200 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.05)] overflow-hidden"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5 bg-slate-50/60">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-xl text-white ${activeClassroomTheme.accentBg}`}
-                >
-                  <GraduationCap className="h-4 w-4" />
-                </span>
-                <div>
-                  <h2
-                    data-testid="classroom-gradebook-patient-name"
-                    className="text-base sm:text-lg font-black text-slate-900"
-                  >
-                    {selectedPatient.fullName}
-                  </h2>
-                </div>
-              </div>
-              <span className="rounded-full bg-white border border-slate-200 px-3 py-1 text-xs font-black text-slate-700 tabular-nums">
-                เฉลี่ยรวม{' '}
-                {classroomAvgScoreOutOf10 !== null
-                  ? `${classroomAvgScoreOutOf10.toFixed(1)} / 10`
-                  : `${classroomScorePctVal.toFixed(1)}%`}
-              </span>
-            </div>
+        {/* Scrollable Per-Exercise Selector & Percentage Breakdown */}
+        {selectedPatient && (() => {
+          const activeGradebookExercise =
+            gradebookExerciseItems.find((item) => item.key === selectedGradebookExerciseKey) ??
+            gradebookExerciseItems[0] ??
+            null;
+          const activeKpiMaxRom = activeGradebookExercise?.maxRomDeg ?? null;
+          const activeKpiMinRom = activeGradebookExercise?.minRomDeg ?? null;
+          const activeKpiScore =
+            activeGradebookExercise?.latestScore0To6 ?? summary.latestScore ?? null;
+          const handleScrollGradebook = (deltaPx: number) => {
+            gradebookScrollRef.current?.scrollBy({ left: deltaPx, behavior: 'smooth' });
+          };
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-white text-xs text-slate-600">
-                    <th className="py-3 px-4 font-black text-slate-800 w-[210px] border-r border-slate-100">
-                      ผู้ป่วย / รายวิชาฟื้นฟู
-                    </th>
-                    <th className="py-3 px-3 font-black text-[#1967D2] text-center border-r border-slate-100 whitespace-nowrap">
-                      <div>คะแนนเฉลี่ย</div>
-                      <div className="text-[10px] font-bold text-slate-400">เต็ม 10</div>
-                    </th>
-                    {(courseSummariesAll.length > 0
-                      ? courseSummariesAll
-                      : overallBreakdown.slice(0, 4).map((b) => ({
-                          definition: {
-                            key: `${b.exerciseCode}-${b.targetSide}`,
-                            exerciseCode: b.exerciseCode,
-                            exerciseNameTh: b.exerciseNameTh,
-                            targetSide: b.targetSide,
-                            targetRomDeg: b.targetRomDeg,
-                          },
-                          latestResult: null,
-                          fallbackBreakdown: b,
-                        }))
-                    ).map((col) => {
-                      const friendlyCol = formatFriendlyExerciseLabel(
-                        col.definition.exerciseNameTh,
-                        col.definition.exerciseCode,
-                      );
-                      return (
-                        <th
-                          key={`gb-head-${col.definition.key}`}
-                          className="py-3 px-3 font-extrabold text-slate-700 border-r border-slate-100 min-w-[130px]"
-                        >
-                          <div className="truncate max-w-[155px]" title={friendlyCol}>
-                            {friendlyCol}
-                          </div>
-                          <div className="text-[10px] font-bold text-slate-400">
-                            เป้า {Math.round(col.definition.targetRomDeg)}° • เต็ม 6
-                          </div>
-                        </th>
-                      );
-                    })}
-                    <th className="py-3 px-3 font-extrabold text-indigo-700 text-center min-w-[125px]">
-                      <div>มินิเกมฝึกสมอง</div>
-                      <div className="text-[10px] font-bold text-slate-400">เต็ม 100%</div>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {/* Google Classroom Signature "Class Average / Clinical Target" Row */}
-                  <tr className="bg-slate-50/70 text-slate-500">
-                    <td className="py-2.5 px-4 font-bold border-r border-slate-100">
-                      เกณฑ์มาตรฐานคลินิก
-                    </td>
-                    <td className="py-2.5 px-3 text-center font-extrabold text-slate-600 border-r border-slate-100 tabular-nums">
-                      8.0 / 10
-                    </td>
-                    {(courseSummariesAll.length > 0
-                      ? courseSummariesAll
-                      : overallBreakdown.slice(0, 4).map((b) => ({
-                          definition: {
-                            key: `${b.exerciseCode}-${b.targetSide}`,
-                            targetRomDeg: b.targetRomDeg,
-                          },
-                        }))
-                    ).map((col) => (
-                      <td
-                        key={`gb-avg-${col.definition.key}`}
-                        className="py-2.5 px-3 font-bold text-slate-500 border-r border-slate-100 tabular-nums"
+          return (
+            <>
+              <div
+                data-testid="classroom-gradebook-matrix"
+                className="rounded-2xl border border-slate-200 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.05)] overflow-hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5 bg-slate-50/60">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white ${activeClassroomTheme.accentBg}`}
+                    >
+                      <GraduationCap className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex flex-wrap items-center gap-2">
+                      <h2
+                        data-testid="classroom-gradebook-patient-name"
+                        className="text-base sm:text-lg font-black text-slate-900 truncate"
                       >
-                        ระดับ 5/6 ({Math.round(col.definition.targetRomDeg)}°)
-                      </td>
-                    ))}
-                    <td className="py-2.5 px-3 text-center font-bold text-indigo-500 tabular-nums">
-                      80% ขึ้นไป
-                    </td>
-                  </tr>
-
-                  {/* Active Patient Grade Row */}
-                  <tr className="bg-white hover:bg-sky-50/30 transition-colors">
-                    <td className="py-3.5 px-4 border-r border-slate-100">
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-black text-white ${activeClassroomTheme.accentBg}`}
-                        >
-                          {selectedPatient.fullName.trim().slice(0, 1) || 'ผ'}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="font-black text-slate-900 truncate">
-                            {selectedPatient.fullName}
-                          </div>
-                          <div className="text-[10.5px] font-bold text-slate-500">
-                            {selectedPatient.hn}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-3 text-center border-r border-slate-100">
-                      <div className="text-base font-black text-[#1967D2] tabular-nums">
-                        {classroomAvgScoreOutOf10 !== null
-                          ? classroomAvgScoreOutOf10.toFixed(1)
-                          : (classroomScorePctVal / 10).toFixed(1)}
-                      </div>
-                      <div className="text-[10px] font-extrabold text-emerald-700">
-                        Rank {classroomRankTier.grade}
-                      </div>
-                    </td>
-                    {courseSummariesAll.length > 0
-                      ? courseSummariesAll.map((item) => {
-                          const latest = item.latestResult;
-                          return (
-                            <td
-                              key={`gb-cell-${item.definition.key}`}
-                              className="py-3 px-3 border-r border-slate-100"
-                            >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleOpenGradingForExercise(
-                                    item.definition.exerciseCode,
-                                    item.definition.targetSide,
-                                    latest,
-                                  )
-                                }
-                                className="w-full text-left rounded-lg px-2 py-1 hover:bg-sky-50 transition-colors cursor-pointer"
-                              >
-                                {latest ? (
-                                  <>
-                                    <div className="font-black text-emerald-700 tabular-nums">
-                                      {latest.calculatedScore0To6} / 6
-                                    </div>
-                                    <div className="text-[10.5px] font-bold text-slate-500 tabular-nums">
-                                      ROM {latest.effectiveRomDeg.toFixed(0)}°
-                                    </div>
-                                  </>
-                                ) : (
-                                  <span className="font-bold text-slate-400">รอส่งงาน</span>
-                                )}
-                              </button>
-                            </td>
-                          );
-                        })
-                      : overallBreakdown.slice(0, 4).map((b) => (
-                          <td
-                            key={`gb-cell-b-${b.exerciseCode}-${b.targetSide}`}
-                            className="py-3 px-3 border-r border-slate-100"
-                          >
-                            <div className="font-black text-emerald-700 tabular-nums">
-                              {b.latestScore} / 6
-                            </div>
-                            <div className="text-[10.5px] font-bold text-slate-500 tabular-nums">
-                              ROM {b.latestRomDeg.toFixed(0)}°
-                            </div>
-                          </td>
-                        ))}
-                    <td className="py-3.5 px-3 text-center">
-                      {unifiedSummary.minigame.latestSession ? (
+                        {selectedPatient.fullName}
+                      </h2>
+                      <span className="rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-[11px] font-extrabold text-[#1967D2] tabular-nums">
+                        รายการท่าที่ฝึก ({gradebookExerciseItems.length} ท่า)
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {gradebookExerciseItems.length > 1 && (
+                      <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white p-0.5">
                         <button
                           type="button"
-                          onClick={() => setActiveWorkspaceTab('MINIGAME')}
-                          className="rounded-lg px-2 py-1 hover:bg-indigo-50 cursor-pointer"
+                          aria-label="เลื่อนรายการท่าไปทางซ้าย"
+                          onClick={() => handleScrollGradebook(-280)}
+                          className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 cursor-pointer"
                         >
-                          <div className="font-black text-indigo-700 tabular-nums">
-                            {unifiedSummary.minigame.latestSession.accuracyPct}%
-                          </div>
-                          <div className="text-[10.5px] font-bold text-slate-500 tabular-nums">
-                            {unifiedSummary.minigame.latestSession.correct}/
-                            {unifiedSummary.minigame.latestSession.total} ข้อ
-                          </div>
+                          <ChevronLeft className="h-4 w-4" />
                         </button>
-                      ) : (
-                        <span className="font-bold text-slate-400">ยังไม่ได้ทำ</span>
-                      )}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+                        <button
+                          type="button"
+                          aria-label="เลื่อนรายการท่าไปทางขวา"
+                          onClick={() => handleScrollGradebook(280)}
+                          className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
+                    <span className="rounded-full bg-white border border-slate-200 px-3 py-1 text-xs font-black text-slate-700 tabular-nums">
+                      เฉลี่ยรวม{' '}
+                      {classroomAvgScoreOutOf10 !== null
+                        ? `${classroomAvgScoreOutOf10.toFixed(1)} / 10`
+                        : `${classroomScorePctVal.toFixed(1)}%`}
+                    </span>
+                  </div>
+                </div>
 
-        {/* 4 Spacious Executive Medical KPI Cards */}
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {(() => {
-            const scorePctVal = classroomScorePctVal;
-            const rankTier = classroomRankTier;
-            return (
-              <button
-                type="button"
-                onClick={() => setActiveWorkspaceTab('STOCK')}
-                className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
-                  activeWorkspaceTab === 'STOCK'
-                    ? 'border-emerald-300 ring-2 ring-emerald-500/15'
-                    : 'border-slate-200/85 hover:border-emerald-300 hover:shadow-xs'
-                }`}
+                {gradebookExerciseItems.length > 0 ? (
+                  <div className="p-4 space-y-3">
+                    <div
+                      ref={gradebookScrollRef}
+                      data-testid="gradebook-exercise-scroll-list"
+                      className="flex items-stretch gap-3 overflow-x-auto pb-1.5 snap-x snap-mandatory scroll-smooth"
+                    >
+                      {gradebookExerciseItems.map((item) => {
+                        const isSelected = activeGradebookExercise?.key === item.key;
+                        const pctVal = item.achievementPct;
+                        return (
+                          <button
+                            key={`gb-ex-${item.key}`}
+                            type="button"
+                            data-testid={`gradebook-exercise-card-${item.key}`}
+                            aria-pressed={isSelected}
+                            onClick={() => setSelectedGradebookExerciseKey(item.key)}
+                            className={`snap-start shrink-0 w-[238px] sm:w-[260px] text-left rounded-2xl border p-3.5 transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+                              isSelected
+                                ? 'border-[#1967D2] bg-sky-50/70 ring-2 ring-[#1967D2]/20 shadow-sm'
+                                : 'border-slate-200 bg-white hover:border-sky-300 hover:bg-slate-50/70'
+                            }`}
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-xs sm:text-sm font-black text-slate-900 leading-snug line-clamp-2">
+                                  {item.exerciseNameTh}
+                                </span>
+                                <span
+                                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                                    isSelected
+                                      ? 'bg-[#1967D2] text-white'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {formatSideTh(item.targetSide)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span
+                                  className={`text-2xl font-black tabular-nums leading-none ${
+                                    pctVal !== null && pctVal >= 80
+                                      ? 'text-[#17725B]'
+                                      : pctVal !== null && pctVal >= 50
+                                        ? 'text-[#1967D2]'
+                                        : 'text-amber-700'
+                                  }`}
+                                >
+                                  {pctVal !== null ? `${pctVal}%` : 'รอฝึก'}
+                                </span>
+                                {item.latestScore0To6 !== null && (
+                                  <span className="rounded-md bg-emerald-600 px-2 py-0.5 text-[10.5px] font-black text-white tabular-nums">
+                                    ระดับ {item.latestScore0To6}/6
+                                  </span>
+                                )}
+                              </div>
+                              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${
+                                    pctVal !== null && pctVal >= 80
+                                      ? 'bg-emerald-500'
+                                      : pctVal !== null && pctVal >= 50
+                                        ? 'bg-sky-500'
+                                        : 'bg-amber-500'
+                                  }`}
+                                  style={{ width: `${pctVal ?? 0}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 tabular-nums pt-0.5 border-t border-slate-100">
+                              <span>
+                                สูงสุด {item.maxRomDeg !== null ? `${item.maxRomDeg.toFixed(0)}°` : '-'}
+                              </span>
+                              <span>
+                                ต่ำสุด {item.minRomDeg !== null ? `${item.minRomDeg.toFixed(0)}°` : '-'}
+                              </span>
+                              <span>{item.sessionCount} ครั้ง</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeGradebookExercise && (
+                      <div
+                        data-testid="gradebook-selected-exercise-bar"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200/80 bg-sky-50/55 px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="rounded-full bg-[#1967D2] px-2.5 py-0.5 text-[11px] font-black text-white">
+                            กำลังดูเฉพาะท่า
+                          </span>
+                          <span className="font-black text-slate-900">
+                            {activeGradebookExercise.exerciseNameTh} ({formatSideTh(activeGradebookExercise.targetSide)})
+                          </span>
+                          <span className="font-black text-[#17725B] tabular-nums">
+                            {activeGradebookExercise.achievementPct !== null
+                              ? `ทำได้ ${activeGradebookExercise.achievementPct}% ของเป้า (${Math.round(activeGradebookExercise.targetRomDeg)}°)`
+                              : `เป้า ${Math.round(activeGradebookExercise.targetRomDeg)}°`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleOpenGradingForExercise(
+                              activeGradebookExercise.exerciseCode,
+                              activeGradebookExercise.targetSide,
+                              activeGradebookExercise.courseResult,
+                            )
+                          }
+                          className="shrink-0 rounded-lg border border-sky-200 bg-white hover:bg-sky-100 px-3 py-1 text-xs font-extrabold text-[#1967D2] cursor-pointer"
+                        >
+                          ตรวจประเมิน 0-6 ท่านี้
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="px-5 py-6 text-center text-xs font-semibold text-slate-500">
+                    ยังไม่มีรายการท่าที่ฝึกสำหรับผู้ป่วยรายนี้
+                  </div>
+                )}
+              </div>
+
+              {/* 3 Focused Physical Therapy KPI Cards: Max ROM, Min ROM, and Muscle Score (0-6) */}
+              <div
+                data-testid="classroom-grades-kpi-strip"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-3"
               >
-                <span className="text-xs font-extrabold text-slate-600 truncate">คะแนนฟื้นฟูรวม</span>
-                <div className="text-3xl sm:text-[34px] font-black text-[#17725B] tabular-nums leading-none">
-                  {scorePctVal.toFixed(1)}%
-                </div>
-                <div className="text-xs font-bold text-slate-600 tabular-nums truncate">
-                  {rehabStockIndex.latestPoint
-                    ? `${rehabStockIndex.latestPoint.smartEarnedScore}/${rehabStockIndex.maxTotalScore}`
-                    : `${rehabStockIndex.totalPrescribedExercises} ท่า`}{' '}
-                  • Rank {rankTier.grade}
-                </div>
-              </button>
-            );
-          })()}
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveWorkspaceTab('ROM');
-              setChartViewMode('SESSIONS');
-            }}
-            className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
-              activeWorkspaceTab === 'ROM'
-                ? 'border-sky-300 ring-2 ring-sky-500/15'
-                : 'border-slate-200/85 hover:border-sky-300 hover:shadow-xs'
-            }`}
-          >
-            <span className="text-xs font-extrabold text-slate-600 truncate">องศาเทียบเป้า (ROM)</span>
-            <div className="text-3xl sm:text-[34px] font-black text-[#184B73] tabular-nums leading-none">
-              {summary.latestTargetAchievementPct !== null
-                ? `${summary.latestTargetAchievementPct.toFixed(0)}%`
-                : '-'}
-            </div>
-            <div className="text-xs font-bold text-slate-600 tabular-nums">
-              {summary.latestRom !== null ? `ROM ${summary.latestRom.toFixed(0)}°` : 'รอวัดองศา'}
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveWorkspaceTab('MONTHLY')}
-            className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
-              activeWorkspaceTab === 'MONTHLY'
-                ? 'border-teal-300 ring-2 ring-teal-500/15'
-                : 'border-slate-200/85 hover:border-teal-300 hover:shadow-xs'
-            }`}
-          >
-            <span className="text-xs font-extrabold text-slate-600 truncate">กำลังกล้ามเนื้อ (0-6)</span>
-            <div className="text-3xl sm:text-[34px] font-black text-slate-900 tabular-nums leading-none">
-              {summary.latestScore !== null ? `${summary.latestScore} / 6` : '-'}
-            </div>
-            <div className="grid grid-cols-6 gap-1.5 pt-0.5">
-              {[1, 2, 3, 4, 5, 6].map((lvl) => (
-                <span
-                  key={lvl}
-                  className={`h-2.5 rounded-md transition-colors ${
-                    (summary.latestScore ?? 0) >= lvl ? 'bg-[#48B89F]' : 'bg-slate-100'
+                <button
+                  type="button"
+                  data-testid="kpi-card-max-rom"
+                  onClick={() => {
+                    setActiveWorkspaceTab('ROM');
+                    setChartViewMode('SESSIONS');
+                  }}
+                  className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
+                    activeWorkspaceTab === 'ROM'
+                      ? 'border-emerald-300 ring-2 ring-emerald-500/15'
+                      : 'border-slate-200/85 hover:border-emerald-300 hover:shadow-xs'
                   }`}
-                />
-              ))}
-            </div>
-          </button>
+                >
+                  <span className="text-xs font-extrabold text-slate-600 truncate">
+                    องศาสูงสุดในท่านี้
+                  </span>
+                  <div className="text-3xl sm:text-[34px] font-black text-[#17725B] tabular-nums leading-none">
+                    {activeKpiMaxRom !== null ? `${activeKpiMaxRom.toFixed(0)}°` : '-'}
+                  </div>
+                  <div className="text-xs font-bold text-slate-600 tabular-nums truncate">
+                    {activeGradebookExercise
+                      ? `${activeGradebookExercise.exerciseNameTh}${
+                          activeGradebookExercise.achievementPct !== null
+                            ? ` • ${activeGradebookExercise.achievementPct}%`
+                            : ''
+                        }`
+                      : 'รอวัดองศา'}
+                  </div>
+                </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveWorkspaceTab(unifiedSummary.minigame.totalRounds > 0 ? 'MINIGAME' : 'TIMELINE')}
-            className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
-              activeWorkspaceTab === 'MINIGAME' || activeWorkspaceTab === 'TIMELINE'
-                ? 'border-violet-300 ring-2 ring-violet-500/15'
-                : 'border-slate-200/85 hover:border-violet-300 hover:shadow-xs'
-            }`}
-          >
-            <span className="text-xs font-extrabold text-slate-600 truncate">มินิเกมฝึกสมอง</span>
-            <div className="text-3xl sm:text-[34px] font-black text-[#6D35A8] tabular-nums leading-none">
-              {unifiedSummary.minigame.latestSession
-                ? `${unifiedSummary.minigame.latestSession.accuracyPct}%`
-                : `${summary.totalVisits} ครั้ง`}
-            </div>
-            {unifiedSummary.minigame.latestSession ? (
-              <span
-                className={`inline-flex items-center rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold w-fit ${
-                  unifiedSummary.minigame.latestSession.accuracyPct >= 75
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-amber-100/90 text-amber-900'
-                }`}
-              >
-                {unifiedSummary.minigame.totalRounds} รอบเกม •{' '}
-                {unifiedSummary.minigame.latestSession.accuracyPct >= 75 ? 'ดีเยี่ยม' : 'ควรเสริม'}
-              </span>
-            ) : (
-              <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 w-fit">
-                ยังไม่มีรอบมินิเกม
-              </span>
-            )}
-          </button>
-        </div>
+                <button
+                  type="button"
+                  data-testid="kpi-card-min-rom"
+                  onClick={() => {
+                    setActiveWorkspaceTab('ROM');
+                    setChartViewMode('SESSIONS');
+                  }}
+                  className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
+                    activeWorkspaceTab === 'ROM'
+                      ? 'border-sky-300 ring-2 ring-sky-500/15'
+                      : 'border-slate-200/85 hover:border-sky-300 hover:shadow-xs'
+                  }`}
+                >
+                  <span className="text-xs font-extrabold text-slate-600 truncate">
+                    องศาน้อยที่สุดในท่านี้
+                  </span>
+                  <div className="text-3xl sm:text-[34px] font-black text-[#184B73] tabular-nums leading-none">
+                    {activeKpiMinRom !== null ? `${activeKpiMinRom.toFixed(0)}°` : '-'}
+                  </div>
+                  <div className="text-xs font-bold text-slate-600 tabular-nums truncate">
+                    {activeKpiMaxRom !== null &&
+                    activeKpiMinRom !== null &&
+                    (activeGradebookExercise?.sessionCount ?? 0) > 1
+                      ? `ช่วงพัฒนา +${Math.max(0, activeKpiMaxRom - activeKpiMinRom).toFixed(0)}° • จาก ${activeGradebookExercise?.sessionCount} ครั้ง`
+                      : activeGradebookExercise && activeGradebookExercise.sessionCount === 1
+                        ? `บันทึกแล้ว 1 ครั้ง • เป้า ${Math.round(activeGradebookExercise.targetRomDeg)}°`
+                        : 'รอวัดองศา'}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="kpi-card-muscle-score"
+                  onClick={() => setActiveWorkspaceTab('MONTHLY')}
+                  className={`text-left rounded-2xl border bg-white px-4 py-3.5 flex flex-col justify-between gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-all cursor-pointer ${
+                    activeWorkspaceTab === 'MONTHLY'
+                      ? 'border-teal-300 ring-2 ring-teal-500/15'
+                      : 'border-slate-200/85 hover:border-teal-300 hover:shadow-xs'
+                  }`}
+                >
+                  <span className="text-xs font-extrabold text-slate-600 truncate">
+                    กำลังกล้ามเนื้อ (0-6)
+                  </span>
+                  <div className="text-3xl sm:text-[34px] font-black text-slate-900 tabular-nums leading-none">
+                    {activeKpiScore !== null ? `${activeKpiScore} / 6` : '-'}
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5 pt-0.5">
+                    {[1, 2, 3, 4, 5, 6].map((lvl) => (
+                      <span
+                        key={lvl}
+                        className={`h-2.5 rounded-md transition-colors ${
+                          (activeKpiScore ?? 0) >= lvl ? 'bg-[#48B89F]' : 'bg-slate-100'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </button>
+              </div>
+            </>
+          );
+        })()}
 
         {/* Full 6-Tab Clinical Analytics Card (No overflow-hidden void on portrait monitors!) */}
         <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] space-y-4">
