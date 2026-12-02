@@ -2093,7 +2093,7 @@ export function PatientClinicalRecordPanel({
         hidden={classroomTab !== 'STREAM'}
         className={
           classroomTab === 'STREAM'
-            ? 'w-full max-w-5xl mx-auto flex flex-col gap-5 animate-view-enter'
+            ? 'w-full max-w-4xl mx-auto flex flex-col gap-5 animate-view-enter'
             : 'hidden'
         }
       >
@@ -2221,7 +2221,26 @@ export function PatientClinicalRecordPanel({
             {showBannerClassInfo && (
               <div className="border-t border-slate-100 bg-white px-6 py-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs animate-view-enter">
                 <div>
-                  <div className="font-bold text-slate-400">รหัสเชื่อมโยงเวชระเบียน (EHR)</div>
+                  <div className="flex items-center gap-2 font-bold text-slate-400">
+                    <span>รหัสเชื่อมโยงเวชระเบียน (EHR)</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyLinkCode()}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-extrabold text-[#1967D2] hover:bg-sky-50 cursor-pointer"
+                    >
+                      {copiedCode ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" />
+                          <span className="text-emerald-700">คัดลอกแล้ว</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          <span>คัดลอก</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                   <div className="font-mono font-black text-slate-800 mt-0.5">{universalLinkCode}</div>
                 </div>
                 <div>
@@ -2241,197 +2260,8 @@ export function PatientClinicalRecordPanel({
           </div>
         )}
 
-        {/* Authentic 2-Column Google Classroom Stream Body */}
-        <div className="grid grid-cols-1 md:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">
-          {/* LEFT COLUMN: Class Code, Upcoming Assignments, Clinical Verdict */}
-          <aside className="flex flex-col gap-4">
-            {/* 1. Google Classroom Class Code Card */}
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_4px_rgba(15,23,42,0.04)] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-slate-700">รหัสชั้นเรียน (EHR)</span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLinkCode()}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#1967D2] hover:bg-sky-50 cursor-pointer transition-colors"
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      <span className="text-emerald-700">คัดลอกแล้ว</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>คัดลอก</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              <div
-                className={`font-mono text-base font-black tracking-tight break-all ${activeClassroomTheme.accentText}`}
-              >
-                {universalLinkCode}
-              </div>
-              <p className="text-[11px] font-semibold text-slate-500">
-                ใช้เชื่อมต่อข้อมูลการฝึกจากตู้ Kiosk และส่งต่อโรงพยาบาลอื่น
-              </p>
-            </div>
-
-            {/* 2. Google Classroom "Upcoming / งานที่ครบกำหนด" Card */}
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_4px_rgba(15,23,42,0.04)] space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-black text-slate-800">งานที่ครบกำหนด</h3>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-black text-emerald-700">
-                  {completedCourseExercisesCount}/{courseSummariesAll.length} ท่า
-                </span>
-              </div>
-
-              {courseSummariesAll.length > 0 ? (
-                <div className="space-y-2">
-                  {courseSummariesAll.slice(0, 3).map((item) => {
-                    const friendly = formatFriendlyExerciseLabel(
-                      item.definition.exerciseNameTh,
-                      item.definition.exerciseCode,
-                    );
-                    const done = Boolean(item.latestResult);
-                    return (
-                      <button
-                        key={item.definition.key}
-                        type="button"
-                        onClick={() =>
-                          handleOpenGradingForExercise(
-                            item.definition.exerciseCode,
-                            item.definition.targetSide,
-                            item.latestResult,
-                          )
-                        }
-                        className="w-full text-left rounded-lg border border-slate-100 bg-slate-50/70 hover:border-sky-200 hover:bg-sky-50/50 px-2.5 py-2 transition-colors cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-xs font-bold text-slate-800 truncate">{friendly}</span>
-                          {done ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                          ) : (
-                            <span className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />
-                          )}
-                        </div>
-                        <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                          {item.latestResult
-                            ? `ส่งแล้ว • ROM ${item.latestResult.effectiveRomDeg.toFixed(0)}° • ระดับ ${item.latestResult.calculatedScore0To6}/6`
-                            : `มอบหมายแล้ว • เป้า ${Math.round(item.definition.targetRomDeg)}°`}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-xs font-medium text-slate-500">
-                  เยี่ยมมาก! ไม่มีงานกายภาพที่ค้างส่งในตอนนี้
-                </p>
-              )}
-
-              <div className="flex justify-end pt-1 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setClassroomTab('CLASSWORK')}
-                  className={`text-xs font-black hover:underline cursor-pointer ${activeClassroomTheme.accentText}`}
-                >
-                  ดูงานทั้งหมด
-                </button>
-              </div>
-            </div>
-
-            {/* 3. Clinical Progress Verdict Card (Preserved with all testids) */}
-            <div
-              data-testid="unified-progress-verdict-card"
-              className={`rounded-xl border p-4 shadow-[0_1px_4px_rgba(15,23,42,0.04)] space-y-2.5 ${
-                unifiedSummary.overall.verdict.tone === 'emerald'
-                  ? 'border-emerald-200 bg-gradient-to-br from-[#ECFDF5] via-white to-[#F0FDF9]'
-                  : unifiedSummary.overall.verdict.tone === 'amber'
-                    ? 'border-amber-200 bg-gradient-to-br from-[#FFFBEB] via-white to-[#FEF3C7]/40'
-                    : 'border-sky-200 bg-gradient-to-br from-[#F0F9FF] via-white to-slate-50/40'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  data-testid="unified-verdict-badge"
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap ${verdictBadgeClasses(unifiedSummary.overall.verdict.tone)}`}
-                >
-                  {unifiedSummary.overall.verdict.code === 'IMPROVED' ? (
-                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                  ) : unifiedSummary.overall.verdict.code === 'TRY_HARDER' ? (
-                    <ArrowDownRight className="h-3.5 w-3.5 shrink-0" />
-                  ) : unifiedSummary.overall.verdict.code === 'STABLE' ? (
-                    <Minus className="h-3.5 w-3.5 shrink-0" />
-                  ) : (
-                    <Award className="h-3.5 w-3.5 shrink-0" />
-                  )}
-                  <span>{unifiedSummary.overall.verdict.badgeTh}</span>
-                </span>
-              </div>
-
-              <div className="space-y-0.5">
-                <div className="text-[11px] font-extrabold text-slate-500">สรุปพัฒนาการคลินิก</div>
-                <h3
-                  data-testid="unified-verdict-headline"
-                  className="text-xs sm:text-[13px] font-black text-slate-900 leading-snug"
-                >
-                  {unifiedSummary.overall.verdict.headlineTh}
-                </h3>
-                <span className="sr-only">
-                  {unifiedSummary.overall.verdict.detailTh} {unifiedSummary.overall.verdict.adviceTh}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 pt-0.5">
-                <button
-                  type="button"
-                  data-testid="verdict-domain-rehab"
-                  onClick={() => {
-                    setClassroomTab('GRADES');
-                    setActiveWorkspaceTab('ROM');
-                  }}
-                  className="rounded-lg border border-slate-200/80 bg-white hover:border-sky-300 px-1.5 py-1.5 text-center cursor-pointer transition-colors"
-                >
-                  <div className="text-[10px] font-bold text-slate-500">กายภาพ</div>
-                  <div className="text-xs font-black text-slate-900 tabular-nums">
-                    {unifiedSummary.rehab.totalVisits} ครั้ง
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  data-testid="verdict-domain-minigame"
-                  onClick={() => {
-                    setClassroomTab('GRADES');
-                    setActiveWorkspaceTab('MINIGAME');
-                  }}
-                  className="rounded-lg border border-slate-200/80 bg-white hover:border-indigo-300 px-1.5 py-1.5 text-center cursor-pointer transition-colors"
-                >
-                  <div className="text-[10px] font-bold text-slate-500">มินิเกม</div>
-                  <div className="text-xs font-black text-slate-900 tabular-nums">
-                    {unifiedSummary.minigame.totalRounds} รอบ
-                  </div>
-                </button>
-                <div
-                  data-testid="unified-combined-score-pct"
-                  className={`rounded-lg border px-1.5 py-1.5 text-center ${
-                    unifiedSummary.overall.verdict.tone === 'amber'
-                      ? 'border-amber-300 bg-amber-100/80 text-amber-950'
-                      : 'border-emerald-300 bg-emerald-100/80 text-emerald-950'
-                  }`}
-                >
-                  <div className="text-[10px] font-bold opacity-80">รวม</div>
-                  <div className="text-xs font-black tabular-nums">
-                    {unifiedSummary.overall.combinedScorePct !== null
-                      ? `${unifiedSummary.overall.combinedScorePct.toFixed(1)}%`
-                      : '-'}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </aside>
-
-          {/* RIGHT COLUMN: Google Classroom Announcement Composer + Stream Posts + Kiosk Submissions */}
+        {/* Centered Single-Column Google Classroom Stream Body */}
+        <div className="w-full max-w-4xl mx-auto">
           <div className="flex flex-col gap-4 min-w-0">
             {/* 1. Interactive "ประกาศบางอย่างกับชั้นเรียนของคุณ..." Composer */}
             <div
@@ -3727,6 +3557,85 @@ export function PatientClinicalRecordPanel({
             : 'hidden'
         }
       >
+        {/* Clinical Verdict Analytics Strip inside Grades Tab */}
+        <div
+          data-testid="unified-progress-verdict-card"
+          className={`rounded-2xl border p-4 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4 ${
+            unifiedSummary.overall.verdict.tone === 'emerald'
+              ? 'border-emerald-200 bg-gradient-to-r from-[#ECFDF5] via-white to-[#F0FDF9]'
+              : unifiedSummary.overall.verdict.tone === 'amber'
+                ? 'border-amber-200 bg-gradient-to-r from-[#FFFBEB] via-white to-[#FEF3C7]/40'
+                : 'border-sky-200 bg-gradient-to-r from-[#F0F9FF] via-white to-slate-50/40'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <span
+              data-testid="unified-verdict-badge"
+              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-black whitespace-nowrap ${verdictBadgeClasses(unifiedSummary.overall.verdict.tone)}`}
+            >
+              {unifiedSummary.overall.verdict.code === 'IMPROVED' ? (
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              ) : unifiedSummary.overall.verdict.code === 'TRY_HARDER' ? (
+                <ArrowDownRight className="h-3.5 w-3.5 shrink-0" />
+              ) : unifiedSummary.overall.verdict.code === 'STABLE' ? (
+                <Minus className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Award className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>{unifiedSummary.overall.verdict.badgeTh}</span>
+            </span>
+            <h3
+              data-testid="unified-verdict-headline"
+              className="text-sm font-black text-slate-900 leading-snug"
+            >
+              {unifiedSummary.overall.verdict.headlineTh}
+            </h3>
+            <span className="sr-only">
+              {unifiedSummary.overall.verdict.detailTh} {unifiedSummary.overall.verdict.adviceTh}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="verdict-domain-rehab"
+              onClick={() => setActiveWorkspaceTab('ROM')}
+              className="rounded-xl border border-slate-200/80 bg-white hover:border-sky-300 px-3 py-1.5 text-center cursor-pointer transition-colors"
+            >
+              <div className="text-[10px] font-bold text-slate-500">กายภาพ</div>
+              <div className="text-xs font-black text-slate-900 tabular-nums">
+                {unifiedSummary.rehab.totalVisits} ครั้ง
+              </div>
+            </button>
+            <button
+              type="button"
+              data-testid="verdict-domain-minigame"
+              onClick={() => setActiveWorkspaceTab('MINIGAME')}
+              className="rounded-xl border border-slate-200/80 bg-white hover:border-indigo-300 px-3 py-1.5 text-center cursor-pointer transition-colors"
+            >
+              <div className="text-[10px] font-bold text-slate-500">มินิเกม</div>
+              <div className="text-xs font-black text-slate-900 tabular-nums">
+                {unifiedSummary.minigame.totalRounds} รอบ
+              </div>
+            </button>
+            <div
+              data-testid="unified-combined-score-pct"
+              className={`rounded-xl border px-3 py-1.5 text-center ${
+                unifiedSummary.overall.verdict.tone === 'amber'
+                  ? 'border-amber-300 bg-amber-100/80 text-amber-950'
+                  : 'border-emerald-300 bg-emerald-100/80 text-emerald-950'
+              }`}
+            >
+              <div className="text-[10px] font-bold opacity-80">รวม</div>
+              <div className="text-xs font-black tabular-nums">
+                {unifiedSummary.overall.combinedScorePct !== null
+                  ? `${unifiedSummary.overall.combinedScorePct.toFixed(1)}%`
+                  : '-'}
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Signature Google Classroom Gradebook Spreadsheet Matrix */}
         {selectedPatient && (
           <div
