@@ -137,6 +137,7 @@ import {
   projectRawFaceBoxToMirroredCover,
   useAccountOwnerFaceGuard,
   type AccountOwnerIdentityStatus,
+  type RehabPoseGuardTelemetry,
 } from '../hooks/useAccountOwnerFaceGuard';
 import {
   VoiceCoachBanner,
@@ -2812,6 +2813,16 @@ export function SmartRehabKioskUI({
   const formRulesRef = useRef<FormAssessmentRulesConfig>(formRules);
   const countingLockedRef = useRef(false);
 
+  const poseGuardTelemetryRef = useRef<RehabPoseGuardTelemetry>({
+    activeRomDeg: 0,
+    armsNearOrAboveFace: false,
+    posePersonCount: 1,
+    torsoCx: -1,
+    torsoCy: -1,
+    shoulderWidth: -1,
+    updatedAtMs: 0,
+  });
+
   const ownerGuardEnabled =
     !isPoseTestMode &&
     !autoCycleDemo &&
@@ -2825,6 +2836,7 @@ export function SmartRehabKioskUI({
     enabled: ownerGuardEnabled,
     videoRef,
     ownerBiometrics: ownerBiometricsProp,
+    poseTelemetryRef: poseGuardTelemetryRef,
   });
   const ownerFaceGuardRef = useRef(ownerFaceGuard);
   ownerFaceGuardRef.current = ownerFaceGuard;
@@ -4553,6 +4565,35 @@ export function SmartRehabKioskUI({
               ...allRawKeypointsRef.current.slice(1),
             ];
 
+            // Zero-allocation 60FPS pose kinematics feed into Rust v8.0 Rehab Owner Continuity Guard:
+            // informs Rust whenever the verified patient elevates arms overhead (150-180 deg) or near face
+            // plus shoulder/torso position & person count so shadows mid-rep never cause false lockouts.
+            const liveKp = smoothedRenderKeypointsRef.current;
+            if (liveKp && liveKp.length >= 17) {
+              const lSh = liveKp[11];
+              const rSh = liveKp[12];
+              const lEl = liveKp[13];
+              const rEl = liveKp[14];
+              const lWr = liveKp[15];
+              const rWr = liveKp[16];
+              const shMidX = (lSh.x + rSh.x) * 0.5;
+              const shMidY = (lSh.y + rSh.y) * 0.5;
+              const shWidth = Math.hypot(lSh.x - rSh.x, lSh.y - rSh.y);
+              const wristOrElbowElevated =
+                (lWr && (lWr.visibility ?? 1) > 0.25 && lWr.y <= shMidY + 0.06) ||
+                (rWr && (rWr.visibility ?? 1) > 0.25 && rWr.y <= shMidY + 0.06) ||
+                (lEl && (lEl.visibility ?? 1) > 0.25 && lEl.y <= shMidY + 0.03) ||
+                (rEl && (rEl.visibility ?? 1) > 0.25 && rEl.y <= shMidY + 0.03);
+              const tRef = poseGuardTelemetryRef.current;
+              tRef.activeRomDeg = Math.max(smoothedRom ?? 0, latestRawPrimaryRomDeg ?? 0);
+              tRef.armsNearOrAboveFace = wristOrElbowElevated || tRef.activeRomDeg >= 35;
+              tRef.posePersonCount = Math.max(1, latestPoseCount);
+              tRef.torsoCx = shMidX;
+              tRef.torsoCy = shMidY + shWidth * 0.45;
+              tRef.shoulderWidth = shWidth;
+              tRef.updatedAtMs = now;
+            }
+
             const effRawTiltDeg = checkTrunk ? latestRawTiltDeg : 0;
             const effSideViolation: ElderlySideViolationCode = checkLimb ? latestSideViolation : 'NONE';
             const effWrongSideRaised = checkLimb ? latestWrongSideRaised : false;
@@ -5714,7 +5755,9 @@ export function SmartRehabKioskUI({
                     >
                       {effectiveOwnerIdentityStatus === 'UNAUTHORIZED_PERSON'
                         ? `ตรวจพบบุคคลอื่น (ไม่ใช่ ${ownerDisplayName})`
-                        : `เจ้าของบัญชี: ${ownerDisplayName} • ยืนยันตัวตนแล้ว (${Math.round(ownerFaceGuard.similarity * 100)}%)`}
+                        : ownerFaceGuard.occlusionShieldActive
+                          ? `เจ้าของบัญชี: ${ownerDisplayName} • Rust Shield (${Math.round(ownerFaceGuard.similarity * 100)}%)`
+                          : `เจ้าของบัญชี: ${ownerDisplayName} • ยืนยันตัวตนแล้ว (${Math.round(ownerFaceGuard.similarity * 100)}%)`}
                     </div>
                   </div>
                 )}

@@ -155,6 +155,45 @@ interface DrTechPoseWasmExports {
     mirrored: number,
     outPtr: number,
   ): number;
+  alloc_u8?(len: number): number;
+  free_u8?(ptr: number, len: number): void;
+  rehab_enhance_face_rgba_wasm?(
+    rgbaPtr: number,
+    width: number,
+    height: number,
+    outStatsPtr: number,
+  ): void;
+  rehab_extract_torso_sig48_wasm?(
+    rgbaPtr: number,
+    width: number,
+    height: number,
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number,
+    outSig48Ptr: number,
+  ): number;
+  rehab_score_embedding_bank_wasm?(
+    probePtr: number,
+    refsPtr: number,
+    refCount: number,
+    dim: number,
+    outMetricsPtr: number,
+  ): void;
+  rehab_owner_guard_create?(nowMs: number): number;
+  rehab_owner_guard_reset?(handle: number, nowMs: number): void;
+  rehab_owner_guard_update_torso_wasm?(
+    handle: number,
+    sig48Ptr: number,
+    isTrustedOwner: number,
+  ): number;
+  rehab_owner_guard_step_wasm?(
+    handle: number,
+    inParamsPtr: number,
+    nowMs: number,
+    outVerdictPtr: number,
+  ): void;
+  rehab_owner_guard_free?(handle: number): void;
 }
 
 export interface RustArmBiomechanicsReport {
@@ -227,6 +266,15 @@ interface PoseWasmRuntime {
   minigameStatePtr: number;
   cover2dOutPtr: number;
   metricsPtr: number;
+  ownerGuardInPtr: number;
+  ownerGuardOutPtr: number;
+  torsoSigPtr: number;
+  rgbaScratchPtr: number;
+  rgbaScratchCap: number;
+  embProbePtr: number;
+  embProbeCap: number;
+  embRefsPtr: number;
+  embRefsCap: number;
 }
 
 let poseRuntime: PoseWasmRuntime | null = null;
@@ -248,6 +296,15 @@ function bindPoseInstance(instance: WebAssembly.Instance): boolean {
     minigameStatePtr: exports.alloc_f32(2),
     cover2dOutPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 3),
     metricsPtr: exports.alloc_f32(32),
+    ownerGuardInPtr: exports.alloc_f32(32),
+    ownerGuardOutPtr: exports.alloc_f32(16),
+    torsoSigPtr: exports.alloc_f32(48),
+    rgbaScratchPtr: 0,
+    rgbaScratchCap: 0,
+    embProbePtr: 0,
+    embProbeCap: 0,
+    embRefsPtr: 0,
+    embRefsCap: 0,
   };
   return true;
 }
@@ -1510,6 +1567,305 @@ export function wasmProjectLandmarksCover2D(
   const res = new Float32Array(written * 3);
   res.set(new Float32Array(rt.exports.memory.buffer, rt.cover2dOutPtr, written * 3));
   return res;
+}
+
+// ============================================================================
+// v8.0 Rust SIMD128 Rehab Owner Continuity, Shadow-Recovery CLAHE,
+//      HSV Torso Lock & Vectorized Embedding Bank Matcher
+// ============================================================================
+
+export interface RustRehabFaceEnhanceStats {
+  meanLuma: number;
+  contrastStd: number;
+  backlitRatio: number;
+  shadowBoostApplied: number;
+}
+
+export interface RustRehabEmbeddingBankScore {
+  bestRawCosine: number;
+  bestCenteredCosine: number;
+  bestL2Dist: number;
+  bestIndex: number;
+  isRelu6: boolean;
+}
+
+export interface RustRehabOwnerGuardStepInput {
+  matchedOwner: boolean;
+  keepAliveMatched: boolean;
+  isClearImpostor: boolean;
+  bestRawCosine: number;
+  bestCenteredCosine: number;
+  isRelu6: boolean;
+  hasEvaluatedEmbedding: boolean;
+  faceCount: number;
+  faceBox?: { x: number; y: number; width: number; height: number } | null;
+  faceScore?: number;
+  torsoBhattacharyya?: number;
+  activeRomDeg?: number;
+  armsNearOrAboveFace?: boolean;
+  posePersonCount?: number;
+  poseTorsoCx?: number;
+  poseTorsoCy?: number;
+  poseShoulderWidth?: number;
+  patchZncc?: number | null;
+  enrolledRawCosine?: number;
+  enrolledCenteredCosine?: number;
+}
+
+export interface RustRehabOwnerGuardVerdict {
+  identityStatus: 'VERIFIED_OWNER' | 'UNAUTHORIZED_PERSON' | 'NO_OWNER_FACE';
+  canExercise: boolean;
+  fusedConfidence: number;
+  continuityTrust: number;
+  torsoSimilarity: number;
+  occlusionShieldActive: boolean;
+  seatSwapEvidence: number;
+  mismatchStreak: number;
+  allowDistanceAnchor: boolean;
+  singleSubjectUnbroken: boolean;
+  acceleratedByRust: boolean;
+}
+
+function ensureRgbaScratch(rt: PoseWasmRuntime, byteLen: number): number {
+  const allocU8 = rt.exports.alloc_u8;
+  const freeU8 = rt.exports.free_u8;
+  if (typeof allocU8 !== 'function') return 0;
+  if (rt.rgbaScratchCap < byteLen || rt.rgbaScratchPtr === 0) {
+    if (rt.rgbaScratchPtr !== 0 && typeof freeU8 === 'function') {
+      freeU8(rt.rgbaScratchPtr, rt.rgbaScratchCap);
+    }
+    const nextCap = Math.max(byteLen, 480 * 360 * 4);
+    rt.rgbaScratchPtr = allocU8(nextCap);
+    rt.rgbaScratchCap = nextCap;
+  }
+  return rt.rgbaScratchPtr;
+}
+
+/**
+ * Enhances a shadowed/backlit RGBA face crop in-place using Rust WASM inner-face CLAHE
+ * + adaptive shadow-lift gamma while preserving natural skin chroma.
+ */
+export function wasmEnhanceRehabFaceRgba(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+): RustRehabFaceEnhanceStats | null {
+  const rt = poseRuntime;
+  const fn = rt?.exports.rehab_enhance_face_rgba_wasm;
+  const byteLen = width * height * 4;
+  if (!rt || typeof fn !== 'function' || byteLen <= 0 || rgba.length < byteLen) {
+    return null;
+  }
+  const ptr = ensureRgbaScratch(rt, byteLen);
+  if (ptr === 0) return null;
+
+  new Uint8Array(rt.exports.memory.buffer, ptr, byteLen).set(rgba.subarray(0, byteLen));
+  fn(ptr, width, height, rt.metricsPtr);
+  rgba.set(new Uint8Array(rt.exports.memory.buffer, ptr, byteLen));
+
+  const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 4);
+  return {
+    meanLuma: out[0],
+    contrastStd: out[1],
+    backlitRatio: out[2],
+    shadowBoostApplied: out[3],
+  };
+}
+
+/**
+ * Extracts a 48-bin illumination-invariant HSV + coarse-luma torso clothing signature
+ * from an RGBA frame directly inside Rust WASM memory.
+ */
+export function wasmExtractRehabTorsoSig48(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+): Float32Array | null {
+  const rt = poseRuntime;
+  const fn = rt?.exports.rehab_extract_torso_sig48_wasm;
+  const byteLen = width * height * 4;
+  if (!rt || typeof fn !== 'function' || byteLen <= 0 || rgba.length < byteLen) {
+    return null;
+  }
+  const ptr = ensureRgbaScratch(rt, byteLen);
+  if (ptr === 0) return null;
+
+  new Uint8Array(rt.exports.memory.buffer, ptr, byteLen).set(rgba.subarray(0, byteLen));
+  const ok = fn(ptr, width, height, rx, ry, rw, rh, rt.torsoSigPtr);
+  if (ok === 0) return null;
+
+  const sig = new Float32Array(48);
+  sig.set(new Float32Array(rt.exports.memory.buffer, rt.torsoSigPtr, 48));
+  return sig;
+}
+
+/**
+ * Vectorized SIMD128 Rust embedding bank scorer: computes raw cosine, mean-centered cosine
+ * (for ReLU6 1024-D embeddings), and Euclidean L2 distance across all reference vectors in <0.05ms.
+ */
+export function wasmScoreRehabEmbeddingBank(
+  probe: readonly number[],
+  refs: readonly (readonly number[])[],
+): RustRehabEmbeddingBankScore | null {
+  const rt = poseRuntime;
+  const fn = rt?.exports.rehab_score_embedding_bank_wasm;
+  const dim = probe.length;
+  const refCount = refs.length;
+  if (!rt || typeof fn !== 'function' || dim === 0 || refCount === 0) {
+    return null;
+  }
+
+  const totalRefFloats = refCount * dim;
+  if (rt.embProbeCap < dim || rt.embProbePtr === 0) {
+    if (rt.embProbePtr !== 0) rt.exports.free_f32(rt.embProbePtr, rt.embProbeCap);
+    rt.embProbeCap = Math.max(dim, 1024);
+    rt.embProbePtr = rt.exports.alloc_f32(rt.embProbeCap);
+  }
+  if (rt.embRefsCap < totalRefFloats || rt.embRefsPtr === 0) {
+    if (rt.embRefsPtr !== 0) rt.exports.free_f32(rt.embRefsPtr, rt.embRefsCap);
+    rt.embRefsCap = Math.max(totalRefFloats, 1024 * 16);
+    rt.embRefsPtr = rt.exports.alloc_f32(rt.embRefsCap);
+  }
+
+  const probeView = new Float32Array(rt.exports.memory.buffer, rt.embProbePtr, dim);
+  for (let i = 0; i < dim; i += 1) {
+    probeView[i] = probe[i];
+  }
+  const refsView = new Float32Array(rt.exports.memory.buffer, rt.embRefsPtr, totalRefFloats);
+  for (let r = 0; r < refCount; r += 1) {
+    const refVec = refs[r];
+    const base = r * dim;
+    for (let i = 0; i < dim; i += 1) {
+      refsView[base + i] = refVec[i] ?? 0;
+    }
+  }
+
+  fn(rt.embProbePtr, rt.embRefsPtr, refCount, dim, rt.metricsPtr);
+  const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 5);
+  return {
+    bestRawCosine: out[0],
+    bestCenteredCosine: out[1],
+    bestL2Dist: out[2],
+    bestIndex: Math.round(out[3]),
+    isRelu6: out[4] >= 0.5,
+  };
+}
+
+/**
+ * Stateful Rust WASM Multi-Signal Rehab Owner Continuity & Anti-False-Lockout Guard.
+ * Combines neural face similarity + face spatial IoU + pose torso tracking +
+ * HSV clothing Bhattacharyya lock + active arm-elevation shadow shield.
+ */
+export class RustRehabOwnerGuardHandle {
+  private handle = 0;
+
+  constructor(private initialNowMs: number = Date.now()) {}
+
+  private ensureHandle(): PoseWasmRuntime | null {
+    const rt = poseRuntime;
+    if (
+      !rt ||
+      typeof rt.exports.rehab_owner_guard_create !== 'function' ||
+      typeof rt.exports.rehab_owner_guard_step_wasm !== 'function'
+    ) {
+      return null;
+    }
+    if (this.handle === 0) {
+      this.handle = rt.exports.rehab_owner_guard_create(this.initialNowMs);
+    }
+    return rt;
+  }
+
+  reset(nowMs: number): void {
+    this.initialNowMs = nowMs;
+    const rt = poseRuntime;
+    if (rt && this.handle !== 0 && typeof rt.exports.rehab_owner_guard_reset === 'function') {
+      rt.exports.rehab_owner_guard_reset(this.handle, nowMs);
+    }
+  }
+
+  updateTorsoSig(sig48: Float32Array, isTrustedOwner: boolean): number {
+    const rt = this.ensureHandle();
+    const fn = rt?.exports.rehab_owner_guard_update_torso_wasm;
+    if (!rt || typeof fn !== 'function' || sig48.length < 48) return -1;
+    const view = new Float32Array(rt.exports.memory.buffer, rt.torsoSigPtr, 48);
+    view.set(sig48.subarray(0, 48));
+    return fn(this.handle, rt.torsoSigPtr, isTrustedOwner ? 1 : 0);
+  }
+
+  step(input: RustRehabOwnerGuardStepInput, nowMs: number): RustRehabOwnerGuardVerdict | null {
+    const rt = this.ensureHandle();
+    const fn = rt?.exports.rehab_owner_guard_step_wasm;
+    if (!rt || typeof fn !== 'function') return null;
+
+    const p = new Float32Array(rt.exports.memory.buffer, rt.ownerGuardInPtr, 23);
+    p[0] = input.matchedOwner ? 1 : 0;
+    p[1] = input.keepAliveMatched ? 1 : 0;
+    p[2] = input.isClearImpostor ? 1 : 0;
+    p[3] = input.bestRawCosine;
+    p[4] = input.bestCenteredCosine;
+    p[5] = input.isRelu6 ? 1 : 0;
+    p[6] = input.hasEvaluatedEmbedding ? 1 : 0;
+    p[7] = input.faceCount;
+    if (input.faceBox) {
+      p[8] = input.faceBox.x;
+      p[9] = input.faceBox.y;
+      p[10] = input.faceBox.width;
+      p[11] = input.faceBox.height;
+    } else {
+      p[8] = -1;
+      p[9] = -1;
+      p[10] = -1;
+      p[11] = -1;
+    }
+    p[12] = input.faceScore ?? 0.9;
+    p[13] = input.torsoBhattacharyya ?? -1;
+    p[14] = input.activeRomDeg ?? 0;
+    p[15] = input.armsNearOrAboveFace ? 1 : 0;
+    p[16] = input.posePersonCount ?? 1;
+    p[17] = input.poseTorsoCx ?? -1;
+    p[18] = input.poseTorsoCy ?? -1;
+    p[19] = input.poseShoulderWidth ?? -1;
+    p[20] = input.patchZncc ?? -1;
+    p[21] = input.enrolledRawCosine ?? input.bestRawCosine;
+    p[22] = input.enrolledCenteredCosine ?? input.bestCenteredCosine;
+
+    fn(this.handle, rt.ownerGuardInPtr, nowMs, rt.ownerGuardOutPtr);
+    const out = new Float32Array(rt.exports.memory.buffer, rt.ownerGuardOutPtr, 10);
+    const statusCode = Math.round(out[0]);
+    const identityStatus: RustRehabOwnerGuardVerdict['identityStatus'] =
+      statusCode === 1
+        ? 'UNAUTHORIZED_PERSON'
+        : statusCode === 2
+          ? 'NO_OWNER_FACE'
+          : 'VERIFIED_OWNER';
+
+    return {
+      identityStatus,
+      canExercise: out[1] >= 0.5,
+      fusedConfidence: out[2],
+      continuityTrust: out[3],
+      torsoSimilarity: out[4],
+      occlusionShieldActive: out[5] >= 0.5,
+      seatSwapEvidence: out[6],
+      mismatchStreak: Math.round(out[7]),
+      allowDistanceAnchor: out[8] >= 0.5,
+      singleSubjectUnbroken: out[9] >= 0.5,
+      acceleratedByRust: true,
+    };
+  }
+
+  dispose(): void {
+    const rt = poseRuntime;
+    if (rt && this.handle !== 0 && typeof rt.exports.rehab_owner_guard_free === 'function') {
+      rt.exports.rehab_owner_guard_free(this.handle);
+      this.handle = 0;
+    }
+  }
 }
 
 

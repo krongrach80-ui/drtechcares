@@ -8,6 +8,7 @@ import {
   RustFallSafetyGuard,
   RustPoseKalmanPredictor,
   RustRealtimePoseTracker,
+  RustRehabOwnerGuardHandle,
   evaluateCompensations,
   getRustPoseWasmVersion,
   initRustPoseWasmFromBytes,
@@ -15,6 +16,9 @@ import {
   stabilizeArmIdentity,
   wasmAnalyzeArmBiomechanics3D,
   wasmAnalyzeHand21,
+  wasmEnhanceRehabFaceRgba,
+  wasmExtractRehabTorsoSig48,
+  wasmScoreRehabEmbeddingBank,
   wasmSelectLockedSubject,
   wasmSolveElderlyExercise15,
   wasmStabilizeArmIdentity,
@@ -42,9 +46,9 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     expect(loaded).toBe(true);
   });
 
-  it('loads drtech_pose_wasm SIMD128 v700, measures 180-deg arm ROM, and detects trunk lean / shrug', () => {
+  it('loads drtech_pose_wasm SIMD128 v800, measures 180-deg arm ROM, and detects trunk lean / shrug', () => {
     expect(isRustPoseWasmReady()).toBe(true);
-    expect(getRustPoseWasmVersion()).toBe(700);
+    expect(getRustPoseWasmVersion()).toBe(800);
 
     const overhead = buildPose33ArmOverhead();
     const bio = wasmAnalyzeArmBiomechanics3D(overhead, 'right', false)!;
@@ -291,6 +295,167 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
       expect(Math.abs(settledY - lastRawY)).toBeLessThan(0.004);
     } finally {
       tracker.dispose();
+    }
+  });
+
+  it('runs v8.0 Rust Rehab Owner Continuity Engine: CLAHE shadow recovery, HSV torso lock, SIMD bank scoring & zero false lockouts mid-rep', () => {
+    // 1. CLAHE + Shadow-Lift Gamma lifts backlit shadowed face pixels cleanly inside WASM memory
+    const w = 64;
+    const h = 64;
+    const darkFace = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i += 1) {
+      darkFace[i * 4] = 42;
+      darkFace[i * 4 + 1] = 34;
+      darkFace[i * 4 + 2] = 30;
+      darkFace[i * 4 + 3] = 255;
+    }
+    const enhanceStats = wasmEnhanceRehabFaceRgba(darkFace, w, h)!;
+    expect(enhanceStats).not.toBeNull();
+    expect(enhanceStats.shadowBoostApplied).toBeGreaterThan(0.5);
+    expect(darkFace[32 * w * 4]).toBeGreaterThan(65);
+
+    // 2. Illumination-invariant HSV torso clothing signature: bright blue vs shadowed blue vs red jacket
+    const makeSolidRgba = (r: number, g: number, b: number) => {
+      const buf = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i += 1) {
+        buf[i * 4] = r;
+        buf[i * 4 + 1] = g;
+        buf[i * 4 + 2] = b;
+        buf[i * 4 + 3] = 255;
+      }
+      return buf;
+    };
+    const blueShirtSig = wasmExtractRehabTorsoSig48(makeSolidRgba(35, 110, 195), w, h, 0.2, 0.2, 0.6, 0.6)!;
+    const shadowedBlueSig = wasmExtractRehabTorsoSig48(makeSolidRgba(20, 68, 125), w, h, 0.2, 0.2, 0.6, 0.6)!;
+    const redJacketSig = wasmExtractRehabTorsoSig48(makeSolidRgba(200, 35, 35), w, h, 0.2, 0.2, 0.6, 0.6)!;
+    expect(blueShirtSig).toHaveLength(48);
+    expect(shadowedBlueSig).toHaveLength(48);
+    expect(redJacketSig).toHaveLength(48);
+
+    // 3. Vectorized SIMD128 embedding bank scorer
+    const dim = 128;
+    const refA = Array.from({ length: dim }, (_, i) => ((i % 7) * 0.12 + 0.05));
+    const refB = Array.from({ length: dim }, (_, i) => (((i * 3 + 2) % 11) * 0.09 + 0.04));
+    const bankScore = wasmScoreRehabEmbeddingBank(refB, [refA, refB])!;
+    expect(bankScore.bestIndex).toBe(1);
+    expect(bankScore.bestRawCosine).toBeGreaterThan(0.999);
+    expect(bankScore.bestCenteredCosine).toBeGreaterThan(0.999);
+    expect(bankScore.isRelu6).toBe(true);
+
+    // 4. Stateful RustRehabOwnerGuardHandle:
+    //    Owner at 3.1m distance raises BOTH arms to 153 deg casting shadows -> stays VERIFIED_OWNER with Rust Shield!
+    //    Then a stranger wearing a red jacket swaps into the seat -> locks to UNAUTHORIZED_PERSON in 2 checks!
+    const guard = new RustRehabOwnerGuardHandle(1000);
+    try {
+      const simBase = guard.updateTorsoSig(blueShirtSig, true);
+      expect(simBase).toBeGreaterThan(0.95);
+      const vInit = guard.step(
+        {
+          matchedOwner: true,
+          keepAliveMatched: true,
+          isClearImpostor: false,
+          bestRawCosine: 0.90,
+          bestCenteredCosine: 0.83,
+          isRelu6: true,
+          hasEvaluatedEmbedding: true,
+          faceCount: 1,
+          faceBox: { x: 0.44, y: 0.22, width: 0.12, height: 0.16 },
+          torsoBhattacharyya: simBase,
+          activeRomDeg: 10,
+          armsNearOrAboveFace: false,
+          posePersonCount: 1,
+          poseTorsoCx: 0.5,
+          poseTorsoCy: 0.55,
+          poseShoulderWidth: 0.22,
+          enrolledRawCosine: 0.90,
+          enrolledCenteredCosine: 0.83,
+        },
+        1450,
+      )!;
+      expect(vInit.identityStatus).toBe('VERIFIED_OWNER');
+      expect(vInit.canExercise).toBe(true);
+      expect(vInit.allowDistanceAnchor).toBe(true);
+
+      const simShadowed = guard.updateTorsoSig(shadowedBlueSig, false);
+      expect(simShadowed).toBeGreaterThan(0.78);
+      for (let repCheck = 1; repCheck <= 8; repCheck += 1) {
+        const vMidRep = guard.step(
+          {
+            matchedOwner: false,
+            keepAliveMatched: false,
+            isClearImpostor: true,
+            bestRawCosine: 0.72,
+            bestCenteredCosine: 0.34,
+            isRelu6: true,
+            hasEvaluatedEmbedding: true,
+            faceCount: 1,
+            faceBox: { x: 0.44, y: 0.23, width: 0.12, height: 0.16 },
+            torsoBhattacharyya: simShadowed,
+            activeRomDeg: 153,
+            armsNearOrAboveFace: true,
+            posePersonCount: 1,
+            poseTorsoCx: 0.5,
+            poseTorsoCy: 0.54,
+            poseShoulderWidth: 0.22,
+          },
+          1450 + repCheck * 450,
+        )!;
+        expect(vMidRep.identityStatus).toBe('VERIFIED_OWNER');
+        expect(vMidRep.canExercise).toBe(true);
+        expect(vMidRep.occlusionShieldActive).toBe(true);
+        expect(vMidRep.acceleratedByRust).toBe(true);
+      }
+
+      // Real stranger swaps in with a red jacket -> locks out cleanly in 2 checks!
+      const simStranger = guard.updateTorsoSig(redJacketSig, false);
+      expect(simStranger).toBeLessThan(0.35);
+      const vStranger1 = guard.step(
+        {
+          matchedOwner: false,
+          keepAliveMatched: false,
+          isClearImpostor: true,
+          bestRawCosine: 0.68,
+          bestCenteredCosine: 0.05,
+          isRelu6: true,
+          hasEvaluatedEmbedding: true,
+          faceCount: 1,
+          faceBox: { x: 0.46, y: 0.21, width: 0.14, height: 0.18 },
+          torsoBhattacharyya: simStranger,
+          activeRomDeg: 12,
+          armsNearOrAboveFace: false,
+          posePersonCount: 1,
+          poseTorsoCx: 0.52,
+          poseTorsoCy: 0.56,
+          poseShoulderWidth: 0.24,
+        },
+        6000,
+      )!;
+      expect(vStranger1.seatSwapEvidence).toBeGreaterThanOrEqual(0.5);
+      const vStranger2 = guard.step(
+        {
+          matchedOwner: false,
+          keepAliveMatched: false,
+          isClearImpostor: true,
+          bestRawCosine: 0.67,
+          bestCenteredCosine: 0.04,
+          isRelu6: true,
+          hasEvaluatedEmbedding: true,
+          faceCount: 1,
+          faceBox: { x: 0.46, y: 0.21, width: 0.14, height: 0.18 },
+          torsoBhattacharyya: simStranger,
+          activeRomDeg: 12,
+          armsNearOrAboveFace: false,
+          posePersonCount: 1,
+          poseTorsoCx: 0.52,
+          poseTorsoCy: 0.56,
+          poseShoulderWidth: 0.24,
+        },
+        6450,
+      )!;
+      expect(vStranger2.identityStatus).toBe('UNAUTHORIZED_PERSON');
+      expect(vStranger2.canExercise).toBe(false);
+    } finally {
+      guard.dispose();
     }
   });
 });

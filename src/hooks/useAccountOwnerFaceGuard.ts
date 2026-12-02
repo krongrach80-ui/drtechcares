@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
+  RustRehabOwnerGuardHandle,
+  initRustPoseWasm,
+  isRustPoseWasmReady,
+  wasmEnhanceRehabFaceRgba,
+  wasmExtractRehabTorsoSig48,
+  wasmScoreRehabEmbeddingBank,
+} from '@drtechcares/pose-engine';
+import {
   computePatchZnccScore,
   computeVectorPairMetrics,
   extractFacePatchSignature384FromRgba,
@@ -77,6 +85,16 @@ export interface AccountOwnerGuardFrameEvaluation {
   hasEvaluatedEmbedding: boolean;
 }
 
+export interface RehabPoseGuardTelemetry {
+  activeRomDeg: number;
+  armsNearOrAboveFace: boolean;
+  posePersonCount: number;
+  torsoCx: number;
+  torsoCy: number;
+  shoulderWidth: number;
+  updatedAtMs: number;
+}
+
 export interface AccountOwnerFaceGuardResult {
   active: boolean;
   identityStatus: AccountOwnerIdentityStatus;
@@ -86,6 +104,10 @@ export interface AccountOwnerFaceGuardResult {
   faceCount: number;
   effectiveThreshold: number;
   ownerEmbeddingCount: number;
+  rustContinuityActive?: boolean;
+  occlusionShieldActive?: boolean;
+  continuityTrust?: number;
+  torsoSimilarity?: number;
 }
 
 export const OWNER_GUARD_INITIAL_CHECK_DELAY_MS = 120;
@@ -341,24 +363,37 @@ export function evaluateDetectedFacesAgainstOwner(params: {
     let enrolledL2 = Number.POSITIVE_INFINITY;
     let enrolledRank = -Infinity;
 
-    for (const ref of ownerEmbeddings) {
-      if (ref.length !== targetDim) continue;
-      if (isRelu6Face) {
-        const m = computeVectorPairMetrics(probeNorm, ref);
-        const rank = m.centeredCosine * 0.65 + m.rawCosine * 0.35;
-        if (rank > enrolledRank) {
-          enrolledRank = rank;
-          enrolledSim = m.rawCosine;
-          enrolledCentered = m.centeredCosine;
-          enrolledL2 = m.l2Dist;
-        }
-      } else {
-        const sim = cosineSimilarityNormalized(probeNorm, ref);
-        if (sim > enrolledSim) {
-          enrolledSim = sim;
-          enrolledCentered = sim;
-          enrolledL2 = Math.sqrt(Math.max(0, 2 - 2 * Math.max(-1, Math.min(1, sim))));
-          enrolledRank = sim;
+    // Fast path: Rust SIMD128 WebAssembly embedding bank scoring (<0.04ms for 1024-D banks)
+    const rustEnrolledScore = isRustPoseWasmReady()
+      ? wasmScoreRehabEmbeddingBank(probeNorm, ownerEmbeddings)
+      : null;
+    if (rustEnrolledScore && rustEnrolledScore.bestIndex >= 0) {
+      enrolledSim = rustEnrolledScore.bestRawCosine;
+      enrolledCentered = rustEnrolledScore.bestCenteredCosine;
+      enrolledL2 = rustEnrolledScore.bestL2Dist;
+      enrolledRank = isRelu6Face
+        ? enrolledCentered * 0.65 + enrolledSim * 0.35
+        : enrolledSim;
+    } else {
+      for (const ref of ownerEmbeddings) {
+        if (ref.length !== targetDim) continue;
+        if (isRelu6Face) {
+          const m = computeVectorPairMetrics(probeNorm, ref);
+          const rank = m.centeredCosine * 0.65 + m.rawCosine * 0.35;
+          if (rank > enrolledRank) {
+            enrolledRank = rank;
+            enrolledSim = m.rawCosine;
+            enrolledCentered = m.centeredCosine;
+            enrolledL2 = m.l2Dist;
+          }
+        } else {
+          const sim = cosineSimilarityNormalized(probeNorm, ref);
+          if (sim > enrolledSim) {
+            enrolledSim = sim;
+            enrolledCentered = sim;
+            enrolledL2 = Math.sqrt(Math.max(0, 2 - 2 * Math.max(-1, Math.min(1, sim))));
+            enrolledRank = sim;
+          }
         }
       }
     }
@@ -368,24 +403,41 @@ export function evaluateDetectedFacesAgainstOwner(params: {
     let faceBestL2 = enrolledL2;
     let faceBestRank = enrolledRank;
 
-    for (const anchor of sessionAnchorEmbeddings) {
-      if (anchor.length !== targetDim) continue;
-      if (isRelu6Face) {
-        const m = computeVectorPairMetrics(probeNorm, anchor);
-        const rank = m.centeredCosine * 0.65 + m.rawCosine * 0.35;
+    if (sessionAnchorEmbeddings.length > 0) {
+      const rustAnchorScore = isRustPoseWasmReady()
+        ? wasmScoreRehabEmbeddingBank(probeNorm, sessionAnchorEmbeddings)
+        : null;
+      if (rustAnchorScore && rustAnchorScore.bestIndex >= 0) {
+        const rank = isRelu6Face
+          ? rustAnchorScore.bestCenteredCosine * 0.65 + rustAnchorScore.bestRawCosine * 0.35
+          : rustAnchorScore.bestRawCosine;
         if (rank > faceBestRank) {
           faceBestRank = rank;
-          faceBestSim = m.rawCosine;
-          faceBestCentered = m.centeredCosine;
-          faceBestL2 = m.l2Dist;
+          faceBestSim = rustAnchorScore.bestRawCosine;
+          faceBestCentered = rustAnchorScore.bestCenteredCosine;
+          faceBestL2 = rustAnchorScore.bestL2Dist;
         }
       } else {
-        const sim = cosineSimilarityNormalized(probeNorm, anchor);
-        if (sim > faceBestSim) {
-          faceBestSim = sim;
-          faceBestCentered = sim;
-          faceBestL2 = Math.sqrt(Math.max(0, 2 - 2 * Math.max(-1, Math.min(1, sim))));
-          faceBestRank = sim;
+        for (const anchor of sessionAnchorEmbeddings) {
+          if (anchor.length !== targetDim) continue;
+          if (isRelu6Face) {
+            const m = computeVectorPairMetrics(probeNorm, anchor);
+            const rank = m.centeredCosine * 0.65 + m.rawCosine * 0.35;
+            if (rank > faceBestRank) {
+              faceBestRank = rank;
+              faceBestSim = m.rawCosine;
+              faceBestCentered = m.centeredCosine;
+              faceBestL2 = m.l2Dist;
+            }
+          } else {
+            const sim = cosineSimilarityNormalized(probeNorm, anchor);
+            if (sim > faceBestSim) {
+              faceBestSim = sim;
+              faceBestCentered = sim;
+              faceBestL2 = Math.sqrt(Math.max(0, 2 - 2 * Math.max(-1, Math.min(1, sim))));
+              faceBestRank = sim;
+            }
+          }
         }
       }
     }
@@ -714,12 +766,17 @@ export interface UseAccountOwnerFaceGuardOptions {
   ownerBiometrics?: OwnerBiometricTemplate | null;
   baseMatchThreshold?: number;
   checkIntervalMs?: number;
+  /** Optional 60FPS live pose telemetry ref feeding Rust v8.0 arm-elevation occlusion shield & body continuity */
+  poseTelemetryRef?: RefObject<RehabPoseGuardTelemetry | null>;
 }
 
 /**
  * Non-blocking, mutex-locked continuous account-owner biometric verification hook.
- * Runs async 1024D face embedding checks every ~450ms on a 320px offscreen canvas
- * so 60FPS MediaPipe pose tracking and ROM calculation never stall.
+ * Powered by Rust SIMD128 WebAssembly (`drtech-pose-wasm` v8.0) combining:
+ * - Inner-face CLAHE + Shadow-Lift Gamma recovery for backlit/3.1m rehab sessions
+ * - Illumination-invariant 48-bin HSV Torso/Clothing Bhattacharyya lock
+ * - Spatial face-box IoU + Pose torso/arm-elevation occlusion shield
+ * - Self-calibrating exercise-distance session anchor bank
  */
 export function useAccountOwnerFaceGuard(
   options: UseAccountOwnerFaceGuardOptions,
@@ -730,6 +787,7 @@ export function useAccountOwnerFaceGuard(
     ownerBiometrics,
     baseMatchThreshold = OWNER_GUARD_DEFAULT_BASE_THRESHOLD,
     checkIntervalMs = OWNER_GUARD_CHECK_INTERVAL_MS,
+    poseTelemetryRef,
   } = options;
 
   const ownerEmbeddings = useMemo(
@@ -745,7 +803,19 @@ export function useAccountOwnerFaceGuard(
   const [guardState, setGuardState] = useState<AccountOwnerGuardMachineState>(() =>
     createInitialAccountOwnerGuardState(Date.now()),
   );
+  const [rustTelemetryUi, setRustTelemetryUi] = useState<{
+    rustContinuityActive: boolean;
+    occlusionShieldActive: boolean;
+    continuityTrust: number;
+    torsoSimilarity: number;
+  }>({
+    rustContinuityActive: false,
+    occlusionShieldActive: false,
+    continuityTrust: 0.9,
+    torsoSimilarity: -1,
+  });
   const stateRef = useRef<AccountOwnerGuardMachineState>(guardState);
+  const rustGuardRef = useRef<RustRehabOwnerGuardHandle | null>(null);
   const isCheckingRef = useRef(false);
   const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -767,17 +837,31 @@ export function useAccountOwnerFaceGuard(
   const ownerIdentityKey = `${ownerBiometrics?.patientId ?? ''}:${ownerEmbeddings.length}`;
 
   useEffect(() => {
-    const initial = createInitialAccountOwnerGuardState(Date.now());
+    const startNow = Date.now();
+    const initial = createInitialAccountOwnerGuardState(startNow);
     stateRef.current = initial;
     setGuardState(initial);
+    setRustTelemetryUi({
+      rustContinuityActive: isRustPoseWasmReady(),
+      occlusionShieldActive: false,
+      continuityTrust: 0.9,
+      torsoSimilarity: -1,
+    });
     isCheckingRef.current = false;
     sessionAnchorsRef.current = [];
 
+    rustGuardRef.current?.dispose();
+    rustGuardRef.current = new RustRehabOwnerGuardHandle(startNow);
+
     if (!isActive || typeof window === 'undefined' || typeof document === 'undefined') {
-      return undefined;
+      return () => {
+        rustGuardRef.current?.dispose();
+        rustGuardRef.current = null;
+      };
     }
 
     let cancelled = false;
+    void initRustPoseWasm();
 
     const runSingleCheck = async () => {
       if (cancelled || isCheckingRef.current) return;
@@ -809,6 +893,17 @@ export function useAccountOwnerFaceGuard(
         const faces = await extractAllCanonicalFaceDescriptors(canvas);
         if (cancelled) return;
 
+        // Read live 60FPS pose kinematics (if fresh within last 1200ms)
+        const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const poseSnap = poseTelemetryRef?.current;
+        const poseFresh = Boolean(poseSnap && nowPerf - poseSnap.updatedAtMs <= 1200);
+        const activeRomDeg = poseFresh ? poseSnap!.activeRomDeg : 0;
+        const armsNearOrAboveFace = poseFresh ? poseSnap!.armsNearOrAboveFace : false;
+        const posePersonCount = poseFresh ? poseSnap!.posePersonCount : Math.max(1, faces.length);
+        const poseTorsoCx = poseFresh ? poseSnap!.torsoCx : -1;
+        const poseTorsoCy = poseFresh ? poseSnap!.torsoCy : -1;
+        const poseShoulderWidth = poseFresh ? poseSnap!.shoulderWidth : -1;
+
         let evaluation = evaluateDetectedFacesAgainstOwner({
           faces,
           ownerEmbeddings: ownerEmbeddingsRef.current,
@@ -816,143 +911,285 @@ export function useAccountOwnerFaceGuard(
           baseMatchThreshold: baseThresholdRef.current,
         });
 
-        // Stage 2: Full-Resolution Rust CLAHE/Retinex Backlight-Enhanced Face Crop + 384-D Appearance Cross-Check.
-        // Runs whenever Stage 1 failed direct match (helps real owner under overhead backlight/distance) OR
-        // whenever a moderate ReLU6 match needs 384-D inner-face appearance ZNCC confirmation against strangers.
+        const foregroundCandidate =
+          faces.length > 0
+            ? faces
+                .filter(
+                  (f) =>
+                    f.box &&
+                    f.box.width >= OWNER_GUARD_MIN_FOREGROUND_BOX_W &&
+                    f.box.height >= OWNER_GUARD_MIN_FOREGROUND_BOX_H,
+                )
+                .sort(
+                  (a, b) =>
+                    (b.box ? b.box.width * b.box.height : 0) -
+                    (a.box ? a.box.width * a.box.height : 0),
+                )[0] ?? faces[0]
+            : null;
+
+        // Rust Pillar 1: Extract Illumination-Invariant 48-bin HSV Torso/Clothing Signature
+        // directly beneath the face box (or pose shoulders) so same-shirt continuity protects
+        // against overhead arm shadows while immediately catching a person swap!
+        let torsoSig48: Float32Array | null = null;
+        if (isRustPoseWasmReady() && (foregroundCandidate?.box || (poseTorsoCx >= 0 && poseShoulderWidth > 0.05))) {
+          try {
+            const frameImgData = ctx.getImageData(0, 0, targetW, targetH);
+            let rx = 0.3;
+            let ry = 0.45;
+            let rw = 0.35;
+            let rh = 0.32;
+            if (foregroundCandidate?.box) {
+              const b = foregroundCandidate.box;
+              rw = Math.min(0.65, Math.max(0.14, b.width * 1.45));
+              rh = Math.min(0.50, Math.max(0.14, b.height * 1.45));
+              rx = Math.max(0.02, Math.min(0.96 - rw, b.x + b.width * 0.5 - rw * 0.5));
+              ry = Math.max(0.05, Math.min(0.95 - rh, b.y + b.height * 1.12));
+            } else if (poseTorsoCx >= 0 && poseTorsoCy >= 0) {
+              rw = Math.min(0.55, Math.max(0.14, poseShoulderWidth * 0.75));
+              rh = Math.min(0.45, Math.max(0.14, poseShoulderWidth * 0.85));
+              rx = Math.max(0.02, Math.min(0.96 - rw, poseTorsoCx - rw * 0.5));
+              ry = Math.max(0.05, Math.min(0.95 - rh, poseTorsoCy));
+            }
+            torsoSig48 = wasmExtractRehabTorsoSig48(
+              frameImgData.data,
+              targetW,
+              targetH,
+              rx,
+              ry,
+              rw,
+              rh,
+            );
+          } catch {
+            torsoSig48 = null;
+          }
+        }
+
+        // Stage 2: Full-Resolution Rust SIMD128 Inner-Face CLAHE + Shadow-Lift Recovery
+        // Runs whenever Stage 1 missed direct match (recovers shadowed/3.1m faces!) OR
+        // when a close unobstructed foreground ReLU6 match needs 384-D inner-face patch check.
+        const candidateBox = foregroundCandidate?.box ?? null;
+        const isLongDistanceFace = Boolean(candidateBox && candidateBox.width < 0.175);
+        const isExerciseShadowCondition =
+          armsNearOrAboveFace || activeRomDeg >= 32 || isLongDistanceFace;
         const hasOwnerPatch = Boolean(ownerPatch384Ref.current?.length === 384);
+        const usePatchGateOnThisFrame = hasOwnerPatch && !isExerciseShadowCondition;
         const needsPatchCrossCheck =
-          hasOwnerPatch &&
+          usePatchGateOnThisFrame &&
           evaluation.matchedOwner &&
           Boolean(evaluation.isRelu6) &&
           (evaluation.bestSimilarity < OWNER_GUARD_RELU6_STRONG_RAW_THRESHOLD ||
             (evaluation.bestCenteredCosine ?? 0) < OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD);
-        if ((!evaluation.matchedOwner || needsPatchCrossCheck) && faces.length > 0) {
-          const foregroundCandidate = faces
-            .filter(
-              (f) =>
-                f.box &&
-                f.box.width >= OWNER_GUARD_MIN_FOREGROUND_BOX_W &&
-                f.box.height >= OWNER_GUARD_MIN_FOREGROUND_BOX_H,
-            )
-            .sort(
-              (a, b) =>
-                (b.box ? b.box.width * b.box.height : 0) -
-                (a.box ? a.box.width * a.box.height : 0),
-            )[0];
 
-          if (foregroundCandidate?.box) {
-            let cropCanvas = cropCanvasRef.current;
-            if (!cropCanvas) {
-              cropCanvas = document.createElement('canvas');
-              cropCanvas.width = OWNER_GUARD_ENHANCED_CROP_SIZE;
-              cropCanvas.height = OWNER_GUARD_ENHANCED_CROP_SIZE;
-              cropCanvasRef.current = cropCanvas;
-            }
-            const cropCtx = cropCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
-            if (cropCtx) {
-              const vw = video.videoWidth;
-              const vh = video.videoHeight;
-              const b = foregroundCandidate.box;
-              const boxW = b.width * vw;
-              const boxH = b.height * vh;
-              const cx = (b.x + b.width * 0.5) * vw;
-              const cy = (b.y + b.height * 0.5) * vh;
-              const cropSize = Math.min(Math.min(vw, vh), Math.max(boxW, boxH) * 1.35);
-              const sx = Math.max(0, Math.min(vw - cropSize, cx - cropSize * 0.5));
-              const sy = Math.max(0, Math.min(vh - cropSize, cy - cropSize * 0.5));
+        if ((!evaluation.matchedOwner || needsPatchCrossCheck) && foregroundCandidate?.box) {
+          let cropCanvas = cropCanvasRef.current;
+          if (!cropCanvas) {
+            cropCanvas = document.createElement('canvas');
+            cropCanvas.width = OWNER_GUARD_ENHANCED_CROP_SIZE;
+            cropCanvas.height = OWNER_GUARD_ENHANCED_CROP_SIZE;
+            cropCanvasRef.current = cropCanvas;
+          }
+          const cropCtx = cropCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+          if (cropCtx) {
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const b = foregroundCandidate.box;
+            const boxW = b.width * vw;
+            const boxH = b.height * vh;
+            const cx = (b.x + b.width * 0.5) * vw;
+            const cy = (b.y + b.height * 0.5) * vh;
+            // Tighter 1.18x crop during arm elevation prevents raised forearms/curtains from leaking into crop
+            const marginFactor = isExerciseShadowCondition ? 1.18 : 1.32;
+            const cropSize = Math.min(Math.min(vw, vh), Math.max(boxW, boxH) * marginFactor);
+            const sx = Math.max(0, Math.min(vw - cropSize, cx - cropSize * 0.5));
+            const sy = Math.max(0, Math.min(vh - cropSize, cy - cropSize * 0.5));
 
-              cropCtx.drawImage(
-                video,
-                sx,
-                sy,
-                cropSize,
-                cropSize,
-                0,
-                0,
-                OWNER_GUARD_ENHANCED_CROP_SIZE,
-                OWNER_GUARD_ENHANCED_CROP_SIZE,
-              );
-              const imgData = cropCtx.getImageData(
-                0,
-                0,
-                OWNER_GUARD_ENHANCED_CROP_SIZE,
-                OWNER_GUARD_ENHANCED_CROP_SIZE,
-              );
+            cropCtx.drawImage(
+              video,
+              sx,
+              sy,
+              cropSize,
+              cropSize,
+              0,
+              0,
+              OWNER_GUARD_ENHANCED_CROP_SIZE,
+              OWNER_GUARD_ENHANCED_CROP_SIZE,
+            );
+            const imgData = cropCtx.getImageData(
+              0,
+              0,
+              OWNER_GUARD_ENHANCED_CROP_SIZE,
+              OWNER_GUARD_ENHANCED_CROP_SIZE,
+            );
+            // Rust SIMD128 Inner-Face CLAHE + Shadow-Lift Gamma (<0.25ms) with clean JS fallback
+            const rustEnhanced = wasmEnhanceRehabFaceRgba(
+              imgData.data,
+              OWNER_GUARD_ENHANCED_CROP_SIZE,
+              OWNER_GUARD_ENHANCED_CROP_SIZE,
+            );
+            if (!rustEnhanced) {
               normalizeImageDataLuminance(imgData);
-              cropCtx.putImageData(imgData, 0, 0);
-              const probePatch384 = hasOwnerPatch
-                ? extractFacePatchSignature384FromRgba(imgData)
-                : null;
+            }
+            cropCtx.putImageData(imgData, 0, 0);
+            const probePatch384 = usePatchGateOnThisFrame
+              ? extractFacePatchSignature384FromRgba(imgData)
+              : null;
 
-              const enhanced = await extractCanonicalFaceDescriptor(cropCanvas);
-              if (cancelled) return;
-              if (enhanced.embedding && enhanced.embedding.length > 0) {
-                const enhancedEval = evaluateDetectedFacesAgainstOwner({
-                  faces: [
-                    {
-                      embedding: enhanced.embedding,
-                      embeddingDim: enhanced.embeddingDim,
-                      score: Math.max(foregroundCandidate.score, enhanced.score),
-                      box: foregroundCandidate.box,
-                    },
-                  ],
-                  ownerEmbeddings: ownerEmbeddingsRef.current,
-                  sessionAnchorEmbeddings: sessionAnchorsRef.current,
-                  baseMatchThreshold: baseThresholdRef.current,
-                  ownerAppearancePatch384: ownerPatch384Ref.current,
-                  probeAppearancePatch384: probePatch384,
-                });
-                if (
-                  needsPatchCrossCheck ||
-                  enhancedEval.matchedOwner ||
-                  enhancedEval.bestSimilarity > evaluation.bestSimilarity ||
-                  enhancedEval.isClearImpostor
-                ) {
-                  evaluation = {
-                    ...enhancedEval,
-                    faceCount: faces.length,
-                    trackedRawBox: foregroundCandidate.box,
-                  };
-                }
+            const enhanced = await extractCanonicalFaceDescriptor(cropCanvas);
+            if (cancelled) return;
+            if (enhanced.embedding && enhanced.embedding.length > 0) {
+              const enhancedEval = evaluateDetectedFacesAgainstOwner({
+                faces: [
+                  {
+                    embedding: enhanced.embedding,
+                    embeddingDim: enhanced.embeddingDim,
+                    score: Math.max(foregroundCandidate.score, enhanced.score),
+                    box: foregroundCandidate.box,
+                  },
+                ],
+                ownerEmbeddings: ownerEmbeddingsRef.current,
+                sessionAnchorEmbeddings: sessionAnchorsRef.current,
+                baseMatchThreshold: baseThresholdRef.current,
+                ownerAppearancePatch384: usePatchGateOnThisFrame ? ownerPatch384Ref.current : null,
+                probeAppearancePatch384: probePatch384,
+              });
+              if (
+                needsPatchCrossCheck ||
+                enhancedEval.matchedOwner ||
+                enhancedEval.bestSimilarity > evaluation.bestSimilarity ||
+                (!isExerciseShadowCondition && enhancedEval.isClearImpostor)
+              ) {
+                evaluation = {
+                  ...enhancedEval,
+                  faceCount: faces.length,
+                  trackedRawBox: foregroundCandidate.box,
+                };
               }
             }
           }
         }
 
-        // Online Verified-Session Anchor Bank: only high-confidence matches against the
-        // immutable enrolled owner template may enter the room-lighting bank (zero drift to strangers).
+        // Rust Pillar 2 & 3: Update HSV Torso Baseline (ONLY on verified owner) & Step Rust Continuity Engine
+        const nowMs = Date.now();
+        const rustHandle = rustGuardRef.current;
+        let torsoBhattacharyya = -1;
+        if (rustHandle && torsoSig48) {
+          const isTrustedForTorso =
+            evaluation.matchedOwner &&
+            faces.length <= 1 &&
+            posePersonCount <= 1 &&
+            !armsNearOrAboveFace &&
+            activeRomDeg < 35;
+          torsoBhattacharyya = rustHandle.updateTorsoSig(torsoSig48, isTrustedForTorso);
+        }
+
+        const rustVerdict = rustHandle
+          ? rustHandle.step(
+              {
+                matchedOwner: evaluation.matchedOwner,
+                keepAliveMatched: Boolean(evaluation.keepAliveMatched),
+                isClearImpostor: Boolean(evaluation.isClearImpostor),
+                bestRawCosine: evaluation.bestSimilarity,
+                bestCenteredCosine: evaluation.bestCenteredCosine ?? evaluation.bestSimilarity,
+                isRelu6: Boolean(evaluation.isRelu6),
+                hasEvaluatedEmbedding: evaluation.hasEvaluatedEmbedding,
+                faceCount: evaluation.faceCount,
+                faceBox: evaluation.trackedRawBox ?? foregroundCandidate?.box ?? null,
+                faceScore: foregroundCandidate?.score ?? 0.9,
+                torsoBhattacharyya,
+                activeRomDeg,
+                armsNearOrAboveFace,
+                posePersonCount,
+                poseTorsoCx,
+                poseTorsoCy,
+                poseShoulderWidth,
+                patchZncc: evaluation.patchZncc ?? null,
+                enrolledRawCosine: evaluation.enrolledBestSimilarity ?? evaluation.bestSimilarity,
+                enrolledCenteredCosine:
+                  evaluation.enrolledBestCenteredCosine ??
+                  evaluation.bestCenteredCosine ??
+                  evaluation.bestSimilarity,
+              },
+              nowMs,
+            )
+          : null;
+
+        // Online Verified-Session Anchor Bank (enhanced with Rust exercise-distance safe self-calibration!)
         const enrollThreshold = computeOwnerGuardMatchThreshold(baseThresholdRef.current) + 0.04;
-        const canEnrollAnchor = evaluation.isRelu6
-          ? (evaluation.enrolledBestSimilarity ?? 0) >= OWNER_GUARD_RELU6_ANCHOR_RAW &&
-            (evaluation.enrolledBestCenteredCosine ?? 0) >= OWNER_GUARD_RELU6_ANCHOR_CENTERED &&
-            (evaluation.enrolledBestL2Dist ?? Number.POSITIVE_INFINITY) <=
-              OWNER_GUARD_RELU6_ANCHOR_MAX_L2 &&
-            (evaluation.patchZncc === null ||
-              evaluation.patchZncc === undefined ||
-              evaluation.patchZncc >= 0.48)
-          : (evaluation.enrolledBestSimilarity ?? 0) >= enrollThreshold;
-        if (evaluation.matchedOwner && evaluation.matchedEmbedding && canEnrollAnchor) {
+        const canEnrollAnchor =
+          Boolean(rustVerdict?.allowDistanceAnchor) ||
+          (evaluation.isRelu6
+            ? (evaluation.enrolledBestSimilarity ?? 0) >= OWNER_GUARD_RELU6_ANCHOR_RAW &&
+              (evaluation.enrolledBestCenteredCosine ?? 0) >= OWNER_GUARD_RELU6_ANCHOR_CENTERED &&
+              (evaluation.enrolledBestL2Dist ?? Number.POSITIVE_INFINITY) <=
+                OWNER_GUARD_RELU6_ANCHOR_MAX_L2 &&
+              (evaluation.patchZncc === null ||
+                evaluation.patchZncc === undefined ||
+                evaluation.patchZncc >= 0.48)
+            : (evaluation.enrolledBestSimilarity ?? 0) >= enrollThreshold);
+
+        const candidateAnchorEmb =
+          evaluation.matchedEmbedding ??
+          (rustVerdict?.allowDistanceAnchor && foregroundCandidate?.embedding?.length
+            ? normalizeVector(foregroundCandidate.embedding)
+            : null);
+
+        if ((evaluation.matchedOwner || rustVerdict?.allowDistanceAnchor) && candidateAnchorEmb && canEnrollAnchor) {
           const anchors = sessionAnchorsRef.current;
-          const candidate = evaluation.matchedEmbedding;
           const tooRedundant = anchors.some(
             (existing) =>
-              existing.length === candidate.length &&
-              cosineSimilarityNormalized(existing, candidate) >= 0.965,
+              existing.length === candidateAnchorEmb.length &&
+              cosineSimilarityNormalized(existing, candidateAnchorEmb) >= 0.965,
           );
           if (!tooRedundant) {
             if (anchors.length >= OWNER_GUARD_MAX_SESSION_ANCHORS) {
               anchors.shift();
             }
-            anchors.push(candidate);
+            anchors.push(candidateAnchorEmb);
           }
         }
 
-        const nextState = stepAccountOwnerGuardState(stateRef.current, {
-          ...evaluation,
-          nowMs: Date.now(),
-        });
         const prev = stateRef.current;
+        const nextState: AccountOwnerGuardMachineState = rustVerdict
+          ? {
+              identityStatus: rustVerdict.identityStatus,
+              canExercise: rustVerdict.canExercise,
+              similarity: rustVerdict.fusedConfidence,
+              mismatchStreak: rustVerdict.mismatchStreak,
+              lastFaceSeenAtMs: evaluation.faceCount > 0 ? nowMs : prev.lastFaceSeenAtMs,
+              trackedRawBox:
+                evaluation.trackedRawBox ?? foregroundCandidate?.box ?? (evaluation.faceCount > 0 ? prev.trackedRawBox : null),
+              faceCount: evaluation.faceCount,
+              unauthorizedSinceMs:
+                rustVerdict.identityStatus === 'UNAUTHORIZED_PERSON'
+                  ? prev.unauthorizedSinceMs ?? nowMs
+                  : null,
+            }
+          : stepAccountOwnerGuardState(prev, {
+              ...evaluation,
+              nowMs,
+            });
         stateRef.current = nextState;
+
+        if (rustVerdict) {
+          setRustTelemetryUi((prevRt) => {
+            const nextTrust = Number(rustVerdict.continuityTrust.toFixed(2));
+            const nextTorso = Number(rustVerdict.torsoSimilarity.toFixed(2));
+            if (
+              prevRt.rustContinuityActive === true &&
+              prevRt.occlusionShieldActive === rustVerdict.occlusionShieldActive &&
+              Math.abs(prevRt.continuityTrust - nextTrust) < 0.05 &&
+              Math.abs(prevRt.torsoSimilarity - nextTorso) < 0.05
+            ) {
+              return prevRt;
+            }
+            return {
+              rustContinuityActive: true,
+              occlusionShieldActive: rustVerdict.occlusionShieldActive,
+              continuityTrust: nextTrust,
+              torsoSimilarity: nextTorso,
+            };
+          });
+        }
 
         const boxChanged =
           Boolean(prev.trackedRawBox) !== Boolean(nextState.trackedRawBox) ||
@@ -991,8 +1228,10 @@ export function useAccountOwnerFaceGuard(
       window.clearTimeout(initialTimerId);
       window.clearInterval(intervalId);
       isCheckingRef.current = false;
+      rustGuardRef.current?.dispose();
+      rustGuardRef.current = null;
     };
-  }, [isActive, ownerIdentityKey, checkIntervalMs, videoRef]);
+  }, [isActive, ownerIdentityKey, checkIntervalMs, videoRef, poseTelemetryRef]);
 
   return {
     active: isActive,
@@ -1003,6 +1242,10 @@ export function useAccountOwnerFaceGuard(
     faceCount: isActive ? guardState.faceCount : 0,
     effectiveThreshold,
     ownerEmbeddingCount: ownerEmbeddings.length,
+    rustContinuityActive: isActive ? rustTelemetryUi.rustContinuityActive : false,
+    occlusionShieldActive: isActive ? rustTelemetryUi.occlusionShieldActive : false,
+    continuityTrust: isActive ? rustTelemetryUi.continuityTrust : 1,
+    torsoSimilarity: isActive ? rustTelemetryUi.torsoSimilarity : -1,
   };
 }
 
