@@ -4020,12 +4020,12 @@ export function PatientClinicalRecordPanel({
                   <GraduationCap className="h-4 w-4" />
                 </span>
                 <div>
-                  <h2 className="text-sm sm:text-base font-black text-slate-900">
-                    สมุดคะแนนห้องเรียนฟื้นฟู (Gradebook)
+                  <h2
+                    data-testid="classroom-gradebook-patient-name"
+                    className="text-base sm:text-lg font-black text-slate-900"
+                  >
+                    {selectedPatient.fullName}
                   </h2>
-                  <p className="text-[11px] font-semibold text-slate-500">
-                    คลิกช่องคะแนนแต่ละท่าเพื่อเปิดหน้าตรวจประเมิน 0-6 ได้ทันที
-                  </p>
                 </div>
               </div>
               <span className="rounded-full bg-white border border-slate-200 px-3 py-1 text-xs font-black text-slate-700 tabular-nums">
