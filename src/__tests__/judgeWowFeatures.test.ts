@@ -207,10 +207,12 @@ describe('Competition Judge-Wow Features (QR, PDF, Real Stock Trend, AI Pro HUD,
         stockIndex: stock,
       }),
     );
-    expect(stockHtml).toContain('data-testid="stock-area-polyline"');
-    expect(stockHtml).toContain('data-testid="stock-ma3-polyline"');
-    expect(stockHtml).toContain('เซตที่ 1');
-    expect(stockHtml).toContain('เซตที่ 3');
+    expect(stockHtml).toContain('data-testid="rehab-simple-bar-chart"');
+    expect(stockHtml).toContain('data-testid="rehab-bar-item-1"');
+    expect(stockHtml).toContain('data-testid="rehab-bar-item-3"');
+    expect(stockHtml).toContain('ครั้งที่ 1');
+    expect(stockHtml).toContain('ครั้งที่ 3');
+    expect(stockHtml).toContain('กดที่แท่งกราฟเพื่อดูวัน เวลา');
     expect(stockHtml).not.toContain('เริ่มฝึก');
     expect(stockHtml).not.toContain('แต้ม');
 
@@ -272,7 +274,8 @@ describe('Competition Judge-Wow Features (QR, PDF, Real Stock Trend, AI Pro HUD,
     );
     expect(panelHtml).toContain('data-testid="ehr-open-pdf-report-btn"');
     expect(panelHtml).toContain('พิมพ์ PDF');
-    expect(panelHtml).toContain('data-testid="stock-area-polyline"');
+    expect(panelHtml).toContain('data-testid="rehab-simple-bar-chart"');
+    expect(panelHtml).toContain('data-testid="rehab-bar-item-1"');
     expect(panelHtml).not.toContain('ehr-toggle-showcase-demo-btn');
     expect(panelHtml).not.toContain('เคสเดโม 7 วัน');
   });

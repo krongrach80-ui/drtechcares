@@ -505,7 +505,8 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     expect(html).not.toContain('data-testid="doctor-clinical-brief-card"');
     expect(html).toContain('data-testid="doctor-rom-brief-card"');
     expect(html).toContain('data-testid="doctor-minigame-brief-card"');
-    expect(html).toContain('เฉลี่ยรายเซต');
+    expect(html).toContain('data-testid="rehab-simple-bar-chart"');
+    expect(html).toContain('กราฟแท่งรายครั้ง');
     expect(html).toContain('data-testid="verdict-domain-rehab"');
     expect(html).toContain('data-testid="verdict-domain-minigame"');
     expect(html).toContain('data-testid="unified-exercise-minigame-table"');

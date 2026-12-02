@@ -13,6 +13,7 @@ import type {
   NormalizedCompletedCourseSession,
 } from '../utils/courseClinicalScoring';
 import { PatientClinicalRecordPanel } from '../components/PatientClinicalRecordPanel';
+import { buildRealPerSetChartSeries } from '../components/RehabStockPerformanceCard';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
 
@@ -375,21 +376,93 @@ describe('Intelligent Stock-Market-Style Total Rehab Percentage & Full-Score Eng
 
     expect(html).toContain('data-testid="rehab-stock-performance-card"');
     expect(html).toContain('REHAB INDEX • HN-382121');
-    expect(html).toContain('เฉลี่ยรายเซต 3 เซต');
-    expect(html).toContain('เซตที่ 1');
-    expect(html).toContain('เซตที่ 2');
-    expect(html).toContain('เซตที่ 3');
-    expect(html).toContain('กราฟพื้นที่ (Area)');
-    expect(html).toContain('แท่งเทียน (Candle)');
+    expect(html).toContain('เฉลี่ยจาก 3 ครั้งจริง');
+    expect(html).toContain('data-testid="rehab-simple-bar-chart"');
+    expect(html).toContain('data-testid="rehab-bar-item-1"');
+    expect(html).toContain('data-testid="rehab-bar-item-2"');
+    expect(html).toContain('data-testid="rehab-bar-item-3"');
+    expect(html).toContain('data-testid="rehab-bar-click-hint"');
+    expect(html).toContain('กราฟแท่งรายครั้ง');
+    expect(html).toContain('ครั้งที่ 1');
+    expect(html).toContain('ครั้งที่ 2');
+    expect(html).toContain('ครั้งที่ 3');
     expect(html).toContain('อัจฉริยะ (ROM+แม่นยำ)');
     expect(html).toContain('เทียบจำนวนครั้ง (Reps %)');
-    expect(html).toContain('data-testid="stock-area-polyline"');
-    expect(html).toContain('data-testid="stock-ma3-polyline"');
-    expect(html).toContain('เป้า 80%');
-    expect(html).not.toContain('เกณฑ์ฟื้นตัวดีเยี่ยม 80%');
     expect(html).not.toContain('10 แต้ม');
     expect(html).not.toContain('data-testid="doctor-clinical-brief-card"');
     expect(EMOJI_RE.test(html)).toBe(false);
+
+    // Direct verification of buildRealPerSetChartSeries: merges assessments + sessions honestly with date/time
+    const realBars = buildRealPerSetChartSeries({
+      stockIndex: {
+        prescribedExercises: [],
+        totalPrescribedExercises: 2,
+        maxTotalScore: 20,
+        points: [],
+        latestPoint: null,
+        previousPoint: null,
+        allTimeHighSmartPct: null,
+        allTimeLowSmartPct: null,
+        allTimeHighRawPct: null,
+        allTimeLowRawPct: null,
+        avgSmartPct: null,
+        avgRawPct: null,
+        overallTrend: 'FLAT',
+        momentumLabelTh: '',
+        strongestExercise: null,
+        weakestExercise: null,
+      },
+      assessments: [
+        {
+          id: 'r-1',
+          patient_id: patient.id,
+          patient_hn: patient.hn,
+          universal_link_code: 'DTC-TEST',
+          visit_number: 1,
+          assessed_at: '2026-12-01T09:15:00+07:00',
+          facility_name: 'Dr.Tech.Care',
+          assessor_staff_id: 's1',
+          assessor_staff_name: 'PT',
+          exercise_code: 'ELDERLY_SH_FLEX',
+          exercise_name_th: 'ยกแขนไปด้านหน้า',
+          target_side: 'RIGHT',
+          initial_score_0_to_6: 3,
+          measured_rom_deg: 90,
+          target_rom_deg: 180,
+          chief_complaint: '',
+          clinical_handover_note: '',
+          next_session_goal: '',
+          source_channel: 'STAFF_MANUAL_ASSESSMENT',
+        },
+      ],
+      completedSessions: [
+        {
+          sourceSessionId: 'k-2',
+          patientId: patient.id,
+          patientHn: patient.hn,
+          exerciseCode: 'ELDERLY_SH_ABD',
+          exerciseNameTh: 'กางแขนด้านข้าง',
+          targetSide: 'BOTH',
+          achievedRomDeg: 144,
+          completedReps: 10,
+          completedSets: 1,
+          accuracyScore: 86,
+          assessedAt: '2026-12-02T14:35:00+07:00',
+          facilityName: 'Kiosk',
+          origin: 'rehab_sessions',
+        },
+      ],
+      isSmartMode: true,
+    });
+    expect(realBars).toHaveLength(2);
+    // Bar 1: honest 90/180 ROM = 50.0% (no inflated 100% fallback!) + exact Thai date & time
+    expect(realBars[0].pctVal).toBe(50);
+    expect(realBars[0].dateTimeFullTh).toContain('1 ธันวาคม 2569');
+    expect(realBars[0].dateTimeFullTh).toContain('09:15 น.');
+    // Bar 2: ROM 144/85 -> 100% (0.5) + acc 86% (0.3) + reps 10/10=100% (0.2) = 95.8% + exact date/time
+    expect(realBars[1].pctVal).toBe(95.8);
+    expect(realBars[1].dateTimeFullTh).toContain('2 ธันวาคม 2569');
+    expect(realBars[1].dateTimeFullTh).toContain('14:35 น.');
 
     const root = process.cwd();
     const filesToAudit = [
