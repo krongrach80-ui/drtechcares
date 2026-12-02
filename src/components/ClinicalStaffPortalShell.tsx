@@ -79,6 +79,7 @@ import {
 } from 'lucide-react';
 import { POSE_TEST_PATIENT, buildAll15ClinicalExercisePrescriptions } from '../hooks/useKioskSocket';
 import { PatientClinicalRecordPanel } from './PatientClinicalRecordPanel';
+import { ExercisesAndModpacksWorkspace } from './ExercisesAndModpacksWorkspace';
 import { RustTurboBadge } from './RustTurboBadge';
 import { notifyBiometricIndexChanged } from '../lib/faceMatcher';
 import {
@@ -1583,17 +1584,6 @@ export function ClinicalStaffPortalShell({
   const [newStaffSpecialty, setNewStaffSpecialty] = useState('เวชศาสตร์ฟื้นฟูกายภาพบำบัด');
   const [newStaffLicense, setNewStaffLicense] = useState('');
 
-  // Tab 4 Exercise & Modpack creation forms
-  const [exCode, setExCode] = useState('');
-  const [exNameTh, setExNameTh] = useState('');
-  const [exInstructionTh, setExInstructionTh] = useState('');
-  const [exCategory, setExCategory] = useState<ExerciseConfig['category']>('upper_limb');
-  const [exDefaultSide, setExDefaultSide] = useState<BodySide | 'both'>('right');
-
-  const [mpName, setMpName] = useState('');
-  const [mpQuestionCount, setMpQuestionCount] = useState(10);
-  const [mpCategory, setMpCategory] = useState('ผลไม้');
-
   const activeUserRecord = useMemo(
     () =>
       users.find(
@@ -3028,96 +3018,215 @@ export function ClinicalStaffPortalShell({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-        {/* Compact Zero-Overflow Top White Header */}
-        <header className="shrink-0 bg-white border-b border-slate-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-sm sm:text-base font-black text-slate-900 leading-tight truncate">
-            {currentHeader.title}
-          </h1>
-
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <RustTurboBadge compact className="hidden md:inline-flex" />
-            {/* Compact Language Toggle */}
-            <div className="flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5 font-bold shrink-0">
-              {(['cn', 'th', 'en'] as const).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setLang(code)}
-                  className={`px-2 h-6 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[10.5px] transition cursor-pointer ${lang === code ? 'bg-white text-emerald-700 shadow-xs border border-emerald-200' : 'text-slate-500'
-                    }`}
-                >
-                  {code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}
-                </button>
-              ))}
+        {/* Top White Header — Refined Clinical Minimal Style for Exercises & Modpacks Tab */}
+        {activeTab === 'exercises' ? (
+          <header className="shrink-0 bg-white border-b border-slate-200/90 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#00A86B] text-white flex items-center justify-center shadow-xs shrink-0">
+                <Activity className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">
+                    {lang === 'en'
+                      ? 'Rehab Exercises & Minigames'
+                      : lang === 'cn'
+                        ? '康复动作与小游戏'
+                        : 'ท่ากายภาพ & มินิเกม'}
+                  </h1>
+                  <span className="hidden sm:inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-bold text-slate-500 shrink-0">
+                    Dr.Tech.Care
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 truncate mt-0.5">
+                  {lang === 'en'
+                    ? 'Manage clinical rehab exercise library, cognitive minigame decks, and AI camera pose tests'
+                    : lang === 'cn'
+                      ? '管理康复训练动作库、益智小游戏题库及 AI 摄像头姿态检测测试'
+                      : 'จัดการคลังท่ากายภาพบำบัด ชุดแบบฝึกมินิเกม และทดสอบตรวจจับท่าทางผ่านกล้อง AI'}
+                </p>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void pingCloudHealth(true)}
-              title={
-                cloudHealth.latencyMs !== undefined
-                  ? `API Latency: ${cloudHealth.latencyMs}ms`
-                  : 'Cloud Health'
-              }
-              className={`whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border px-2.5 font-bold cursor-pointer transition shrink-0 ${cloudHealth.online
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                  : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                }`}
-            >
-              {cloudHealth.online ? (
-                <>
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-status-halo shrink-0" />
-                  <Wifi className="h-3 w-3 shrink-0 text-emerald-600" />
-                </>
-              ) : (
-                <WifiOff className="h-3 w-3 shrink-0" />
-              )}
-              <span>{cloudHealth.online ? locale.actions.cloudConnected : locale.actions.cloudOffline}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {/* Group 1: Rust Auto + Cloud Online */}
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50/90 px-2.5 h-8 shrink-0">
+                <RustTurboBadge compact className="hidden md:inline-flex !border-0 !bg-transparent !px-0 !py-0 !shadow-none" />
+                <span className="hidden md:inline-block h-3.5 w-px bg-slate-200" />
+                <button
+                  type="button"
+                  onClick={() => void pingCloudHealth(true)}
+                  title={
+                    cloudHealth.latencyMs !== undefined
+                      ? `API Latency: ${cloudHealth.latencyMs}ms`
+                      : 'Cloud Health'
+                  }
+                  className={`inline-flex items-center gap-1.5 font-bold cursor-pointer transition ${
+                    cloudHealth.online ? 'text-emerald-700 hover:text-emerald-800' : 'text-rose-700'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full shrink-0 ${
+                      cloudHealth.online ? 'bg-emerald-500 animate-status-halo' : 'bg-rose-500'
+                    }`}
+                  />
+                  <span>{cloudHealth.online ? locale.actions.cloudConnected : locale.actions.cloudOffline}</span>
+                </button>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setWelcomeFaceModalOpen(true)}
-              className="btn-primary-sheen btn-game-3d-emerald whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full bg-emerald-600 px-2.5 font-bold text-white hover:bg-emerald-500 cursor-pointer shrink-0"
-            >
-              <ScanFace className="h-3 w-3 shrink-0" />
-              <span>{locale.actions.welcomeScan}</span>
-            </button>
+              {/* Group 2: Segmented Quick Tools (Face | Check-in | Test Pose | Kiosk) */}
+              <div className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50/90 p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setWelcomeFaceModalOpen(true)}
+                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-slate-600 hover:bg-white hover:text-slate-900 font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  <ScanFace className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                  <span>{locale.actions.welcomeScan}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickCheckinModalOpen(true)}
+                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-slate-600 hover:bg-white hover:text-slate-900 font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  <Zap className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                  <span>{locale.actions.quickCheckin}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLaunchPoseTest()}
+                  data-testid="header-pose-test-btn"
+                  className="h-7 px-3 inline-flex items-center gap-1.5 rounded-full bg-white border border-emerald-200/90 text-[#00A86B] font-extrabold shadow-xs hover:bg-emerald-50 transition cursor-pointer whitespace-nowrap"
+                >
+                  <Activity className="h-3.5 w-3.5 shrink-0" />
+                  <span>ทดลองท่ากายภาพ</span>
+                </button>
+                {onReturnToKiosk && (
+                  <button
+                    type="button"
+                    onClick={onReturnToKiosk}
+                    className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-slate-600 hover:bg-white hover:text-slate-900 font-bold transition cursor-pointer whitespace-nowrap"
+                  >
+                    <Monitor className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                    <span>{locale.actions.kioskBtn}</span>
+                  </button>
+                )}
+              </div>
 
-            <button
-              type="button"
-              onClick={() => setQuickCheckinModalOpen(true)}
-              className="btn-game-3d-white whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 font-bold text-amber-800 hover:bg-amber-100 cursor-pointer shrink-0"
-            >
-              <Zap className="h-3 w-3 text-amber-500 shrink-0" />
-              <span>{locale.actions.quickCheckin}</span>
-            </button>
+              {/* Group 3: Compact Language Toggle */}
+              <div className="flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5 font-bold shrink-0">
+                {(['cn', 'th', 'en'] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setLang(code)}
+                    className={`px-2 h-7 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[11px] transition cursor-pointer ${
+                      lang === code
+                        ? 'bg-white text-[#00A86B] shadow-xs border border-emerald-200 font-extrabold'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    {code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </header>
+        ) : (
+          <header className="shrink-0 bg-white border-b border-slate-200 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-sm sm:text-base font-black text-slate-900 leading-tight truncate">
+              {currentHeader.title}
+            </h1>
 
-            <button
-              type="button"
-              onClick={() => handleLaunchPoseTest()}
-              data-testid="header-pose-test-btn"
-              className="btn-primary-sheen btn-game-3d-emerald whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 px-2.5 font-extrabold text-white hover:from-emerald-500 hover:to-teal-500 cursor-pointer shrink-0 transition"
-            >
-              <Activity className="h-3 w-3 shrink-0" />
-              <span>ทดลองท่ากายภาพ</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <RustTurboBadge compact className="hidden md:inline-flex" />
+              {/* Compact Language Toggle */}
+              <div className="flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5 font-bold shrink-0">
+                {(['cn', 'th', 'en'] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setLang(code)}
+                    className={`px-2 h-6 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[10.5px] transition cursor-pointer ${lang === code ? 'bg-white text-emerald-700 shadow-xs border border-emerald-200' : 'text-slate-500'
+                      }`}
+                  >
+                    {code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}
+                  </button>
+                ))}
+              </div>
 
-            {onReturnToKiosk && (
               <button
                 type="button"
-                onClick={onReturnToKiosk}
-                className="btn-game-3d-white whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer shrink-0"
+                onClick={() => void pingCloudHealth(true)}
+                title={
+                  cloudHealth.latencyMs !== undefined
+                    ? `API Latency: ${cloudHealth.latencyMs}ms`
+                    : 'Cloud Health'
+                }
+                className={`whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border px-2.5 font-bold cursor-pointer transition shrink-0 ${cloudHealth.online
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                  }`}
               >
-                <Monitor className="h-3 w-3 shrink-0" />
-                <span>{locale.actions.kioskBtn}</span>
+                {cloudHealth.online ? (
+                  <>
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-status-halo shrink-0" />
+                    <Wifi className="h-3 w-3 shrink-0 text-emerald-600" />
+                  </>
+                ) : (
+                  <WifiOff className="h-3 w-3 shrink-0" />
+                )}
+                <span>{cloudHealth.online ? locale.actions.cloudConnected : locale.actions.cloudOffline}</span>
               </button>
-            )}
-          </div>
-        </header>
+
+              <button
+                type="button"
+                onClick={() => setWelcomeFaceModalOpen(true)}
+                className="btn-primary-sheen btn-game-3d-emerald whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full bg-emerald-600 px-2.5 font-bold text-white hover:bg-emerald-500 cursor-pointer shrink-0"
+              >
+                <ScanFace className="h-3 w-3 shrink-0" />
+                <span>{locale.actions.welcomeScan}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setQuickCheckinModalOpen(true)}
+                className="btn-game-3d-white whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 font-bold text-amber-800 hover:bg-amber-100 cursor-pointer shrink-0"
+              >
+                <Zap className="h-3 w-3 text-amber-500 shrink-0" />
+                <span>{locale.actions.quickCheckin}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleLaunchPoseTest()}
+                data-testid="header-pose-test-btn"
+                className="btn-primary-sheen btn-game-3d-emerald whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 px-2.5 font-extrabold text-white hover:from-emerald-500 hover:to-teal-500 cursor-pointer shrink-0 transition"
+              >
+                <Activity className="h-3 w-3 shrink-0" />
+                <span>ทดลองท่ากายภาพ</span>
+              </button>
+
+              {onReturnToKiosk && (
+                <button
+                  type="button"
+                  onClick={onReturnToKiosk}
+                  className="btn-game-3d-white whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer shrink-0"
+                >
+                  <Monitor className="h-3 w-3 shrink-0" />
+                  <span>{locale.actions.kioskBtn}</span>
+                </button>
+              )}
+            </div>
+          </header>
+        )}
 
         {/* Single-Screen Workspace Body */}
-        <main className="flex-1 min-w-0 min-h-0 p-2.5 sm:p-3 overflow-x-hidden overflow-y-auto flex flex-col gap-2.5">
+        <main
+          className={`flex-1 min-w-0 min-h-0 overflow-x-hidden overflow-y-auto flex flex-col gap-2.5 ${
+            activeTab === 'exercises' ? 'bg-[#F8FAFC] p-4 sm:p-6' : 'p-2.5 sm:p-3'
+          }`}
+        >
           {bannerMessage && (
             <div
               key={bannerMessage.text}
@@ -3808,366 +3917,128 @@ export function ClinicalStaffPortalShell({
 
             {/* TAB 4: EXERCISES & MODPACKS */}
             {activeTab === 'exercises' && (
-              <div className="space-y-3 flex-1 min-h-0 flex flex-col">
-                {/* Compact AI Pose Switch + Action Bar */}
-                <div
-                  className={`rounded-2xl border p-2.5 flex flex-wrap items-center justify-between gap-2 ${systemSettings.aiPoseDetectionEnabled
-                      ? 'border-emerald-200 bg-emerald-50/70'
-                      : 'border-amber-200 bg-amber-50'
-                    }`}
-                >
-                  <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
-                    <span className="font-extrabold text-slate-900">
-                      {locale.exercises.aiPoseTitle}{' '}
-                      <span className={systemSettings.aiPoseDetectionEnabled ? 'text-emerald-700' : 'text-amber-700'}>
-                        {systemSettings.aiPoseDetectionEnabled
-                          ? locale.exercises.aiPoseEnabled
-                          : locale.exercises.aiPoseLocked}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      disabled={!isAdmin || submitting}
-                      title={!isAdmin ? 'ADMIN ONLY' : undefined}
-                      onClick={async () => {
-                        setSubmitting(true);
-                        try {
-                          const updated = await apiClient.updateSystemSettings({
-                            aiPoseDetectionEnabled: !systemSettings.aiPoseDetectionEnabled,
-                          });
-                          setSystemSettings(updated);
-                          flashBanner(
-                            'success',
-                            updated.aiPoseDetectionEnabled
-                              ? locale.exercises.aiPoseEnabled
-                              : locale.exercises.aiPoseLocked,
-                          );
-                        } finally {
-                          setSubmitting(false);
-                        }
-                      }}
-                      className={`whitespace-nowrap h-7 px-2.5 inline-flex items-center justify-center shrink-0 rounded-lg text-[11px] font-bold text-white shadow-xs disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${systemSettings.aiPoseDetectionEnabled
-                          ? 'bg-amber-600 hover:bg-amber-500'
-                          : 'bg-emerald-600 hover:bg-emerald-500'
-                        }`}
-                    >
-                      {systemSettings.aiPoseDetectionEnabled
-                        ? locale.exercises.aiPoseToggleLock
-                        : locale.exercises.aiPoseToggleUnlock}
-                    </button>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleLaunchPoseTest()}
-                      data-testid="tab4-pose-test-btn"
-                      className="btn-primary-sheen btn-game-3d-emerald whitespace-nowrap h-8 px-3 inline-flex items-center justify-center gap-1.5 shrink-0 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-[11px] font-extrabold text-white hover:opacity-95 cursor-pointer"
-                    >
-                      <Activity className="h-3.5 w-3.5 shrink-0" />
-                      <span>ทดลองท่าทางกายภาพ (15 ท่า)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCardGameModalOpen(true)}
-                      className="btn-primary-sheen btn-game-3d-blue whitespace-nowrap h-8 px-3 inline-flex items-center justify-center gap-1.5 shrink-0 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 text-[11px] font-extrabold text-white hover:opacity-95 cursor-pointer"
-                    >
-                      <Gamepad2 className="h-3.5 w-3.5 shrink-0" />
-                      {locale.exercises.playCardBtn}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 flex-1 min-h-0 animate-stagger-children">
-                  {/* Cognitive Modpacks */}
-                  <div className="md:col-span-5 rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col gap-2.5 min-h-0">
-                    <h3 className="text-xs font-extrabold text-slate-900 shrink-0">
-                      {locale.exercises.modpackHeader} ({modpacks.length})
-                    </h3>
-                    <div className="space-y-1.5 flex-1 min-h-0 max-h-[50vh] overflow-y-auto pr-0.5">
-                      {modpacks.map((m) => (
-                        <div
-                          key={m.id}
-                          className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs transition-colors duration-150 hover:bg-emerald-50/40 hover:border-emerald-200"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 truncate">{m.name}</div>
-                            <div className="text-[10.5px] text-slate-500 truncate">
-                              {m.categories.join(', ')} • {m.questionCount} ข้อ
-                            </div>
-                          </div>
-                          {(isAdmin || m.createdBy === currentUser.id) && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                try {
-                                  await apiClient.deleteModpack(m.id);
-                                  flashBanner('success', `ลบ Modpack "${m.name}" แล้ว`);
-                                  await refreshAll();
-                                } catch (err) {
-                                  flashBanner('error', err instanceof Error ? err.message : 'ไม่สามารถลบ Modpack กลางได้');
-                                }
-                              }}
-                              className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
-                              title={locale.staff.deleteTitle}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (!mpName.trim()) return;
-                        setSubmitting(true);
-                        try {
-                          await apiClient.createModpack({
-                            name: mpName.trim(),
-                            categories: [mpCategory],
-                            questionCount: mpQuestionCount,
-                          });
-                          setMpName('');
-                          flashBanner('success', 'บันทึกชุดมินิเกม Modpack ลง Supabase เรียบร้อย');
-                          await refreshAll();
-                        } catch (err) {
-                          flashBanner('error', err instanceof Error ? err.message : 'เพิ่ม Modpack ไม่สำเร็จ');
-                        } finally {
-                          setSubmitting(false);
-                        }
-                      }}
-                      className="shrink-0 border-t border-slate-100 pt-2.5 grid grid-cols-3 gap-1.5 text-[11px]"
-                    >
-                      <input
-                        required
-                        value={mpName}
-                        onChange={(e) => setMpName(e.target.value)}
-                        placeholder={
-                          lang === 'cn'
-                            ? '新题库名称...'
-                            : lang === 'en'
-                              ? 'Modpack name...'
-                              : 'ชื่อ Modpack...'
-                        }
-                        className="h-8 rounded-lg border border-slate-200 px-2.5 col-span-2"
-                      />
-                      <select
-                        value={mpCategory}
-                        onChange={(e) => setMpCategory(e.target.value)}
-                        className="h-8 rounded-lg border border-slate-200 px-2"
-                      >
-                        <option value="ผลไม้">ผลไม้</option>
-                        <option value="ผัก">ผัก</option>
-                        <option value="สัตว์">สัตว์</option>
-                        <option value="ความปลอดภัยในบ้าน">ความปลอดภัยในบ้าน</option>
-                      </select>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={5}
-                        max={99}
-                        value={mpQuestionCount}
-                        onKeyDown={(e) => {
-                          if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
-                        }}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
-                          setMpQuestionCount(digits ? Math.min(99, Math.max(5, Number(digits))) : 5);
-                        }}
-                        className="h-8 rounded-lg border border-slate-200 px-2.5"
-                      />
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="col-span-2 whitespace-nowrap h-8 px-3 inline-flex items-center justify-center rounded-lg bg-emerald-600 font-bold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
-                      >
-                        {locale.exercises.addModpackBtn}
-                      </button>
-                    </form>
-                  </div>
-
-                  {/* Rehab Exercises Library */}
-                  <div className="md:col-span-7 rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col gap-2.5 min-h-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-                      <h3 className="text-xs font-extrabold text-slate-900">
-                        {locale.exercises.exerciseHeader} ({exercises.length})
-                      </h3>
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={async () => {
-                          setSubmitting(true);
-                          try {
-                            const synced = await syncElderlyExerciseLibrary(apiClient);
-                            setExercises(synced.exercises);
-                            flashBanner(
-                              'success',
-                              `ซิงก์คลังท่ากายภาพผู้สูงอายุมาตรฐาน สธ. ${synced.exercises.length} ท่าเรียบร้อย`,
-                            );
-                          } catch (err) {
-                            flashBanner(
-                              'error',
-                              err instanceof Error ? err.message : 'ซิงก์คลังท่ากายภาพไม่สำเร็จ',
-                            );
-                          } finally {
-                            setSubmitting(false);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-sky-800 hover:bg-sky-100 disabled:opacity-50 cursor-pointer"
-                      >
-                        <RefreshCw className="h-3 w-3" />
-                        ซิงก์ 15 ท่าหลัก
-                      </button>
-                    </div>
-                    <div className="space-y-1.5 flex-1 min-h-0 max-h-[50vh] overflow-y-auto pr-0.5">
-                      {sortedMergedExercises.map((ex) => (
-                        <div
-                          key={ex.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-xs transition-colors duration-150 hover:bg-sky-50/40 hover:border-sky-200"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="font-bold text-slate-900 truncate flex items-center gap-1">
-                              <span className="truncate">{ex.name[lang] || ex.name.th}</span>
-                              <span className="shrink-0 rounded bg-emerald-100 px-1 py-0.5 text-[9px] font-bold text-emerald-800">
-                                {ex.detection.side === 'both' ||
-                                  ex.code === 'ELDERLY_CLASPED_ARM_RAISE' ||
-                                  ex.code === 'ELDERLY_CLASPED_FORWARD_PUSH' ||
-                                  ex.code === 'MOPH_NECK_TURN' ||
-                                  ex.code === 'MOPH_SHOULDER_SHRUG_ROLL'
-                                  ? 'L+R'
-                                  : 'L/R'}
-                              </span>
-                            </div>
-                            <div className="text-[10px] font-mono text-slate-400 truncate">{ex.code}</div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleLaunchPoseTest(ex.code || ex.id)}
-                              data-testid={`exercise-card-pose-test-${ex.code || ex.id}`}
-                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10px] font-extrabold text-emerald-800 hover:bg-emerald-100 cursor-pointer transition"
-                            >
-                              <Play className="h-2.5 w-2.5 fill-current shrink-0" />
-                              <span>ทดลองทำท่านี้ด้วยกล้องทันที</span>
-                            </button>
-                            {(isAdmin || ex.createdBy === currentUser.id) && (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    await apiClient.deleteExercise(ex.id);
-                                    flashBanner('success', `ลบท่ากายภาพ "${ex.name.th}" แล้ว`);
-                                    await refreshAll();
-                                  } catch (err) {
-                                    flashBanner('error', err instanceof Error ? err.message : 'ไม่สามารถลบท่ากายภาพกลางได้');
-                                  }
-                                }}
-                                className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
-                                title={locale.staff.deleteTitle}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (!exNameTh.trim()) return;
-                        setSubmitting(true);
-                        try {
-                          const cleanCode = (exCode.trim() || `CUSTOM_${Date.now()}`).toUpperCase();
-                          await apiClient.createExercise({
-                            id: cleanCode.toLowerCase(),
-                            code: cleanCode,
-                            category: exCategory,
-                            name: {
-                              th: exNameTh.trim(),
-                              en: exNameTh.trim(),
-                              cn: exNameTh.trim(),
-                            },
-                            instruction: {
-                              th: exInstructionTh.trim() || 'ทำตามคำแนะนำนักกายภาพบำบัด',
-                              en: exInstructionTh.trim() || 'Follow PT posture guide',
-                              cn: '请按照康复师指导完成动作',
-                            },
-                            detection: {
-                              mode: 'angle_rep_hold',
-                              jointGroup: exCategory === 'neck_trunk' ? 'neck' : 'shoulder',
-                              side: exDefaultSide,
-                              targetMinDeg: 30,
-                              targetMaxDeg: 135,
-                              startRestMaxDeg: 25,
-                              holdSec: 2,
-                              defaultSets: 2,
-                              defaultReps: 8,
-                            },
-                          });
-                          setExCode('');
-                          setExNameTh('');
-                          setExInstructionTh('');
-                          flashBanner('success', 'เพิ่มท่ากายภาพบำบัดลง Supabase เรียบร้อย');
-                          await refreshAll();
-                        } catch (err) {
-                          flashBanner('error', err instanceof Error ? err.message : 'เพิ่มท่ากายภาพไม่สำเร็จ');
-                        } finally {
-                          setSubmitting(false);
-                        }
-                      }}
-                      className="shrink-0 border-t border-slate-100 pt-2.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]"
-                    >
-                      <input
-                        value={exCode}
-                        onChange={(e) => setExCode(e.target.value)}
-                        placeholder={lang === 'cn' ? '代码' : lang === 'en' ? 'Code' : 'รหัสท่า'}
-                        className="h-8 rounded-lg border border-slate-200 px-2.5"
-                      />
-                      <input
-                        required
-                        value={exNameTh}
-                        onChange={(e) => setExNameTh(e.target.value)}
-                        placeholder={lang === 'cn' ? '动作名...' : lang === 'en' ? 'Name...' : 'ชื่อท่า...'}
-                        className="h-8 rounded-lg border border-slate-200 px-2.5"
-                      />
-                      <select
-                        value={exCategory}
-                        onChange={(e) => setExCategory(e.target.value as ExerciseConfig['category'])}
-                        className="h-8 rounded-lg border border-slate-200 px-2"
-                      >
-                        <option value="upper_limb">แขน/ไหล่</option>
-                        <option value="neck_trunk">คอ/บ่า</option>
-                      </select>
-                      <select
-                        value={exDefaultSide}
-                        onChange={(e) => setExDefaultSide(e.target.value as BodySide | 'both')}
-                        className="h-8 rounded-lg border border-slate-200 px-2"
-                      >
-                        <option value="right">Right</option>
-                        <option value="left">Left</option>
-                        <option value="both">Both</option>
-                      </select>
-                      <input
-                        value={exInstructionTh}
-                        onChange={(e) => setExInstructionTh(e.target.value)}
-                        placeholder={lang === 'cn' ? '指导说明...' : lang === 'en' ? 'Instruction...' : 'คำแนะนำท่า...'}
-                        className="h-8 col-span-2 rounded-lg border border-slate-200 px-2.5"
-                      />
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="col-span-2 whitespace-nowrap h-8 px-3 inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-[#0F4C81] to-[#0D9488] font-bold text-white hover:brightness-105 disabled:opacity-50 cursor-pointer"
-                      >
-                        {locale.exercises.addExerciseBtn}
-                      </button>
-                    </form>
-                  </div>
-                </div>
-              </div>
+              <ExercisesAndModpacksWorkspace
+                lang={lang}
+                isAdmin={isAdmin}
+                currentUserId={currentUser.id}
+                submitting={submitting}
+                systemSettings={systemSettings}
+                exercises={sortedMergedExercises}
+                modpacks={modpacks}
+                onToggleAiPose={async () => {
+                  setSubmitting(true);
+                  try {
+                    const updated = await apiClient.updateSystemSettings({
+                      aiPoseDetectionEnabled: !systemSettings.aiPoseDetectionEnabled,
+                    });
+                    setSystemSettings(updated);
+                    flashBanner(
+                      'success',
+                      updated.aiPoseDetectionEnabled
+                        ? locale.exercises.aiPoseEnabled
+                        : locale.exercises.aiPoseLocked,
+                    );
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                onLaunchPoseTest={handleLaunchPoseTest}
+                onOpenCardGame={() => setCardGameModalOpen(true)}
+                onSyncCanonicalExercises={async () => {
+                  setSubmitting(true);
+                  try {
+                    const synced = await syncElderlyExerciseLibrary(apiClient);
+                    setExercises(synced.exercises);
+                    flashBanner(
+                      'success',
+                      `ซิงก์คลังท่ากายภาพผู้สูงอายุมาตรฐาน สธ. ${synced.exercises.length} ท่าเรียบร้อย`,
+                    );
+                  } catch (err) {
+                    flashBanner(
+                      'error',
+                      err instanceof Error ? err.message : 'ซิงก์คลังท่ากายภาพไม่สำเร็จ',
+                    );
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                onCreateExercise={async ({ code, nameTh, instructionTh, category, defaultSide, jointGroup }) => {
+                  setSubmitting(true);
+                  try {
+                    const cleanCode = (code.trim() || `CUSTOM_${Date.now()}`).toUpperCase();
+                    await apiClient.createExercise({
+                      id: cleanCode.toLowerCase(),
+                      code: cleanCode,
+                      category,
+                      name: {
+                        th: nameTh.trim(),
+                        en: nameTh.trim(),
+                        cn: nameTh.trim(),
+                      },
+                      instruction: {
+                        th: instructionTh.trim() || 'ทำตามคำแนะนำนักกายภาพบำบัด',
+                        en: instructionTh.trim() || 'Follow PT posture guide',
+                        cn: '请按照康复师指导完成动作',
+                      },
+                      detection: {
+                        mode: jointGroup === 'wrist' ? 'wrist_finger' : jointGroup === 'neck' ? 'neck_tilt' : 'angle_rep_hold',
+                        jointGroup,
+                        side: defaultSide,
+                        targetMinDeg: 30,
+                        targetMaxDeg: 135,
+                        startRestMaxDeg: 25,
+                        holdSec: 2,
+                        defaultSets: 2,
+                        defaultReps: 8,
+                      },
+                    });
+                    flashBanner('success', 'เพิ่มท่ากายภาพบำบัดลง Supabase เรียบร้อย');
+                    await refreshAll();
+                    return true;
+                  } catch (err) {
+                    flashBanner('error', err instanceof Error ? err.message : 'เพิ่มท่ากายภาพไม่สำเร็จ');
+                    return false;
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                onDeleteExercise={async (ex) => {
+                  try {
+                    await apiClient.deleteExercise(ex.id);
+                    flashBanner('success', `ลบท่ากายภาพ "${ex.name.th}" แล้ว`);
+                    await refreshAll();
+                  } catch (err) {
+                    flashBanner('error', err instanceof Error ? err.message : 'ไม่สามารถลบท่ากายภาพกลางได้');
+                  }
+                }}
+                onCreateModpack={async ({ name, category, questionCount }) => {
+                  setSubmitting(true);
+                  try {
+                    await apiClient.createModpack({
+                      name: name.trim(),
+                      categories: [category],
+                      questionCount,
+                    });
+                    flashBanner('success', 'บันทึกชุดมินิเกม Modpack ลง Supabase เรียบร้อย');
+                    await refreshAll();
+                    return true;
+                  } catch (err) {
+                    flashBanner('error', err instanceof Error ? err.message : 'เพิ่ม Modpack ไม่สำเร็จ');
+                    return false;
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                onDeleteModpack={async (m) => {
+                  try {
+                    await apiClient.deleteModpack(m.id);
+                    flashBanner('success', `ลบ Modpack "${m.name}" แล้ว`);
+                    await refreshAll();
+                  } catch (err) {
+                    flashBanner('error', err instanceof Error ? err.message : 'ไม่สามารถลบ Modpack กลางได้');
+                  }
+                }}
+              />
             )}
 
             {/* TAB 5: SCHEDULES & CALENDAR */}
