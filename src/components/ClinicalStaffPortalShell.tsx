@@ -4043,28 +4043,28 @@ export function ClinicalStaffPortalShell({
 
             {/* TAB 5: SCHEDULES & CALENDAR */}
             {activeTab === 'schedules' && (
-              <div className="space-y-2.5 flex-1 min-h-0 flex flex-col">
-                <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700">
-                      <Users className="h-4 w-4" />
+              <div className="space-y-4 flex-1 min-h-0 flex flex-col">
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3.5">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700">
+                      <Users className="h-6 w-6" />
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="whitespace-nowrap rounded-md bg-sky-50 border border-sky-200 px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold text-sky-700">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="whitespace-nowrap rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-1 font-mono text-xs sm:text-sm font-extrabold text-sky-700">
                           {selectedSchedulePatient?.hn ?? '-'}
                         </span>
-                        <h2 className="text-sm font-black text-slate-900 truncate">
+                        <h2 className="text-lg sm:text-xl font-black text-slate-900 truncate">
                           {selectedSchedulePatient?.fullName ?? locale.schedules.noPatient}
                         </h2>
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs sm:text-sm font-extrabold text-emerald-700">
+                          <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
                           {locale.schedules.activeBadge}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 truncate">
+                      <p className="text-sm text-slate-500 truncate">
                         {selectedSchedulePatient?.diagnosis ?? '-'} • {locale.schedules.ptLabel}{' '}
-                        <span className="font-semibold text-slate-700">
+                        <span className="font-bold text-slate-700">
                           {selectedSchedulePatient
                             ? ptNameMap.get(selectedSchedulePatient.delegatedToPtId || selectedSchedulePatient.assignedPtId) ||
                             'กภ. ประจำคลินิก'
@@ -4074,11 +4074,11 @@ export function ClinicalStaffPortalShell({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                     <select
                       value={selectedSchedulePatient?.id ?? ''}
                       onChange={(e) => setSelectedSchedulePatientId(e.target.value)}
-                      className="h-8 max-w-[200px] rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-800"
+                      className="h-11 max-w-[260px] rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm sm:text-base font-bold text-slate-800 cursor-pointer"
                     >
                       {patients.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -4089,17 +4089,17 @@ export function ClinicalStaffPortalShell({
                     <button
                       type="button"
                       onClick={() => void handleClearSchedule()}
-                      className="whitespace-nowrap h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700 cursor-pointer shrink-0"
+                      className="whitespace-nowrap h-11 px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm sm:text-base font-extrabold text-slate-700 hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 cursor-pointer shrink-0 transition"
                     >
-                      <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                      <Trash2 className="h-4.5 w-4.5 shrink-0" />
                       {locale.schedules.clearScheduleBtn}
                     </button>
                     <button
                       type="button"
                       onClick={() => setWeeklyEditorOpen((v) => !v)}
-                      className="whitespace-nowrap h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer shrink-0"
+                      className="whitespace-nowrap h-11 px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 text-sm sm:text-base font-extrabold text-emerald-700 hover:bg-emerald-100 cursor-pointer shrink-0 transition"
                     >
-                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+                      <SlidersHorizontal className="h-4.5 w-4.5 shrink-0" />
                       {locale.schedules.weeklyPlanBtn}
                     </button>
                     <button
@@ -4108,20 +4108,20 @@ export function ClinicalStaffPortalShell({
                         setSelectedCalendarDateIso(formatLocalIsoDate());
                         setScheduleModalMode('create');
                       }}
-                      className="whitespace-nowrap h-8 px-3 inline-flex items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 text-[11px] font-extrabold text-white shadow-xs hover:opacity-95 cursor-pointer shrink-0"
+                      className="whitespace-nowrap h-11 px-5 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 text-sm sm:text-base font-black text-white shadow-sm hover:opacity-95 cursor-pointer shrink-0 transition"
                     >
-                      <Plus className="h-3.5 w-3.5 shrink-0" />
+                      <Plus className="h-5 w-5 shrink-0" />
                       {locale.schedules.createScheduleBtn.replace(/^\+\s*/, '')}
                     </button>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-bold">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm sm:text-base font-extrabold">
                     <button
                       type="button"
                       onClick={() => setScheduleSubTab('individual')}
-                      className={`whitespace-nowrap h-7 px-3 inline-flex items-center justify-center rounded-lg transition cursor-pointer ${scheduleSubTab === 'individual' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500'
+                      className={`whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-lg transition cursor-pointer ${scheduleSubTab === 'individual' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:text-slate-800'
                         }`}
                     >
                       {locale.schedules.subIndividual}
@@ -4129,7 +4129,7 @@ export function ClinicalStaffPortalShell({
                     <button
                       type="button"
                       onClick={() => setScheduleSubTab('all')}
-                      className={`whitespace-nowrap h-7 px-3 inline-flex items-center justify-center rounded-lg transition cursor-pointer ${scheduleSubTab === 'all' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500'
+                      className={`whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-lg transition cursor-pointer ${scheduleSubTab === 'all' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:text-slate-800'
                         }`}
                     >
                       {locale.schedules.subAll} ({totalScheduledAppointmentDays})
@@ -4137,22 +4137,22 @@ export function ClinicalStaffPortalShell({
                   </div>
 
                   {scheduleSubTab === 'individual' && (
-                    <div className="grid grid-cols-4 gap-1.5 flex-1 max-w-xl animate-stagger-children">
-                      <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 flex items-center justify-between gap-1 card-hover-lift animate-card-enter">
-                        <span className="text-[10.5px] font-semibold text-slate-500 truncate">{locale.schedules.statTotal}</span>
-                        <span className="text-xs font-black text-slate-900 whitespace-nowrap">{scheduleStats.total}</span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-1 max-w-2xl animate-stagger-children">
+                      <div className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-2 card-hover-lift animate-card-enter">
+                        <span className="text-xs sm:text-sm font-bold text-slate-500 truncate">{locale.schedules.statTotal}</span>
+                        <span className="text-lg sm:text-xl font-black text-slate-900 whitespace-nowrap tabular-nums">{scheduleStats.total}</span>
                       </div>
-                      <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 flex items-center justify-between gap-1 card-hover-lift animate-card-enter">
-                        <span className="text-[10.5px] font-semibold text-slate-500 truncate">{locale.schedules.statActive}</span>
-                        <span className="text-xs font-black text-emerald-600 whitespace-nowrap">{scheduleStats.active}</span>
+                      <div className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-2 card-hover-lift animate-card-enter">
+                        <span className="text-xs sm:text-sm font-bold text-slate-500 truncate">{locale.schedules.statActive}</span>
+                        <span className="text-lg sm:text-xl font-black text-emerald-600 whitespace-nowrap tabular-nums">{scheduleStats.active}</span>
                       </div>
-                      <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 flex items-center justify-between gap-1 card-hover-lift animate-card-enter">
-                        <span className="text-[10.5px] font-semibold text-slate-500 truncate">{locale.schedules.statRest}</span>
-                        <span className="text-xs font-black text-amber-600 whitespace-nowrap">{scheduleStats.paused}</span>
+                      <div className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-2 card-hover-lift animate-card-enter">
+                        <span className="text-xs sm:text-sm font-bold text-slate-500 truncate">{locale.schedules.statRest}</span>
+                        <span className="text-lg sm:text-xl font-black text-amber-600 whitespace-nowrap tabular-nums">{scheduleStats.paused}</span>
                       </div>
-                      <div className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 flex items-center justify-between gap-1 card-hover-lift animate-card-enter">
-                        <span className="text-[10.5px] font-semibold text-slate-500 truncate">{locale.schedules.statCompleted}</span>
-                        <span className="text-xs font-black text-blue-600 whitespace-nowrap">{scheduleStats.completed}</span>
+                      <div className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 flex items-center justify-between gap-2 card-hover-lift animate-card-enter">
+                        <span className="text-xs sm:text-sm font-bold text-slate-500 truncate">{locale.schedules.statCompleted}</span>
+                        <span className="text-lg sm:text-xl font-black text-blue-600 whitespace-nowrap tabular-nums">{scheduleStats.completed}</span>
                       </div>
                     </div>
                   )}
@@ -4160,40 +4160,40 @@ export function ClinicalStaffPortalShell({
                   <button
                     type="button"
                     onClick={() => void refreshAll()}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
+                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
                     title={locale.staff.refreshTitle}
                   >
-                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
                   </button>
                 </div>
 
                 {weeklyEditorOpen && selectedSchedulePatient && (
-                  <div className="rounded-2xl border-2 border-emerald-200 bg-white p-3.5 space-y-2.5 shadow-md animate-popup-spring">
+                  <div className="rounded-2xl border-2 border-emerald-200 bg-white p-5 space-y-3.5 shadow-md animate-popup-spring">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-extrabold text-slate-900">
+                      <h3 className="text-base sm:text-lg font-black text-slate-900">
                         {locale.schedules.weeklyPlanBtn} — {selectedSchedulePatient.fullName}
                       </h3>
                       <button
                         type="button"
                         onClick={() => setWeeklyEditorOpen(false)}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                       >
-                        <X className="h-4 w-4" />
+                        <X className="h-5 w-5" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm sm:text-base">
                       <input
                         value={courseTitle}
                         onChange={(e) => setCourseTitle(e.target.value)}
                         placeholder={
                           lang === 'cn' ? '康复计划名称' : lang === 'en' ? 'Rehab plan title' : 'ชื่อแผนฟื้นฟู'
                         }
-                        className="h-8 rounded-lg border border-slate-200 px-2.5 font-semibold"
+                        className="h-11 rounded-xl border border-slate-200 px-3.5 font-semibold"
                       />
                       <select
                         value={courseModpackId}
                         onChange={(e) => setCourseModpackId(e.target.value)}
-                        className="h-8 rounded-lg border border-slate-200 px-2.5 font-semibold"
+                        className="h-11 rounded-xl border border-slate-200 px-3.5 font-semibold"
                       >
                         {modpacks.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -4202,15 +4202,15 @@ export function ClinicalStaffPortalShell({
                         ))}
                       </select>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
                       {weeklySchedule.map((day, idx) => (
                         <div
                           key={idx}
                           style={{ animationDelay: `${idx * 25}ms` }}
-                          className="rounded-xl border border-slate-200 bg-slate-50/80 p-2 space-y-1.5 text-[11px] card-hover-lift animate-card-enter"
+                          className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2 text-xs sm:text-sm card-hover-lift animate-card-enter"
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-extrabold text-slate-800">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="font-black text-slate-800">
                               {locale.schedules.calendarHeaders[idx]}
                             </span>
                             <select
@@ -4224,7 +4224,7 @@ export function ClinicalStaffPortalShell({
                                 };
                                 setWeeklySchedule(next);
                               }}
-                              className="rounded border border-slate-200 bg-white px-1 py-0.5 text-[10px] font-bold"
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold"
                             >
                               <option value="training">{lang === 'cn' ? '训练' : lang === 'en' ? 'Train' : 'ฝึก'}</option>
                               <option value="rest">{lang === 'cn' ? '休' : lang === 'en' ? 'Rest' : 'พัก'}</option>
@@ -4239,7 +4239,7 @@ export function ClinicalStaffPortalShell({
                                 next[idx] = { ...day, activityType: val };
                                 setWeeklySchedule(next);
                               }}
-                              className="w-full rounded border border-slate-200 bg-white px-1 py-0.5 text-[10px] font-semibold"
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold"
                             >
                               <option value="minigame">{lang === 'cn' ? '游戏' : lang === 'en' ? 'Game' : 'การ์ด'}</option>
                               <option
@@ -4253,11 +4253,11 @@ export function ClinicalStaffPortalShell({
                         </div>
                       ))}
                     </div>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex justify-end gap-2.5 pt-1">
                       <button
                         type="button"
                         onClick={() => setWeeklyEditorOpen(false)}
-                        className="whitespace-nowrap h-8 px-3 inline-flex items-center justify-center rounded-lg border border-slate-200 text-xs font-bold cursor-pointer"
+                        className="whitespace-nowrap h-11 px-5 inline-flex items-center justify-center rounded-xl border border-slate-200 text-sm sm:text-base font-extrabold text-slate-700 hover:bg-slate-50 cursor-pointer"
                       >
                         {lang === 'cn' ? '取消' : lang === 'en' ? 'Cancel' : 'ยกเลิก'}
                       </button>
@@ -4265,7 +4265,7 @@ export function ClinicalStaffPortalShell({
                         type="button"
                         disabled={submitting}
                         onClick={() => void handleSaveWeeklyCourse()}
-                        className="whitespace-nowrap h-8 px-4 inline-flex items-center justify-center rounded-lg bg-emerald-600 text-xs font-extrabold text-white hover:bg-emerald-500 cursor-pointer"
+                        className="whitespace-nowrap h-11 px-6 inline-flex items-center justify-center rounded-xl bg-emerald-600 text-sm sm:text-base font-black text-white hover:bg-emerald-500 cursor-pointer"
                       >
                         {lang === 'cn' ? '保存' : lang === 'en' ? 'Save Plan' : 'บันทึกแผน 7 วัน'}
                       </button>
@@ -4273,20 +4273,20 @@ export function ClinicalStaffPortalShell({
                   </div>
                 )}
 
-                <div key={scheduleSubTab} className="animate-view-enter space-y-3">
+                <div key={scheduleSubTab} className="animate-view-enter space-y-4">
                   {scheduleSubTab === 'individual' ? (
                     <>
-                      {/* Sleek Proportionally-Locked Monthly Calendar Card */}
+                      {/* Large Spacious Monthly Calendar Card */}
                       <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm overflow-hidden">
                         {/* Calendar Top Ribbon */}
-                        <div className="bg-gradient-to-r from-[#F0FDF9] via-white to-[#EFF6FF] border-b border-slate-100 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#0F4C81] to-[#0D9488] text-white shadow-xs">
-                              <Calendar className="h-3.5 w-3.5" />
+                        <div className="bg-gradient-to-r from-[#F0FDF9] via-white to-[#EFF6FF] border-b border-slate-100 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0F4C81] to-[#0D9488] text-white shadow-xs">
+                              <Calendar className="h-5 w-5" />
                             </div>
                             <h3
                               key={`cal-title-${calendarDate.getFullYear()}-${calendarDate.getMonth()}`}
-                              className="text-sm sm:text-base font-black text-slate-900 tracking-tight whitespace-nowrap animate-toast-in"
+                              className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight whitespace-nowrap animate-toast-in"
                             >
                               {lang === 'cn'
                                 ? `${calendarDate.getFullYear()}年 ${CN_MONTHS[calendarDate.getMonth()]}`
@@ -4294,21 +4294,21 @@ export function ClinicalStaffPortalShell({
                                   ? `${EN_MONTHS[calendarDate.getMonth()]} ${calendarDate.getFullYear()}`
                                   : `${THAI_MONTHS[calendarDate.getMonth()]} ${calendarDate.getFullYear() + 543}`}
                             </h3>
-                            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs ml-1">
+                            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-1 shadow-2xs ml-1">
                               <button
                                 type="button"
                                 onClick={() =>
                                   setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1))
                                 }
-                                className="rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                                className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                                 title="เดือนก่อนหน้า"
                               >
-                                <ChevronLeft className="h-3.5 w-3.5" />
+                                <ChevronLeft className="h-5 w-5" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setCalendarDate(new Date())}
-                                className="px-2 py-0.5 text-[10.5px] font-extrabold text-[#0F4C81] hover:bg-sky-50 rounded-md cursor-pointer"
+                                className="px-4 py-1.5 text-sm sm:text-base font-extrabold text-[#0F4C81] hover:bg-sky-50 rounded-lg cursor-pointer"
                               >
                                 {lang === 'cn' ? '今天' : lang === 'en' ? 'Today' : 'วันนี้'}
                               </button>
@@ -4317,37 +4317,37 @@ export function ClinicalStaffPortalShell({
                                 onClick={() =>
                                   setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1))
                                 }
-                                className="rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                                className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
                                 title="เดือนถัดไป"
                               >
-                                <ChevronRight className="h-3.5 w-3.5" />
+                                <ChevronRight className="h-5 w-5" />
                               </button>
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 text-emerald-700 whitespace-nowrap">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" /> {locale.schedules.legendActive}
+                          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-extrabold">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 px-3 py-1 text-emerald-700 whitespace-nowrap">
+                              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0" /> {locale.schedules.legendActive}
                             </span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200/80 px-2 py-0.5 text-amber-800 whitespace-nowrap">
-                              <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" /> {locale.schedules.legendRest}
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/80 px-3 py-1 text-amber-800 whitespace-nowrap">
+                              <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shrink-0" /> {locale.schedules.legendRest}
                             </span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200/80 px-2 py-0.5 text-sky-700 whitespace-nowrap">
-                              <span className="h-1.5 w-1.5 rounded-full bg-sky-500 shrink-0" /> {locale.schedules.legendCompleted}
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200/80 px-3 py-1 text-sky-700 whitespace-nowrap">
+                              <span className="h-2.5 w-2.5 rounded-full bg-sky-500 shrink-0" /> {locale.schedules.legendCompleted}
                             </span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 border border-rose-200/80 px-2 py-0.5 text-rose-700 whitespace-nowrap">
-                              <span className="h-1.5 w-1.5 rounded-full bg-rose-500 shrink-0" /> {locale.schedules.legendMissed}
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200/80 px-3 py-1 text-rose-700 whitespace-nowrap">
+                              <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shrink-0" /> {locale.schedules.legendMissed}
                             </span>
                           </div>
                         </div>
 
-                        <div className="p-3 space-y-1.5">
-                          {/* Weekday Header Strip */}
-                          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-extrabold rounded-xl bg-slate-50/90 border border-slate-100 py-1.5">
+                        <div className="p-4 sm:p-5 space-y-2.5">
+                          {/* Enlarged Weekday Header Strip */}
+                          <div className="grid grid-cols-7 gap-2 text-center text-sm sm:text-base font-black rounded-xl bg-slate-50/90 border border-slate-100 py-2.5">
                             {locale.schedules.calendarHeaders.map((h, i) => (
                               <div
                                 key={h}
-                                className={`whitespace-nowrap ${i === 0 ? 'text-rose-500' : i === 6 ? 'text-sky-600' : 'text-slate-500'
+                                className={`whitespace-nowrap ${i === 0 ? 'text-rose-500' : i === 6 ? 'text-sky-600' : 'text-slate-600'
                                   }`}
                               >
                                 {h}
@@ -4355,10 +4355,10 @@ export function ClinicalStaffPortalShell({
                             ))}
                           </div>
 
-                          {/* Balanced Fixed-Proportion Day Grid (never stretches tall on portrait screens) */}
+                          {/* Enlarged Comfortable Day Grid */}
                           <div
                             key={`cal-grid-${calendarDate.getFullYear()}-${calendarDate.getMonth()}`}
-                            className="grid grid-cols-7 gap-1.5 animate-calendar-month"
+                            className="grid grid-cols-7 gap-2 sm:gap-2.5 animate-calendar-month"
                           >
                             {calendarDays.map((dayNum, idx) => {
                               const colIdx = idx % 7;
@@ -4367,7 +4367,7 @@ export function ClinicalStaffPortalShell({
                                 return (
                                   <div
                                     key={`empty-${idx}`}
-                                    className="h-[70px] sm:h-[78px] rounded-xl bg-slate-50/55 border border-dashed border-slate-100"
+                                    className="h-[104px] sm:h-[120px] lg:h-[132px] rounded-2xl bg-slate-50/55 border border-dashed border-slate-100"
                                   />
                                 );
                               }
@@ -4388,15 +4388,15 @@ export function ClinicalStaffPortalShell({
                               const hasEvent = customForDay.length > 0 || (isTraining && Boolean(planDay));
 
                               const tileToneClass = isToday
-                                ? 'border-emerald-400 border-t-2 border-t-emerald-500 bg-gradient-to-b from-emerald-50/85 to-white ring-1 ring-emerald-400/30 shadow-xs'
+                                ? 'border-emerald-400 border-t-[3px] border-t-emerald-500 bg-gradient-to-b from-emerald-50/85 to-white ring-2 ring-emerald-400/25 shadow-sm'
                                 : hasEvent && cellStatus === 'COMPLETED'
-                                  ? 'border-sky-200 border-t-2 border-t-sky-500 bg-sky-50/45 hover:bg-sky-50/80'
+                                  ? 'border-sky-200 border-t-[3px] border-t-sky-500 bg-sky-50/45 hover:bg-sky-50/80'
                                   : hasEvent && cellStatus === 'ACTIVE'
-                                    ? 'border-emerald-200 border-t-2 border-t-emerald-500 bg-emerald-50/35 hover:bg-emerald-50/70'
+                                    ? 'border-emerald-200 border-t-[3px] border-t-emerald-500 bg-emerald-50/35 hover:bg-emerald-50/70'
                                     : hasEvent && cellStatus === 'MISSED'
-                                      ? 'border-rose-200 border-t-2 border-t-rose-400 bg-rose-50/40 hover:bg-rose-50/70'
+                                      ? 'border-rose-200 border-t-[3px] border-t-rose-400 bg-rose-50/40 hover:bg-rose-50/70'
                                       : hasExplicitRest
-                                        ? 'border-amber-200 border-t-2 border-t-amber-400 bg-amber-50/35 hover:bg-amber-50/70'
+                                        ? 'border-amber-200 border-t-[3px] border-t-amber-400 bg-amber-50/35 hover:bg-amber-50/70'
                                         : isWeekend
                                           ? 'border-slate-200/75 bg-slate-50/60 hover:border-sky-300 hover:bg-white'
                                           : 'border-slate-200/80 bg-white hover:border-emerald-300 hover:shadow-xs';
@@ -4410,37 +4410,37 @@ export function ClinicalStaffPortalShell({
                                     setSelectedCalendarDateIso(dateIso);
                                     setScheduleModalMode('day_detail');
                                   }}
-                                  className={`group calendar-day-tile animate-card-enter h-[70px] sm:h-[78px] rounded-xl border px-2 py-1.5 flex flex-col justify-between text-left transition-all cursor-pointer ${tileToneClass}`}
+                                  className={`group calendar-day-tile animate-card-enter h-[104px] sm:h-[120px] lg:h-[132px] rounded-2xl border p-2.5 sm:p-3 flex flex-col justify-between text-left transition-all cursor-pointer ${tileToneClass}`}
                                 >
-                                  <div className="w-full flex items-center justify-between gap-1">
+                                  <div className="w-full flex items-center justify-between gap-1.5">
                                     <span
-                                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold transition-transform ${isToday
+                                      className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-base sm:text-lg font-black transition-transform tabular-nums ${isToday
                                           ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-xs animate-status-halo'
                                           : colIdx === 0
                                             ? 'text-rose-500 group-hover:bg-rose-50'
                                             : colIdx === 6
                                               ? 'text-sky-600 group-hover:bg-sky-50'
-                                              : 'text-slate-700 group-hover:bg-slate-100'
+                                              : 'text-slate-800 group-hover:bg-slate-100'
                                         }`}
                                     >
                                       {dayNum}
                                     </span>
                                     {customForDay.length > 1 ? (
-                                      <span className="rounded-full bg-slate-900/5 border border-slate-200 px-1.5 py-0.5 text-[9px] font-black text-slate-600">
+                                      <span className="rounded-full bg-slate-900/5 border border-slate-200 px-2 py-0.5 text-xs font-black text-slate-700">
                                         +{customForDay.length - 1}
                                       </span>
                                     ) : !hasEvent ? (
-                                      <span className="opacity-0 group-hover:opacity-100 transition-opacity text-[9.5px] font-bold text-emerald-600">
+                                      <span className="opacity-0 group-hover:opacity-100 transition-opacity text-xs sm:text-sm font-extrabold text-emerald-600">
                                         + นัด
                                       </span>
                                     ) : null}
                                   </div>
 
-                                  <div className="w-full space-y-0.5 min-h-[22px] flex flex-col justify-end">
+                                  <div className="w-full space-y-1 min-h-[34px] flex flex-col justify-end">
                                     {customForDay.length > 0 ? (
                                       <>
                                         <span
-                                          className={`inline-flex items-center gap-1 self-start whitespace-nowrap rounded-md px-1.5 py-0.5 text-[9.5px] font-extrabold ${cellStatus === 'COMPLETED'
+                                          className={`inline-flex items-center gap-1.5 self-start whitespace-nowrap rounded-lg px-2.5 py-1 text-xs sm:text-[13px] font-extrabold ${cellStatus === 'COMPLETED'
                                               ? 'bg-sky-100 text-sky-800'
                                               : cellStatus === 'REST'
                                                 ? 'bg-amber-100 text-amber-800'
@@ -4450,7 +4450,7 @@ export function ClinicalStaffPortalShell({
                                             }`}
                                         >
                                           <span
-                                            className={`h-1.5 w-1.5 rounded-full shrink-0 ${cellStatus === 'COMPLETED'
+                                            className={`h-2 w-2 rounded-full shrink-0 ${cellStatus === 'COMPLETED'
                                                 ? 'bg-sky-500'
                                                 : cellStatus === 'REST'
                                                   ? 'bg-amber-500'
@@ -4468,20 +4468,20 @@ export function ClinicalStaffPortalShell({
                                                 : locale.schedules.statusActive}
                                         </span>
                                         {firstCustomName && (
-                                          <div className="w-full truncate text-[9.5px] font-bold text-slate-700 leading-tight">
+                                          <div className="w-full truncate text-xs sm:text-sm font-bold text-slate-700 leading-snug">
                                             {firstCustomName}
                                           </div>
                                         )}
                                       </>
                                     ) : isTraining && planDay ? (
                                       <span
-                                        className={`inline-flex items-center gap-1 self-start whitespace-nowrap rounded-md px-1.5 py-0.5 text-[9.5px] font-extrabold ${cellStatus === 'COMPLETED'
+                                        className={`inline-flex items-center gap-1.5 self-start whitespace-nowrap rounded-lg px-2.5 py-1 text-xs sm:text-[13px] font-extrabold ${cellStatus === 'COMPLETED'
                                             ? 'bg-sky-100 text-sky-800'
                                             : 'bg-emerald-100 text-emerald-800'
                                           }`}
                                       >
                                         <span
-                                          className={`h-1.5 w-1.5 rounded-full shrink-0 ${cellStatus === 'COMPLETED' ? 'bg-sky-500' : 'bg-emerald-500'
+                                          className={`h-2 w-2 rounded-full shrink-0 ${cellStatus === 'COMPLETED' ? 'bg-sky-500' : 'bg-emerald-500'
                                             }`}
                                         />
                                         {cellStatus === 'COMPLETED'
@@ -4499,7 +4499,7 @@ export function ClinicalStaffPortalShell({
                                                 : 'มินิเกม'}
                                       </span>
                                     ) : (
-                                      <span className="h-1 w-4 rounded-full bg-slate-200/70 group-hover:bg-emerald-300/80 transition-colors" />
+                                      <span className="h-1.5 w-6 rounded-full bg-slate-200/70 group-hover:bg-emerald-300/80 transition-colors" />
                                     )}
                                   </div>
                                 </button>
@@ -4509,21 +4509,21 @@ export function ClinicalStaffPortalShell({
                         </div>
                       </div>
 
-                      {/* Sleek Bottom Summary Deck: Weekly Rhythm + Monthly Appointment List */}
-                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                      {/* Enlarged Bottom Summary Deck: Weekly Rhythm + Monthly Appointment List */}
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                         {/* Left: 7-Day Weekly Rhythm Strip */}
-                        <div className="md:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm space-y-2">
+                        <div className="md:col-span-5 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm space-y-3">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-extrabold text-slate-900">แผนประจำสัปดาห์</span>
+                            <span className="text-base sm:text-lg font-black text-slate-900">แผนประจำสัปดาห์</span>
                             <button
                               type="button"
                               onClick={() => setWeeklyEditorOpen((v) => !v)}
-                              className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                              className="rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-3.5 py-1.5 text-sm font-extrabold text-emerald-700 cursor-pointer transition"
                             >
                               แก้ไข 7 วัน
                             </button>
                           </div>
-                          <div className="grid grid-cols-7 gap-1">
+                          <div className="grid grid-cols-7 gap-2">
                             {weeklySchedule.map((day, idx) => {
                               const isTrain = day.dayType === 'training';
                               return (
@@ -4531,16 +4531,16 @@ export function ClinicalStaffPortalShell({
                                   key={idx}
                                   type="button"
                                   onClick={() => setWeeklyEditorOpen(true)}
-                                  className={`rounded-xl border px-1 py-2 flex flex-col items-center justify-center gap-1 transition cursor-pointer ${isTrain
+                                  className={`rounded-2xl border px-1.5 py-3.5 flex flex-col items-center justify-center gap-1.5 transition cursor-pointer ${isTrain
                                       ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100/80'
-                                      : 'border-slate-100 bg-slate-50/70 text-slate-400 hover:border-slate-200'
+                                      : 'border-slate-200/80 bg-slate-50/70 text-slate-500 hover:border-slate-300'
                                     }`}
                                 >
-                                  <span className="text-[10px] font-extrabold">{locale.schedules.calendarHeaders[idx]}</span>
+                                  <span className="text-xs sm:text-sm font-black">{locale.schedules.calendarHeaders[idx]}</span>
                                   <span
-                                    className={`h-2 w-2 rounded-full ${isTrain ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                                    className={`h-3 w-3 rounded-full ${isTrain ? 'bg-emerald-500' : 'bg-slate-300'}`}
                                   />
-                                  <span className="text-[9px] font-bold truncate max-w-full">
+                                  <span className="text-xs font-extrabold truncate max-w-full">
                                     {isTrain
                                       ? day.activityType === 'physio_exercise'
                                         ? 'AI'
@@ -4554,7 +4554,7 @@ export function ClinicalStaffPortalShell({
                         </div>
 
                         {/* Right: Scheduled Sessions in Current Month */}
-                        <div className="md:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm space-y-2">
+                        <div className="md:col-span-7 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm space-y-3">
                           {(() => {
                             const monthEvents = Array.from(calendarDayStateByDate.values()).filter(
                               (d) => d.customForDay.length > 0 || (d.isTraining && d.planDay),
@@ -4562,7 +4562,7 @@ export function ClinicalStaffPortalShell({
                             return (
                               <>
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="text-xs font-extrabold text-slate-900">
+                                  <span className="text-base sm:text-lg font-black text-slate-900">
                                     รายการนัดเดือนนี้ ({monthEvents.length})
                                   </span>
                                   <button
@@ -4571,17 +4571,17 @@ export function ClinicalStaffPortalShell({
                                       setSelectedCalendarDateIso(formatLocalIsoDate());
                                       setScheduleModalMode('create');
                                     }}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-1.5 text-sm font-extrabold text-emerald-700 hover:bg-emerald-100 cursor-pointer transition"
                                   >
-                                    <Plus className="h-3 w-3" /> เพิ่มนัด
+                                    <Plus className="h-4 w-4" /> เพิ่มนัด
                                   </button>
                                 </div>
                                 {monthEvents.length === 0 ? (
-                                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-3 py-4 text-center text-[11px] font-semibold text-slate-400">
+                                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center text-sm font-semibold text-slate-500">
                                     ยังไม่มีนัดหมายในเดือนนี้ — คลิกวันที่บนปฏิทินเพื่อเพิ่มตารางฝึก
                                   </div>
                                 ) : (
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[120px] overflow-y-auto pr-0.5">
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[220px] overflow-y-auto pr-1">
                                     {monthEvents.slice(0, 8).map((ev) => (
                                       <button
                                         key={ev.dateIso}
@@ -4590,18 +4590,18 @@ export function ClinicalStaffPortalShell({
                                           setSelectedCalendarDateIso(ev.dateIso);
                                           setScheduleModalMode('day_detail');
                                         }}
-                                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:border-emerald-300 hover:bg-emerald-50/40 px-2.5 py-1.5 text-left transition cursor-pointer"
+                                        className="flex items-center justify-between gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 hover:border-emerald-300 hover:bg-emerald-50/40 px-4 py-3 text-left transition cursor-pointer"
                                       >
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          <span className="rounded-lg bg-white border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#0F4C81] shrink-0">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <span className="rounded-xl bg-white border border-slate-200 px-2.5 py-1 font-mono text-xs sm:text-sm font-black text-[#0F4C81] shrink-0">
                                             {ev.dateIso.slice(8, 10)}/{ev.dateIso.slice(5, 7)}
                                           </span>
-                                          <span className="text-[11px] font-bold text-slate-800 truncate">
+                                          <span className="text-sm sm:text-base font-extrabold text-slate-800 truncate">
                                             {ev.firstCustomName || (ev.planDay?.activityType === 'physio_exercise' ? 'ฝึก AI กายภาพ' : 'มินิเกมการ์ด')}
                                           </span>
                                         </div>
                                         <span
-                                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-extrabold ${ev.cellStatus === 'COMPLETED'
+                                          className={`shrink-0 rounded-full px-3 py-1 text-xs sm:text-sm font-black ${ev.cellStatus === 'COMPLETED'
                                               ? 'bg-sky-100 text-sky-700'
                                               : ev.cellStatus === 'REST'
                                                 ? 'bg-amber-100 text-amber-800'
@@ -4629,16 +4629,16 @@ export function ClinicalStaffPortalShell({
                       </div>
                     </>
                   ) : (
-                    <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm max-h-[calc(100vh-195px)] flex flex-col">
+                    <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm max-h-[calc(100vh-210px)] flex flex-col">
                       <div className="overflow-y-auto">
-                        <table className="table-fixed w-full text-left text-xs">
-                          <thead className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50 text-[11px] font-bold text-slate-500">
+                        <table className="table-fixed w-full text-left text-sm sm:text-base">
+                          <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-xs sm:text-sm font-black text-slate-600">
                             <tr>
-                              <th className="w-[15%] px-3 py-2">{locale.schedules.colHn}</th>
-                              <th className="w-[27%] px-2 py-2">{locale.schedules.colPatientName}</th>
-                              <th className="w-[22%] px-2 py-2">{locale.schedules.colPt}</th>
-                              <th className="w-[22%] px-2 py-2">{locale.schedules.colNextAppt}</th>
-                              <th className="w-[14%] px-3 py-2 text-right">{locale.schedules.colActions}</th>
+                              <th className="w-[15%] px-4 py-3.5">{locale.schedules.colHn}</th>
+                              <th className="w-[26%] px-3 py-3.5">{locale.schedules.colPatientName}</th>
+                              <th className="w-[22%] px-3 py-3.5">{locale.schedules.colPt}</th>
+                              <th className="w-[21%] px-3 py-3.5">{locale.schedules.colNextAppt}</th>
+                              <th className="w-[16%] px-4 py-3.5 text-right">{locale.schedules.colActions}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -4666,22 +4666,22 @@ export function ClinicalStaffPortalShell({
                                 }) || '-';
                               return (
                                 <tr key={p.id} className="hover:bg-slate-50/80 transition-colors duration-150">
-                                  <td className="px-3 py-2 font-mono font-bold text-sky-700 truncate">{p.hn}</td>
-                                  <td className="px-2 py-2 font-bold text-slate-900 truncate">{p.fullName}</td>
-                                  <td className="px-2 py-2 text-slate-600 truncate">
+                                  <td className="px-4 py-3.5 font-mono font-bold text-sky-700 truncate">{p.hn}</td>
+                                  <td className="px-3 py-3.5 font-extrabold text-slate-900 truncate">{p.fullName}</td>
+                                  <td className="px-3 py-3.5 text-slate-600 truncate">
                                     {ptNameMap.get(p.delegatedToPtId || p.assignedPtId) || 'กภ. ประจำคลินิก'}
                                   </td>
-                                  <td className="px-2 py-2 font-semibold text-emerald-700 truncate">
+                                  <td className="px-3 py-3.5 font-bold text-emerald-700 truncate">
                                     {nextAppt} ({apptCount})
                                   </td>
-                                  <td className="px-3 py-2 text-right">
+                                  <td className="px-4 py-3.5 text-right">
                                     <button
                                       type="button"
                                       onClick={() => {
                                         setSelectedSchedulePatientId(p.id);
                                         setScheduleSubTab('individual');
                                       }}
-                                      className="whitespace-nowrap rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                                      className="whitespace-nowrap rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2 text-sm font-extrabold text-emerald-700 hover:bg-emerald-100 cursor-pointer transition"
                                     >
                                       {locale.schedules.openCalendarBtn}
                                     </button>
