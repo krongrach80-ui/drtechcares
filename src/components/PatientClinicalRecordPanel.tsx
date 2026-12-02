@@ -4720,9 +4720,10 @@ export function PatientClinicalRecordPanel({
                 patientName={selectedPatient.fullName}
                 patientHn={selectedPatient.hn}
                 stockIndex={rehabStockIndex}
+                completedSessions={courseAutoBundle?.completedSessions}
+                assessments={effectiveRecords}
                 compact
                 fillHeight={false}
-                doctorBrief={doctorBrief}
               />
             )}
           </div>

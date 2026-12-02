@@ -375,15 +375,18 @@ describe('Intelligent Stock-Market-Style Total Rehab Percentage & Full-Score Eng
 
     expect(html).toContain('data-testid="rehab-stock-performance-card"');
     expect(html).toContain('REHAB INDEX • HN-382121');
-    expect(html).toContain('คะแนนเต็มรวม 50 คะแนน (5 ท่าที่แพทย์/PT กำหนด)');
-    expect(html).toContain('40.0%');
-    expect(html).toContain('20 / 50 คะแนน');
+    expect(html).toContain('เฉลี่ยรายเซต 3 เซต');
+    expect(html).toContain('เซตที่ 1');
+    expect(html).toContain('เซตที่ 2');
+    expect(html).toContain('เซตที่ 3');
     expect(html).toContain('กราฟพื้นที่ (Area)');
     expect(html).toContain('แท่งเทียน (Candle)');
     expect(html).toContain('อัจฉริยะ (ROM+แม่นยำ)');
-    expect(html).toContain('นับครั้งตรง (1 ครั้ง=1 แต้ม)');
+    expect(html).toContain('เทียบจำนวนครั้ง (Reps %)');
     expect(html).toContain('data-testid="stock-area-polyline"');
     expect(html).toContain('data-testid="stock-ma3-polyline"');
+    expect(html).not.toContain('10 แต้ม');
+    expect(html).not.toContain('data-testid="doctor-clinical-brief-card"');
     expect(EMOJI_RE.test(html)).toBe(false);
 
     const root = process.cwd();

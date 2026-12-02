@@ -209,9 +209,10 @@ describe('Competition Judge-Wow Features (QR, PDF, Real Stock Trend, AI Pro HUD,
     );
     expect(stockHtml).toContain('data-testid="stock-area-polyline"');
     expect(stockHtml).toContain('data-testid="stock-ma3-polyline"');
-    expect(stockHtml).toContain('เริ่มฝึก');
-    expect(stockHtml).toContain('ท่าที่ 1');
-    expect(stockHtml).toContain('ท่าที่ 3');
+    expect(stockHtml).toContain('เซตที่ 1');
+    expect(stockHtml).toContain('เซตที่ 3');
+    expect(stockHtml).not.toContain('เริ่มฝึก');
+    expect(stockHtml).not.toContain('แต้ม');
 
     const longitudinal = computeLongitudinalProgressSummary(singleDayAssessments, 'ALL');
     const unified = buildUnifiedRehabMinigameSummary({
