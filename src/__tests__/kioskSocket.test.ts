@@ -23,9 +23,7 @@ import {
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
   mergeDuplicateSideExercises,
-  MIN_REHAB_COUNT_ROM_DEG,
   resolveActiveExerciseSide,
-  resolveRehabCountMinRomDeg,
   solveElderlyClinicalJointBiomechanics,
   stepElderlyHoldAndRepStateMachine,
   stepRepPlaneTrajectoryLock,
@@ -3810,12 +3808,84 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     }
   });
 
-  it('uses 3-second hold across all 15 exercises and counts 10/10 reps smoothly without red-line lockup after rep 5', () => {
+  it('enforces 3-second hold across all 15 exercises and counts 10 continuous seated/fatigued reps without permanent red-line lockout', () => {
+    // 1. All 15 master exercises enforce >= 3-second hold
     for (const ex of CLINICAL_EXERCISES) {
-      expect(ex.detection.holdSec, `Expected 3s hold on ${ex.code}`).toBe(3);
+      expect(ex.detection.holdSec, `${ex.code} holdSec must be >= 3s`).toBeGreaterThanOrEqual(3);
     }
 
-    // Verify full 10-rep flow with 3.0s holds, seated rest at 42 deg, and off-plane arm drop after rep 5
+    // Even legacy schedules with holdSec: 2 are upgraded to >= 3s on Kiosk prescriptions
+    const mappedLegacyHold = mapTodayExercisesToPrescriptions([
+      {
+        id: 'legacy-hold-2',
+        exerciseId: 'ELDERLY_ELB_FLEX_EXT',
+        exerciseCode: 'ELDERLY_ELB_FLEX_EXT',
+        side: 'RIGHT',
+        nameTh: 'งอ-เหยียดข้อศอก',
+        nameEn: 'Elbow Flexion',
+        targetJoint: 'elbow',
+        activityType: 'physio_exercise',
+        holdSec: 2,
+        sets: 2,
+        reps: 10,
+        status: 'ACTIVE',
+      },
+    ]);
+    expect(mappedLegacyHold[0].hold_sec).toBeGreaterThanOrEqual(3);
+
+    // 2. High overhead abduction (~140 deg where hands converge inward) MUST NOT false-flag wrongPlaneRaised red!
+    const highOverheadAbduction = createNeutralLandmarks({
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: 0.40, y: 0.36, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_ELBOW]: { x: 0.33, y: 0.21, z: -0.02, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: 0.35, y: 0.08, z: -0.02, visibility: 0.99 },
+    });
+    const highAbdRes = solveElderlyClinicalJointBiomechanics({
+      landmarks: highOverheadAbduction,
+      targetJoint: 'right_shoulder',
+      exerciseSide: 'RIGHT',
+      expectedPlane: 'abduction',
+      targetRomDeg: 115,
+      jointMode: 'default',
+    });
+    expect(highAbdRes.wrongPlaneRaised).toBe(false);
+    expect(highAbdRes.romDeg).not.toBeNull();
+    expect(highAbdRes.romDeg!).toBeGreaterThan(115);
+
+    // 3. Seated opposite hand resting down on lap/desk MUST NOT falsely trigger wrongSideRaised red!
+    const seatedRestingOppArm = createNeutralLandmarks({
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: 0.40, y: 0.34, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.22, z: -0.22, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: 0.40, y: 0.14, z: -0.40, visibility: 0.99 },
+      [POSE_INDEX.LEFT_SHOULDER]: { x: 0.60, y: 0.34, z: 0, visibility: 0.99 },
+      [POSE_INDEX.LEFT_ELBOW]: { x: 0.61, y: 0.54, z: -0.08, visibility: 0.99 },
+      [POSE_INDEX.LEFT_WRIST]: { x: 0.60, y: 0.62, z: -0.18, visibility: 0.99 },
+    });
+    const seatedRightRes = solveElderlyClinicalJointBiomechanics({
+      landmarks: seatedRestingOppArm,
+      targetJoint: 'right_shoulder',
+      exerciseSide: 'RIGHT',
+      expectedPlane: 'flexion',
+      targetRomDeg: 115,
+      jointMode: 'default',
+    });
+    expect(seatedRightRes.wrongSideRaised).toBe(false);
+
+    // 4. Seated wrist lowered near bottom camera edge (dim visibility 0.32, previously rejected by 0.45 gate) unlocks Wait-Lower!
+    const seatedLoweredWristDimEdge = createNeutralLandmarks({
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: 0.40, y: 0.38, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_ELBOW]: { x: 0.38, y: 0.64, z: 0, visibility: 0.92 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: 0.39, y: 0.90, z: 0, visibility: 0.32 },
+    });
+    expect(
+      evaluateActiveWristsLowered({
+        landmarks: seatedLoweredWristDimEdge,
+        exerciseSide: 'RIGHT',
+        targetJoint: 'right_shoulder',
+      }),
+    ).toBe(true);
+
+    // 5. Continuous 10-rep endurance test (3.0s hold per rep) with seated resting angle 40 deg + post-rep5 fatigue:
+    //    MUST count all 10 reps cleanly without stalling after rep 5!
     let repState: ElderlyHoldRepState = {
       phase: 'PHASE_1_HOLDING',
       holdElapsedSec: 0,
@@ -3825,51 +3895,52 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
       loweredFrameStreak: 0,
     };
     let planeLock = createRepPlaneTrajectoryLockState();
-    let nowMs = 10_000;
+    let nowMs = 1000;
 
     for (let rep = 1; rep <= 10; rep += 1) {
-      // Simulate a brief 2-frame wrong-plane glitch before rep 6 that recovers cleanly on sustained good form
+      // Simulate brief 2-frame fatigue wobble on rep 6 -> taint triggers, then clears cleanly on 40 deg seated lower!
       if (rep === 6) {
         planeLock = stepRepPlaneTrajectoryLock(planeLock, {
           expectedPlane: 'flexion',
-          rawRomDeg: 68,
+          rawRomDeg: 62,
           frameWrongPlane: true,
         }).nextState;
-        const tainted = stepRepPlaneTrajectoryLock(planeLock, {
+        const taintedRes = stepRepPlaneTrajectoryLock(planeLock, {
           expectedPlane: 'flexion',
-          rawRomDeg: 72,
+          rawRomDeg: 70,
           frameWrongPlane: true,
         });
-        expect(tainted.tainted).toBe(true);
-        planeLock = tainted.nextState;
+        expect(taintedRes.tainted).toBe(true);
+        planeLock = taintedRes.nextState;
 
-        // Sustained clean posture (18 frames ~0.6s) self-recovers without trapping the patient permanently red
-        for (let f = 0; f < 18; f += 1) {
-          planeLock = stepRepPlaneTrajectoryLock(planeLock, {
+        // Seated rest at 40 deg for 3 frames MUST clear taint cleanly (previously stuck forever at >32 deg!)
+        for (let f = 0; f < 3; f += 1) {
+          const cleared = stepRepPlaneTrajectoryLock(planeLock, {
             expectedPlane: 'flexion',
-            rawRomDeg: 112,
+            rawRomDeg: 40,
             frameWrongPlane: false,
-          }).nextState;
+            armWristLowered: true,
+          });
+          planeLock = cleared.nextState;
         }
         expect(planeLock.tainted).toBe(false);
       }
 
-      // Hold in target zone for 3.0s
-      let scored = false;
-      for (let tick = 0; tick < 35; tick += 1) {
+      // Hold at target ROM for full 3.0 seconds (30 ticks x 0.1s)
+      let scoredThisRep = false;
+      for (let t = 0; t < 35; t += 1) {
         nowMs += 100;
         const step = stepElderlyHoldAndRepStateMachine({
           state: repState,
-          activeRomDeg: 115,
-          leftArmRomDeg: 115,
-          rightArmRomDeg: 115,
-          exerciseCode: 'ELDERLY_SH_FLEX_BOTH',
-          exerciseSide: 'BOTH',
-          targetRomDeg: 120,
+          activeRomDeg: 112,
+          rightArmRomDeg: 112,
+          exerciseSide: 'RIGHT',
+          targetRomDeg: 115,
           targetHoldSec: 3.0,
           targetReps: 10,
           dtSec: 0.1,
           nowMs,
+          armWristLowered: false,
           sideViolation: 'NONE',
           wrongSideBannerTh: null,
           wrongPlaneRaised: planeLock.tainted,
@@ -3879,127 +3950,46 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
         });
         repState = step.nextState;
         if (step.justCompletedRep) {
-          scored = true;
+          scoredThisRep = true;
           break;
         }
       }
-      expect(scored, `Rep ${rep} should score after 3.0s hold`).toBe(true);
+      expect(scoredThisRep, `Rep ${rep}/10 must complete cleanly at 3.0s`).toBe(true);
       expect(repState.completedReps).toBe(rep);
 
       if (rep < 10) {
-        // Lower fatigued arm to 42 deg even while drifting slightly off-plane -> MUST still unlock Phase 2!
+        // Lower to seated resting angle (40 deg) for 3 frames -> MUST unlock for next rep!
         let unlocked = false;
         for (let f = 0; f < 5; f += 1) {
           nowMs += 33;
-          const step = stepElderlyHoldAndRepStateMachine({
+          const lowerStep = stepElderlyHoldAndRepStateMachine({
             state: repState,
-            activeRomDeg: 42,
-            leftArmRomDeg: 42,
-            rightArmRomDeg: 42,
-            exerciseCode: 'ELDERLY_SH_FLEX_BOTH',
-            exerciseSide: 'BOTH',
-            targetRomDeg: 120,
+            activeRomDeg: 40,
+            rightArmRomDeg: 40,
+            exerciseSide: 'RIGHT',
+            targetRomDeg: 115,
             targetHoldSec: 3.0,
             targetReps: 10,
             dtSec: 0.033,
             nowMs,
+            armWristLowered: false,
             sideViolation: 'NONE',
             wrongSideBannerTh: null,
-            wrongPlaneRaised: rep >= 5,
-            wrongPlaneBannerTh: rep >= 5 ? 'off-plane while lowering' : null,
+            wrongPlaneRaised: false,
+            wrongPlaneBannerTh: null,
             isCompensatedNow: false,
             postureBannerTh: null,
           });
-          repState = step.nextState;
-          if (step.unlockedToReady) {
+          repState = lowerStep.nextState;
+          if (lowerStep.unlockedToReady) {
             unlocked = true;
             break;
           }
         }
-        expect(unlocked, `Rep ${rep} must unlock cleanly for next rep`).toBe(true);
+        expect(unlocked, `Wait-Lower must unlock after rep ${rep} at 40 deg seated rest`).toBe(true);
       }
     }
     expect(repState.completedReps).toBe(10);
-  });
-
-  it('requires strictly >= 90 deg to start holding & counting 1 rep on 180-deg upper-limb exercises without auto-spamming', () => {
-    expect(MIN_REHAB_COUNT_ROM_DEG).toBe(90);
-    expect(resolveRehabCountMinRomDeg(180)).toBe(90);
-    expect(resolveRehabCountMinRomDeg(120)).toBe(90);
-    expect(resolveRehabCountMinRomDeg(90)).toBe(90);
-    expect(resolveRehabCountMinRomDeg(30, { isSmallRomExercise: true })).toBeCloseTo(24.6, 1);
-
-    let repState: ElderlyHoldRepState = {
-      phase: 'PHASE_1_HOLDING',
-      holdElapsedSec: 0,
-      completedReps: 0,
-      cooldownStartedAtMs: 0,
-      repCelebrateUntilMs: 0,
-      loweredFrameStreak: 0,
-    };
-    let nowMs = 20_000;
-
-    const runStep = (romDeg: number, dtSec = 0.1) => {
-      nowMs += Math.round(dtSec * 1000);
-      const res = stepElderlyHoldAndRepStateMachine({
-        state: repState,
-        activeRomDeg: romDeg,
-        leftArmRomDeg: 10,
-        rightArmRomDeg: romDeg,
-        exerciseCode: 'ELDERLY_SH_FLEX_R',
-        exerciseSide: 'RIGHT',
-        targetRomDeg: 180,
-        targetHoldSec: 3.0,
-        targetReps: 10,
-        dtSec,
-        nowMs,
-        sideViolation: 'NONE',
-        wrongSideBannerTh: null,
-        wrongPlaneRaised: false,
-        wrongPlaneBannerTh: null,
-        isCompensatedNow: false,
-        postureBannerTh: null,
-      });
-      repState = res.nextState;
-      return res;
-    };
-
-    // 1. 89 deg (< 90 deg) MUST NOT start hold timer or count!
-    for (let i = 0; i < 10; i += 1) {
-      const below = runStep(89, 0.1);
-      expect(below.justCompletedRep).toBe(false);
-    }
-    expect(repState.holdElapsedSec).toBe(0);
-    expect(repState.completedReps).toBe(0);
-
-    // 2. Reaching 90 deg (>= 90 deg) immediately starts holding and scores +1 after 3.0s!
-    let scoredAt90 = false;
-    for (let i = 0; i < 32; i += 1) {
-      const at90 = runStep(90, 0.1);
-      if (at90.justCompletedRep) {
-        scoredAt90 = true;
-        break;
-      }
-    }
-    expect(scoredAt90).toBe(true);
-    expect(repState.completedReps).toBe(1);
-    expect(repState.phase).toBe('PHASE_2_WAIT_LOWER_TO_SCORE');
-
-    // 3. Keeping arm at 95 deg MUST stay locked in Phase 2 (no auto-spam above 65 deg hysteresis floor)
-    for (let i = 0; i < 10; i += 1) {
-      const kept = runStep(95, 0.1);
-      expect(kept.unlockedToReady).toBeUndefined();
-      expect(kept.justCompletedRep).toBe(false);
-    }
-    expect(repState.completedReps).toBe(1);
-
-    // 4. Lowering arm to 55 deg (<= 65 deg) for 3 frames cleanly unlocks for rep #2!
-    runStep(55, 0.033);
-    runStep(55, 0.033);
-    const unlocked = runStep(55, 0.033);
-    expect(unlocked.unlockedToReady).toBe(true);
-    expect(repState.phase).toBe('PHASE_1_HOLDING');
-    expect(repState.holdElapsedSec).toBe(0);
   });
 });
 

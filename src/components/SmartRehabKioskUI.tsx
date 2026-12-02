@@ -33,7 +33,6 @@ import {
   RustRealtimePoseTracker,
   computeDtNormalizedLerpAlpha,
   computeJointAngle3D,
-  MIN_REHAB_COUNT_ROM_DEG,
   createRepPlaneTrajectoryLockState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
@@ -950,13 +949,10 @@ export function resolveUnifiedKioskCoachingBanner(params: {
           ? 'ยกแขนข้างขวาขึ้นถึงมุมเป้าหมาย'
           : 'เคลื่อนไหวตามท่าทางเป้าหมายอย่างต่อเนื่อง';
 
-  const minCountDeg =
-    params.targetRomDeg >= MIN_REHAB_COUNT_ROM_DEG ? MIN_REHAB_COUNT_ROM_DEG : Math.round(params.targetRomDeg * 0.82);
-
   return {
     tone: 'emerald',
     titleTh: movePrompt,
-    subtitleTh: `มุมปัจจุบัน ${Math.round(params.currentRomDeg)}° (เริ่มนับ ≥ ${minCountDeg}° • เป้า ${Math.round(params.targetRomDeg)}°) • ค้าง ${params.holdTargetSec.toFixed(1)} วินาที แล้วลดแขนลงเพื่อนับ +1 ครั้ง`,
+    subtitleTh: `มุมปัจจุบัน ${Math.round(params.currentRomDeg)}° / เป้าหมาย ${Math.round(params.targetRomDeg)}° • ค้าง ${params.holdTargetSec.toFixed(1)} วินาที แล้วลดแขนลงเพื่อนับ +1 ครั้ง`,
     badgeTh: `${Math.round(params.currentRomDeg)}° / ${Math.round(params.targetRomDeg)}°`,
   };
 }
@@ -3024,7 +3020,7 @@ export function SmartRehabKioskUI({
     framingHintTh: liveFramingHintTh,
     repSuccessToastTh,
     holdRemainingSec: rep_counter.hold_remaining_sec,
-    holdTargetSec: selectedExercise.hold_sec,
+    holdTargetSec: Math.max(3, selectedExercise.hold_sec || 3),
     currentRomDeg: telemetry_analysis.current_rom_deg,
     targetRomDeg: effectiveTargetRomDeg,
     validReps: rep_counter.valid_reps,
@@ -3378,6 +3374,7 @@ export function SmartRehabKioskUI({
     let lastDetectWallMs = 0;
     let wrongSideStreak = 0;
     let wrongPlaneStreak = 0;
+    let armSwapStickyFrames = 0;
     let repPlaneLock: RepPlaneTrajectoryLockState = createRepPlaneTrajectoryLockState();
     let swayStartedAtMs = 0;
     let dropStartedAtMs = 0;
@@ -3665,6 +3662,7 @@ export function SmartRehabKioskUI({
           occludedFrames = 0;
           wrongSideStreak = 0;
           wrongPlaneStreak = 0;
+          armSwapStickyFrames = 0;
           repPlaneLock = createRepPlaneTrajectoryLockState();
           swayStartedAtMs = 0;
           dropStartedAtMs = 0;
@@ -3865,10 +3863,61 @@ export function SmartRehabKioskUI({
               latestWrongSideBannerTh = null;
             } else if (demoPresetRef.current !== 'IMPOSTOR' || !stepACheckIdentity) {
               const detectedRaw = allLandmarks[0] ?? null;
-              const rawLandmarks = detectedRaw
-                ? (stabilizeArmIdentity(detectedRaw, prevStabilizedPose) as NormalizedLandmark[])
-                : null;
-              if (rawLandmarks) {
+              let rawLandmarks: NormalizedLandmark[] | null = null;
+              if (detectedRaw) {
+                const candidateStabilized = stabilizeArmIdentity(
+                  detectedRaw,
+                  prevStabilizedPose,
+                ) as NormalizedLandmark[];
+                const rawLSh = detectedRaw[POSE_INDEX.LEFT_SHOULDER];
+                const rawRSh = detectedRaw[POSE_INDEX.RIGHT_SHOULDER];
+                const rawLEl = detectedRaw[POSE_INDEX.LEFT_ELBOW];
+                const rawREl = detectedRaw[POSE_INDEX.RIGHT_ELBOW];
+                const rawLWr = detectedRaw[POSE_INDEX.LEFT_WRIST];
+                const rawRWr = detectedRaw[POSE_INDEX.RIGHT_WRIST];
+                const didSwap =
+                  Boolean(
+                    rawLEl &&
+                      candidateStabilized[POSE_INDEX.LEFT_ELBOW] &&
+                      Math.hypot(
+                        rawLEl.x - candidateStabilized[POSE_INDEX.LEFT_ELBOW].x,
+                        rawLEl.y - candidateStabilized[POSE_INDEX.LEFT_ELBOW].y,
+                      ) > 0.03,
+                  ) ||
+                  Boolean(
+                    rawLWr &&
+                      candidateStabilized[POSE_INDEX.LEFT_WRIST] &&
+                      Math.hypot(
+                        rawLWr.x - candidateStabilized[POSE_INDEX.LEFT_WRIST].x,
+                        rawLWr.y - candidateStabilized[POSE_INDEX.LEFT_WRIST].y,
+                      ) > 0.03,
+                  );
+                const rawAnatomicallyConsistent = Boolean(
+                  rawLSh &&
+                    rawRSh &&
+                    rawLEl &&
+                    rawREl &&
+                    (rawLSh.visibility ?? 0) >= 0.3 &&
+                    (rawRSh.visibility ?? 0) >= 0.3 &&
+                    Math.hypot(rawLEl.x - rawLSh.x, rawLEl.y - rawLSh.y) +
+                      Math.hypot(rawREl.x - rawRSh.x, rawREl.y - rawRSh.y) +
+                      0.04 <
+                      Math.hypot(rawLEl.x - rawRSh.x, rawLEl.y - rawRSh.y) +
+                        Math.hypot(rawREl.x - rawLSh.x, rawREl.y - rawLSh.y),
+                );
+                if (didSwap && rawAnatomicallyConsistent) {
+                  armSwapStickyFrames += 1;
+                } else {
+                  armSwapStickyFrames = 0;
+                }
+                // Auto-heal poisoned prevStabilizedPose if stabilizeArmIdentity stays fighting an
+                // anatomically valid MediaPipe skeleton for >= 6 consecutive frames (~200ms).
+                if (armSwapStickyFrames >= 6) {
+                  armSwapStickyFrames = 0;
+                  rawLandmarks = detectedRaw.map((lm) => ({ ...lm }));
+                } else {
+                  rawLandmarks = candidateStabilized;
+                }
                 prevStabilizedPose = rawLandmarks;
               }
               const upperBodyVisible = Boolean(
@@ -4300,8 +4349,8 @@ export function SmartRehabKioskUI({
                 const sideDebounceFrames =
                   activeExSideInFrame === 'BOTH' ||
                   measured.sideViolation === 'SINGLE_ARM_IN_BOTH_MODE'
-                    ? 8
-                    : 4;
+                    ? 12
+                    : 6;
                 const sideViolationConfirmed =
                   Boolean(measured.wrongSideRaised) && wrongSideStreak >= sideDebounceFrames;
                 latestSideViolation = sideViolationConfirmed
@@ -4311,24 +4360,26 @@ export function SmartRehabKioskUI({
                 latestWrongSideBannerTh = sideViolationConfirmed
                   ? measured.wrongSideBannerTh
                   : null;
-                const frameWristsLowered = evaluateActiveWristsLowered({
+                const frameArmWristLowered = evaluateActiveWristsLowered({
                   landmarks: measureLandmarks,
                   exerciseSide: activeExSideInFrame,
                   targetJoint: curEx.target_joint,
                   isSmallRomOrKnee:
                     curEx.target_joint.includes('knee') || curEx.target_joint === 'spine',
                 });
+                const inPostRepLowerGrace =
+                  repPhaseRef.current === 'PHASE_2_WAIT_LOWER_TO_SCORE' ||
+                  (cooldownStartedAtRef.current > 0 && now - cooldownStartedAtRef.current < 1200);
                 const planeLockRes = stepRepPlaneTrajectoryLock(repPlaneLock, {
                   expectedPlane: curExpectedPlane,
                   rawRomDeg: measured.rawPrimaryRomDeg ?? measured.romDeg,
-                  frameWrongPlane: Boolean(measured.wrongPlaneRaised),
-                  armWristLowered: frameWristsLowered,
-                  isWaitingLowerPhase: repPhaseRef.current === 'PHASE_2_WAIT_LOWER_TO_SCORE',
+                  frameWrongPlane: Boolean(measured.wrongPlaneRaised) && wrongPlaneStreak >= 3,
+                  armWristLowered: frameArmWristLowered,
+                  isWaitingLowerPhase: inPostRepLowerGrace,
                 });
                 repPlaneLock = planeLockRes.nextState;
                 latestWrongPlaneRaised =
-                  repPhaseRef.current !== 'PHASE_2_WAIT_LOWER_TO_SCORE' &&
-                  (wrongPlaneStreak >= 4 || planeLockRes.tainted);
+                  !inPostRepLowerGrace && (wrongPlaneStreak >= 5 || planeLockRes.tainted);
                 latestWrongPlaneBannerTh = planeLockRes.tainted
                   ? planeLockRes.bannerTh
                   : measured.wrongPlaneBannerTh;
@@ -4415,6 +4466,7 @@ export function SmartRehabKioskUI({
               } else if (lastValidPoseAt === 0 || now - lastValidPoseAt > 400) {
                 wrongSideStreak = 0;
                 wrongPlaneStreak = 0;
+                armSwapStickyFrames = 0;
                 repPlaneLock = createRepPlaneTrajectoryLockState();
                 swayStartedAtMs = 0;
                 dropStartedAtMs = 0;
@@ -4514,7 +4566,7 @@ export function SmartRehabKioskUI({
           const checkPlane = isFormRuleActive(activeRules, 'plane');
           const checkTrunk = isFormRuleActive(activeRules, 'trunk');
           const checkIdentity = isFormRuleActive(activeRules, 'identity');
-          const holdTargetSec = Math.max(0.5, curEx.hold_sec || 3.0);
+          const holdTargetSec = Math.max(3, curEx.hold_sec || 3);
           const { w: canvasW, h: canvasH } = canvasSizeRef.current;
           const multiPersonConfirmed =
             checkIdentity &&
@@ -4609,19 +4661,11 @@ export function SmartRehabKioskUI({
             }
 
             const effRawTiltDeg = checkTrunk ? latestRawTiltDeg : 0;
-            const isWaitLowerNow = repPhaseRef.current === 'PHASE_2_WAIT_LOWER_TO_SCORE';
-            const effSideViolation: ElderlySideViolationCode =
-              checkLimb && !(isWaitLowerNow && latestSideViolation === 'SINGLE_ARM_IN_BOTH_MODE')
-                ? latestSideViolation
-                : 'NONE';
-            const effWrongSideRaised =
-              checkLimb && !(isWaitLowerNow && latestSideViolation === 'SINGLE_ARM_IN_BOTH_MODE')
-                ? latestWrongSideRaised
-                : false;
-            const effWrongSideBannerTh = effWrongSideRaised ? latestWrongSideBannerTh : null;
-            // Never flash red wrong-plane lines or hard-zero 3s hold timer while patient is lowering arm after rep!
-            const effWrongPlaneRaised = checkPlane && !isWaitLowerNow ? latestWrongPlaneRaised : false;
-            const effWrongPlaneBannerTh = effWrongPlaneRaised ? latestWrongPlaneBannerTh : null;
+            const effSideViolation: ElderlySideViolationCode = checkLimb ? latestSideViolation : 'NONE';
+            const effWrongSideRaised = checkLimb ? latestWrongSideRaised : false;
+            const effWrongSideBannerTh = checkLimb ? latestWrongSideBannerTh : null;
+            const effWrongPlaneRaised = checkPlane ? latestWrongPlaneRaised : false;
+            const effWrongPlaneBannerTh = checkPlane ? latestWrongPlaneBannerTh : null;
             // Trunk lean (> 18 deg) & posture are strictly passive visual indicators; NEVER reduce, pause, or reset holdElapsedSec!
             const effPostureCompensated = false;
             const effPostureBannerTh =
@@ -4744,14 +4788,10 @@ export function SmartRehabKioskUI({
               const el = activeLms[side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW];
               const wr = activeLms[side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
               if (!sh || (sh.visibility ?? 0) < 0.3) return false;
-              const minClipCountDeg =
-                !isSmallRomEx && effectiveTargetRomRef.current >= MIN_REHAB_COUNT_ROM_DEG
-                  ? MIN_REHAB_COUNT_ROM_DEG
-                  : effectiveTargetRomRef.current * 0.82;
               const armElevated =
                 Boolean(el && (el.visibility ?? 0) >= 0.3 && el.y <= sh.y + 0.02) &&
-                ((targetRomDeg ?? 0) >= minClipCountDeg ||
-                  Boolean(el && el.y < sh.y - 0.06));
+                ((targetRomDeg ?? 0) >= effectiveTargetRomRef.current * 0.65 ||
+                  Boolean(el && el.y < sh.y - 0.04));
               const wristClippedTopOrSide =
                 !wr ||
                 wr.y <= 0.12 ||
@@ -4835,9 +4875,13 @@ export function SmartRehabKioskUI({
                     : undefined,
                 });
 
-            if (repStep.justCompletedRep) {
+            if (repStep.justCompletedRep || repStep.unlockedToReady) {
               repPlaneLock = createRepPlaneTrajectoryLockState();
-              if (latestRotationEval) {
+              wrongPlaneStreak = 0;
+              wrongSideStreak = 0;
+              latestWrongPlaneRaised = false;
+              latestWrongPlaneBannerTh = null;
+              if (repStep.justCompletedRep && latestRotationEval) {
                 rotationCycleTracker.notifyRepCompleted();
                 latestRotationEval = {
                   ...latestRotationEval,
@@ -5264,7 +5308,7 @@ export function SmartRehabKioskUI({
         ? 'ซ้าย (Left)'
         : 'ขวา (Right)';
   const activeRom = Math.max(0, telemetry_analysis.current_rom_deg);
-  const holdTargetSec = Math.max(0.5, selectedExercise.hold_sec || 3.0);
+  const holdTargetSec = Math.max(3, selectedExercise.hold_sec || 3);
   const liveHoldElapsed = isWaitLowerArmUi
     ? holdTargetSec
     : holdElapsedUiSec > 0
@@ -5946,14 +5990,6 @@ export function SmartRehabKioskUI({
             >
               {Math.round(activeRom)}° / {effectiveTargetRomDeg}°
             </div>
-            {effectiveTargetRomDeg >= MIN_REHAB_COUNT_ROM_DEG && (
-              <div
-                data-testid="kiosk-min-count-rom-badge"
-                className="rounded-xl bg-emerald-600/95 border border-emerald-300 text-white text-xs sm:text-sm font-black px-3 py-0.5 shadow-sm tabular-mono"
-              >
-                เริ่มนับ {MIN_REHAB_COUNT_ROM_DEG}° ขึ้นไป
-              </div>
-            )}
           </div>
 
           {/* Bottom Coaching Banner Inside Camera (Concise Giant Elderly Font) */}

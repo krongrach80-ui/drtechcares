@@ -537,7 +537,7 @@ export function buildAll15ClinicalExercisePrescriptions(
       instructionEn: ex.instruction.en,
       targetJoint: ex.detection.jointGroup,
       activityType: 'physio_exercise' as const,
-      holdSec: ex.detection.holdSec ?? 3,
+      holdSec: Math.max(3, ex.detection.holdSec ?? 3),
       sets: 1,
       reps: 10,
       status: 'ACTIVE' as const,
@@ -708,7 +708,7 @@ export function mapTodayExercisesToPrescriptions(
           target_joint,
         }),
       target_rom_deg,
-      hold_sec: item.holdSec || (found?.detection.holdSec ?? 3),
+      hold_sec: Math.max(3, item.holdSec || (found?.detection.holdSec ?? 3)),
       target_reps: item.reps || (found?.detection.defaultReps ?? 10),
       target_sets: item.sets || 1,
     };

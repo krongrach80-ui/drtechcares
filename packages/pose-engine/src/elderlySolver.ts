@@ -302,18 +302,31 @@ export class AutoBoneBaselineCalibrator {
     if (shouldersLevel) {
       this.baseline.shoulderWidth =
         this.baseline.shoulderWidth * (1 - alpha) + snap.shoulderWidth * alpha;
-      // Preserve true anatomical maximum while arm hangs calmly without foreshortening shrinkage
-      this.baseline.upperArmLen = Math.max(
-        this.baseline.shoulderWidth * 0.82,
-        armsNearRest
-          ? this.baseline.upperArmLen * (1 - alpha) + snap.upperArmLen * alpha
-          : this.baseline.upperArmLen,
+      // Clamp snap bone lengths to anatomically valid shoulder-width ratios so a single noisy
+      // frame after several reps can never ratchet upperArmLen/forearmLen upward permanently.
+      const safeSnapUpper = clamp(
+        snap.upperArmLen,
+        this.baseline.shoulderWidth * 0.68,
+        this.baseline.shoulderWidth * 1.35,
       );
-      this.baseline.forearmLen = Math.max(
-        this.baseline.shoulderWidth * 0.72,
+      const safeSnapFore = clamp(
+        snap.forearmLen,
+        this.baseline.shoulderWidth * 0.58,
+        this.baseline.shoulderWidth * 1.25,
+      );
+      this.baseline.upperArmLen = clamp(
         armsNearRest
-          ? this.baseline.forearmLen * (1 - alpha) + snap.forearmLen * alpha
+          ? this.baseline.upperArmLen * (1 - alpha) + safeSnapUpper * alpha
+          : this.baseline.upperArmLen,
+        this.baseline.shoulderWidth * 0.82,
+        this.baseline.shoulderWidth * 1.35,
+      );
+      this.baseline.forearmLen = clamp(
+        armsNearRest
+          ? this.baseline.forearmLen * (1 - alpha) + safeSnapFore * alpha
           : this.baseline.forearmLen,
+        this.baseline.shoulderWidth * 0.72,
+        this.baseline.shoulderWidth * 1.25,
       );
       if (this.baseline.sampleCount < 25 && armsNearRest) {
         this.baseline.restingShoulderDeltaY =
@@ -962,7 +975,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeSh.x, y: activeSh.y },
         targetNorm: { x: oppSh.x, y: oppSh.y },
         currentNorm: { x: activeWr.x, y: activeWr.y },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
         labelTh: 'แตะไหล่ตรงข้าม',
       };
     } else {
@@ -999,7 +1012,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeSh.x, y: activeSh.y },
         targetNorm: crownNorm,
         currentNorm: { x: activeWr.x, y: activeWr.y },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
         labelTh: 'ยกมือแตะศีรษะ',
       };
     } else {
@@ -1089,7 +1102,7 @@ export function solveElderlyClinicalJointBiomechanics(
       overlayHint = {
         pivotNorm: { x: midX, y: midY },
         targetNorm: { x: midX, y: midY - shoulderSpanX * 0.05 },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.85,
         labelTh: 'ประสานมือดันเหยียดศอกไปด้านหน้า',
       };
     }
@@ -1117,7 +1130,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeEl.x, y: activeEl.y },
         targetNorm: { x: activeSh.x, y: activeSh.y + shoulderSpanX * 0.12 },
         currentNorm: activeWr ? { x: activeWr.x, y: activeWr.y } : undefined,
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
         labelTh: exerciseSide === 'BOTH' ? 'พับศอกทั้ง 2 ข้าง' : 'พับศอกเข้าหาไหล่',
       };
     }
@@ -1420,7 +1433,7 @@ export function solveElderlyClinicalJointBiomechanics(
         overlayHint = {
           pivotNorm: { x: (lSh.x + rSh.x) / 2, y: nose.y },
           targetNorm: { x: clamp(nose.x + targetDx, 0.1, 0.9), y: nose.y },
-          inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
+          inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
           labelTh: `หันศีรษะ (${(rawPrimaryRomDeg ?? 0).toFixed(0)}°)`,
         };
       }
@@ -1494,7 +1507,7 @@ export function solveElderlyClinicalJointBiomechanics(
       overlayHint = {
         pivotNorm: { x: midX, y: midY },
         targetNorm: { x: midX, y: Math.max(0.06, midY - baseline.upperArmLen * 1.15) },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.85,
         labelTh: 'ประสานมือยกแขนเหนือศีรษะ',
       };
     }
@@ -1565,51 +1578,55 @@ export function solveElderlyClinicalJointBiomechanics(
         const wElForward = wSh && hasValidWEl && wEl ? (wSh.z ?? 0) - (wEl.z ?? 0) : 0;
         const wElUp = wSh && hasValidWEl && wEl ? wSh.y - wEl.y : 0;
 
-        if (expectedPlane === 'abduction' && sideEffElevDeg >= 40) {
+        if (expectedPlane === 'abduction' && sideEffElevDeg >= 50) {
           const outwardLatRatio = distal
             ? ((distal.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX)
             : (sideLatRatio ?? 0);
           const absLatRatio = sideLatRatio ?? Math.abs(outwardLatRatio);
           const notPureOverhead = !distal || distal.y >= sPt.y - shoulderSpanX * 0.45;
+          // Above ~125 deg overhead abduction, hands naturally converge inward near the head;
+          // never false-flag high overhead abduction as wrong forward flexion.
           const image2dForwardForAbduction =
-            (outwardLatRatio < 0.34 || absLatRatio < 0.34) &&
-            sideEffElevDeg <= 132 &&
+            (outwardLatRatio < 0.32 || absLatRatio < 0.32) &&
+            sideEffElevDeg <= 125 &&
             notPureOverhead;
           const worldForwardForAbduction =
             hasValidWEl &&
-            sideEffElevDeg <= 132 &&
-            wForward >= 0.19 &&
-            wForward > Math.max(0.08, wOutLat) * 1.45 &&
-            wForward > Math.max(0, wUp) * 0.65;
+            sideEffElevDeg <= 130 &&
+            wForward >= 0.22 &&
+            wForward > Math.max(0.06, wOutLat) * 1.35 &&
+            wForward > Math.max(0, wUp) * 0.60;
           if (image2dForwardForAbduction || worldForwardForAbduction) {
             return {
               wrong: true,
               bannerTh: 'ท่านี้ต้องกางแขนออกด้านข้างเท่านั้น (ห้ามยกแขนไปด้านหน้า)',
             };
           }
-        } else if (expectedPlane === 'flexion' && sideRomDeg >= 38) {
+        } else if (expectedPlane === 'flexion' && sideRomDeg >= 50) {
           const elOutLat = ePt ? ((ePt.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX) : 0;
           const wrOutLat = wPt ? ((wPt.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX) : 0;
           const dxMetric = distal ? Math.abs(distal.x - sPt.x) * aspectScale : 0;
           const dyAbs = distal ? Math.abs(distal.y - sPt.y) : 0;
           const dzAbs = distal ? Math.abs((distal.z ?? 0) - (sPt.z ?? 0)) * aspectScale : 0;
-          const forwardProxy = Math.max(dyAbs, dzAbs * 0.72);
+          const forwardProxy = Math.max(dyAbs, dzAbs * 0.65);
 
+          // Above ~132 deg overhead, flexion and abduction converge near vertical overhead;
+          // allow natural shoulder-width forward raises without false red-line lockouts.
           const image2dSidewaysForFlexion =
-            sideRomDeg <= 138 &&
-            ((wrOutLat >= 0.65 && elOutLat >= 0.40) ||
-              (elOutLat >= 0.52 && wrOutLat >= 0.56) ||
+            sideRomDeg <= 132 &&
+            ((wrOutLat >= 0.68 && elOutLat >= 0.42) ||
+              (elOutLat >= 0.50 && wrOutLat >= 0.60) ||
               elOutLat >= 0.60) &&
-            dxMetric > forwardProxy * 0.80;
+            dxMetric > forwardProxy * 0.78;
           const worldSidewaysForFlexion =
             hasValidWEl &&
-            sideRomDeg <= 138 &&
-            ((wOutLat >= 0.24 &&
-              wOutLat > Math.max(0.08, Math.abs(wForward)) * 1.15 &&
-              wOutLat > Math.max(0, wUp) * 0.65) ||
-              (wElOutLat >= 0.19 &&
-                wElOutLat > Math.max(0.07, Math.abs(wElForward)) * 1.20 &&
-                wElOutLat > Math.max(0, wElUp) * 0.70));
+            sideRomDeg <= 135 &&
+            ((wOutLat >= 0.28 &&
+              wOutLat > Math.max(0.06, Math.abs(wForward)) * 1.05 &&
+              wOutLat > Math.max(0, wUp) * 0.60) ||
+              (wElOutLat >= 0.20 &&
+                wElOutLat > Math.max(0.05, Math.abs(wElForward)) * 1.05 &&
+                wElOutLat > Math.max(0, wElUp) * 0.65));
           if (image2dSidewaysForFlexion || worldSidewaysForFlexion) {
             return {
               wrong: true,
@@ -1690,7 +1707,7 @@ export function solveElderlyClinicalJointBiomechanics(
           y: clamp(activeSh.y + targetOffsetY, 0.04, 0.94),
         },
         currentNorm: activeWr ? { x: activeWr.x, y: activeWr.y } : undefined,
-        inTargetZone: !wrongPlaneRaised && (rawPrimaryRomDeg ?? 0) >= resolveRehabCountMinRomDeg(targetRomGoal),
+        inTargetZone: !wrongPlaneRaised && (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
         labelTh:
           exerciseSide === 'BOTH'
             ? expectedPlane === 'abduction'
@@ -1749,16 +1766,28 @@ export function solveElderlyClinicalJointBiomechanics(
       const shP = landmarks[side === 'left' ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER];
       const wrP = landmarks[side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
       const elP = landmarks[side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW];
-      if (!shP || !wrP || !elP || (wrP.visibility ?? 0) < UPPER_MIN_VIS || (shP.visibility ?? 0) < UPPER_MIN_VIS) {
+      if (!shP || !wrP || !elP || (wrP.visibility ?? 0) < 0.25 || (shP.visibility ?? 0) < 0.25) {
         return false;
       }
-      // Only flag opposite side when resting arm tolerance (>60 deg) or wrist genuinely rises above shoulder height
-      return wrP.y < shP.y - 0.02 && wrP.y < elP.y - 0.025;
+      return wrP.y < shP.y - 0.03 && wrP.y < elP.y - 0.03;
+    };
+
+    const isOppositeWristLiftedAboveRest = (side: 'left' | 'right'): boolean => {
+      const shP = landmarks[side === 'left' ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER];
+      const wrP = landmarks[side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
+      if (!shP || !wrP || (wrP.visibility ?? 0) < 0.25 || (shP.visibility ?? 0) < 0.25) {
+        return false;
+      }
+      // Seated opposite hand resting on lap/desk sits well below chest height;
+      // only treat opposite arm as genuinely raised when wrist lifts into mid-torso/chest zone or higher.
+      return wrP.y < shP.y + effTorsoSpan * 0.48;
     };
 
     if (effectiveSideMode === 'LEFT') {
       const rRom = rightArmRom ?? 0;
-      const rightRaised = rRom > 60 || isOppositeWristRaisedAboveShoulder('right');
+      const rightRaised =
+        (rRom > 68 && isOppositeWristLiftedAboveRest('right')) ||
+        isOppositeWristRaisedAboveShoulder('right');
       if (rightRaised) {
         sideViolation = 'RIGHT_ARM_RAISED_IN_LEFT_MODE';
         sideViolationBannerTh =
@@ -1769,7 +1798,9 @@ export function solveElderlyClinicalJointBiomechanics(
       }
     } else if (effectiveSideMode === 'RIGHT') {
       const lRom = leftArmRom ?? 0;
-      const leftRaised = lRom > 60 || isOppositeWristRaisedAboveShoulder('left');
+      const leftRaised =
+        (lRom > 68 && isOppositeWristLiftedAboveRest('left')) ||
+        isOppositeWristRaisedAboveShoulder('left');
       if (leftRaised) {
         sideViolation = 'LEFT_ARM_RAISED_IN_RIGHT_MODE';
         sideViolationBannerTh =
@@ -1781,7 +1812,9 @@ export function solveElderlyClinicalJointBiomechanics(
     } else if (effectiveSideMode === 'BOTH' && !isDistalFineMotorMode) {
       const lVal = leftArmRom ?? 0;
       const rVal = rightArmRom ?? 0;
-      const oneArmRaisedOnly = (lVal >= 75 && rVal < 28) || (rVal >= 75 && lVal < 28);
+      // Allow natural elderly/fatigue asymmetry between left & right arms during bilateral lifts;
+      // flag SINGLE_ARM_IN_BOTH_MODE only when one arm is clearly high (>= 78 deg) while the other hangs at rest (< 28 deg).
+      const oneArmRaisedOnly = (lVal >= 78 && rVal < 28) || (rVal >= 78 && lVal < 28);
       if (oneArmRaisedOnly) {
         sideViolation = 'SINGLE_ARM_IN_BOTH_MODE';
         sideViolationBannerTh =
@@ -1950,9 +1983,9 @@ export function evaluateActiveWristsLowered(params: {
   const checkSide = (side: 'left' | 'right'): boolean => {
     const sh = side === 'left' ? lSh : rSh;
     const wrist = lms[side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
-    if (!wrist || (wrist.visibility ?? 0) < 0.45) return false;
+    if (!wrist || (wrist.visibility ?? 0) < 0.30) return false;
     const thresholdY = sh.y + 0.15 * shoulderWidth;
-    return wrist.y > thresholdY;
+    return wrist.y > thresholdY || wrist.y >= 0.88;
   };
   const side =
     params.exerciseSide ??
@@ -1978,28 +2011,6 @@ export function evaluateActiveWristsLowered(params: {
  *   the patient lowers arm(s) (`activeRom <= max(48, targetRom * 0.62)` or `wrist.y > sh.y + 0.15 * shW`)
  *   for 3 consecutive frames (or >= 1.2s for fine-motor wrist/finger exercises), then resets to `0.0s` for next rep!
  */
-export const MIN_REHAB_COUNT_ROM_DEG = 90;
-
-/**
- * Resolves the minimum ROM angle (in degrees) required to start the hold timer and count +1 rep.
- * For standard upper-limb / full-ROM rehab exercises (target >= 90°), counting begins strictly at
- * >= 90° (never forcing elderly patients to hit 148° on a 180° target, and never counting below 90°).
- * Small-ROM exercises (neck, wrist, forearm, shoulder rotation < 90°) scale proportionally at 82%.
- */
-export function resolveRehabCountMinRomDeg(
-  targetRomDeg: number,
-  opts?: { isKneeExercise?: boolean; isSmallRomExercise?: boolean },
-): number {
-  const safeTargetRom = Math.max(15, targetRomDeg || 110);
-  if (opts?.isKneeExercise) {
-    return Number((safeTargetRom + 12).toFixed(1));
-  }
-  if (!opts?.isSmallRomExercise && safeTargetRom >= MIN_REHAB_COUNT_ROM_DEG) {
-    return MIN_REHAB_COUNT_ROM_DEG;
-  }
-  return Number((safeTargetRom * 0.82).toFixed(1));
-}
-
 export function stepElderlyHoldAndRepStateMachine(
   input: ElderlyHoldRepStepInput,
 ): ElderlyHoldRepStepResult {
@@ -2059,8 +2070,21 @@ export function stepElderlyHoldAndRepStateMachine(
     };
   }
 
-  // 2. Wrong Movement Plane Violation -> Pause / slow-decay timer during Phase 1, NEVER trap Phase 2 lowering!
-  if (input.wrongPlaneRaised && !isPhase2WaitLower) {
+  // 2. Wrong Movement Plane Violation -> Pause / slow-decay timer cleanly, preserve Wait-Lower lock
+  if (input.wrongPlaneRaised) {
+    if (isPhase2WaitLower) {
+      next.holdElapsedSec = safeTargetHold;
+      next.loweredFrameStreak = 0;
+      return {
+        nextState: next,
+        holdProgressPct: 100,
+        holdRemainingSec: 0,
+        justCompletedRep: false,
+        holdCompleteWaitLower: true,
+        bannerTh: input.wrongPlaneBannerTh,
+        statusKind: 'WRONG_PLANE',
+      };
+    }
     next.holdElapsedSec = Math.max(0, next.holdElapsedSec - dt * 0.15);
     next.loweredFrameStreak = 0;
     next.phase = 'PHASE_1_HOLDING';
@@ -2077,14 +2101,7 @@ export function stepElderlyHoldAndRepStateMachine(
   }
 
   const isKneeFlex = Boolean(input.isKneeExercise && safeTargetRom < 140);
-  const holdEntryRomDeg = resolveRehabCountMinRomDeg(safeTargetRom, {
-    isKneeExercise: isKneeFlex,
-    isSmallRomExercise: input.isSmallRomExercise,
-  });
-  const baseLowerThreshold = Math.min(Math.max(36, safeTargetRom * 0.56), safeTargetRom * 0.68);
-  const loweredRomThreshold = isKneeFlex
-    ? baseLowerThreshold
-    : Math.min(baseLowerThreshold, Math.max(28, holdEntryRomDeg - 25));
+  const loweredRomThreshold = Math.min(Math.max(42, safeTargetRom * 0.52), safeTargetRom * 0.68);
   const rotationGate = input.rotationGate;
   const requiresRealRotation = Boolean(rotationGate?.required);
   const exCodeUpper = String(input.exerciseCode ?? '').toUpperCase();
@@ -2190,12 +2207,12 @@ export function stepElderlyHoldAndRepStateMachine(
     };
   }
 
-  // 4. PHASE_1_HOLDING -> Minimum Counting ROM Gate (>= 90 deg for full-ROM rehab, 82% for small-ROM) + Real Rotation
+  // 4. PHASE_1_HOLDING -> Exact Anatomical Angle Gate (>= 82% of target ROM) + Real Rotation Verification
   const romReachedExactTarget =
     Boolean(input.handsOutOfFrameRaised) ||
     (rom !== null &&
       Number.isFinite(rom) &&
-      (isKneeFlex ? rom <= holdEntryRomDeg : rom >= holdEntryRomDeg));
+      (isKneeFlex ? rom <= safeTargetRom + 12 : rom >= safeTargetRom * 0.82));
   const inTargetHoldZone = requiresRealRotation
     ? Boolean(rotationGate?.rotationVerified) && romReachedExactTarget
     : romReachedExactTarget;
@@ -2259,17 +2276,17 @@ export function stepElderlyHoldAndRepStateMachine(
   };
 }
 
-export const REP_PLANE_TAINT_MIN_ELEV_DEG = 42;
+export const REP_PLANE_TAINT_MIN_ELEV_DEG = 46;
 export const REP_PLANE_TAINT_CONFIRM_FRAMES = 2;
-export const REP_PLANE_RESET_MAX_ROM_DEG = 45;
+export const REP_PLANE_RESET_MAX_ROM_DEG = 46;
 export const REP_PLANE_RESET_CONFIRM_FRAMES = 3;
-export const REP_PLANE_CLEAN_SELF_RECOVER_FRAMES = 18;
+export const REP_PLANE_SELF_HEAL_GOOD_FRAMES = 36;
 
 export interface RepPlaneTrajectoryLockState {
   tainted: boolean;
   wrongPlaneElevatedStreak: number;
   resetLowerStreak: number;
-  cleanRecoverStreak?: number;
+  goodPlaneHealStreak?: number;
   violatedPlane: 'flexion' | 'abduction' | null;
 }
 
@@ -2293,7 +2310,7 @@ export function createRepPlaneTrajectoryLockState(): RepPlaneTrajectoryLockState
     tainted: false,
     wrongPlaneElevatedStreak: 0,
     resetLowerStreak: 0,
-    cleanRecoverStreak: 0,
+    goodPlaneHealStreak: 0,
     violatedPlane: null,
   };
 }
@@ -2314,8 +2331,9 @@ export function formatTrajectoryPlaneResetBannerTh(
  * Stateful Per-Rep Movement Plane Trajectory Lock:
  * Prevents side-to-front (or front-to-side) cheating sweeps where a user starts lifting along the
  * wrong plane and then swings horizontally into the target zone at the top. Once wrong-plane is
- * sustained for 2 frames while elevated (>= 34 deg), the entire rep attempt is tainted and blocked
- * until the arm is cleanly lowered below 32 deg for 3 consecutive frames.
+ * sustained for 2 frames while actively elevated (>= 46 deg), the rep attempt is tainted until
+ * the arm is lowered below 46 deg (or wrist clearly lowered) for 3 consecutive frames, with a
+ * 36-frame (~1.2s) valid-plane self-healing guard so seated users can never stay permanently red-locked.
  */
 export function stepRepPlaneTrajectoryLock(
   prev: RepPlaneTrajectoryLockState,
@@ -2346,7 +2364,7 @@ export function stepRepPlaneTrajectoryLock(
       const next: RepPlaneTrajectoryLockState = {
         ...prev,
         resetLowerStreak: nextResetStreak,
-        cleanRecoverStreak: (prev.cleanRecoverStreak ?? 0) + 1,
+        goodPlaneHealStreak: (prev.goodPlaneHealStreak ?? 0) + 1,
       };
       return {
         nextState: next,
@@ -2355,10 +2373,10 @@ export function stepRepPlaneTrajectoryLock(
       };
     }
 
-    // Self-recovery safeguard: if the patient sustains genuinely clean correct-plane form for
-    // REP_PLANE_CLEAN_SELF_RECOVER_FRAMES (~0.6s), never deadlock the skeleton red permanently!
-    const nextCleanRecover = !input.frameWrongPlane ? (prev.cleanRecoverStreak ?? 0) + 1 : 0;
-    if (nextCleanRecover >= REP_PLANE_CLEAN_SELF_RECOVER_FRAMES) {
+    // Anti-deadlock self-heal: if user sustains a cleanly valid movement plane for >= 36 frames
+    // (~1.2s of real frames, well past brief cheat-sweeps), auto-clear taint so counting never freezes permanently.
+    const nextHealStreak = input.frameWrongPlane ? 0 : (prev.goodPlaneHealStreak ?? 0) + 1;
+    if (nextHealStreak >= REP_PLANE_SELF_HEAL_GOOD_FRAMES) {
       const clean = createRepPlaneTrajectoryLockState();
       return { nextState: clean, tainted: false, bannerTh: null };
     }
@@ -2366,7 +2384,7 @@ export function stepRepPlaneTrajectoryLock(
     const next: RepPlaneTrajectoryLockState = {
       ...prev,
       resetLowerStreak: 0,
-      cleanRecoverStreak: nextCleanRecover,
+      goodPlaneHealStreak: nextHealStreak,
       violatedPlane: prev.violatedPlane ?? input.expectedPlane,
     };
     return {
@@ -2383,6 +2401,7 @@ export function stepRepPlaneTrajectoryLock(
         tainted: true,
         wrongPlaneElevatedStreak: nextWrongStreak,
         resetLowerStreak: 0,
+        goodPlaneHealStreak: 0,
         violatedPlane: input.expectedPlane,
       };
       return {
@@ -2396,6 +2415,7 @@ export function stepRepPlaneTrajectoryLock(
         tainted: false,
         wrongPlaneElevatedStreak: nextWrongStreak,
         resetLowerStreak: 0,
+        goodPlaneHealStreak: 0,
         violatedPlane: null,
       },
       tainted: false,
