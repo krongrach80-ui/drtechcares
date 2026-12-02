@@ -90,7 +90,7 @@ export function ClinicalAiTelemetryHud({
     <aside
       data-testid="clinical-ai-pro-telemetry-hud"
       aria-label="แผงวิเคราะห์ชีวกลศาสตร์ AI เชิงลึก"
-      className="pointer-events-auto absolute top-14 left-3 z-25 w-72 sm:w-80 rounded-2xl border border-cyan-400/50 bg-slate-950/86 text-slate-100 p-3 shadow-2xl backdrop-blur-md space-y-2.5 animate-popup-spring"
+      className="pointer-events-auto absolute top-14 left-3 z-25 w-72 sm:w-80 rounded-2xl border border-cyan-400/50 bg-slate-950/94 text-slate-100 p-3 shadow-2xl space-y-2.5 animate-popup-spring"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-slate-700/80 pb-2">

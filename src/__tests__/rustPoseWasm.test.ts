@@ -6,7 +6,6 @@ import {
   ELDERLY_EXERCISE_15_IDS,
   RustClinicalMotionTracker,
   RustFallSafetyGuard,
-  RustPerformanceGovernor,
   RustPoseKalmanPredictor,
   RustRealtimePoseTracker,
   evaluateCompensations,
@@ -16,9 +15,6 @@ import {
   stabilizeArmIdentity,
   wasmAnalyzeArmBiomechanics3D,
   wasmAnalyzeHand21,
-  wasmComputeStandbyWaveMesh,
-  wasmEvaluateStandbyTwoHands,
-  wasmProjectSkeletonScreen,
   wasmSelectLockedSubject,
   wasmSolveElderlyExercise15,
   wasmStabilizeArmIdentity,
@@ -296,43 +292,6 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     } finally {
       tracker.dispose();
     }
-  });
-
-  it('runs v7.0 Rust Adaptive Perf Governor, Standby Wave Mesh, Skeleton Screen Projector & 2-Hand Detector', () => {
-    const gov = new RustPerformanceGovernor();
-    try {
-      const lowSpec = gov.step(46, 14, { cores: 2, memoryGb: 4 });
-      expect(lowSpec.acceleratedByRustWasm).toBe(true);
-      expect(lowSpec.tier).toBe('ECO_SAVER');
-      expect(lowSpec.aiStride).toBe(2);
-      expect(lowSpec.recommendedDpr).toBe(1);
-      expect(lowSpec.ecoBlurOff).toBe(true);
-
-      const ultra = gov.setModePreference('ultra');
-      expect(ultra.tier).toBe('ULTRA');
-      expect(ultra.aiStride).toBe(1);
-    } finally {
-      gov.dispose();
-    }
-
-    const waveBuf = new Float32Array((12 + 6) * 48);
-    const mesh = wasmComputeStandbyWaveMesh(1.5, 420, 220, 48, 12, 6, waveBuf);
-    expect(mesh).not.toBeNull();
-    expect(mesh!.length).toBe(18 * 48);
-    expect(Number.isFinite(mesh![0])).toBe(true);
-
-    const pose = buildPose33ArmOverhead();
-    const proj = wasmProjectSkeletonScreen(pose, 640, 480, 640, 480, true);
-    expect(proj).not.toBeNull();
-    expect(proj!.length).toBe(33 * 3);
-    expect(proj![12 * 3]).toBeCloseTo(256, 1);
-
-    const bothUp = buildPose33ArmOverhead();
-    bothUp[15] = { ...bothUp[15], y: 0.12 };
-    const hands = wasmEvaluateStandbyTwoHands(bothUp, false, false)!;
-    expect(hands.leftRaised).toBe(true);
-    expect(hands.rightRaised).toBe(true);
-    expect(hands.bothRaised).toBe(true);
   });
 });
 

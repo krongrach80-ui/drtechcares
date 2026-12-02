@@ -119,46 +119,42 @@ interface DrTechPoseWasmExports {
     nowMs: number,
   ): number;
   realtime_pose_free?(handle: number): void;
-  perf_governor_create?(): number;
-  perf_governor_reset?(handle: number): void;
-  perf_governor_step_wasm?(
-    handle: number,
-    inferMs: number,
-    renderMs: number,
-    hardwareCores: number,
-    deviceMemoryGb: number,
-    forcedMode: number,
+  process_rehab_frame_unified_wasm?(
+    trackerHandle: number,
+    fallHandle: number,
+    rawPosePtr: number,
+    prevPosePtr: number,
+    poseLandmarkCount: number,
+    handPtr: number,
+    handF32Len: number,
+    exerciseId: number,
+    sideCode: number,
+    tsMs: number,
+    leadMs: number,
+    outFilteredPosePtr: number,
+    outMetricsPtr: number,
+  ): number;
+  evaluate_minigame_hand_choice_wasm?(
+    leftPtr: number,
+    leftLen: number,
+    rightPtr: number,
+    rightLen: number,
+    thresholdY: number,
+    holdTargetSec: number,
+    dtSec: number,
+    statePtr: number,
     outPtr: number,
   ): void;
-  perf_governor_free?(handle: number): void;
-  compute_standby_wave_mesh_wasm?(
-    timeSec: number,
-    bandCenterY: number,
-    bandHeight: number,
-    cols: number,
-    primaryCount: number,
-    secondaryCount: number,
-    outYPtr: number,
-    outCap: number,
-  ): number;
-  project_skeleton_33_screen_wasm?(
-    posePtr: number,
-    poseF32Len: number,
-    canvasW: number,
-    canvasH: number,
+  project_landmarks_cover_2d_wasm?(
+    landmarksPtr: number,
+    count: number,
     videoW: number,
     videoH: number,
-    mirrorX: number,
-    outXyvPtr: number,
-    outCap: number,
-  ): number;
-  evaluate_standby_two_hands_wasm?(
-    posePtr: number,
-    poseF32Len: number,
-    prevLeft: number,
-    prevRight: number,
+    canvasW: number,
+    canvasH: number,
+    mirrored: number,
     outPtr: number,
-  ): void;
+  ): number;
 }
 
 export interface RustArmBiomechanicsReport {
@@ -219,7 +215,6 @@ export const ELDERLY_EXERCISE_15_IDS: Readonly<Record<string, number>> = {
 };
 
 const MAX_POSE_LANDMARKS = 64;
-const WAVE_MESH_SCRATCH_CAP = 2560;
 
 interface PoseWasmRuntime {
   exports: DrTechPoseWasmExports;
@@ -228,9 +223,10 @@ interface PoseWasmRuntime {
   prevPtr: number;
   outLmPtr: number;
   handPtr: number;
+  handRightPtr: number;
+  minigameStatePtr: number;
+  cover2dOutPtr: number;
   metricsPtr: number;
-  waveMeshPtr: number;
-  screenProjPtr: number;
 }
 
 let poseRuntime: PoseWasmRuntime | null = null;
@@ -248,9 +244,10 @@ function bindPoseInstance(instance: WebAssembly.Instance): boolean {
     prevPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 4),
     outLmPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 4),
     handPtr: exports.alloc_f32(21 * 3),
-    metricsPtr: exports.alloc_f32(16),
-    waveMeshPtr: exports.alloc_f32(WAVE_MESH_SCRATCH_CAP),
-    screenProjPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 3),
+    handRightPtr: exports.alloc_f32(21 * 3),
+    minigameStatePtr: exports.alloc_f32(2),
+    cover2dOutPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 3),
+    metricsPtr: exports.alloc_f32(32),
   };
   return true;
 }
@@ -265,6 +262,14 @@ export async function initRustPoseWasm(
       try {
         const resp = await fetch(wasmUrl);
         if (!resp.ok) return false;
+        if (typeof WebAssembly.instantiateStreaming === 'function') {
+          try {
+            const { instance } = await WebAssembly.instantiateStreaming(resp.clone(), {});
+            if (bindPoseInstance(instance)) return true;
+          } catch {
+            // Fallback to ArrayBuffer instantiation
+          }
+        }
         const ab = await resp.arrayBuffer();
         const { instance } = await WebAssembly.instantiate(ab, {});
         return bindPoseInstance(instance);
@@ -1237,296 +1242,247 @@ export class RustRealtimePoseTracker {
   }
 }
 
-// ============================================================================
-// v7.0 Rust SIMD128 Adaptive Performance Governor, Wave Mesh, Screen Projector & 2-Hand Detector
-// ============================================================================
-
-export type RustPerformanceTier = 'ULTRA' | 'BALANCED' | 'ECO_SAVER';
-export type RustPerformanceModePref = 'auto' | 'eco' | 'ultra';
-
-export interface RustPerformanceSnapshot {
-  tier: RustPerformanceTier;
-  tierCode: 0 | 1 | 2;
-  aiStride: number;
-  recommendedDpr: number;
-  standbyPollMs: number;
-  poseInputWidth: number;
-  smoothFps: number;
-  cpuLoadPct: number;
-  ecoBlurOff: boolean;
-  acceleratedByRustWasm: boolean;
+export interface RustUnifiedRehabFrameResult {
+  filteredLandmarks: PoseLandmark[];
+  exerciseMetricDeg: number;
+  exerciseSecondaryDeg: number;
+  exerciseLeftDeg: number;
+  exerciseRightDeg: number;
+  isArm180Exercise: boolean;
+  formValid: boolean;
+  armBiomechanics: RustArmBiomechanicsReport;
+  hand21: RustHand21Report | null;
+  fallDetected: boolean;
+  severeVerticalDrop: boolean;
+  armSwapMask: number;
 }
 
-const PERF_MODE_STORAGE_KEY = 'drtechcares.rust.perf_mode.v1';
+/**
+ * Single-Call Unified Rust SIMD128 60-120FPS Rehab Frame Pipeline (`drtech-pose-wasm` v7.0).
+ * Runs Arm Anti-Swap + 15-Exercise Solver + 3D Biomechanics + 21-pt Hand in ONE zero-copy WASM call.
+ */
+export function wasmProcessRehabFrameUnified(params: {
+  landmarks: readonly PoseLandmark[];
+  previousLandmarks?: readonly PoseLandmark[] | null;
+  handLandmarks21?: readonly PoseLandmark[] | null;
+  exerciseCodeOrId: string | number;
+  side: BodySide;
+  timestampMs: number;
+  leadMs?: number;
+}): RustUnifiedRehabFrameResult | null {
+  const rt = poseRuntime;
+  const fn = rt?.exports.process_rehab_frame_unified_wasm;
+  const count = Math.min(params.landmarks.length, MAX_POSE_LANDMARKS);
+  if (!rt || typeof fn !== 'function' || count < 25) return null;
 
-export function readStoredPerfModePref(): RustPerformanceModePref {
-  if (typeof window === 'undefined') return 'auto';
-  try {
-    const raw = window.localStorage.getItem(PERF_MODE_STORAGE_KEY);
-    if (raw === 'eco' || raw === 'ultra' || raw === 'auto') return raw;
-  } catch {
-    // Ignore storage restriction
-  }
-  return 'auto';
-}
-
-export function writeStoredPerfModePref(pref: RustPerformanceModePref): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(PERF_MODE_STORAGE_KEY, pref);
-  } catch {
-    // Ignore storage restriction
-  }
-  applyPerfModeToDocument(pref);
-}
-
-export function detectHardwareSpecs(): { cores: number; memoryGb: number } {
-  if (typeof navigator === 'undefined') return { cores: 4, memoryGb: 8 };
-  const cores = Number(navigator.hardwareConcurrency || 4);
-  const navWithMem = navigator as Navigator & { deviceMemory?: number };
-  const memoryGb = Number(navWithMem.deviceMemory || 8);
-  return {
-    cores: Number.isFinite(cores) && cores > 0 ? cores : 4,
-    memoryGb: Number.isFinite(memoryGb) && memoryGb > 0 ? memoryGb : 8,
-  };
-}
-
-export function applyPerfModeToDocument(
-  prefOrTier: RustPerformanceModePref | RustPerformanceTier,
-): void {
-  if (typeof document === 'undefined' || !document.documentElement) return;
-  if (prefOrTier === 'eco' || prefOrTier === 'ECO_SAVER') {
-    document.documentElement.dataset.perfMode = 'eco';
-  } else if (prefOrTier === 'ultra' || prefOrTier === 'ULTRA') {
-    document.documentElement.dataset.perfMode = 'ultra';
+  let exerciseId = 0;
+  if (typeof params.exerciseCodeOrId === 'number') {
+    exerciseId = params.exerciseCodeOrId;
   } else {
-    const { cores, memoryGb } = detectHardwareSpecs();
-    document.documentElement.dataset.perfMode =
-      cores <= 4 || memoryGb <= 4 ? 'eco' : 'balanced';
+    const clean = params.exerciseCodeOrId
+      .toUpperCase()
+      .replace(/_(LEFT|RIGHT|BOTH)$/, '');
+    exerciseId = ELDERLY_EXERCISE_15_IDS[clean] ?? 0;
   }
-}
+  const sideCode = params.side === 'left' ? 0 : params.side === 'right' ? 1 : 2;
 
-function tierFromCode(code: number): { tier: RustPerformanceTier; tierCode: 0 | 1 | 2 } {
-  if (code <= 0) return { tier: 'ULTRA', tierCode: 0 };
-  if (code === 1) return { tier: 'BALANCED', tierCode: 1 };
-  return { tier: 'ECO_SAVER', tierCode: 2 };
-}
-
-export class RustPerformanceGovernor {
-  private handle = 0;
-  private fbTier: 0 | 1 | 2 = 1;
-  private fbEmaInfer = 18;
-  private fbEmaRender = 6;
-  private fbSamples = 0;
-  private modePref: RustPerformanceModePref = readStoredPerfModePref();
-  private lastSnapshot: RustPerformanceSnapshot;
-
-  constructor() {
-    const { cores, memoryGb } = detectHardwareSpecs();
-    const initialTierCode: 0 | 1 | 2 =
-      this.modePref === 'eco'
-        ? 2
-        : this.modePref === 'ultra'
-          ? 0
-          : cores <= 2 || memoryGb <= 4
-            ? 2
-            : cores <= 4 || memoryGb <= 6
-              ? 1
-              : 0;
-    this.fbTier = initialTierCode;
-    this.lastSnapshot = this.buildFallbackSnapshot(initialTierCode, 18, 6);
+  const inView = new Float32Array(rt.exports.memory.buffer, rt.inPtr, count * 4);
+  for (let i = 0; i < count; i += 1) {
+    const lm = params.landmarks[i];
+    const b = i * 4;
+    inView[b] = lm.x;
+    inView[b + 1] = lm.y;
+    inView[b + 2] = lm.z ?? 0;
+    inView[b + 3] = lm.visibility ?? 1;
   }
 
-  getModePreference(): RustPerformanceModePref {
-    return this.modePref;
-  }
-
-  setModePreference(pref: RustPerformanceModePref): RustPerformanceSnapshot {
-    this.modePref = pref;
-    writeStoredPerfModePref(pref);
-    return this.step(this.fbEmaInfer, this.fbEmaRender);
-  }
-
-  getSnapshot(): RustPerformanceSnapshot {
-    return this.lastSnapshot;
-  }
-
-  reset(): void {
-    this.fbSamples = 0;
-    if (poseRuntime && this.handle !== 0) {
-      poseRuntime.exports.perf_governor_reset?.(this.handle);
+  let prevPtr = 0;
+  if (params.previousLandmarks && params.previousLandmarks.length >= count) {
+    const prevView = new Float32Array(rt.exports.memory.buffer, rt.prevPtr, count * 4);
+    for (let i = 0; i < count; i += 1) {
+      const lm = params.previousLandmarks[i];
+      const b = i * 4;
+      prevView[b] = lm.x;
+      prevView[b + 1] = lm.y;
+      prevView[b + 2] = lm.z ?? 0;
+      prevView[b + 3] = lm.visibility ?? 1;
     }
+    prevPtr = rt.prevPtr;
   }
 
-  dispose(): void {
-    if (poseRuntime && this.handle !== 0) {
-      poseRuntime.exports.perf_governor_free?.(this.handle);
-      this.handle = 0;
+  let handPtr = 0;
+  let handLen = 0;
+  if (params.handLandmarks21 && params.handLandmarks21.length >= 21) {
+    const hView = new Float32Array(rt.exports.memory.buffer, rt.handPtr, 21 * 3);
+    for (let i = 0; i < 21; i += 1) {
+      const h = params.handLandmarks21[i];
+      hView[i * 3] = h.x;
+      hView[i * 3 + 1] = h.y;
+      hView[i * 3 + 2] = h.z ?? 0;
     }
+    handPtr = rt.handPtr;
+    handLen = 21 * 3;
   }
 
-  private buildFallbackSnapshot(
-    tierCode: 0 | 1 | 2,
-    inferMs: number,
-    renderMs: number,
-  ): RustPerformanceSnapshot {
-    const { tier } = tierFromCode(tierCode);
-    const aiStride = tierCode === 2 ? 2 : 1;
-    const recommendedDpr = tierCode === 0 ? 1.5 : tierCode === 1 ? 1.25 : 1.0;
-    const standbyPollMs = tierCode === 0 ? 95 : tierCode === 1 ? 130 : 190;
-    const poseInputWidth = tierCode === 0 ? 480 : tierCode === 1 ? 384 : 320;
-    const effBudget = Math.max(16.6, renderMs + inferMs / aiStride);
-    return {
-      tier,
-      tierCode,
-      aiStride,
-      recommendedDpr,
-      standbyPollMs,
-      poseInputWidth,
-      smoothFps: Math.max(10, Math.min(60, 1000 / effBudget)),
-      cpuLoadPct: Math.max(5, Math.min(100, ((inferMs + renderMs) / 48) * 100)),
-      ecoBlurOff: tierCode === 2,
-      acceleratedByRustWasm: false,
+  const ok = fn(
+    0,
+    0,
+    rt.inPtr,
+    prevPtr,
+    count,
+    handPtr,
+    handLen,
+    exerciseId,
+    sideCode,
+    params.timestampMs,
+    params.leadMs ?? 18,
+    rt.outLmPtr,
+    rt.metricsPtr,
+  );
+  if (ok === 0) return null;
+
+  const outLm = new Float32Array(rt.exports.memory.buffer, rt.outLmPtr, count * 4);
+  const filteredLandmarks: PoseLandmark[] = new Array(count);
+  for (let i = 0; i < count; i += 1) {
+    const b = i * 4;
+    filteredLandmarks[i] = {
+      x: outLm[b],
+      y: outLm[b + 1],
+      z: outLm[b + 2],
+      visibility: outLm[b + 3],
     };
   }
 
-  step(
-    inferMs: number,
-    renderMs: number,
-    specsOverride?: { cores?: number; memoryGb?: number },
-  ): RustPerformanceSnapshot {
-    const detected = detectHardwareSpecs();
-    const cores = specsOverride?.cores ?? detected.cores;
-    const memoryGb = specsOverride?.memoryGb ?? detected.memoryGb;
-    const forcedCode = this.modePref === 'ultra' ? 0 : this.modePref === 'eco' ? 2 : -1;
-
-    const rt = poseRuntime;
-    const createFn = rt?.exports.perf_governor_create;
-    const stepFn = rt?.exports.perf_governor_step_wasm;
-    if (rt && typeof createFn === 'function' && typeof stepFn === 'function') {
-      if (this.handle === 0) {
-        this.handle = createFn();
-      }
-      if (this.handle !== 0) {
-        stepFn(this.handle, inferMs, renderMs, cores, memoryGb, forcedCode, rt.metricsPtr);
-        const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 8);
-        const { tier, tierCode } = tierFromCode(Math.round(out[0]));
-        const snap: RustPerformanceSnapshot = {
-          tier,
-          tierCode,
-          aiStride: Math.max(1, Math.round(out[1])),
-          recommendedDpr: Number(out[2].toFixed(2)),
-          standbyPollMs: Math.round(out[3]),
-          poseInputWidth: Math.round(out[4]),
-          smoothFps: Number(out[5].toFixed(1)),
-          cpuLoadPct: Number(out[6].toFixed(1)),
-          ecoBlurOff: out[7] >= 0.5,
-          acceleratedByRustWasm: true,
-        };
-        this.fbEmaInfer = inferMs;
-        this.fbEmaRender = renderMs;
-        this.fbTier = tierCode;
-        this.lastSnapshot = snap;
-        applyPerfModeToDocument(this.modePref === 'auto' ? tier : this.modePref);
-        return snap;
-      }
-    }
-
-    if (this.fbSamples === 0) {
-      this.fbEmaInfer = inferMs;
-      this.fbEmaRender = renderMs;
-      this.fbTier =
-        forcedCode >= 0
-          ? (forcedCode as 0 | 1 | 2)
-          : cores <= 2 || memoryGb <= 4
-            ? 2
-            : cores <= 4 || memoryGb <= 6
-              ? 1
-              : 0;
-    } else {
-      this.fbEmaInfer = this.fbEmaInfer * 0.84 + inferMs * 0.16;
-      this.fbEmaRender = this.fbEmaRender * 0.84 + renderMs * 0.16;
-      if (forcedCode >= 0) {
-        this.fbTier = forcedCode as 0 | 1 | 2;
-      } else if (this.fbEmaInfer + this.fbEmaRender > 42 && this.fbTier < 2) {
-        this.fbTier = (this.fbTier + 1) as 0 | 1 | 2;
-      }
-    }
-    this.fbSamples += 1;
-    const snap = this.buildFallbackSnapshot(this.fbTier, this.fbEmaInfer, this.fbEmaRender);
-    this.lastSnapshot = snap;
-    applyPerfModeToDocument(this.modePref === 'auto' ? snap.tier : this.modePref);
-    return snap;
-  }
+  const m = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 28);
+  return {
+    filteredLandmarks,
+    exerciseMetricDeg: m[0],
+    exerciseSecondaryDeg: m[1],
+    exerciseLeftDeg: m[2],
+    exerciseRightDeg: m[3],
+    isArm180Exercise: m[4] >= 0.5,
+    formValid: m[5] >= 0.5,
+    armBiomechanics: {
+      armElevationDeg: m[6],
+      leftArmDeg: m[7],
+      rightArmDeg: m[8],
+      leftElbowDeg: m[9],
+      rightElbowDeg: m[10],
+      trunkTiltDeg: m[11],
+      shoulderHikeNorm: m[12],
+      trunkLeanAlert: m[13] >= 0.5,
+      shoulderHikeAlert: m[14] >= 0.5,
+      abductionPlaneAlert: m[15] >= 0.5,
+    },
+    hand21:
+      handLen >= 63
+        ? {
+            fingerOpenRatio01: m[16],
+            thumbIndexPinchNorm: m[17],
+            thumbAnyPinchNorm: m[18],
+            wristExtensionDeg: m[19],
+            isPinching: m[20] >= 0.5,
+            isHandOpen: m[21] >= 0.5,
+          }
+        : null,
+    fallDetected: m[22] >= 0.5,
+    severeVerticalDrop: m[23] >= 0.5,
+    armSwapMask: Math.round(m[27]),
+  };
 }
 
-let globalPerfGovernor: RustPerformanceGovernor | null = null;
-
-export function getGlobalRustPerfGovernor(): RustPerformanceGovernor {
-  if (!globalPerfGovernor) {
-    globalPerfGovernor = new RustPerformanceGovernor();
-  }
-  return globalPerfGovernor;
+export interface RustMinigameHandChoiceResult {
+  detectedChoice: 'NO' | 'YES' | null;
+  holdElapsedSec: number;
+  holdProgressPct: number;
+  confirmedChoice: 'NO' | 'YES' | null;
+  leftMinY: number;
+  rightMinY: number;
+  nextState: [number, number];
 }
 
-/**
- * v7.0 Rust SIMD128 Batch Standby Silk-Wave Vertex Generator.
- * Writes `(primaryCount + secondaryCount) * cols` Y values into `targetBuf` with zero JS GC.
- */
-export function wasmComputeStandbyWaveMesh(
-  timeSec: number,
-  bandCenterY: number,
-  bandHeight: number,
-  cols: number,
-  primaryCount: number,
-  secondaryCount: number,
-  targetBuf?: Float32Array | null,
-): Float32Array | null {
-  const totalNeeded = (primaryCount + secondaryCount) * cols;
+export function wasmEvaluateMinigameHandChoice(params: {
+  leftHand21?: readonly PoseLandmark[] | null;
+  rightHand21?: readonly PoseLandmark[] | null;
+  thresholdY: number;
+  holdTargetSec: number;
+  dtSec: number;
+  prevState: [number, number];
+}): RustMinigameHandChoiceResult | null {
   const rt = poseRuntime;
-  const fn = rt?.exports.compute_standby_wave_mesh_wasm;
-  if (
-    !rt ||
-    typeof fn !== 'function' ||
-    totalNeeded <= 0 ||
-    totalNeeded > WAVE_MESH_SCRATCH_CAP
-  ) {
-    return null;
+  const fn = rt?.exports.evaluate_minigame_hand_choice_wasm;
+  if (!rt || typeof fn !== 'function') return null;
+
+  let lPtr = 0;
+  let lLen = 0;
+  if (params.leftHand21 && params.leftHand21.length >= 21) {
+    const lv = new Float32Array(rt.exports.memory.buffer, rt.handPtr, 63);
+    for (let i = 0; i < 21; i += 1) {
+      lv[i * 3] = params.leftHand21[i].x;
+      lv[i * 3 + 1] = params.leftHand21[i].y;
+      lv[i * 3 + 2] = params.leftHand21[i].z ?? 0;
+    }
+    lPtr = rt.handPtr;
+    lLen = 63;
   }
-  const written = fn(
-    timeSec,
-    bandCenterY,
-    bandHeight,
-    cols,
-    primaryCount,
-    secondaryCount,
-    rt.waveMeshPtr,
-    WAVE_MESH_SCRATCH_CAP,
+
+  let rPtr = 0;
+  let rLen = 0;
+  if (params.rightHand21 && params.rightHand21.length >= 21) {
+    const rv = new Float32Array(rt.exports.memory.buffer, rt.handRightPtr, 63);
+    for (let i = 0; i < 21; i += 1) {
+      rv[i * 3] = params.rightHand21[i].x;
+      rv[i * 3 + 1] = params.rightHand21[i].y;
+      rv[i * 3 + 2] = params.rightHand21[i].z ?? 0;
+    }
+    rPtr = rt.handRightPtr;
+    rLen = 63;
+  }
+
+  const stView = new Float32Array(rt.exports.memory.buffer, rt.minigameStatePtr, 2);
+  stView[0] = params.prevState[0];
+  stView[1] = params.prevState[1];
+
+  fn(
+    lPtr,
+    lLen,
+    rPtr,
+    rLen,
+    params.thresholdY,
+    params.holdTargetSec,
+    params.dtSec,
+    rt.minigameStatePtr,
+    rt.metricsPtr,
   );
-  if (written !== totalNeeded) return null;
-  const view = new Float32Array(rt.exports.memory.buffer, rt.waveMeshPtr, written);
-  if (targetBuf && targetBuf.length >= written) {
-    targetBuf.set(view);
-    return targetBuf;
-  }
-  return view.slice();
+
+  const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 6);
+  const nextSt = new Float32Array(rt.exports.memory.buffer, rt.minigameStatePtr, 2);
+  const decode = (v: number): 'NO' | 'YES' | null => (v < -0.5 ? 'NO' : v > 0.5 ? 'YES' : null);
+  return {
+    detectedChoice: decode(out[0]),
+    holdElapsedSec: out[1],
+    holdProgressPct: out[2],
+    confirmedChoice: decode(out[3]),
+    leftMinY: out[4],
+    rightMinY: out[5],
+    nextState: [nextSt[0], nextSt[1]],
+  };
 }
 
 /**
- * v7.0 Rust SIMD128 Batch Skeleton Object-Cover Screen Projector.
- * Projects up to 64 landmarks into `[sx, sy, vis]` triples in one zero-copy call.
+ * Batch-projects normalized landmarks `[x, y, z, vis]` through aspect-ratio `object-cover`
+ * & horizontal mirror transform into flat pixel coordinates `[px, py, vis, ...]` inside Rust.
  */
-export function wasmProjectSkeletonScreen(
+export function wasmProjectLandmarksCover2D(
   landmarks: readonly PoseLandmark[],
-  canvasW: number,
-  canvasH: number,
   videoW: number,
   videoH: number,
-  mirrorX: boolean,
-  targetBuf?: Float32Array | null,
+  canvasW: number,
+  canvasH: number,
+  mirrored: boolean,
 ): Float32Array | null {
   const rt = poseRuntime;
-  const fn = rt?.exports.project_skeleton_33_screen_wasm;
+  const fn = rt?.exports.project_landmarks_cover_2d_wasm;
   const count = Math.min(landmarks.length, MAX_POSE_LANDMARKS);
   if (!rt || typeof fn !== 'function' || count === 0) return null;
 
@@ -1539,65 +1495,21 @@ export function wasmProjectSkeletonScreen(
     inView[b + 2] = lm.z ?? 0;
     inView[b + 3] = lm.visibility ?? 1;
   }
+
   const written = fn(
     rt.inPtr,
-    count * 4,
-    canvasW,
-    canvasH,
+    count,
     videoW,
     videoH,
-    mirrorX ? 1 : 0,
-    rt.screenProjPtr,
-    MAX_POSE_LANDMARKS * 3,
+    canvasW,
+    canvasH,
+    mirrored ? 1 : 0,
+    rt.cover2dOutPtr,
   );
   if (written === 0) return null;
-  const len = written * 3;
-  const outView = new Float32Array(rt.exports.memory.buffer, rt.screenProjPtr, len);
-  if (targetBuf && targetBuf.length >= len) {
-    targetBuf.set(outView);
-    return targetBuf;
-  }
-  return outView.slice();
+  const res = new Float32Array(written * 3);
+  res.set(new Float32Array(rt.exports.memory.buffer, rt.cover2dOutPtr, written * 3));
+  return res;
 }
 
-export interface RustStandbyTwoHandsReport {
-  leftRaised: boolean;
-  rightRaised: boolean;
-  bothRaised: boolean;
-  shoulderSpan: number;
-  estDistanceM: number;
-}
-
-/**
- * v7.0 Rust SIMD128 Zero-Allocation Standby Two-Hand Raise Hysteresis Detector.
- */
-export function wasmEvaluateStandbyTwoHands(
-  landmarks: readonly PoseLandmark[],
-  prevLeft = false,
-  prevRight = false,
-): RustStandbyTwoHandsReport | null {
-  const rt = poseRuntime;
-  const fn = rt?.exports.evaluate_standby_two_hands_wasm;
-  if (!rt || typeof fn !== 'function' || !landmarks || landmarks.length < 17) return null;
-
-  const count = Math.min(landmarks.length, MAX_POSE_LANDMARKS);
-  const inView = new Float32Array(rt.exports.memory.buffer, rt.inPtr, count * 4);
-  for (let i = 0; i < count; i += 1) {
-    const lm = landmarks[i];
-    const b = i * 4;
-    inView[b] = lm.x;
-    inView[b + 1] = lm.y;
-    inView[b + 2] = lm.z ?? 0;
-    inView[b + 3] = lm.visibility ?? 1;
-  }
-  fn(rt.inPtr, count * 4, prevLeft ? 1 : 0, prevRight ? 1 : 0, rt.metricsPtr);
-  const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 5);
-  return {
-    leftRaised: out[0] >= 0.5,
-    rightRaised: out[1] >= 0.5,
-    bothRaised: out[2] >= 0.5,
-    shoulderSpan: out[3],
-    estDistanceM: out[4],
-  };
-}
 

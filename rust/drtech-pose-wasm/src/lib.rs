@@ -10,10 +10,7 @@
 //! 8-10. 4-12 Hz Clinical Tremor Spectral DFT, Motion Smoothness (LDLJ 0-100), Fatigue & Bilateral Asymmetry
 //! 11. (v5.0) Elderly Rapid Vertical-Drop / Fall / Chair-Slip Safety Guard (`fall_guard_*_wasm`)
 //! 12. (v6.0) Zero-Lag Velocity-Adaptive Phase-Lead & 60-120FPS Sub-Frame Extrapolator (`realtime_pose_*_wasm`)
-//! 13. (v7.0) Adaptive Frame-Budget & Low-Spec Thermal Governor (`perf_governor_*_wasm`)
-//! 14. (v7.0) Zero-Copy Standby Silk-Wave Ribbon Batch Vertex Generator (`compute_standby_wave_mesh_wasm`)
-//! 15. (v7.0) Batch 33-pt Skeleton Object-Cover Screen Projector (`project_skeleton_33_screen_wasm`)
-//! 16. (v7.0) Zero-Allocation Standby Two-Hand Hysteresis Detector (`evaluate_standby_two_hands_wasm`)
+//! 13. (v7.0) Single-Call Unified Rehab Frame Pipeline, Minigame Hand-Choice Solver & 2D Cover-Crop Projector
 
 use std::f64::consts::PI;
 use std::slice;
@@ -1861,422 +1858,278 @@ pub unsafe extern "C" fn realtime_pose_free(handle: *mut RealtimePoseTracker) {
 }
 
 // ============================================================================
-// 13. (v7.0) Adaptive Frame-Budget & Low-Spec Thermal Performance Governor
+// 13. (v7.0) Single-Call Unified Rehab Frame Pipeline, Minigame Hand-Choice &
+//     Zero-Allocation 2D Cover-Crop Canvas Skeleton Projector
 // ============================================================================
-
-/// Dynamically monitors real inference/render latency plus device cores & RAM inside
-/// Rust WASM with hysteresis so low-spec PCs run cool, quiet, and silky smooth without
-/// jittering between quality levels.
-///
-/// Output layout (8 floats):
-/// `[tier_code, ai_stride, recommended_dpr, standby_poll_ms, pose_input_width, smooth_fps, cpu_load_pct, eco_blur_off]`
-/// - `tier_code`: `0 = ULTRA`, `1 = BALANCED`, `2 = ECO_SAVER`
-pub struct PerfGovernor {
-    ema_infer_ms: f64,
-    ema_render_ms: f64,
-    tier: u32,
-    pressure_streak: u32,
-    relief_streak: u32,
-    samples: u32,
-}
-
-impl PerfGovernor {
-    pub fn new() -> Self {
-        Self {
-            ema_infer_ms: 18.0,
-            ema_render_ms: 6.0,
-            tier: 1, // start Balanced so low-spec machines never spike on boot
-            pressure_streak: 0,
-            relief_streak: 0,
-            samples: 0,
-        }
-    }
-
-    pub fn reset(&mut self) {
-        self.ema_infer_ms = 18.0;
-        self.ema_render_ms = 6.0;
-        self.tier = 1;
-        self.pressure_streak = 0;
-        self.relief_streak = 0;
-        self.samples = 0;
-    }
-
-    pub fn step(
-        &mut self,
-        infer_ms: f64,
-        render_ms: f64,
-        hardware_cores: f64,
-        device_memory_gb: f64,
-        forced_mode: i32,
-    ) -> [f32; 8] {
-        let safe_infer = clamp_f64(infer_ms, 0.5, 250.0);
-        let safe_render = clamp_f64(render_ms, 0.5, 120.0);
-        let cores = clamp_f64(if hardware_cores > 0.0 { hardware_cores } else { 4.0 }, 1.0, 64.0);
-        let mem_gb = clamp_f64(if device_memory_gb > 0.0 { device_memory_gb } else { 4.0 }, 1.0, 128.0);
-
-        if self.samples == 0 {
-            self.ema_infer_ms = safe_infer;
-            self.ema_render_ms = safe_render;
-            // Start low-spec laptops (<=4 cores or <=4GB RAM) directly in ECO_SAVER or BALANCED
-            if cores <= 2.0 || mem_gb <= 4.0 {
-                self.tier = 2;
-            } else if cores <= 4.0 || mem_gb <= 6.0 {
-                self.tier = 1;
-            } else {
-                self.tier = 0;
-            }
-        } else {
-            self.ema_infer_ms = self.ema_infer_ms * 0.84 + safe_infer * 0.16;
-            self.ema_render_ms = self.ema_render_ms * 0.84 + safe_render * 0.16;
-        }
-        self.samples = self.samples.saturating_add(1);
-
-        let total_frame_ms = self.ema_infer_ms + self.ema_render_ms;
-
-        if forced_mode == 0 || forced_mode == 1 || forced_mode == 2 {
-            self.tier = forced_mode as u32;
-            self.pressure_streak = 0;
-            self.relief_streak = 0;
-        } else {
-            let high_pressure = total_frame_ms > 34.0 || self.ema_infer_ms > 28.0;
-            let severe_pressure = total_frame_ms > 52.0 || self.ema_infer_ms > 44.0;
-            let comfortable = total_frame_ms < 20.0 && self.ema_infer_ms < 15.0 && cores >= 4.0 && mem_gb >= 6.0;
-
-            if severe_pressure {
-                self.pressure_streak += 2;
-                self.relief_streak = 0;
-            } else if high_pressure {
-                self.pressure_streak += 1;
-                self.relief_streak = 0;
-            } else if comfortable {
-                self.relief_streak += 1;
-                self.pressure_streak = 0;
-            } else {
-                self.pressure_streak = self.pressure_streak.saturating_sub(1);
-                self.relief_streak = self.relief_streak.saturating_sub(1);
-            }
-
-            if self.pressure_streak >= 8 && self.tier < 2 {
-                self.tier += 1;
-                self.pressure_streak = 0;
-            } else if self.relief_streak >= 24 && self.tier > 0 {
-                self.tier -= 1;
-                self.relief_streak = 0;
-            }
-        }
-
-        let (ai_stride, dpr, standby_poll_ms, pose_w, eco_blur_off): (f32, f32, f32, f32, f32) =
-            match self.tier {
-                0 => (1.0, 1.5, 95.0, 480.0, 0.0),
-                1 => (1.0, 1.25, 130.0, 384.0, 0.0),
-                _ => (2.0, 1.0, 190.0, 320.0, 1.0),
-            };
-
-        let effective_budget_ms = (self.ema_render_ms + self.ema_infer_ms / (ai_stride as f64)).max(16.6);
-        let smooth_fps = clamp_f64(1000.0 / effective_budget_ms, 10.0, 60.0) as f32;
-        let cpu_load_pct = clamp_f64((total_frame_ms / 48.0) * 100.0, 5.0, 100.0) as f32;
-
-        [
-            self.tier as f32,
-            ai_stride,
-            dpr,
-            standby_poll_ms,
-            pose_w,
-            smooth_fps,
-            cpu_load_pct,
-            eco_blur_off,
-        ]
-    }
-}
+// Executes Arm Identity Anti-Swap + Realtime Phase-Lead Pose Filter +
+// 15-Exercise Elderly ROM Solver + 3D Arm Biomechanics & Compensations +
+// 21-pt Hand Analysis + Elderly Fall Safety Guard in ONE zero-copy WASM call.
+//
+// `out_metrics_ptr` layout (28 f32s):
+//   [0..6]   solve_elderly_exercise_15 (metric_deg, secondary_deg, left_deg, right_deg, is_arm_180, form_valid)
+//   [6..16]  analyze_arm_biomechanics_core (arm_elev, l_arm, r_arm, l_elbow, r_elbow, trunk_tilt, shrug, trunk_alert, shrug_alert, abd_alert)
+//   [16..22] analyze_hand_21_core (open_ratio, pinch_idx, pinch_any, wrist_ext, is_pinching, is_open)
+//   [22..27] fall_guard_step (fall_detected, severe_drop, velocity_y, hip_y, alert_code)
+//   [27]     arm_swap_mask (bit0=elbows, bit1=wrists)
 
 #[no_mangle]
-pub extern "C" fn perf_governor_create() -> *mut PerfGovernor {
-    Box::into_raw(Box::new(PerfGovernor::new()))
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn perf_governor_reset(handle: *mut PerfGovernor) {
-    if let Some(gov) = handle.as_mut() {
-        gov.reset();
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn perf_governor_step_wasm(
-    handle: *mut PerfGovernor,
-    infer_ms: f32,
-    render_ms: f32,
-    hardware_cores: f32,
-    device_memory_gb: f32,
-    forced_mode: i32,
-    out_ptr: *mut f32,
-) {
-    if handle.is_null() || out_ptr.is_null() {
-        return;
-    }
-    let gov = &mut *handle;
-    let res = gov.step(
-        infer_ms as f64,
-        render_ms as f64,
-        hardware_cores as f64,
-        device_memory_gb as f64,
-        forced_mode,
-    );
-    let out = slice::from_raw_parts_mut(out_ptr, 8);
-    out.copy_from_slice(&res);
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn perf_governor_free(handle: *mut PerfGovernor) {
-    if !handle.is_null() {
-        let _ = Box::from_raw(handle);
-    }
-}
-
-// ============================================================================
-// 14. (v7.0) Zero-Copy Standby Silk-Wave Ribbon Batch Vertex Generator
-// ============================================================================
-
-/// Generates Y coordinates for ALL primary + secondary silk ribbons across `cols` X samples
-/// in a single zero-allocation Rust pass (eliminates thousands of JS trig calls per frame).
-pub fn compute_standby_wave_mesh_core(
-    time_sec: f64,
-    band_center_y: f64,
-    band_height: f64,
-    cols: usize,
-    primary_count: usize,
-    secondary_count: usize,
-    out_y: &mut [f32],
-) -> usize {
-    let total_strands = primary_count + secondary_count;
-    let total_needed = total_strands * cols;
-    if cols < 2 || total_strands == 0 || out_y.len() < total_needed {
+pub unsafe extern "C" fn process_rehab_frame_unified_wasm(
+    tracker_handle: *mut RealtimePoseTracker,
+    fall_handle: *mut FallSafetyGuard,
+    raw_pose_ptr: *const f32,
+    prev_pose_ptr: *const f32,
+    pose_landmark_count: usize,
+    hand_ptr: *const f32,
+    hand_f32_len: usize,
+    exercise_id: u32,
+    side_code: u32,
+    ts_ms: f64,
+    lead_ms: f64,
+    out_filtered_pose_ptr: *mut f32,
+    out_metrics_ptr: *mut f32,
+) -> u32 {
+    if raw_pose_ptr.is_null()
+        || out_filtered_pose_ptr.is_null()
+        || out_metrics_ptr.is_null()
+        || pose_landmark_count < 25
+    {
         return 0;
     }
+    let pose_len = pose_landmark_count * 4;
+    let raw_pose = slice::from_raw_parts(raw_pose_ptr, pose_len);
+    let out_pose = slice::from_raw_parts_mut(out_filtered_pose_ptr, pose_len);
+    let out_metrics = slice::from_raw_parts_mut(out_metrics_ptr, 28);
 
-    let inv_cols = 1.0 / ((cols - 1) as f64);
-    let mut cursor = 0usize;
+    // 1. Arm identity anti-swap stabilization (if previous frame provided)
+    let mut stabilized = vec![0.0_f32; pose_len];
+    let swap_mask = if !prev_pose_ptr.is_null() {
+        let prev_pose = slice::from_raw_parts(prev_pose_ptr, pose_len);
+        stabilize_arm_identity_core(raw_pose, prev_pose, &mut stabilized)
+    } else {
+        stabilized.copy_from_slice(raw_pose);
+        0
+    };
 
-    // Primary silk ribbons
-    let safe_p = primary_count.max(2) as f64;
-    for s in 0..primary_count {
-        let ratio = (s as f64) / (safe_p - 1.0) - 0.5;
-        let speed = 0.94_f64;
-        let phase = time_sec * speed + ratio * 2.9;
-        let phase2 = -time_sec * (speed * 0.62) + ratio * 4.2;
-        let phase3 = time_sec * 0.48 + ratio * 1.4;
-        let t_spread = time_sec * 0.65;
-        for c in 0..cols {
-            let x_norm = (c as f64) * inv_cols;
-            let primary_wave = (x_norm * 6.2 + phase).sin() * (0.28 * band_height);
-            let secondary_wave = (x_norm * 12.1 + phase2).sin() * (0.11 * band_height);
-            let swell_wave = (x_norm * 3.1 + phase3).cos() * (0.09 * band_height);
-            let strand_spread = ratio * band_height * (0.56 + 0.16 * (x_norm * PI + t_spread).sin());
-            out_y[cursor] = (band_center_y + strand_spread + primary_wave + secondary_wave + swell_wave) as f32;
-            cursor += 1;
-        }
+    // 2. Realtime zero-lag velocity-adaptive phase-lead filtering
+    if let Some(tracker) = tracker_handle.as_mut() {
+        tracker.update(&stabilized, out_pose, ts_ms, lead_ms);
+    } else {
+        out_pose.copy_from_slice(&stabilized);
     }
 
-    // Secondary counter-flowing silk ribbons
-    let safe_s = secondary_count.max(2) as f64;
-    let sec_center = band_center_y + band_height * 0.08;
-    let sec_height = band_height * 0.92;
-    for s in 0..secondary_count {
-        let ratio = (s as f64) / (safe_s - 1.0) - 0.5;
-        let speed = -0.78_f64;
-        let phase = time_sec * speed + ratio * 2.4;
-        let phase2 = -time_sec * (speed * 0.62) + ratio * 4.2;
-        let phase3 = time_sec * -0.44 + ratio * 1.4;
-        let t_spread = time_sec * 0.65;
-        for c in 0..cols {
-            let x_norm = (c as f64) * inv_cols;
-            let primary_wave = (x_norm * 5.1 + phase).sin() * (0.28 * sec_height);
-            let secondary_wave = (x_norm * 10.6 + phase2).sin() * (0.11 * sec_height);
-            let swell_wave = (x_norm * 3.1 + phase3).cos() * (0.09 * sec_height);
-            let strand_spread = ratio * sec_height * (0.56 + 0.16 * (x_norm * PI + t_spread).sin());
-            out_y[cursor] = (sec_center + strand_spread + primary_wave + secondary_wave + swell_wave) as f32;
-            cursor += 1;
-        }
-    }
+    // 3. Hand 21-pt analysis (optional)
+    let hand_slice = if !hand_ptr.is_null() && hand_f32_len >= 63 {
+        Some(slice::from_raw_parts(hand_ptr, hand_f32_len))
+    } else {
+        None
+    };
 
-    total_needed
+    // 4. 15-Exercise Elderly ROM Solver
+    let solve = solve_elderly_exercise_15_core(out_pose, hand_slice, exercise_id, side_code);
+    out_metrics[0..6].copy_from_slice(&solve);
+
+    // 5. 3D Arm Biomechanics & Compensation Guards
+    let bio = analyze_arm_biomechanics_core(out_pose, side_code, exercise_id == 1);
+    out_metrics[6..16].copy_from_slice(&bio);
+
+    // 6. 21-pt Hand Biomechanics
+    let hand_res = if let Some(hs) = hand_slice {
+        analyze_hand_21_core(hs)
+    } else {
+        [0.0; 6]
+    };
+    out_metrics[16..22].copy_from_slice(&hand_res);
+
+    // 7. Elderly Fall / Rapid Vertical-Drop Guard
+    let fall_res = if let Some(guard) = fall_handle.as_mut() {
+        guard.step(out_pose, ts_ms)
+    } else {
+        [0.0; 5]
+    };
+    out_metrics[22..27].copy_from_slice(&fall_res);
+    out_metrics[27] = swap_mask as f32;
+
+    1
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn compute_standby_wave_mesh_wasm(
-    time_sec: f32,
-    band_center_y: f32,
-    band_height: f32,
-    cols: usize,
-    primary_count: usize,
-    secondary_count: usize,
-    out_y_ptr: *mut f32,
-    out_cap: usize,
-) -> usize {
-    if out_y_ptr.is_null() || out_cap == 0 {
-        return 0;
-    }
-    let out = slice::from_raw_parts_mut(out_y_ptr, out_cap);
-    compute_standby_wave_mesh_core(
-        time_sec as f64,
-        band_center_y as f64,
-        band_height as f64,
-        cols,
-        primary_count,
-        secondary_count,
-        out,
-    )
-}
+/// Evaluates minigame hand-raise choice (Left hand = NO [-1], Right hand = YES [+1], None = 0)
+/// directly from 21-pt hand landmarks with anti-jitter hold accumulation.
+/// `state_in_out` = `[active_choice (-1/0/+1), hold_elapsed_sec]`
+/// `out` = `[detected_choice (-1/0/+1), hold_elapsed_sec, hold_progress_pct (0..100), confirmed_choice (-1/0/+1), left_min_y, right_min_y]`
+pub fn evaluate_minigame_hand_choice_core(
+    left_hand: Option<&[f32]>,
+    right_hand: Option<&[f32]>,
+    threshold_y: f32,
+    hold_target_sec: f32,
+    dt_sec: f32,
+    state_in_out: &mut [f32; 2],
+) -> [f32; 6] {
+    let min_tip_y = |hand: Option<&[f32]>| -> f32 {
+        let Some(h) = hand else { return 1.0 };
+        if h.len() < 63 {
+            return 1.0;
+        }
+        // Check wrist (0), index MCP (5), middle MCP (9), index tip (8), middle tip (12)
+        let mut best = 1.0_f32;
+        for idx in [0_usize, 5, 8, 9, 12] {
+            let y = h[idx * 3 + 1];
+            if y.is_finite() && y < best {
+                best = y;
+            }
+        }
+        best
+    };
 
-// ============================================================================
-// 15. (v7.0) Batch 33-pt Skeleton Screen Projector (Object-Cover + Mirror)
-// ============================================================================
+    let ly = min_tip_y(left_hand);
+    let ry = min_tip_y(right_hand);
+    let l_raised = ly < threshold_y;
+    let r_raised = ry < threshold_y;
 
-/// Projects `count` MediaPipe landmarks `[x, y, z, vis]` into screen canvas `[sx, sy, vis]`
-/// applying exact `object-cover` aspect crop & optional horizontal mirror in one Rust pass.
-pub fn project_skeleton_screen_core(
-    pose_flat: &[f32],
-    count: usize,
-    canvas_w: f64,
-    canvas_h: f64,
-    video_w: f64,
-    video_h: f64,
-    mirror_x: bool,
-    out_xyv: &mut [f32],
-) -> usize {
-    let n = count.min(pose_flat.len() / 4).min(out_xyv.len() / 3);
-    if n == 0 || canvas_w <= 0.0 || canvas_h <= 0.0 {
-        return 0;
-    }
-
-    let (scale_x, scale_y, offset_x, offset_y) = if video_w > 0.0 && video_h > 0.0 {
-        let vid_aspect = video_w / video_h;
-        let cvs_aspect = canvas_w / canvas_h;
-        if vid_aspect > cvs_aspect {
-            let draw_h = canvas_h;
-            let draw_w = draw_h * vid_aspect;
-            (draw_w, draw_h, (canvas_w - draw_w) * 0.5, 0.0)
+    let detected = if l_raised && !r_raised {
+        -1.0_f32
+    } else if r_raised && !l_raised {
+        1.0_f32
+    } else if l_raised && r_raised {
+        // Choose whichever hand is distinctly higher
+        if (ly - ry).abs() < 0.05 {
+            0.0_f32
+        } else if ly < ry {
+            -1.0_f32
         } else {
-            let draw_w = canvas_w;
-            let draw_h = draw_w / vid_aspect;
-            (draw_w, draw_h, 0.0, (canvas_h - draw_h) * 0.5)
+            1.0_f32
         }
     } else {
-        (canvas_w, canvas_h, 0.0, 0.0)
+        0.0_f32
     };
 
-    for i in 0..n {
-        let b = i * 4;
-        let raw_x = pose_flat[b] as f64;
-        let raw_y = pose_flat[b + 1] as f64;
-        let vis = pose_flat[b + 3];
-        let x_norm = if mirror_x { 1.0 - raw_x } else { raw_x };
-        let sx = offset_x + x_norm * scale_x;
-        let sy = offset_y + raw_y * scale_y;
-        let ob = i * 3;
-        out_xyv[ob] = sx as f32;
-        out_xyv[ob + 1] = sy as f32;
-        out_xyv[ob + 2] = vis;
+    let dt = clamp_f64(dt_sec as f64, 0.0, 0.25) as f32;
+    let target = (hold_target_sec as f64).max(0.15) as f32;
+
+    if detected != 0.0 && detected == state_in_out[0] {
+        state_in_out[1] = (state_in_out[1] + dt).min(target * 1.25);
+    } else if detected != 0.0 {
+        state_in_out[0] = detected;
+        state_in_out[1] = dt;
+    } else {
+        state_in_out[0] = 0.0;
+        state_in_out[1] = (state_in_out[1] - dt * 2.5).max(0.0);
     }
-    n
+
+    let pct = clamp_f64(((state_in_out[1] as f64) / (target as f64)) * 100.0, 0.0, 100.0) as f32;
+    let confirmed = if state_in_out[1] >= target {
+        state_in_out[0]
+    } else {
+        0.0_f32
+    };
+
+    [detected, state_in_out[1], pct, confirmed, ly, ry]
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn project_skeleton_33_screen_wasm(
-    pose_ptr: *const f32,
-    pose_f32_len: usize,
-    canvas_w: f32,
-    canvas_h: f32,
-    video_w: f32,
-    video_h: f32,
-    mirror_x: u32,
-    out_xyv_ptr: *mut f32,
-    out_cap: usize,
-) -> usize {
-    if pose_ptr.is_null() || out_xyv_ptr.is_null() || pose_f32_len < 4 {
-        return 0;
-    }
-    let pose = slice::from_raw_parts(pose_ptr, pose_f32_len);
-    let out = slice::from_raw_parts_mut(out_xyv_ptr, out_cap);
-    let count = (pose_f32_len / 4).min(out_cap / 3);
-    project_skeleton_screen_core(
-        pose,
-        count,
-        canvas_w as f64,
-        canvas_h as f64,
-        video_w as f64,
-        video_h as f64,
-        mirror_x != 0,
-        out,
-    )
-}
-
-// ============================================================================
-// 16. (v7.0) Zero-Allocation Standby Two-Hand Hysteresis Detector
-// ============================================================================
-
-/// Evaluates whether left, right, or both hands are raised above shoulder line with
-/// smooth clinical hysteresis so elderly users don't flicker while holding for 3 seconds.
-///
-/// Output `[left_raised, right_raised, both_raised, shoulder_span, est_distance_m]`.
-pub fn evaluate_standby_two_hands_core(
-    pose_flat: &[f32],
-    prev_left: bool,
-    prev_right: bool,
-) -> [f32; 5] {
-    if pose_flat.len() < 17 * 4 {
-        return [0.0; 5];
-    }
-    let (l_sh, l_sh_v) = lm4(pose_flat, 11);
-    let (r_sh, r_sh_v) = lm4(pose_flat, 12);
-    let (l_el, l_el_v) = lm4(pose_flat, 13);
-    let (r_el, r_el_v) = lm4(pose_flat, 14);
-    let (l_wr, l_wr_v) = lm4(pose_flat, 15);
-    let (r_wr, r_wr_v) = lm4(pose_flat, 16);
-
-    if l_sh_v < 0.25 || r_sh_v < 0.25 {
-        return [0.0; 5];
-    }
-    let span = ((l_sh[0] - r_sh[0]).powi(2) + (l_sh[1] - r_sh[1]).powi(2)).sqrt();
-    let est_dist = clamp_f64(0.42 / span.max(0.10), 0.6, 3.5);
-
-    let eval_side = |sh_y: f64, el_y: f64, el_v: f64, wr_y: f64, wr_v: f64, was_up: bool| -> bool {
-        let enter_margin = 0.045;
-        let hold_margin = -0.025;
-        let margin = if was_up { hold_margin } else { enter_margin };
-        let wrist_ok = wr_v >= 0.25 && wr_y <= sh_y - margin;
-        let elbow_ok = el_v >= 0.25 && el_y <= sh_y + (if was_up { 0.06 } else { 0.02 });
-        wrist_ok || (was_up && elbow_ok && wr_v < 0.25)
-    };
-
-    let left_up = eval_side(l_sh[1], l_el[1], l_el_v, l_wr[1], l_wr_v, prev_left);
-    let right_up = eval_side(r_sh[1], r_el[1], r_el_v, r_wr[1], r_wr_v, prev_right);
-    let both_up = left_up && right_up;
-
-    [
-        if left_up { 1.0 } else { 0.0 },
-        if right_up { 1.0 } else { 0.0 },
-        if both_up { 1.0 } else { 0.0 },
-        span as f32,
-        est_dist as f32,
-    ]
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn evaluate_standby_two_hands_wasm(
-    pose_ptr: *const f32,
-    pose_f32_len: usize,
-    prev_left: u32,
-    prev_right: u32,
+pub unsafe extern "C" fn evaluate_minigame_hand_choice_wasm(
+    left_ptr: *const f32,
+    left_len: usize,
+    right_ptr: *const f32,
+    right_len: usize,
+    threshold_y: f32,
+    hold_target_sec: f32,
+    dt_sec: f32,
+    state_ptr: *mut f32,
     out_ptr: *mut f32,
 ) {
-    if pose_ptr.is_null() || out_ptr.is_null() {
+    if state_ptr.is_null() || out_ptr.is_null() {
         return;
     }
-    let pose = slice::from_raw_parts(pose_ptr, pose_f32_len);
-    let res = evaluate_standby_two_hands_core(pose, prev_left != 0, prev_right != 0);
-    let out = slice::from_raw_parts_mut(out_ptr, 5);
+    let l_opt = if !left_ptr.is_null() && left_len >= 63 {
+        Some(slice::from_raw_parts(left_ptr, left_len))
+    } else {
+        None
+    };
+    let r_opt = if !right_ptr.is_null() && right_len >= 63 {
+        Some(slice::from_raw_parts(right_ptr, right_len))
+    } else {
+        None
+    };
+    let st_slice = slice::from_raw_parts_mut(state_ptr, 2);
+    let mut state = [st_slice[0], st_slice[1]];
+    let res = evaluate_minigame_hand_choice_core(
+        l_opt,
+        r_opt,
+        threshold_y,
+        hold_target_sec,
+        dt_sec,
+        &mut state,
+    );
+    st_slice[0] = state[0];
+    st_slice[1] = state[1];
+    let out = slice::from_raw_parts_mut(out_ptr, 6);
     out.copy_from_slice(&res);
+}
+
+/// Projects normalized `[x, y, z, vis]` landmarks into `object-cover` 2D Canvas pixel space
+/// `[px, py, vis]` in a single zero-allocation Rust pass.
+pub fn project_landmarks_cover_2d_core(
+    landmarks_4: &[f32],
+    count: usize,
+    video_w: f32,
+    video_h: f32,
+    canvas_w: f32,
+    canvas_h: f32,
+    mirrored: bool,
+    out_3: &mut [f32],
+) -> usize {
+    if count == 0 || landmarks_4.len() < count * 4 || out_3.len() < count * 3 {
+        return 0;
+    }
+    let vw = (video_w as f64).max(1.0);
+    let vh = (video_h as f64).max(1.0);
+    let cw = (canvas_w as f64).max(1.0);
+    let ch = (canvas_h as f64).max(1.0);
+    let scale = (cw / vw).max(ch / vh);
+    let draw_w = vw * scale;
+    let draw_h = vh * scale;
+    let off_x = (cw - draw_w) * 0.5;
+    let off_y = (ch - draw_h) * 0.5;
+
+    for i in 0..count {
+        let b = i * 4;
+        let nx = landmarks_4[b] as f64;
+        let ny = landmarks_4[b + 1] as f64;
+        let vis = landmarks_4[b + 3];
+        let sx = if mirrored { 1.0 - nx } else { nx };
+        out_3[i * 3] = (off_x + sx * draw_w) as f32;
+        out_3[i * 3 + 1] = (off_y + ny * draw_h) as f32;
+        out_3[i * 3 + 2] = vis;
+    }
+    count
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn project_landmarks_cover_2d_wasm(
+    landmarks_ptr: *const f32,
+    count: usize,
+    video_w: f32,
+    video_h: f32,
+    canvas_w: f32,
+    canvas_h: f32,
+    mirrored: u32,
+    out_ptr: *mut f32,
+) -> usize {
+    if landmarks_ptr.is_null() || out_ptr.is_null() || count == 0 {
+        return 0;
+    }
+    let inp = slice::from_raw_parts(landmarks_ptr, count * 4);
+    let out = slice::from_raw_parts_mut(out_ptr, count * 3);
+    project_landmarks_cover_2d_core(
+        inp,
+        count,
+        video_w,
+        video_h,
+        canvas_w,
+        canvas_h,
+        mirrored != 0,
+        out,
+    )
 }
 
 #[cfg(test)]
@@ -2606,47 +2459,5 @@ mod tests {
             rt_out[16 * 4 + 1],
             last_raw_y
         );
-    }
-
-    #[test]
-    fn v7_perf_governor_wave_mesh_skeleton_projector_and_two_hands_work_deterministically() {
-        // 1. Adaptive Performance Governor steps down under heavy load on low-spec hardware
-        let mut gov = PerfGovernor::new();
-        let low_spec = gov.step(48.0, 14.0, 2.0, 4.0, -1);
-        assert_eq!(low_spec[0], 2.0, "2-core 4GB should start in ECO_SAVER: {:?}", low_spec);
-        assert_eq!(low_spec[1], 2.0, "ECO_SAVER uses stride 2");
-        assert_eq!(low_spec[2], 1.0, "ECO_SAVER caps DPR to 1.0");
-        assert_eq!(low_spec[7], 1.0, "ECO_SAVER disables heavy backdrop blur");
-
-        // Forced ULTRA mode overrides cleanly
-        let ultra = gov.step(10.0, 4.0, 8.0, 16.0, 0);
-        assert_eq!(ultra[0], 0.0);
-        assert_eq!(ultra[1], 1.0);
-
-        // 2. Standby wave mesh batch generator produces finite coordinates for all ribbons
-        let cols = 48;
-        let primary = 12;
-        let secondary = 6;
-        let mut mesh = vec![0.0_f32; (primary + secondary) * cols];
-        let written = compute_standby_wave_mesh_core(1.25, 450.0, 240.0, cols, primary, secondary, &mut mesh);
-        assert_eq!(written, (primary + secondary) * cols);
-        assert!(mesh.iter().all(|v| v.is_finite() && *v > 0.0 && *v < 1000.0));
-
-        // 3. Batch skeleton projector mirrors X and preserves object-cover scaling
-        let pose = make_pose33_arm_overhead();
-        let mut xyv = vec![0.0_f32; 33 * 3];
-        let count = project_skeleton_screen_core(&pose, 33, 640.0, 480.0, 640.0, 480.0, true, &mut xyv);
-        assert_eq!(count, 33);
-        // Right shoulder x=0.6 mirrored -> 0.4 * 640 = 256
-        assert!((xyv[12 * 3] - 256.0).abs() < 1e-2);
-
-        // 4. Standby two-hand raise detector detects both hands raised vs one hand
-        let mut both_up = make_pose33_arm_overhead();
-        both_up[15 * 4 + 1] = 0.12; // left wrist raised above left shoulder (0.45)
-        let res_both = evaluate_standby_two_hands_core(&both_up, false, false);
-        assert_eq!(res_both[0], 1.0);
-        assert_eq!(res_both[1], 1.0);
-        assert_eq!(res_both[2], 1.0);
-        assert!(res_both[4] >= 0.6 && res_both[4] <= 3.5);
     }
 }

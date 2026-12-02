@@ -36,7 +36,6 @@ import {
   createRepPlaneTrajectoryLockState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
-  getGlobalRustPerfGovernor,
   initRustPoseWasm,
   isRustPoseWasmReady,
   parseExerciseCodeAndSide,
@@ -3757,21 +3756,14 @@ export function SmartRehabKioskUI({
           lastDetectWallMs = now;
 
           try {
-            const perfGov = getGlobalRustPerfGovernor();
-            const govSnap = perfGov.getSnapshot();
-            // On low-spec ECO_SAVER devices, skip every alternate pose frame while Rust
-            // realtime_pose_extrapolate_wasm smoothly interpolates 60FPS skeleton motion between frames!
-            if (govSnap.aiStride >= 2 && prevPoseDetectWallMs > 0 && now - prevPoseDetectWallMs < 46) {
-              return;
-            }
             const ts = getNextMonotonicPoseDetectTs(now);
             let poseSourceForFrame: HTMLVideoElement | HTMLCanvasElement = v;
-            if (poseDelegate !== 'GPU' || govSnap.tier === 'ECO_SAVER') {
+            if (poseDelegate !== 'GPU') {
               if (!aiCaptureCanvas) {
                 aiCaptureCanvas = document.createElement('canvas');
                 aiCaptureCtx = aiCaptureCanvas.getContext('2d', { alpha: false });
               }
-              const capW = Math.min(384, govSnap.poseInputWidth);
+              const capW = 384;
               const capH = Math.max(
                 144,
                 Math.round(capW * ((v.videoHeight || 360) / (v.videoWidth || 640))),
@@ -3797,7 +3789,6 @@ export function SmartRehabKioskUI({
             }
             const poseInferMs = Math.min(80, Math.max(4, performance.now() - poseInferStartMs));
             avgPoseInferMs = avgPoseInferMs * 0.8 + poseInferMs * 0.2;
-            perfGov.step(poseInferMs, 6);
             const poseFrameDtMs =
               prevPoseDetectWallMs > 0
                 ? Math.min(120, Math.max(8, now - prevPoseDetectWallMs))
@@ -5755,7 +5746,7 @@ export function SmartRehabKioskUI({
             <div
               role="alert"
               data-testid="owner-guard-unauthorized-overlay"
-              className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]"
+              className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-4"
             >
               <div className="w-full max-w-lg rounded-3xl border-[3px] border-red-600 bg-white/98 p-5 text-center shadow-2xl animate-popup-spring">
                 <div className="flex items-center justify-center gap-3">
@@ -5797,7 +5788,7 @@ export function SmartRehabKioskUI({
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-rose-950/85 p-4 text-center text-white backdrop-blur-sm"
+              className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-rose-950/92 p-4 text-center text-white"
             >
               <AlertOctagon className="h-14 w-14 text-rose-400" />
               <h2 className="mt-2 text-2xl font-extrabold">หยุดพักฉุกเฉิน (EMERGENCY HALT)</h2>
@@ -6252,7 +6243,7 @@ export function SmartRehabKioskUI({
 
         {/* Floating Staff Utility & Demo Popover (Zero Impact on 100dvh Layout Height) */}
         {toolsPopoverOpen && (
-          <div className="fixed bottom-14 right-3 z-40 w-[min(94vw,680px)] rounded-2xl border-2 border-sky-200 bg-white/98 p-3 text-slate-800 shadow-2xl backdrop-blur-md space-y-2.5 animate-popup-spring">
+          <div className="fixed bottom-14 right-3 z-40 w-[min(94vw,680px)] rounded-2xl border-2 border-sky-200 bg-white p-3 text-slate-800 shadow-2xl space-y-2.5 animate-popup-spring">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-950">
                 <SlidersHorizontal className="w-3.5 h-3.5 text-blue-700" />

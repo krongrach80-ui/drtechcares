@@ -102,6 +102,9 @@ import { DrTechCareMascot } from './DrTechCareMascot';
 import { resolveClinicalRankTier } from './GameJuiceEffects';
 import { PatientProgressSummaryModal } from './PatientProgressSummaryModal';
 import { RehabStockPerformanceCard } from './RehabStockPerformanceCard';
+import { RustTurboBadge } from './RustTurboBadge';
+import { isRustClinicalWasmReady, wasmFastSearchRank } from '../lib/rustClinicalWasm';
+import { initRustTurboRuntime } from '../lib/rustTurboRuntime';
 
 export interface PatientClinicalRecordPanelProps {
   apiClient?: DrTechCaresApiClient;
@@ -462,15 +465,35 @@ export function PatientClinicalRecordPanel({
   }, []);
 
   const deferredPatientQuery = useDeferredValue(patientQuery);
+
+  useEffect(() => {
+    void initRustTurboRuntime();
+  }, []);
+
   const filteredPatients = useMemo(() => {
-    const q = deferredPatientQuery.trim().toLowerCase();
+    const q = deferredPatientQuery.trim();
     if (!q) return patients;
+    if (isRustClinicalWasmReady() && patients.length >= 16) {
+      const haystacks = patients.map(
+        (p) => `${p.fullName} ${p.hn} ${resolvePatientUniversalLinkCode(p)}`,
+      );
+      const scores = wasmFastSearchRank(q, haystacks);
+      if (scores) {
+        const ranked: Array<{ p: PatientRecord; s: number }> = [];
+        for (let i = 0; i < patients.length; i += 1) {
+          if (scores[i] > 0) ranked.push({ p: patients[i], s: scores[i] });
+        }
+        ranked.sort((a, b) => b.s - a.s);
+        return ranked.map((r) => r.p);
+      }
+    }
+    const qLower = q.toLowerCase();
     return patients.filter((p) => {
       const linkCode = resolvePatientUniversalLinkCode(p).toLowerCase();
       return (
-        p.fullName.toLowerCase().includes(q) ||
-        p.hn.toLowerCase().includes(q) ||
-        linkCode.includes(q)
+        p.fullName.toLowerCase().includes(qLower) ||
+        p.hn.toLowerCase().includes(qLower) ||
+        linkCode.includes(qLower)
       );
     });
   }, [patients, deferredPatientQuery]);
@@ -1889,8 +1912,9 @@ export function PatientClinicalRecordPanel({
     safeStreamActivityPage * STREAM_ACTIVITY_PER_PAGE,
     (safeStreamActivityPage + 1) * STREAM_ACTIVITY_PER_PAGE,
   );
-
-  const isServerRender = typeof window === 'undefined';
+  // In live browsers mount ONLY the active Classroom tab for zero-jank DOM performance;
+  // in SSR tests mount all panels with `hidden` so automated coverage checks inspect all tabs.
+  const mountAllTabsForSsr = typeof window === 'undefined';
 
   return (
     <div
@@ -1994,8 +2018,9 @@ export function PatientClinicalRecordPanel({
             })}
           </nav>
 
-          {/* Right: Clinical Actions (Patient Summary, PDF, Sync, CSV, EHR) */}
+          {/* Right: Rust Turbo Badge + Clinical Actions (Patient Summary, PDF, Sync, CSV, EHR) */}
           <div className="flex items-center gap-1.5 py-1.5 shrink-0">
+            <RustTurboBadge compact className="hidden lg:inline-flex" />
             <button
               type="button"
               data-testid="ehr-open-patient-summary-btn"
@@ -2061,7 +2086,7 @@ export function PatientClinicalRecordPanel({
       {/* =====================================================================
           CLASSROOM TAB 1: สตรีม (STREAM) — Authentic Google Classroom Feed
          ===================================================================== */}
-      {(isServerRender || classroomTab === 'STREAM') && (
+      {(mountAllTabsForSsr || classroomTab === 'STREAM') && (
       <section
         role="tabpanel"
         data-testid="classroom-panel-STREAM"
@@ -2805,7 +2830,7 @@ export function PatientClinicalRecordPanel({
       {/* =====================================================================
           CLASSROOM TAB 2: งานของชั้นเรียน (CLASSWORK) — Assignments, Quizzes & 0-6 Grading
          ===================================================================== */}
-      {(isServerRender || classroomTab === 'CLASSWORK') && (
+      {(mountAllTabsForSsr || classroomTab === 'CLASSWORK') && (
       <section
         role="tabpanel"
         data-testid="classroom-panel-CLASSWORK"
@@ -3534,7 +3559,7 @@ export function PatientClinicalRecordPanel({
       {/* =====================================================================
           CLASSROOM TAB 3: ผู้คน (PEOPLE) — Clinicians & Searchable Patient Roster
          ===================================================================== */}
-      {(isServerRender || classroomTab === 'PEOPLE') && (
+      {(mountAllTabsForSsr || classroomTab === 'PEOPLE') && (
       <section
         role="tabpanel"
         data-testid="classroom-panel-PEOPLE"
@@ -3691,7 +3716,7 @@ export function PatientClinicalRecordPanel({
       {/* =====================================================================
           CLASSROOM TAB 4: คะแนน (GRADES) — Gradebook Matrix + Full Clinical Analytics
          ===================================================================== */}
-      {(isServerRender || classroomTab === 'GRADES') && (
+      {(mountAllTabsForSsr || classroomTab === 'GRADES') && (
       <section
         role="tabpanel"
         data-testid="classroom-panel-GRADES"
@@ -6248,7 +6273,7 @@ export function PatientClinicalRecordPanel({
       </section>
       )}
 
-      {/* Patient-Friendly Weekly / Progress Summary Modal (Mounted only when open!) */}
+      {/* Patient-Friendly Weekly / Progress Summary Modal (with Comparison Bar Chart & Print) */}
       {patientSummaryModalOpen && patientSummaryReport && (
         <PatientProgressSummaryModal
           open={patientSummaryModalOpen}
@@ -6257,7 +6282,7 @@ export function PatientClinicalRecordPanel({
         />
       )}
 
-      {/* Hospital-Grade Printable Clinical Progress PDF Report + Scannable QR Code (Mounted only when open!) */}
+      {/* Hospital-Grade Printable Clinical Progress PDF Report + Scannable QR Code */}
       {pdfReportModalOpen && selectedPatient && (
         <ClinicalPdfReportModal
           open={pdfReportModalOpen}
@@ -6278,7 +6303,7 @@ export function PatientClinicalRecordPanel({
         />
       )}
 
-      {/* Live Camera AI Clinical ROM Measurement Modal (Mounted only when open!) */}
+      {/* Live Camera AI Clinical ROM Measurement Modal */}
       {liveMeasureModalOpen && (
       <ClinicalRomLiveMeasureModal
         open={liveMeasureModalOpen}

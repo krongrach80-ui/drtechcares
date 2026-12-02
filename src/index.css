@@ -1672,29 +1672,16 @@ a[href]:not([data-no-lift="true"]):active {
 }
 
 /* ============================================================================
-   Rust Performance Governor — Low-Spec Eco GPU/RAM Saver Mode
-   Eliminates expensive backdrop-filter Gaussian compositing & infinite shimmer
-   overdraw automatically on <=4-core / <=4GB laptops or when user picks Eco.
-   ============================================================================ */
-html[data-perf-mode="eco"] [class*="backdrop-blur"] {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+ * GPU-Accelerated Smooth Compositing & Containment (60-120 FPS)
+ * ============================================================================ */
+video,
+canvas {
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
-html[data-perf-mode="eco"] .game-progress-stripes,
-html[data-perf-mode="eco"] .game-badge-shimmer::after,
-html[data-perf-mode="eco"] .animate-status-halo,
-html[data-perf-mode="eco"] .animate-pulse {
-  animation: none !important;
-}
-
-html[data-perf-mode="eco"] [class*="blur-3xl"],
-html[data-perf-mode="eco"] [class*="blur-2xl"] {
-  filter: none !important;
-  opacity: 0.25 !important;
-}
-
-.perf-auto-visibility {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
+[data-testid="rehab-stock-performance-card"],
+[data-testid="classroom-gradebook-matrix"],
+[data-testid="unified-activity-timeline"] {
+  contain: layout style;
 }

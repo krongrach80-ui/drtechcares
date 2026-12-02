@@ -164,6 +164,17 @@ export default {
         const headers = new Headers(assetRes.headers);
         headers.set('X-Robots-Tag', 'noindex, nofollow');
         headers.set('X-Content-Type-Options', 'nosniff');
+        if (pathnameLower.endsWith('.wasm')) {
+          headers.set('Content-Type', 'application/wasm');
+        }
+        if (
+          pathnameLower.startsWith('/assets/') ||
+          pathnameLower.startsWith('/wasm/') ||
+          pathnameLower.startsWith('/models/') ||
+          pathnameLower.startsWith('/mediapipe/')
+        ) {
+          headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        }
         return new Response(assetRes.body, {
           status: assetRes.status,
           statusText: assetRes.statusText,

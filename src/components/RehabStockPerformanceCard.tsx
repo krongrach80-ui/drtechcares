@@ -47,7 +47,7 @@ function formatFriendlyStockExerciseName(rawName: string, rawCode: string): stri
   return concise || resolved.replace(/^\[[^\]]+\]\s*/g, '').trim() || rawCode;
 }
 
-function RehabStockPerformanceCardInner({
+export const RehabStockPerformanceCard = React.memo(function RehabStockPerformanceCard({
   patientName,
   patientHn,
   stockIndex,
@@ -1066,7 +1066,5 @@ function RehabStockPerformanceCardInner({
       )}
     </div>
   );
-}
-
-export const RehabStockPerformanceCard = React.memo(RehabStockPerformanceCardInner);
+});
 

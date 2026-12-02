@@ -15,6 +15,10 @@ import {
   wasmForecastRecoveryRom,
   type RecoveryRomForecastReport,
 } from '../lib/rustBiometricsWasm';
+import {
+  isRustClinicalWasmReady,
+  wasmComputeRehabStockSeries,
+} from '../lib/rustClinicalWasm';
 
 export type StockScoreCalculationMode = 'SMART_WEIGHTED' | 'RAW_REPS';
 
@@ -602,25 +606,49 @@ export function buildRehabStockIndex(params: {
     });
   }
 
+  // Rust SIMD128 Acceleration Pass: recomputes MA3, deltas, and global ATH/ATL/AVG in native WASM
+  let allTimeHighSmartPct: number | null = null;
+  let allTimeLowSmartPct: number | null = null;
+  let allTimeHighRawPct: number | null = null;
+  let allTimeLowRawPct: number | null = null;
+  let avgSmartPct: number | null = null;
+  let avgRawPct: number | null = null;
+
+  if (points.length > 0) {
+    const rustStock = isRustClinicalWasmReady()
+      ? wasmComputeRehabStockSeries(
+          points.map((p) => p.smartEarnedScore),
+          points.map((p) => p.rawEarnedScore),
+          points.map((p) => p.maxTotalScore),
+        )
+      : null;
+
+    if (rustStock && rustStock.days.length === points.length) {
+      for (let i = 0; i < points.length; i += 1) {
+        const rd = rustStock.days[i];
+        points[i].ma3SmartPct = rd.ma3SmartPct;
+        points[i].ma3RawPct = rd.ma3RawPct;
+        points[i].deltaSmartPct = rd.deltaSmartPct;
+        points[i].deltaRawPct = rd.deltaRawPct;
+      }
+      allTimeHighSmartPct = rustStock.allTimeHighSmartPct;
+      allTimeLowSmartPct = rustStock.allTimeLowSmartPct;
+      avgSmartPct = rustStock.avgSmartPct;
+      allTimeHighRawPct = rustStock.allTimeHighRawPct;
+      allTimeLowRawPct = rustStock.allTimeLowRawPct;
+      avgRawPct = rustStock.avgRawPct;
+    } else {
+      allTimeHighSmartPct = Math.max(...points.map((p) => p.smartTotalPct));
+      allTimeLowSmartPct = Math.min(...points.map((p) => p.smartTotalPct));
+      allTimeHighRawPct = Math.max(...points.map((p) => p.rawTotalPct));
+      allTimeLowRawPct = Math.min(...points.map((p) => p.rawTotalPct));
+      avgSmartPct = round1(points.reduce((sum, p) => sum + p.smartTotalPct, 0) / points.length);
+      avgRawPct = round1(points.reduce((sum, p) => sum + p.rawTotalPct, 0) / points.length);
+    }
+  }
+
   const latestPoint = points.length > 0 ? points[points.length - 1] : null;
   const previousPoint = points.length >= 2 ? points[points.length - 2] : null;
-
-  const allTimeHighSmartPct =
-    points.length > 0 ? Math.max(...points.map((p) => p.smartTotalPct)) : null;
-  const allTimeLowSmartPct =
-    points.length > 0 ? Math.min(...points.map((p) => p.smartTotalPct)) : null;
-  const allTimeHighRawPct =
-    points.length > 0 ? Math.max(...points.map((p) => p.rawTotalPct)) : null;
-  const allTimeLowRawPct =
-    points.length > 0 ? Math.min(...points.map((p) => p.rawTotalPct)) : null;
-  const avgSmartPct =
-    points.length > 0
-      ? round1(points.reduce((sum, p) => sum + p.smartTotalPct, 0) / points.length)
-      : null;
-  const avgRawPct =
-    points.length > 0
-      ? round1(points.reduce((sum, p) => sum + p.rawTotalPct, 0) / points.length)
-      : null;
 
   const overallTrend: 'UP' | 'DOWN' | 'FLAT' = latestPoint ? latestPoint.trend : 'FLAT';
 

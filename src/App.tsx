@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PhysicalCardGameSummary } from '@apps/kiosk';
 import {
   DrTechCaresApiClient,
@@ -14,11 +14,6 @@ import {
   type RehabSessionRecord,
   type UserAccount,
 } from '@drtechcares/api-client';
-import {
-  applyPerfModeToDocument,
-  initRustPoseWasm,
-  readStoredPerfModePref,
-} from '@drtechcares/pose-engine';
 import { convertRehabSessionToAssessment } from './lib/clinicalAssessmentStore';
 import { computeLongitudinalProgressSummary, type PatientClinicalAssessmentRecord } from './types/clinicalAssessment';
 import {
@@ -39,8 +34,8 @@ import { KioskStandbyScreen } from './components/KioskStandbyScreen';
 import {
   preloadKioskBiometricPipeline,
   preloadRehabPosePipeline,
-  releaseIdleVisionModels,
 } from './lib/biometricVisionCache';
+import { initRustTurboRuntime } from './lib/rustTurboRuntime';
 import { ArrowRight, Calendar, CheckCircle2, Gamepad2, Hand, Leaf, RotateCcw, Shuffle, Volume2 } from 'lucide-react';
 import {
   RandomHandStartPrompt,
@@ -60,39 +55,39 @@ import {
   type ExercisePrescriptionOption,
 } from './hooks/useKioskSocket';
 
-// Route & Modal Code-Splitting: prevents browser from parsing 2.5MB+ of unused portals on boot!
-const AdminPortalApp = lazy(() =>
+// Route & Modal Code-Splitting: slashes initial JS parse size so every portal boots instantly
+const AdminPortalApp = React.lazy(() =>
   import('@apps/admin').then((m) => ({ default: m.AdminPortalApp })),
 );
-const PtPortalApp = lazy(() =>
+const PtPortalApp = React.lazy(() =>
   import('@apps/pt').then((m) => ({ default: m.PtPortalApp })),
 );
-const KioskPortalApp = lazy(() =>
-  import('@apps/kiosk').then((m) => ({ default: m.KioskPortalApp })),
-);
-const PhysicalCardGame = lazy(() =>
-  import('@apps/kiosk').then((m) => ({ default: m.PhysicalCardGame })),
-);
-const PatientPersonalPortal = lazy(() =>
+const PatientPersonalPortal = React.lazy(() =>
   import('./PatientPersonalPortal').then((m) => ({ default: m.PatientPersonalPortal })),
 );
-const StaffLoginModalOrPage = lazy(() =>
+const StaffLoginModalOrPage = React.lazy(() =>
   import('./StaffLoginModalOrPage').then((m) => ({ default: m.StaffLoginModalOrPage })),
 );
-const KioskBiometricLoginView = lazy(() =>
+const KioskPortalApp = React.lazy(() =>
+  import('@apps/kiosk').then((m) => ({ default: m.KioskPortalApp })),
+);
+const PhysicalCardGame = React.lazy(() =>
+  import('@apps/kiosk').then((m) => ({ default: m.PhysicalCardGame })),
+);
+const SmartRehabKioskUI = React.lazy(() =>
+  import('./components/SmartRehabKioskUI').then((m) => ({ default: m.SmartRehabKioskUI })),
+);
+const KioskBiometricLoginView = React.lazy(() =>
   import('./components/KioskBiometricLoginView').then((m) => ({
     default: m.KioskBiometricLoginView,
   })),
 );
-const SmartRehabKioskUI = lazy(() =>
-  import('./components/SmartRehabKioskUI').then((m) => ({ default: m.SmartRehabKioskUI })),
-);
-const StaffAssistedEnrollmentModal = lazy(() =>
+const StaffAssistedEnrollmentModal = React.lazy(() =>
   import('./components/StaffAssistedEnrollmentModal').then((m) => ({
     default: m.StaffAssistedEnrollmentModal,
   })),
 );
-const PatientProgressSummaryModal = lazy(() =>
+const PatientProgressSummaryModal = React.lazy(() =>
   import('./components/PatientProgressSummaryModal').then((m) => ({
     default: m.PatientProgressSummaryModal,
   })),
@@ -364,14 +359,9 @@ export function shouldShowCompletedTodayScreen(params: {
   return params.hasCompletedRehabToday && !params.bypassDailyLimit && params.trainingStage === 'overview';
 }
 
-function AppInner() {
+export function App() {
   const { lang, setLang } = useClinicalI18n();
   const kc = KIOSK_TRAINING_COPY[lang];
-
-  useEffect(() => {
-    applyPerfModeToDocument(readStoredPerfModePref());
-    void initRustPoseWasm();
-  }, []);
 
   const overviewAudioRef = useRef<HTMLAudioElement | null>(null);
   const overviewSpeakSeqRef = useRef(0);
@@ -819,9 +809,28 @@ function AppInner() {
   }, []);
 
   useEffect(() => {
+    void initRustTurboRuntime();
     if (route === '/') {
       setAuthChecked(true);
-      void preloadKioskBiometricPipeline(apiClient);
+      // Defer heavy WebGL/MediaPipe neural shader warmup until after initial paint settles
+      // so Standby screen renders & responds in <100ms instead of blocking the UI thread.
+      let idleHandle: number | null = null;
+      let timerHandle: number | null = null;
+      const triggerWarmup = () => {
+        void preloadKioskBiometricPipeline(apiClient);
+      };
+      if (typeof window !== 'undefined') {
+        const ric = (
+          window as unknown as {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+          }
+        ).requestIdleCallback;
+        if (typeof ric === 'function') {
+          idleHandle = ric(triggerWarmup, { timeout: 1200 });
+        } else {
+          timerHandle = window.setTimeout(triggerWarmup, 700);
+        }
+      }
       // Lightweight Worker + Supabase keep-alive during Standby/Kiosk idle (never opens camera!)
       const keepAliveId =
         typeof window !== 'undefined'
@@ -833,13 +842,19 @@ function AppInner() {
             }, 45_000)
           : null;
       return () => {
+        if (idleHandle !== null && typeof window !== 'undefined') {
+          const cic = (window as unknown as { cancelIdleCallback?: (id: number) => void })
+            .cancelIdleCallback;
+          cic?.(idleHandle);
+        }
+        if (timerHandle !== null) {
+          window.clearTimeout(timerHandle);
+        }
         if (keepAliveId !== null) {
           window.clearInterval(keepAliveId);
         }
       };
     }
-    // Free idle Kiosk GPU/WASM vision landmarkers when entering Staff/Patient portals to drop RAM!
-    releaseIdleVisionModels();
     let cancelled = false;
     apiClient.getMe({ forceRefresh: true }).then((u) => {
       if (!cancelled) {
@@ -2042,21 +2057,6 @@ function AppInner() {
     <div className="animate-view-enter min-h-screen bg-slate-100">
       <PatientPersonalPortal apiClient={apiClient} currentUser={currentUser} onLogout={handleLogout} />
     </div>
-  );
-}
-
-export function App() {
-  return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
-          <div className="h-9 w-9 rounded-full border-[3px] border-sky-200 border-t-[#0F4C81] animate-spin" />
-          <p className="text-xs font-extrabold tracking-wide">กำลังโหลดโมดูล Dr.Tech.Care (Rust SIMD)...</p>
-        </div>
-      }
-    >
-      <AppInner />
-    </Suspense>
   );
 }
 export default App;

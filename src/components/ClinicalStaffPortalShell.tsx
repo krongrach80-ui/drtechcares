@@ -32,10 +32,7 @@ import {
   parseExerciseCodeAndSide,
   sortExercisesElderlyUpperFirst,
   type BodySide,
-  getGlobalRustPerfGovernor,
-  readStoredPerfModePref,
   type ExerciseConfig,
-  type RustPerformanceModePref,
 } from '@drtechcares/pose-engine';
 import {
   Activity,
@@ -80,10 +77,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { PhysicalCardGame } from '../../apps/kiosk/src/PhysicalCardGame';
 import { POSE_TEST_PATIENT, buildAll15ClinicalExercisePrescriptions } from '../hooks/useKioskSocket';
 import { PatientClinicalRecordPanel } from './PatientClinicalRecordPanel';
-import { SmartRehabKioskUI } from './SmartRehabKioskUI';
+import { RustTurboBadge } from './RustTurboBadge';
 import { notifyBiometricIndexChanged } from '../lib/faceMatcher';
 import {
   reconcileLocalBiometricCachesWithCloud,
@@ -106,7 +102,6 @@ import {
   upsertPatientIntoStaffUsersState,
   upsertPatientStaffUserInSupabase,
 } from '../utils/unifyPatientDirectory';
-import { StaffAssistedEnrollmentModal } from './StaffAssistedEnrollmentModal';
 import {
   PatientProfileAndHistoryModal,
   ResetPasswordModal,
@@ -114,6 +109,21 @@ import {
   UniversalEhrLinkModal,
   WelcomeFaceScanModal,
 } from './PortalSubModals';
+
+// Lazy-load optional heavy camera/game/enrollment modals so Admin & PT tabs boot instantaneously
+const PhysicalCardGame = React.lazy(() =>
+  import('../../apps/kiosk/src/PhysicalCardGame').then((m) => ({
+    default: m.PhysicalCardGame,
+  })),
+);
+const SmartRehabKioskUI = React.lazy(() =>
+  import('./SmartRehabKioskUI').then((m) => ({ default: m.SmartRehabKioskUI })),
+);
+const StaffAssistedEnrollmentModal = React.lazy(() =>
+  import('./StaffAssistedEnrollmentModal').then((m) => ({
+    default: m.StaffAssistedEnrollmentModal,
+  })),
+);
 
 export interface ClinicalStaffPortalShellProps {
   apiClient: DrTechCaresApiClient;
@@ -1431,15 +1441,6 @@ export function ClinicalStaffPortalShell({
     currentUser?.role?.toUpperCase() === 'SUPER_ADMIN' ||
     (currentUser?.role as string) === 'ผู้ดูแลระบบ';
   const isAdmin = isAdminUser;
-  const [rustPerfModePref, setRustPerfModePref] = useState<RustPerformanceModePref>(() =>
-    readStoredPerfModePref(),
-  );
-  const handleCycleRustPerfMode = useCallback(() => {
-    const order: readonly RustPerformanceModePref[] = ['auto', 'eco', 'ultra'];
-    const next = order[(order.indexOf(rustPerfModePref) + 1) % order.length];
-    setRustPerfModePref(next);
-    getGlobalRustPerfGovernor().setModePreference(next);
-  }, [rustPerfModePref]);
 
   const [activeTab, setActiveTab] = useState<PortalTab>(() => initialTab ?? (isAdmin ? 'staff' : 'patients'));
   const [selectedAssessmentPatientId, setSelectedAssessmentPatientId] = useState<string | null>(null);
@@ -3034,6 +3035,7 @@ export function ClinicalStaffPortalShell({
           </h1>
 
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <RustTurboBadge compact className="hidden md:inline-flex" />
             {/* Compact Language Toggle */}
             <div className="flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5 font-bold shrink-0">
               {(['cn', 'th', 'en'] as const).map((code) => (
@@ -3048,29 +3050,6 @@ export function ClinicalStaffPortalShell({
                 </button>
               ))}
             </div>
-
-            <button
-              type="button"
-              data-testid="rust-perf-mode-toggle-btn"
-              onClick={handleCycleRustPerfMode}
-              title="สลับโหมดเร่งความเร็ว Rust SIMD128 (อัตโนมัติ / ประหยัดสเปค Eco / สูงสุด)"
-              className={`whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border px-2.5 font-extrabold cursor-pointer transition shrink-0 ${
-                rustPerfModePref === 'eco'
-                  ? 'border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100'
-                  : rustPerfModePref === 'ultra'
-                    ? 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
-                    : 'border-sky-200 bg-sky-50 text-[#0F4C81] hover:bg-sky-100'
-              }`}
-            >
-              <Zap className="h-3 w-3 shrink-0" />
-              <span>
-                {rustPerfModePref === 'eco'
-                  ? 'Rust Eco'
-                  : rustPerfModePref === 'ultra'
-                    ? 'Rust Ultra'
-                    : 'Rust Auto'}
-              </span>
-            </button>
 
             <button
               type="button"
@@ -5956,44 +5935,48 @@ export function ClinicalStaffPortalShell({
       </div>
 
       {/* Staff-Assisted Enrollment / Existing Patient Face Scan Modal */}
-      <StaffAssistedEnrollmentModal
-        open={enrollModalOpen}
-        apiClient={apiClient}
-        currentUser={currentUser}
-        ptList={ptUsers}
-        exercises={exercises}
-        modpacks={modpacks}
-        targetPatient={enrollTargetPatient}
-        onClose={() => {
-          setEnrollModalOpen(false);
-          setEnrollTargetPatient(null);
-        }}
-        onEnrolled={(p) => {
-          const hydratedEnrolled = normalizePatientRecord(p, {
-            requireRealVectorsForVerified: false,
-          });
-          setRawPatients((prev) => [
-            hydratedEnrolled,
-            ...prev.filter(
-              (item) =>
-                item.id !== hydratedEnrolled.id &&
-                normalizeHnKey(item.hn) !== normalizeHnKey(hydratedEnrolled.hn),
-            ),
-          ]);
-          setUsers((prev) => upsertPatientIntoStaffUsersState(prev, hydratedEnrolled));
-          void upsertPatientStaffUserInSupabase(apiClient.getSupabaseClient(), hydratedEnrolled);
-          setPatientSyncError(null);
-          const rxCount = hydratedEnrolled.rehabSchedules?.length ?? 0;
-          flashBanner(
-            'success',
-            rxCount > 0
-              ? `ลงทะเบียนคนไข้ ${hydratedEnrolled.fullName} (${hydratedEnrolled.hn}) พร้อมกำหนดท่ากายภาพ ${rxCount} รายการสำเร็จ!`
-              : `ลงทะเบียนคนไข้และบันทึก Face ID 120 เฟรมสำเร็จ! (${hydratedEnrolled.fullName} - ${hydratedEnrolled.hn})`,
-          );
-          void syncPatientsFromSupabase({ silent: true });
-          void refreshAll();
-        }}
-      />
+      {enrollModalOpen && (
+        <React.Suspense fallback={null}>
+          <StaffAssistedEnrollmentModal
+            open={enrollModalOpen}
+            apiClient={apiClient}
+            currentUser={currentUser}
+            ptList={ptUsers}
+            exercises={exercises}
+            modpacks={modpacks}
+            targetPatient={enrollTargetPatient}
+            onClose={() => {
+              setEnrollModalOpen(false);
+              setEnrollTargetPatient(null);
+            }}
+            onEnrolled={(p) => {
+              const hydratedEnrolled = normalizePatientRecord(p, {
+                requireRealVectorsForVerified: false,
+              });
+              setRawPatients((prev) => [
+                hydratedEnrolled,
+                ...prev.filter(
+                  (item) =>
+                    item.id !== hydratedEnrolled.id &&
+                    normalizeHnKey(item.hn) !== normalizeHnKey(hydratedEnrolled.hn),
+                ),
+              ]);
+              setUsers((prev) => upsertPatientIntoStaffUsersState(prev, hydratedEnrolled));
+              void upsertPatientStaffUserInSupabase(apiClient.getSupabaseClient(), hydratedEnrolled);
+              setPatientSyncError(null);
+              const rxCount = hydratedEnrolled.rehabSchedules?.length ?? 0;
+              flashBanner(
+                'success',
+                rxCount > 0
+                  ? `ลงทะเบียนคนไข้ ${hydratedEnrolled.fullName} (${hydratedEnrolled.hn}) พร้อมกำหนดท่ากายภาพ ${rxCount} รายการสำเร็จ!`
+                  : `ลงทะเบียนคนไข้และบันทึก Face ID 120 เฟรมสำเร็จ! (${hydratedEnrolled.fullName} - ${hydratedEnrolled.hn})`,
+              );
+              void syncPatientsFromSupabase({ silent: true });
+              void refreshAll();
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {/* Welcome & Face Verification Modal */}
       <WelcomeFaceScanModal
@@ -6545,23 +6528,31 @@ export function ClinicalStaffPortalShell({
             </button>
           </div>
           <div className="flex-1 flex flex-col w-full min-h-0 p-2 sm:p-3">
-            <PhysicalCardGame
-              patientName={selectedSchedulePatient?.fullName ?? currentUser.fullName}
-              onSessionFinished={(summary) => {
-                // Staff sandbox test mode: display summary only — NEVER write synthetic test rows into a real patient's clinical record
-                flashBanner(
-                  'success',
-                  `ทดสอบการ์ดกายภาพเสร็จสิ้น (${summary.correct}/${summary.total} คะแนน • ${summary.accuracyPct}% • ${summary.durationSec} วินาที)`,
-                );
-              }}
-              onComplete={(summary) => {
-                setCardGameModalOpen(false);
-                flashBanner(
-                  'success',
-                  `ทดสอบการ์ดกายภาพเสร็จสิ้น (${summary.correct}/${summary.total} คะแนน หมวด ${summary.category})`,
-                );
-              }}
-            />
+            <React.Suspense
+              fallback={
+                <div className="flex-1 flex items-center justify-center text-sm font-bold text-slate-600">
+                  กำลังเปิดมินิเกมการ์ดกายภาพ...
+                </div>
+              }
+            >
+              <PhysicalCardGame
+                patientName={selectedSchedulePatient?.fullName ?? currentUser.fullName}
+                onSessionFinished={(summary) => {
+                  // Staff sandbox test mode: display summary only — NEVER write synthetic test rows into a real patient's clinical record
+                  flashBanner(
+                    'success',
+                    `ทดสอบการ์ดกายภาพเสร็จสิ้น (${summary.correct}/${summary.total} คะแนน • ${summary.accuracyPct}% • ${summary.durationSec} วินาที)`,
+                  );
+                }}
+                onComplete={(summary) => {
+                  setCardGameModalOpen(false);
+                  flashBanner(
+                    'success',
+                    `ทดสอบการ์ดกายภาพเสร็จสิ้น (${summary.correct}/${summary.total} คะแนน หมวด ${summary.category})`,
+                  );
+                }}
+              />
+            </React.Suspense>
           </div>
         </div>
       )}
@@ -6572,15 +6563,23 @@ export function ClinicalStaffPortalShell({
           data-testid="standalone-pose-test-modal"
           className="fixed inset-0 z-50 w-screen h-[100dvh] max-h-[100dvh] bg-slate-100 overflow-hidden flex flex-col animate-backdrop-fade"
         >
-          <SmartRehabKioskUI
-            isPoseTestMode
-            initialExerciseCode={poseTestOverlayExerciseCode}
-            patient={POSE_TEST_PATIENT}
-            ownerBiometrics={null}
-            prescribedExercises={buildAll15ClinicalExercisePrescriptions(exercises)}
-            isStaffAuthorized
-            onBackToAdminPortal={() => setPoseTestOverlayExerciseCode(undefined)}
-          />
+          <React.Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-sm font-bold text-slate-600">
+                กำลังเปิดห้องทดลองท่ากายภาพ (Rust Pose WASM)...
+              </div>
+            }
+          >
+            <SmartRehabKioskUI
+              isPoseTestMode
+              initialExerciseCode={poseTestOverlayExerciseCode}
+              patient={POSE_TEST_PATIENT}
+              ownerBiometrics={null}
+              prescribedExercises={buildAll15ClinicalExercisePrescriptions(exercises)}
+              isStaffAuthorized
+              onBackToAdminPortal={() => setPoseTestOverlayExerciseCode(undefined)}
+            />
+          </React.Suspense>
         </div>
       )}
     </div>

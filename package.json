@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node scripts/dev-all.mjs",
     "typecheck": "tsc --noEmit",
+    "build:rust": "node scripts/build-rust-wasm.mjs",
     "build": "node scripts/copy-wasm.mjs && tsc --noEmit && vite build && node scripts/build-worker.mjs && node scripts/strip-models.mjs",
     "deploy": "npm run build && npx wrangler deploy",
     "test": "vitest run",

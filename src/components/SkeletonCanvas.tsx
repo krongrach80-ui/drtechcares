@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { AlertTriangle, Ruler, Target } from 'lucide-react';
-import { getGlobalRustPerfGovernor, resolveActiveExerciseSide } from '@drtechcares/pose-engine';
+import { resolveActiveExerciseSide } from '@drtechcares/pose-engine';
 import {
   resolveExpectedPlaneForExercise,
   type ExercisePrescriptionOption,
@@ -124,29 +124,13 @@ export function SkeletonCanvas({
     }
 
     let rafId = 0;
-    let lastRenderedPayload: KioskDecisionPayload | null = null;
-    let lastDimsKey = '';
     const renderFrame = () => {
-      if (typeof document !== 'undefined' && document.hidden) {
-        rafId = requestAnimationFrame(renderFrame);
-        return;
-      }
       const c = edgeCanvasRef.current;
       const cur = latestPayloadRef.current;
       if (c) {
         const w = c.clientWidth || 800;
         const h = c.clientHeight || 540;
-        const govDpr = getGlobalRustPerfGovernor().getSnapshot().recommendedDpr;
-        const dpr = Math.min(window.devicePixelRatio || 1, govDpr, 1.5);
-        const dimsKey = `${w}x${h}@${dpr}`;
-        // Skip redundant GPU/Canvas redraws when payload and canvas size are unchanged!
-        if (cur === lastRenderedPayload && dimsKey === lastDimsKey) {
-          rafId = requestAnimationFrame(renderFrame);
-          return;
-        }
-        lastRenderedPayload = cur;
-        lastDimsKey = dimsKey;
-
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
           c.width = Math.round(w * dpr);
           c.height = Math.round(h * dpr);
@@ -387,12 +371,12 @@ export function SkeletonCanvas({
       {/* Top HUD Corner Badges ONLY (100% Unobstructed Video) */}
       <div className="pointer-events-none relative z-10 flex items-start justify-between gap-2 p-3">
         <div
-          className={`inline-flex max-w-[45%] items-center gap-1.5 truncate rounded-full border px-3 py-1 text-xs font-bold shadow-sm backdrop-blur-md sm:text-sm ${
+          className={`inline-flex max-w-[45%] items-center gap-1.5 truncate rounded-full border px-3 py-1 text-xs font-bold shadow-sm sm:text-sm ${
             distanceM <= 0
-              ? 'border-sky-200 bg-white/90 text-[#0F4C81]'
+              ? 'border-sky-200 bg-white/95 text-[#0F4C81]'
               : distanceIdeal
-                ? 'border-emerald-200 bg-white/88 text-[#0F4C81]'
-                : 'border-amber-300 bg-amber-50/92 text-amber-900'
+                ? 'border-emerald-200 bg-white/95 text-[#0F4C81]'
+                : 'border-amber-300 bg-amber-50/95 text-amber-900'
           }`}
         >
           <Ruler
@@ -410,12 +394,12 @@ export function SkeletonCanvas({
         </div>
 
         <div
-          className={`inline-flex max-w-[48%] items-center gap-1.5 truncate rounded-full border px-3 py-1 text-xs font-extrabold shadow-sm backdrop-blur-md sm:text-sm ${
+          className={`inline-flex max-w-[48%] items-center gap-1.5 truncate rounded-full border px-3 py-1 text-xs font-extrabold shadow-sm sm:text-sm ${
             activeSide === 'BOTH'
-              ? 'border-teal-300 bg-white/92 text-teal-800'
+              ? 'border-teal-300 bg-white/95 text-teal-800'
               : activeSide === 'LEFT'
-                ? 'border-orange-300 bg-white/92 text-orange-800'
-                : 'border-emerald-300 bg-white/92 text-emerald-800'
+                ? 'border-orange-300 bg-white/95 text-orange-800'
+                : 'border-emerald-300 bg-white/95 text-emerald-800'
           }`}
         >
           <Target className="h-3.5 w-3.5 shrink-0" />

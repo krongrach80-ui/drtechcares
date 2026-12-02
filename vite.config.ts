@@ -77,28 +77,36 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (!id.includes('node_modules')) return undefined;
           const normalized = id.replace(/\\/g, '/');
-          if (normalized.includes('/node_modules/react-dom/') || normalized.includes('/node_modules/react/')) {
-            return 'vendor-react';
+          if (normalized.includes('/node_modules/')) {
+            if (normalized.includes('/node_modules/react-dom/') || normalized.includes('/node_modules/react/')) {
+              return 'vendor-react';
+            }
+            if (normalized.includes('/node_modules/framer-motion/')) {
+              return 'vendor-motion';
+            }
+            if (normalized.includes('/node_modules/@mediapipe/tasks-vision/')) {
+              return 'vendor-mediapipe';
+            }
+            if (normalized.includes('/node_modules/@vladmandic/human/')) {
+              return 'vendor-human';
+            }
+            if (normalized.includes('/node_modules/onnxruntime-web/')) {
+              return 'vendor-onnx';
+            }
+            if (normalized.includes('/node_modules/@supabase/')) {
+              return 'vendor-supabase';
+            }
+            if (normalized.includes('/node_modules/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            return undefined;
           }
-          if (normalized.includes('/node_modules/framer-motion/')) {
-            return 'vendor-motion';
+          if (normalized.includes('/packages/pose-engine/')) {
+            return 'engine-pose';
           }
-          if (normalized.includes('/node_modules/@mediapipe/tasks-vision/')) {
-            return 'vendor-mediapipe';
-          }
-          if (normalized.includes('/node_modules/onnxruntime-web/')) {
-            return 'vendor-onnx';
-          }
-          if (normalized.includes('/node_modules/@vladmandic/human/')) {
-            return 'vendor-human';
-          }
-          if (normalized.includes('/node_modules/@supabase/')) {
-            return 'vendor-supabase';
-          }
-          if (normalized.includes('/node_modules/lucide-react/')) {
-            return 'vendor-icons';
+          if (normalized.includes('/packages/api-client/')) {
+            return 'engine-api-client';
           }
           return undefined;
         },

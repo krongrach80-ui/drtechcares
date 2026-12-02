@@ -1,0 +1,16 @@
+[package]
+name = "drtech-clinical-wasm"
+version = "1.0.0"
+edition = "2021"
+description = "Zero-copy SIMD128 Rust WebAssembly Clinical Analytics, Rehab Stock Index, SVG Chart Geometry, Mahidol 0-6 Batch Scorer, Motion Gate & Fast Patient Search Engine for Dr.Tech.Care."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
