@@ -1270,6 +1270,18 @@ describe('synthesizeDemoPayload (Smart Rehabilitation Kiosk Simulator)', () => {
         handSide: 'right',
       }),
     ).toContain('มือขวา');
+
+    // Camera-free overview voice narration when handSide is omitted
+    const cameraFreeTh = getKioskOverviewVoiceNarration('th', {
+      status: 'scheduled_today',
+      fullName: 'Pize',
+    });
+    expect(cameraFreeTh).toContain('เริ่มการกายภาพบำบัด');
+    expect(cameraFreeTh).not.toContain('กล้อง');
+    const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSource).toContain('data-testid="kiosk-overview-program-card"');
+    expect(appSource).toContain('data-testid="kiosk-overview-start-rehab-btn"');
+    expect(appSource).not.toContain('<RandomHandStartPrompt');
   });
 
   it('strips accidental knee default prefix when followed by chosen exercises while keeping explicit knee programs', () => {
