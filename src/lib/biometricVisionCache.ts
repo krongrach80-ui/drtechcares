@@ -446,10 +446,10 @@ export function setPreloadedBiometricVault(
 }
 
 /**
- * Eagerly pre-warms @vladmandic/human faceres (1024-D), MediaPipe 478-pt FaceLandmarker
- * (including GPU shader compilation on a blank canvas), Cloudflare Worker/Supabase connection,
- * and count-only library stats during Standby idle WITHOUT opening the camera and WITHOUT
- * downloading any other patients' biometric vectors to the browser.
+ * Staged low-spec-friendly pre-warmer:
+ * - Stage 0 (Immediate, <5ms, ~239 KB): boots Rust SIMD128 Pose + Face WASM + API keep-alive.
+ * - Stage 1 (Deferred idle): sequentially warms MediaPipe FaceLandmarker and @vladmandic/human
+ *   without simultaneously spiking CPU/GPU or pre-allocating unused ROI models on low-spec PCs.
  */
 export async function preloadKioskBiometricPipeline(
   apiClient: DrTechCaresApiClient,
@@ -466,21 +466,97 @@ export async function preloadKioskBiometricPipeline(
       typeof apiClient.getBiometricLibraryStats === 'function'
         ? apiClient.getBiometricLibraryStats(false, true).catch(() => undefined)
         : Promise.resolve();
+
+    // Stage 0: Instant lightweight Rust SIMD128 WASM (~239 KB total) + network warm-up
     await Promise.allSettled([
       initRustBiometricsWasm(),
-      warmupBiometricEngine(),
-      getCachedPrimaryFaceLandmarker().then(() => {
-        void getCachedRoiFaceLandmarker();
-      }),
+      initRustPoseWasm(),
       healthPing,
       statsPing,
     ]);
-    prewarmCompleted = true;
+
+    // Stage 1: Sequential idle warmup (never spikes 4 GPU models concurrently on boot)
+    const runIdleDeferred = (fn: () => Promise<void>) => {
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        win.requestIdleCallback(() => {
+          void fn();
+        }, { timeout: 2800 });
+      } else {
+        window.setTimeout(() => {
+          void fn();
+        }, 1200);
+      }
+    };
+
+    runIdleDeferred(async () => {
+      try {
+        await getCachedPrimaryFaceLandmarker().catch(() => undefined);
+        // Only warm heavy @vladmandic/human WebGL backend sequentially after FaceLandmarker settles
+        await new Promise((r) => window.setTimeout(r, 450));
+        await warmupBiometricEngine().catch(() => undefined);
+      } finally {
+        prewarmCompleted = true;
+      }
+    });
   })().finally(() => {
     inflightPreloadPromise = null;
   });
 
   return inflightPreloadPromise;
+}
+
+/**
+ * Releases idle GPU/WASM vision landmarker instances when navigating away from Kiosk
+ * (e.g., entering Admin/PT Portal) so browser RAM & VRAM drop cleanly.
+ */
+export function releaseIdleVisionModels(): void {
+  const closeTask = <T extends { close?: () => void }>(
+    promise: Promise<T | null> | undefined | null,
+  ) => {
+    if (!promise) return;
+    void promise
+      .then((res) => {
+        try {
+          res?.close?.();
+        } catch {
+          // Ignore already closed
+        }
+      })
+      .catch(() => {});
+  };
+  const closeWrapped = <T extends { close?: () => void }>(
+    promise: Promise<CachedVisionTaskHandle<T> | null> | undefined | null,
+  ) => {
+    if (!promise) return;
+    void promise
+      .then((res) => {
+        try {
+          res?.instance?.close?.();
+        } catch {
+          // Ignore already closed
+        }
+      })
+      .catch(() => {});
+  };
+
+  closeTask(cachedRoiLandmarkerPromise);
+  cachedRoiLandmarkerPromise = null;
+
+  closeWrapped(cachedRehabFaceLandmarkerPromise);
+  cachedRehabFaceLandmarkerPromise = null;
+
+  for (const key of Object.keys(cachedHandLandmarkerPromises)) {
+    closeWrapped(cachedHandLandmarkerPromises[key]);
+  }
+  cachedHandLandmarkerPromises = {};
+
+  for (const key of Object.keys(cachedRoiHandLandmarkerPromises)) {
+    closeWrapped(cachedRoiHandLandmarkerPromises[key]);
+  }
+  cachedRoiHandLandmarkerPromises = {};
 }
 
 export function resetBiometricVisionCacheForTests(): void {

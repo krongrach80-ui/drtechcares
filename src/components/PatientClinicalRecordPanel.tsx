@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DrTechCaresApiClient,
   PatientCourseRecord,
@@ -461,8 +461,9 @@ export function PatientClinicalRecordPanel({
     };
   }, []);
 
+  const deferredPatientQuery = useDeferredValue(patientQuery);
   const filteredPatients = useMemo(() => {
-    const q = patientQuery.trim().toLowerCase();
+    const q = deferredPatientQuery.trim().toLowerCase();
     if (!q) return patients;
     return patients.filter((p) => {
       const linkCode = resolvePatientUniversalLinkCode(p).toLowerCase();
@@ -472,7 +473,7 @@ export function PatientClinicalRecordPanel({
         linkCode.includes(q)
       );
     });
-  }, [patients, patientQuery]);
+  }, [patients, deferredPatientQuery]);
 
   const selectedPatient = useMemo(() => {
     if (selectedPatientId) {
@@ -1889,6 +1890,8 @@ export function PatientClinicalRecordPanel({
     (safeStreamActivityPage + 1) * STREAM_ACTIVITY_PER_PAGE,
   );
 
+  const isServerRender = typeof window === 'undefined';
+
   return (
     <div
       data-testid="google-classroom-clinical-workspace"
@@ -2058,6 +2061,7 @@ export function PatientClinicalRecordPanel({
       {/* =====================================================================
           CLASSROOM TAB 1: สตรีม (STREAM) — Authentic Google Classroom Feed
          ===================================================================== */}
+      {(isServerRender || classroomTab === 'STREAM') && (
       <section
         role="tabpanel"
         data-testid="classroom-panel-STREAM"
@@ -2796,10 +2800,12 @@ export function PatientClinicalRecordPanel({
           </div>
         </div>
       </section>
+      )}
 
       {/* =====================================================================
           CLASSROOM TAB 2: งานของชั้นเรียน (CLASSWORK) — Assignments, Quizzes & 0-6 Grading
          ===================================================================== */}
+      {(isServerRender || classroomTab === 'CLASSWORK') && (
       <section
         role="tabpanel"
         data-testid="classroom-panel-CLASSWORK"
@@ -3523,10 +3529,12 @@ export function PatientClinicalRecordPanel({
           </div>
         </div>
       </section>
+      )}
 
       {/* =====================================================================
           CLASSROOM TAB 3: ผู้คน (PEOPLE) — Clinicians & Searchable Patient Roster
          ===================================================================== */}
+      {(isServerRender || classroomTab === 'PEOPLE') && (
       <section
         role="tabpanel"
         data-testid="classroom-panel-PEOPLE"
@@ -3678,10 +3686,12 @@ export function PatientClinicalRecordPanel({
           </div>
         </div>
       </section>
+      )}
 
       {/* =====================================================================
           CLASSROOM TAB 4: คะแนน (GRADES) — Gradebook Matrix + Full Clinical Analytics
          ===================================================================== */}
+      {(isServerRender || classroomTab === 'GRADES') && (
       <section
         role="tabpanel"
         data-testid="classroom-panel-GRADES"
@@ -6236,9 +6246,10 @@ export function PatientClinicalRecordPanel({
           </div>
         </div>
       </section>
+      )}
 
-      {/* Patient-Friendly Weekly / Progress Summary Modal (with Comparison Bar Chart & Print) */}
-      {patientSummaryReport && (
+      {/* Patient-Friendly Weekly / Progress Summary Modal (Mounted only when open!) */}
+      {patientSummaryModalOpen && patientSummaryReport && (
         <PatientProgressSummaryModal
           open={patientSummaryModalOpen}
           report={patientSummaryReport}
@@ -6246,8 +6257,8 @@ export function PatientClinicalRecordPanel({
         />
       )}
 
-      {/* Hospital-Grade Printable Clinical Progress PDF Report + Scannable QR Code */}
-      {selectedPatient && (
+      {/* Hospital-Grade Printable Clinical Progress PDF Report + Scannable QR Code (Mounted only when open!) */}
+      {pdfReportModalOpen && selectedPatient && (
         <ClinicalPdfReportModal
           open={pdfReportModalOpen}
           onClose={() => setPdfReportModalOpen(false)}
@@ -6267,7 +6278,8 @@ export function PatientClinicalRecordPanel({
         />
       )}
 
-      {/* Live Camera AI Clinical ROM Measurement Modal */}
+      {/* Live Camera AI Clinical ROM Measurement Modal (Mounted only when open!) */}
+      {liveMeasureModalOpen && (
       <ClinicalRomLiveMeasureModal
         open={liveMeasureModalOpen}
         exerciseCode={selectedExerciseMeta.code}
@@ -6287,6 +6299,7 @@ export function PatientClinicalRecordPanel({
           );
         }}
       />
+      )}
     </div>
   );
 }

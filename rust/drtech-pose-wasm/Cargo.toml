@@ -1,8 +1,8 @@
 [package]
 name = "drtech-pose-wasm"
-version = "6.0.0"
+version = "7.0.0"
 edition = "2021"
-description = "Zero-copy SIMD128 Rust WebAssembly 3D Pose & Clinical Safety Engine v6.0: Zero-Lag Phase-Lead 60-120FPS Predictive Skeleton Tracker, Predictive 3D Kalman, Arm Anti-Swap, 15-Exercise Elderly Solver, 4-12 Hz Tremor FFT, Motion Smoothness (LDLJ), Fatigue & Asymmetry, Elderly Rapid Vertical-Drop / Fall Safety Guard, 21-pt Hand, One-Euro Bank, and Subject-Lock."
+description = "Zero-copy SIMD128 Rust WebAssembly 3D Pose, Clinical Safety & Adaptive Performance Engine v7.0: Zero-Lag 60-120FPS Predictive Skeleton Tracker, Adaptive Thermal/Spec Governor, Batch Standby Wave Mesh, Batch Screen Skeleton Projector, 15-Exercise Solver, Tremor FFT, Motion Smoothness (LDLJ), and Fall Safety Guard."
 
 [lib]
 crate-type = ["cdylib", "rlib"]

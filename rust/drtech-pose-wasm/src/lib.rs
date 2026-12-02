@@ -10,11 +10,15 @@
 //! 8-10. 4-12 Hz Clinical Tremor Spectral DFT, Motion Smoothness (LDLJ 0-100), Fatigue & Bilateral Asymmetry
 //! 11. (v5.0) Elderly Rapid Vertical-Drop / Fall / Chair-Slip Safety Guard (`fall_guard_*_wasm`)
 //! 12. (v6.0) Zero-Lag Velocity-Adaptive Phase-Lead & 60-120FPS Sub-Frame Extrapolator (`realtime_pose_*_wasm`)
+//! 13. (v7.0) Adaptive Frame-Budget & Low-Spec Thermal Governor (`perf_governor_*_wasm`)
+//! 14. (v7.0) Zero-Copy Standby Silk-Wave Ribbon Batch Vertex Generator (`compute_standby_wave_mesh_wasm`)
+//! 15. (v7.0) Batch 33-pt Skeleton Object-Cover Screen Projector (`project_skeleton_33_screen_wasm`)
+//! 16. (v7.0) Zero-Allocation Standby Two-Hand Hysteresis Detector (`evaluate_standby_two_hands_wasm`)
 
 use std::f64::consts::PI;
 use std::slice;
 
-pub const POSE_ENGINE_VERSION: u32 = 600;
+pub const POSE_ENGINE_VERSION: u32 = 700;
 const MISSING_RESET_MS: f64 = 500.0;
 
 #[no_mangle]
@@ -1856,6 +1860,425 @@ pub unsafe extern "C" fn realtime_pose_free(handle: *mut RealtimePoseTracker) {
     }
 }
 
+// ============================================================================
+// 13. (v7.0) Adaptive Frame-Budget & Low-Spec Thermal Performance Governor
+// ============================================================================
+
+/// Dynamically monitors real inference/render latency plus device cores & RAM inside
+/// Rust WASM with hysteresis so low-spec PCs run cool, quiet, and silky smooth without
+/// jittering between quality levels.
+///
+/// Output layout (8 floats):
+/// `[tier_code, ai_stride, recommended_dpr, standby_poll_ms, pose_input_width, smooth_fps, cpu_load_pct, eco_blur_off]`
+/// - `tier_code`: `0 = ULTRA`, `1 = BALANCED`, `2 = ECO_SAVER`
+pub struct PerfGovernor {
+    ema_infer_ms: f64,
+    ema_render_ms: f64,
+    tier: u32,
+    pressure_streak: u32,
+    relief_streak: u32,
+    samples: u32,
+}
+
+impl PerfGovernor {
+    pub fn new() -> Self {
+        Self {
+            ema_infer_ms: 18.0,
+            ema_render_ms: 6.0,
+            tier: 1, // start Balanced so low-spec machines never spike on boot
+            pressure_streak: 0,
+            relief_streak: 0,
+            samples: 0,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.ema_infer_ms = 18.0;
+        self.ema_render_ms = 6.0;
+        self.tier = 1;
+        self.pressure_streak = 0;
+        self.relief_streak = 0;
+        self.samples = 0;
+    }
+
+    pub fn step(
+        &mut self,
+        infer_ms: f64,
+        render_ms: f64,
+        hardware_cores: f64,
+        device_memory_gb: f64,
+        forced_mode: i32,
+    ) -> [f32; 8] {
+        let safe_infer = clamp_f64(infer_ms, 0.5, 250.0);
+        let safe_render = clamp_f64(render_ms, 0.5, 120.0);
+        let cores = clamp_f64(if hardware_cores > 0.0 { hardware_cores } else { 4.0 }, 1.0, 64.0);
+        let mem_gb = clamp_f64(if device_memory_gb > 0.0 { device_memory_gb } else { 4.0 }, 1.0, 128.0);
+
+        if self.samples == 0 {
+            self.ema_infer_ms = safe_infer;
+            self.ema_render_ms = safe_render;
+            // Start low-spec laptops (<=4 cores or <=4GB RAM) directly in ECO_SAVER or BALANCED
+            if cores <= 2.0 || mem_gb <= 4.0 {
+                self.tier = 2;
+            } else if cores <= 4.0 || mem_gb <= 6.0 {
+                self.tier = 1;
+            } else {
+                self.tier = 0;
+            }
+        } else {
+            self.ema_infer_ms = self.ema_infer_ms * 0.84 + safe_infer * 0.16;
+            self.ema_render_ms = self.ema_render_ms * 0.84 + safe_render * 0.16;
+        }
+        self.samples = self.samples.saturating_add(1);
+
+        let total_frame_ms = self.ema_infer_ms + self.ema_render_ms;
+
+        if forced_mode == 0 || forced_mode == 1 || forced_mode == 2 {
+            self.tier = forced_mode as u32;
+            self.pressure_streak = 0;
+            self.relief_streak = 0;
+        } else {
+            let high_pressure = total_frame_ms > 34.0 || self.ema_infer_ms > 28.0;
+            let severe_pressure = total_frame_ms > 52.0 || self.ema_infer_ms > 44.0;
+            let comfortable = total_frame_ms < 20.0 && self.ema_infer_ms < 15.0 && cores >= 4.0 && mem_gb >= 6.0;
+
+            if severe_pressure {
+                self.pressure_streak += 2;
+                self.relief_streak = 0;
+            } else if high_pressure {
+                self.pressure_streak += 1;
+                self.relief_streak = 0;
+            } else if comfortable {
+                self.relief_streak += 1;
+                self.pressure_streak = 0;
+            } else {
+                self.pressure_streak = self.pressure_streak.saturating_sub(1);
+                self.relief_streak = self.relief_streak.saturating_sub(1);
+            }
+
+            if self.pressure_streak >= 8 && self.tier < 2 {
+                self.tier += 1;
+                self.pressure_streak = 0;
+            } else if self.relief_streak >= 24 && self.tier > 0 {
+                self.tier -= 1;
+                self.relief_streak = 0;
+            }
+        }
+
+        let (ai_stride, dpr, standby_poll_ms, pose_w, eco_blur_off): (f32, f32, f32, f32, f32) =
+            match self.tier {
+                0 => (1.0, 1.5, 95.0, 480.0, 0.0),
+                1 => (1.0, 1.25, 130.0, 384.0, 0.0),
+                _ => (2.0, 1.0, 190.0, 320.0, 1.0),
+            };
+
+        let effective_budget_ms = (self.ema_render_ms + self.ema_infer_ms / (ai_stride as f64)).max(16.6);
+        let smooth_fps = clamp_f64(1000.0 / effective_budget_ms, 10.0, 60.0) as f32;
+        let cpu_load_pct = clamp_f64((total_frame_ms / 48.0) * 100.0, 5.0, 100.0) as f32;
+
+        [
+            self.tier as f32,
+            ai_stride,
+            dpr,
+            standby_poll_ms,
+            pose_w,
+            smooth_fps,
+            cpu_load_pct,
+            eco_blur_off,
+        ]
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn perf_governor_create() -> *mut PerfGovernor {
+    Box::into_raw(Box::new(PerfGovernor::new()))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn perf_governor_reset(handle: *mut PerfGovernor) {
+    if let Some(gov) = handle.as_mut() {
+        gov.reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn perf_governor_step_wasm(
+    handle: *mut PerfGovernor,
+    infer_ms: f32,
+    render_ms: f32,
+    hardware_cores: f32,
+    device_memory_gb: f32,
+    forced_mode: i32,
+    out_ptr: *mut f32,
+) {
+    if handle.is_null() || out_ptr.is_null() {
+        return;
+    }
+    let gov = &mut *handle;
+    let res = gov.step(
+        infer_ms as f64,
+        render_ms as f64,
+        hardware_cores as f64,
+        device_memory_gb as f64,
+        forced_mode,
+    );
+    let out = slice::from_raw_parts_mut(out_ptr, 8);
+    out.copy_from_slice(&res);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn perf_governor_free(handle: *mut PerfGovernor) {
+    if !handle.is_null() {
+        let _ = Box::from_raw(handle);
+    }
+}
+
+// ============================================================================
+// 14. (v7.0) Zero-Copy Standby Silk-Wave Ribbon Batch Vertex Generator
+// ============================================================================
+
+/// Generates Y coordinates for ALL primary + secondary silk ribbons across `cols` X samples
+/// in a single zero-allocation Rust pass (eliminates thousands of JS trig calls per frame).
+pub fn compute_standby_wave_mesh_core(
+    time_sec: f64,
+    band_center_y: f64,
+    band_height: f64,
+    cols: usize,
+    primary_count: usize,
+    secondary_count: usize,
+    out_y: &mut [f32],
+) -> usize {
+    let total_strands = primary_count + secondary_count;
+    let total_needed = total_strands * cols;
+    if cols < 2 || total_strands == 0 || out_y.len() < total_needed {
+        return 0;
+    }
+
+    let inv_cols = 1.0 / ((cols - 1) as f64);
+    let mut cursor = 0usize;
+
+    // Primary silk ribbons
+    let safe_p = primary_count.max(2) as f64;
+    for s in 0..primary_count {
+        let ratio = (s as f64) / (safe_p - 1.0) - 0.5;
+        let speed = 0.94_f64;
+        let phase = time_sec * speed + ratio * 2.9;
+        let phase2 = -time_sec * (speed * 0.62) + ratio * 4.2;
+        let phase3 = time_sec * 0.48 + ratio * 1.4;
+        let t_spread = time_sec * 0.65;
+        for c in 0..cols {
+            let x_norm = (c as f64) * inv_cols;
+            let primary_wave = (x_norm * 6.2 + phase).sin() * (0.28 * band_height);
+            let secondary_wave = (x_norm * 12.1 + phase2).sin() * (0.11 * band_height);
+            let swell_wave = (x_norm * 3.1 + phase3).cos() * (0.09 * band_height);
+            let strand_spread = ratio * band_height * (0.56 + 0.16 * (x_norm * PI + t_spread).sin());
+            out_y[cursor] = (band_center_y + strand_spread + primary_wave + secondary_wave + swell_wave) as f32;
+            cursor += 1;
+        }
+    }
+
+    // Secondary counter-flowing silk ribbons
+    let safe_s = secondary_count.max(2) as f64;
+    let sec_center = band_center_y + band_height * 0.08;
+    let sec_height = band_height * 0.92;
+    for s in 0..secondary_count {
+        let ratio = (s as f64) / (safe_s - 1.0) - 0.5;
+        let speed = -0.78_f64;
+        let phase = time_sec * speed + ratio * 2.4;
+        let phase2 = -time_sec * (speed * 0.62) + ratio * 4.2;
+        let phase3 = time_sec * -0.44 + ratio * 1.4;
+        let t_spread = time_sec * 0.65;
+        for c in 0..cols {
+            let x_norm = (c as f64) * inv_cols;
+            let primary_wave = (x_norm * 5.1 + phase).sin() * (0.28 * sec_height);
+            let secondary_wave = (x_norm * 10.6 + phase2).sin() * (0.11 * sec_height);
+            let swell_wave = (x_norm * 3.1 + phase3).cos() * (0.09 * sec_height);
+            let strand_spread = ratio * sec_height * (0.56 + 0.16 * (x_norm * PI + t_spread).sin());
+            out_y[cursor] = (sec_center + strand_spread + primary_wave + secondary_wave + swell_wave) as f32;
+            cursor += 1;
+        }
+    }
+
+    total_needed
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn compute_standby_wave_mesh_wasm(
+    time_sec: f32,
+    band_center_y: f32,
+    band_height: f32,
+    cols: usize,
+    primary_count: usize,
+    secondary_count: usize,
+    out_y_ptr: *mut f32,
+    out_cap: usize,
+) -> usize {
+    if out_y_ptr.is_null() || out_cap == 0 {
+        return 0;
+    }
+    let out = slice::from_raw_parts_mut(out_y_ptr, out_cap);
+    compute_standby_wave_mesh_core(
+        time_sec as f64,
+        band_center_y as f64,
+        band_height as f64,
+        cols,
+        primary_count,
+        secondary_count,
+        out,
+    )
+}
+
+// ============================================================================
+// 15. (v7.0) Batch 33-pt Skeleton Screen Projector (Object-Cover + Mirror)
+// ============================================================================
+
+/// Projects `count` MediaPipe landmarks `[x, y, z, vis]` into screen canvas `[sx, sy, vis]`
+/// applying exact `object-cover` aspect crop & optional horizontal mirror in one Rust pass.
+pub fn project_skeleton_screen_core(
+    pose_flat: &[f32],
+    count: usize,
+    canvas_w: f64,
+    canvas_h: f64,
+    video_w: f64,
+    video_h: f64,
+    mirror_x: bool,
+    out_xyv: &mut [f32],
+) -> usize {
+    let n = count.min(pose_flat.len() / 4).min(out_xyv.len() / 3);
+    if n == 0 || canvas_w <= 0.0 || canvas_h <= 0.0 {
+        return 0;
+    }
+
+    let (scale_x, scale_y, offset_x, offset_y) = if video_w > 0.0 && video_h > 0.0 {
+        let vid_aspect = video_w / video_h;
+        let cvs_aspect = canvas_w / canvas_h;
+        if vid_aspect > cvs_aspect {
+            let draw_h = canvas_h;
+            let draw_w = draw_h * vid_aspect;
+            (draw_w, draw_h, (canvas_w - draw_w) * 0.5, 0.0)
+        } else {
+            let draw_w = canvas_w;
+            let draw_h = draw_w / vid_aspect;
+            (draw_w, draw_h, 0.0, (canvas_h - draw_h) * 0.5)
+        }
+    } else {
+        (canvas_w, canvas_h, 0.0, 0.0)
+    };
+
+    for i in 0..n {
+        let b = i * 4;
+        let raw_x = pose_flat[b] as f64;
+        let raw_y = pose_flat[b + 1] as f64;
+        let vis = pose_flat[b + 3];
+        let x_norm = if mirror_x { 1.0 - raw_x } else { raw_x };
+        let sx = offset_x + x_norm * scale_x;
+        let sy = offset_y + raw_y * scale_y;
+        let ob = i * 3;
+        out_xyv[ob] = sx as f32;
+        out_xyv[ob + 1] = sy as f32;
+        out_xyv[ob + 2] = vis;
+    }
+    n
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn project_skeleton_33_screen_wasm(
+    pose_ptr: *const f32,
+    pose_f32_len: usize,
+    canvas_w: f32,
+    canvas_h: f32,
+    video_w: f32,
+    video_h: f32,
+    mirror_x: u32,
+    out_xyv_ptr: *mut f32,
+    out_cap: usize,
+) -> usize {
+    if pose_ptr.is_null() || out_xyv_ptr.is_null() || pose_f32_len < 4 {
+        return 0;
+    }
+    let pose = slice::from_raw_parts(pose_ptr, pose_f32_len);
+    let out = slice::from_raw_parts_mut(out_xyv_ptr, out_cap);
+    let count = (pose_f32_len / 4).min(out_cap / 3);
+    project_skeleton_screen_core(
+        pose,
+        count,
+        canvas_w as f64,
+        canvas_h as f64,
+        video_w as f64,
+        video_h as f64,
+        mirror_x != 0,
+        out,
+    )
+}
+
+// ============================================================================
+// 16. (v7.0) Zero-Allocation Standby Two-Hand Hysteresis Detector
+// ============================================================================
+
+/// Evaluates whether left, right, or both hands are raised above shoulder line with
+/// smooth clinical hysteresis so elderly users don't flicker while holding for 3 seconds.
+///
+/// Output `[left_raised, right_raised, both_raised, shoulder_span, est_distance_m]`.
+pub fn evaluate_standby_two_hands_core(
+    pose_flat: &[f32],
+    prev_left: bool,
+    prev_right: bool,
+) -> [f32; 5] {
+    if pose_flat.len() < 17 * 4 {
+        return [0.0; 5];
+    }
+    let (l_sh, l_sh_v) = lm4(pose_flat, 11);
+    let (r_sh, r_sh_v) = lm4(pose_flat, 12);
+    let (l_el, l_el_v) = lm4(pose_flat, 13);
+    let (r_el, r_el_v) = lm4(pose_flat, 14);
+    let (l_wr, l_wr_v) = lm4(pose_flat, 15);
+    let (r_wr, r_wr_v) = lm4(pose_flat, 16);
+
+    if l_sh_v < 0.25 || r_sh_v < 0.25 {
+        return [0.0; 5];
+    }
+    let span = ((l_sh[0] - r_sh[0]).powi(2) + (l_sh[1] - r_sh[1]).powi(2)).sqrt();
+    let est_dist = clamp_f64(0.42 / span.max(0.10), 0.6, 3.5);
+
+    let eval_side = |sh_y: f64, el_y: f64, el_v: f64, wr_y: f64, wr_v: f64, was_up: bool| -> bool {
+        let enter_margin = 0.045;
+        let hold_margin = -0.025;
+        let margin = if was_up { hold_margin } else { enter_margin };
+        let wrist_ok = wr_v >= 0.25 && wr_y <= sh_y - margin;
+        let elbow_ok = el_v >= 0.25 && el_y <= sh_y + (if was_up { 0.06 } else { 0.02 });
+        wrist_ok || (was_up && elbow_ok && wr_v < 0.25)
+    };
+
+    let left_up = eval_side(l_sh[1], l_el[1], l_el_v, l_wr[1], l_wr_v, prev_left);
+    let right_up = eval_side(r_sh[1], r_el[1], r_el_v, r_wr[1], r_wr_v, prev_right);
+    let both_up = left_up && right_up;
+
+    [
+        if left_up { 1.0 } else { 0.0 },
+        if right_up { 1.0 } else { 0.0 },
+        if both_up { 1.0 } else { 0.0 },
+        span as f32,
+        est_dist as f32,
+    ]
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn evaluate_standby_two_hands_wasm(
+    pose_ptr: *const f32,
+    pose_f32_len: usize,
+    prev_left: u32,
+    prev_right: u32,
+    out_ptr: *mut f32,
+) {
+    if pose_ptr.is_null() || out_ptr.is_null() {
+        return;
+    }
+    let pose = slice::from_raw_parts(pose_ptr, pose_f32_len);
+    let res = evaluate_standby_two_hands_core(pose, prev_left != 0, prev_right != 0);
+    let out = slice::from_raw_parts_mut(out_ptr, 5);
+    out.copy_from_slice(&res);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2183,5 +2606,47 @@ mod tests {
             rt_out[16 * 4 + 1],
             last_raw_y
         );
+    }
+
+    #[test]
+    fn v7_perf_governor_wave_mesh_skeleton_projector_and_two_hands_work_deterministically() {
+        // 1. Adaptive Performance Governor steps down under heavy load on low-spec hardware
+        let mut gov = PerfGovernor::new();
+        let low_spec = gov.step(48.0, 14.0, 2.0, 4.0, -1);
+        assert_eq!(low_spec[0], 2.0, "2-core 4GB should start in ECO_SAVER: {:?}", low_spec);
+        assert_eq!(low_spec[1], 2.0, "ECO_SAVER uses stride 2");
+        assert_eq!(low_spec[2], 1.0, "ECO_SAVER caps DPR to 1.0");
+        assert_eq!(low_spec[7], 1.0, "ECO_SAVER disables heavy backdrop blur");
+
+        // Forced ULTRA mode overrides cleanly
+        let ultra = gov.step(10.0, 4.0, 8.0, 16.0, 0);
+        assert_eq!(ultra[0], 0.0);
+        assert_eq!(ultra[1], 1.0);
+
+        // 2. Standby wave mesh batch generator produces finite coordinates for all ribbons
+        let cols = 48;
+        let primary = 12;
+        let secondary = 6;
+        let mut mesh = vec![0.0_f32; (primary + secondary) * cols];
+        let written = compute_standby_wave_mesh_core(1.25, 450.0, 240.0, cols, primary, secondary, &mut mesh);
+        assert_eq!(written, (primary + secondary) * cols);
+        assert!(mesh.iter().all(|v| v.is_finite() && *v > 0.0 && *v < 1000.0));
+
+        // 3. Batch skeleton projector mirrors X and preserves object-cover scaling
+        let pose = make_pose33_arm_overhead();
+        let mut xyv = vec![0.0_f32; 33 * 3];
+        let count = project_skeleton_screen_core(&pose, 33, 640.0, 480.0, 640.0, 480.0, true, &mut xyv);
+        assert_eq!(count, 33);
+        // Right shoulder x=0.6 mirrored -> 0.4 * 640 = 256
+        assert!((xyv[12 * 3] - 256.0).abs() < 1e-2);
+
+        // 4. Standby two-hand raise detector detects both hands raised vs one hand
+        let mut both_up = make_pose33_arm_overhead();
+        both_up[15 * 4 + 1] = 0.12; // left wrist raised above left shoulder (0.45)
+        let res_both = evaluate_standby_two_hands_core(&both_up, false, false);
+        assert_eq!(res_both[0], 1.0);
+        assert_eq!(res_both[1], 1.0);
+        assert_eq!(res_both[2], 1.0);
+        assert!(res_both[4] >= 0.6 && res_both[4] <= 3.5);
     }
 }

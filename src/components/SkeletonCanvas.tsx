@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { AlertTriangle, Ruler, Target } from 'lucide-react';
-import { resolveActiveExerciseSide } from '@drtechcares/pose-engine';
+import { getGlobalRustPerfGovernor, resolveActiveExerciseSide } from '@drtechcares/pose-engine';
 import {
   resolveExpectedPlaneForExercise,
   type ExercisePrescriptionOption,
@@ -124,13 +124,29 @@ export function SkeletonCanvas({
     }
 
     let rafId = 0;
+    let lastRenderedPayload: KioskDecisionPayload | null = null;
+    let lastDimsKey = '';
     const renderFrame = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        rafId = requestAnimationFrame(renderFrame);
+        return;
+      }
       const c = edgeCanvasRef.current;
       const cur = latestPayloadRef.current;
       if (c) {
         const w = c.clientWidth || 800;
         const h = c.clientHeight || 540;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const govDpr = getGlobalRustPerfGovernor().getSnapshot().recommendedDpr;
+        const dpr = Math.min(window.devicePixelRatio || 1, govDpr, 1.5);
+        const dimsKey = `${w}x${h}@${dpr}`;
+        // Skip redundant GPU/Canvas redraws when payload and canvas size are unchanged!
+        if (cur === lastRenderedPayload && dimsKey === lastDimsKey) {
+          rafId = requestAnimationFrame(renderFrame);
+          return;
+        }
+        lastRenderedPayload = cur;
+        lastDimsKey = dimsKey;
+
         if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
           c.width = Math.round(w * dpr);
           c.height = Math.round(h * dpr);

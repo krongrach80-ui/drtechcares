@@ -17,6 +17,7 @@ import {
   wasmEnhanceBacklightRgba,
   wasmEuclideanDistanceNormalized,
   wasmFuseQualityWeightedTemplate,
+  wasmFusedLumaNormAndSharpness,
   wasmSuperResolveFaceRgba,
   wasmVaultAeadDecryptJson,
   wasmVaultAeadEncryptJson,
@@ -902,7 +903,11 @@ function applyCanonicalLuminanceToCanvas(canvas: HTMLCanvasElement): ImageData |
   if (!ctx) return null;
   try {
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    normalizeImageDataLuminance(img, TARGET_MEAN_LUMINANCE);
+    // Rust v9.0 SIMD128 single-pass in-place luminance normalizer (zero JS pixel loops!)
+    const fused = wasmFusedLumaNormAndSharpness(img.data, img.width, img.height, TARGET_MEAN_LUMINANCE);
+    if (!fused) {
+      normalizeImageDataLuminance(img, TARGET_MEAN_LUMINANCE);
+    }
     ctx.putImageData(img, 0, 0);
     return img;
   } catch {

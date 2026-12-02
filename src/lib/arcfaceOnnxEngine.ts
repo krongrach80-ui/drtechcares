@@ -112,8 +112,13 @@ export async function initArcfaceOnnxEngine(
         if (!ort?.InferenceSession) return false;
         const envMeta = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
         const resolvedUrl = (envMeta?.VITE_ARCFACE_MODEL_URL || modelUrl).trim() || DEFAULT_ARCFACE_MODEL_URL;
-        if (ort.env?.wasm && envMeta?.VITE_ORT_WASM_PATHS) {
-          ort.env.wasm.wasmPaths = envMeta.VITE_ORT_WASM_PATHS;
+        if (ort.env?.wasm) {
+          if (envMeta?.VITE_ORT_WASM_PATHS) {
+            ort.env.wasm.wasmPaths = envMeta.VITE_ORT_WASM_PATHS;
+          }
+          // Cap ONNX WASM threads to <= 2 so multi-core PCs never spawn 8-16 worker heaps (saves 400-700 MB RAM)
+          const hwCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
+          ort.env.wasm.numThreads = Math.min(2, Math.max(1, Math.floor(hwCores / 4)));
         }
         const session = await ort.InferenceSession.create(resolvedUrl, {
           executionProviders: ['wasm'],

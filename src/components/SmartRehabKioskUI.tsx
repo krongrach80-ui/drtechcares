@@ -36,6 +36,7 @@ import {
   createRepPlaneTrajectoryLockState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
+  getGlobalRustPerfGovernor,
   initRustPoseWasm,
   isRustPoseWasmReady,
   parseExerciseCodeAndSide,
@@ -3756,14 +3757,21 @@ export function SmartRehabKioskUI({
           lastDetectWallMs = now;
 
           try {
+            const perfGov = getGlobalRustPerfGovernor();
+            const govSnap = perfGov.getSnapshot();
+            // On low-spec ECO_SAVER devices, skip every alternate pose frame while Rust
+            // realtime_pose_extrapolate_wasm smoothly interpolates 60FPS skeleton motion between frames!
+            if (govSnap.aiStride >= 2 && prevPoseDetectWallMs > 0 && now - prevPoseDetectWallMs < 46) {
+              return;
+            }
             const ts = getNextMonotonicPoseDetectTs(now);
             let poseSourceForFrame: HTMLVideoElement | HTMLCanvasElement = v;
-            if (poseDelegate !== 'GPU') {
+            if (poseDelegate !== 'GPU' || govSnap.tier === 'ECO_SAVER') {
               if (!aiCaptureCanvas) {
                 aiCaptureCanvas = document.createElement('canvas');
                 aiCaptureCtx = aiCaptureCanvas.getContext('2d', { alpha: false });
               }
-              const capW = 384;
+              const capW = Math.min(384, govSnap.poseInputWidth);
               const capH = Math.max(
                 144,
                 Math.round(capW * ((v.videoHeight || 360) / (v.videoWidth || 640))),
@@ -3789,6 +3797,7 @@ export function SmartRehabKioskUI({
             }
             const poseInferMs = Math.min(80, Math.max(4, performance.now() - poseInferStartMs));
             avgPoseInferMs = avgPoseInferMs * 0.8 + poseInferMs * 0.2;
+            perfGov.step(poseInferMs, 6);
             const poseFrameDtMs =
               prevPoseDetectWallMs > 0
                 ? Math.min(120, Math.max(8, now - prevPoseDetectWallMs))

@@ -1,0 +1,241 @@
+================================================================================
+สรุปรายละเอียดภาษาโปรแกรมมิ่ง และเทคโนโลยีที่ใช้พัฒนาระบบ Dr.Tech.Care (ฉบับละเอียด)
+================================================================================
+
+ชื่อโปรเจกต์ : drtechcares-monorepo (Dr.Tech.Care — ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ)
+สถาปัตยกรรม : Full-Stack Edge Monorepo + Rust WebAssembly (SIMD128) + Client/Edge AI
+Production  : https://dtc-app-b1f3384b.krongrach80.workers.dev
+โค้ดต้นฉบับรวม (ไม่นับ node_modules, lockfile, build output): ประมาณ 155,539 บรรทัด
+
+
+================================================================================
+ส่วนที่ 1: ภาพรวมสัดส่วนภาษาโปรแกรมมิ่งทั้งหมดที่ใช้ในโปรเจกต์
+================================================================================
+
+อันดับ | ภาษา / นามสกุลไฟล์                 | จำนวนไฟล์ | จำนวนบรรทัด | สัดส่วนโดยประมาณ
+-------+-----------------------------------+----------+------------+-----------------
+  1    | TypeScript (.ts)                  | 124 ไฟล์ |  82,303    |  52.91%
+  2    | TypeScript + React JSX (.tsx)     |  46 ไฟล์ |  60,151    |  38.67%
+       | [รวม TypeScript + TSX ทั้งหมด]    | 170 ไฟล์ | 142,454    |  91.59%
+  3    | Rust (.rs -> WebAssembly/Native)  |   5 ไฟล์ |   7,176    |   4.61%
+  4    | SQL / PostgreSQL & PL/pgSQL (.sql)|  17 ไฟล์ |   3,245    |   2.09%
+  5    | CSS / Tailwind CSS v4 (.css)      |   1 ไฟล์ |   1,470    |   0.95%
+  6    | Python 3 (.py)                    |   1 ไฟล์ |     610    |   0.39%
+  7    | JavaScript ESM (.js / .mjs)       |   5 ไฟล์ |     450    |   0.29%
+  8    | TOML / JSON / JSONC / YAML / HTML |  25 ไฟล์ |     359+   |   0.09%+
+
+*หมายเหตุ: ยังมีไฟล์ไบนารีที่คอมไพล์แล้วและโมเดล AI ที่รันร่วมกับภาษาข้างต้น ได้แก่
+ WebAssembly (.wasm), ONNX Neural Network (.onnx) และ MediaPipe Task Models (.task)
+
+
+================================================================================
+ส่วนที่ 2: เจาะลึกรายละเอียดแต่ละภาษา — ใช้ทำอะไรและอยู่ที่ไหนบ้าง
+================================================================================
+
+--------------------------------------------------------------------------------
+1. TypeScript (.ts) และ TypeScript React (.tsx) — ภาษาหลักของทั้งระบบ (91.59%)
+--------------------------------------------------------------------------------
+เวอร์ชัน   : TypeScript 5.7.3 (Strict Typing) + React 19.0.0 + Vite 6.2.0
+จำนวน     : 170 ไฟล์ (124 ไฟล์ .ts + 46 ไฟล์ .tsx) รวม 142,454 บรรทัด
+
+แบ่งหน้าที่การใช้งานออกเป็น 5 ชั้น (Layers) ดังนี้:
+
+1.1 ฝั่งหน้าเว็บหลักและพอร์ทัลผู้ใช้งาน (Frontend UI — .tsx)
+    - src/App.tsx, src/main.tsx: ตัวจัดการเส้นทาง URL (/kiosk, /login, /admin, /pt, /patient)
+    - src/components/ (31 ไฟล์, ~50,432 บรรทัด):
+      * ClinicalStaffPortalShell.tsx : แดชบอร์ดฝั่ง Admin และนักกายภาพ (8 เมนู)
+      * PatientClinicalRecordPanel.tsx : หน้าเวชระเบียนและประเมินผล 0-6 สไตล์ Google Classroom
+      * RehabStockPerformanceCard.tsx : กราฟดัชนีฟื้นฟูรวม (REHAB INDEX) แบบกราฟหุ้น/แท่ง
+      * PatientProgressSummaryModal.tsx : หน้าต่างสรุปผลการฝึกสำหรับผู้สูงอายุ + เสียงสรุป
+      * ClinicalPdfReportModal.tsx : พิมพ์ใบรายงานผลคลินิก PDF พร้อม QR Code
+      * SmartRehabKioskUI.tsx / AnimatedRehabCoachModel.tsx / DrTechCareMascot.tsx :
+        หน้าจอฝึกกายภาพแบบเรียลไทม์และตัวการ์ตูนโค้ช AI
+      * FaceIdLoginModal.tsx / SmartEnrollmentView.tsx : ระบบสแกนหน้าลงทะเบียนและล็อกอิน
+    - apps/kiosk/src/ :
+      * KioskPortalApp.tsx, SmartLoginView.tsx, DynamicExerciseSessionView.tsx
+      * PhysicalCardGame.tsx + PhysicalCardGameData.ts + PhysicalCardGameIllustrations.ts :
+        มินิเกมการ์ดฝึกสมอง 10 ข้อ ตอบด้วยการยกมือซ้าย/ขวาผ่านกล้อง พร้อมภาพ SVG กว่า 100 ภาพ
+    - apps/admin/src/, apps/pt/src/, src/PatientPersonalPortal.tsx :
+      พอร์ทัลแยกตามสิทธิ์ Admin, PT และผู้ป่วยส่วนตัว
+
+1.2 ฝั่งสมองกลคำนวณท่ากายภาพและระบบยืนยันตัวตน (Domain Packages — .ts)
+    - packages/pose-engine/src/ :
+      * elderlySolver.ts : วิเคราะห์ 15 ท่ากายภาพบำบัดผู้สูงอายุ คำนวณองศา ROM 3 มิติ
+      * repStateMachine.ts : นับจำนวนครั้ง (Rep), จับเวลาค้างท่า (Hold), ตรวจจับการชดเชยท่า
+      * clinicalBiomechanicsAgent.ts : โค้ช AI แนะนำการปรับท่าแบบเรียลไทม์
+      * handFingerTracker.ts : ตรวจจับมือ 21 จุด
+      * oneEuroFilter.ts : กรองสัญญาณสั่นให้เส้นโครงกระดูกนุ่มนวล
+      * rustPoseWasm.ts : ตัวเชื่อมเรียก Rust Pose WebAssembly แบบ Zero-Copy
+    - packages/face-client/src/ & packages/smart-biometric-core/src/ :
+      * embed.ts, align.ts, vectorMath.ts : สกัดและเทียบเวกเตอร์ใบหน้า 1024 มิติ / 512 มิติ
+      * biologicalLiveness.ts, liveness.ts, screenAntiSpoof.ts : กันภาพถ่าย/วิดีโอปลอม (Anti-Spoof)
+    - packages/kiosk-input/src/ :
+      * ควบคุมตู้แบบไร้สัมผัส (ยกมือ 2 ข้าง, พยักหน้า, สั่งงานด้วยเสียง, ระบบพากย์เสียง AI)
+    - packages/clinical-i18n/src/ :
+      * ระบบแปลภาษา 3 ภาษา (ไทย / อังกฤษ / จีนกลาง)
+
+1.3 ฝั่งประมวลผลเบื้องหลังบนเบราว์เซอร์ (Web Worker — .ts)
+    - src/workers/rustBiometricWorker.ts :
+      รันงานคำนวณ Biometric หนักๆ บน Background Thread แยกจากหน้าจอ เพื่อไม่ให้ UI กระตุก
+
+1.4 ฝั่ง Backend API และ Edge Serverless Router (.ts)
+    - packages/api-client/src/cloudRouter.ts (~8,351 บรรทัด) :
+      เราเตอร์ API หลักที่รันได้ทั้งบน Cloudflare Workers (Edge) และจำลองฝั่งไคลเอนต์
+      จัดการ Auth, RBAC, ข้อมูลผู้ป่วย, Face ID, คอร์ส, ตารางนัด, ประเมินผล 0-6
+    - packages/api-client/src/supabasePersistence.ts :
+      เชื่อมฐานข้อมูล Supabase ผ่าน REST/RPC พร้อมระบบ Dual-Write และกู้คืนข้อมูล
+    - apps/api/src/ (app.ts, db.ts, index.ts) :
+      เซิร์ฟเวอร์ Express 5 + Helmet + CORS + Rate Limit + Zod Validation + Pino Logger
+      สำหรับรันบน Node.js ในเครื่อง (Local/Clinic Server)
+
+1.5 ฝั่งระบบทดสอบอัตโนมัติ (Automated Testing — .ts)
+    - src/__tests__/ และ packages/*/__tests__/ (รวม 40 ไฟล์ทดสอบ, 356 เคสทดสอบ) :
+      ใช้ Vitest 3.0 + Supertest ตรวจสอบตั้งแต่คณิตศาสตร์เวกเตอร์, Rust WASM, API,
+      การบันทึกฐานข้อมูล ไปจนถึงการเรนเดอร์ UI ทุกหน้า
+
+
+--------------------------------------------------------------------------------
+2. Rust (.rs) -> คอมไพล์เป็น WebAssembly (.wasm) และ Native Binary (4.61%)
+--------------------------------------------------------------------------------
+เวอร์ชัน   : Rust Edition 2021 (เปิด opt-level = 3, LTO, SIMD128)
+จำนวน     : 5 ไฟล์หลัก (.rs) + 8 ไฟล์ตั้งค่า (.toml) รวม 7,176 บรรทัด
+
+โปรเจกต์แบ่งออกเป็น 4 Rust Crates เพื่อเร่งความเร็วระดับเครื่องจริง (ใกล้เคียงภาษา C/C++):
+
+2.1 rust/drtech-face-wasm/src/lib.rs (4,352 บรรทัด -> drtech_face_wasm.wasm ~150 KB)
+    - เครื่องยนต์ Biometric 24 เสาหลัก แบบ SIMD128 Zero-Copy
+    - เปรียบเทียบเวกเตอร์ใบหน้าความเร็วสูง, บีบอัดเวกเตอร์ Q8 Int8 ลดขนาดข้อมูล ~88%
+    - ค้นหาใบหน้าในฐานข้อมูลโรงพยาบาล 3,000+ รายชื่อในระดับมิลลิวินาที
+    - ประเมินความเจ็บปวดทางสีหน้า (PSPI Pain), พยากรณ์แนวโน้มฟื้นฟู (Holt-Winters),
+      และฟังก์ชันเข้ารหัส PDPA
+    - ใช้งานได้ทั้งในเบราว์เซอร์และบน Cloudflare Workers Edge
+
+2.2 rust/drtech-pose-wasm/src/lib.rs (1,982 บรรทัด -> drtech_pose_wasm.wasm ~70 KB)
+    - เครื่องยนต์วิเคราะห์ท่ากายภาพ 3 มิติ 60-120 FPS แบบ Zero-Lag
+    - Kalman Filter พยากรณ์ตำแหน่งข้อต่อ, กันแขนซ้าย-ขวาสลับฝั่ง (Arm Anti-Swap)
+    - วิเคราะห์อาการสั่น (4-12 Hz Tremor FFT), ความนุ่มนวลการเคลื่อนไหว (LDLJ),
+      ความล้าของกล้ามเนื้อ และระบบเตือนการล้มฉับพลันของผู้สูงอายุ (Fall Safety Guard)
+
+2.3 rust/drtech-edge-vision-native/src/main.rs (500 บรรทัด)
+    - เซิร์ฟเวอร์ Native Rust (ใช้ Axum 0.8 + Tokio Async Runtime + WebSocket /ws/kiosk)
+    - ออกแบบมาเพื่อทำงานแทนเซิร์ฟเวอร์ Python แบบไร้ GIL รองรับงานประมวลผลภาพความเร็วสูง
+
+2.4 rust/drtech-kiosk-desktop/src/lib.rs & vault.rs (342 บรรทัด)
+    - ตัวครอบแอปเดสก์ท็อปสำหรับตู้ Kiosk ด้วย Tauri 2.0
+    - มีระบบตู้เซฟเก็บข้อมูลใบหน้าออฟไลน์แบบเข้ารหัส AES-256-GCM + SHA-256
+
+
+--------------------------------------------------------------------------------
+3. SQL — PostgreSQL & PL/pgSQL บน Supabase (.sql) (2.09%)
+--------------------------------------------------------------------------------
+ระบบฐานข้อมูล : PostgreSQL (โฮสต์บน Supabase Cloud)
+จำนวน       : 17 ไฟล์ รวม 3,245 บรรทัด (อยู่ในโฟลเดอร์ supabase/ และ supabase/migrations/)
+
+หน้าที่หลัก:
+- สร้างตารางหลักของระบบทั้งหมด: staff_users, patients, patient_biometrics,
+  exercises, patient_courses, rehab_schedules, rehab_sessions,
+  patient_clinical_assessments, clinical_audit_logs
+- เขียน Row Level Security (RLS Policies) เพื่อจำกัดสิทธิ์การอ่าน/เขียนข้อมูลตามบทบาท
+- เขียน Stored Procedures / RPC Functions ด้วยภาษา PL/pgSQL สำหรับซิงก์ข้อมูลข้ามเครื่อง
+  และทำ Backfill ข้อมูล Biometric / ประวัติคลินิกอย่างปลอดภัย
+- รองรับคอลัมน์เวกเตอร์ใบหน้า 120D / 512D / 1024D และข้อมูลประเมิน 0-6 ตามมาตรฐานมหิดล
+
+
+--------------------------------------------------------------------------------
+4. CSS + Tailwind CSS v4 (.css) (0.95%)
+--------------------------------------------------------------------------------
+เครื่องมือ  : Tailwind CSS 4.0.9 (@tailwindcss/vite) + Custom CSS3
+จำนวน     : 1 ไฟล์หลัก (src/index.css) 1,470 บรรทัด + ยูทิลิตี้คลาสในไฟล์ .tsx
+
+หน้าที่หลัก:
+- กำหนดธีมสีทางการแพทย์ (Clinical Mist, Mint-Teal, Medical Navy, Google Classroom Themes)
+- แอนิเมชันลื่นไหล (tactile button press, card hover lift, progress stripes, toast transitions)
+- รองรับการแสดงผลทั้งจอแนวตั้ง (9:16 Smart Kiosk) จอแนวนอนเดสก์ท็อป และโหมดพิมพ์ PDF (@media print)
+
+
+--------------------------------------------------------------------------------
+5. Python 3 (.py) (0.39%)
+--------------------------------------------------------------------------------
+จำนวน     : 1 ไฟล์ (scripts/clinical_rom_assessment.py) 610 บรรทัด
+ไลบรารี   : OpenCV (cv2), MediaPipe Tasks Vision, NumPy, Pillow (PIL)
+
+หน้าที่หลัก:
+- สคริปต์ทดสอบและวัดองศา ROM กายภาพบำบัด + ตรวจจับมือ 21 จุด แบบ Standalone บนเครื่อง PC
+  ผ่านกล้องเว็บแคม โดยใช้โมเดล pose_landmarker_heavy.task และ hand_landmarker.task
+
+
+--------------------------------------------------------------------------------
+6. JavaScript ESM (.js / .mjs) (0.29%)
+--------------------------------------------------------------------------------
+รันไทม์    : Cloudflare Workers (V8 Isolate) และ Node.js 22+
+จำนวน     : 5 ไฟล์ รวม 450 บรรทัด
+
+- scripts/worker.js (188 บรรทัด) :
+  จุดเริ่มต้น (Entrypoint) ของ Cloudflare Worker บน Production ทำหน้าที่โหลด Rust WASM,
+  ส่งต่อคำขอ /api/* เข้า cloudRouter, บล็อกการเข้าถึงไฟล์ซอร์สโค้ด/env และเสิร์ฟหน้าเว็บ
+- scripts/copy-wasm.mjs (121 บรรทัด) : คัดลอกไฟล์ WASM ของ MediaPipe และโมเดล Human อัตโนมัติ
+- scripts/dev-all.mjs (54 บรรทัด) : สั่งรันทั้งเซิร์ฟเวอร์ API และหน้าเว็บ Vite พร้อมกันตอนพัฒนา
+- scripts/strip-models.mjs (53 บรรทัด) : แบ่งไฟล์โมเดล AI ที่มีขนาดเกิน 24 MiB เป็นส่วนย่อย (Chunks)
+  เพื่อให้สามารถอัปโหลดขึ้น Cloudflare Workers Assets ได้
+- scripts/build-worker.mjs (34 บรรทัด) : ใช้ esbuild รวมโค้ด Worker + คัดลอก Rust WASM
+
+
+--------------------------------------------------------------------------------
+7. ภาษากำหนดโครงสร้าง, กราฟิก, มาร์กอัป และ DevOps อื่นๆ
+--------------------------------------------------------------------------------
+- HTML5 (index.html — 18 บรรทัด):
+  โครงสร้างหน้าเว็บ SPA, โหลดฟอนต์ภาษาไทย/อังกฤษ/จีน (IBM Plex Sans Thai, Prompt, Inter,
+  JetBrains Mono, Noto Sans SC) และจุดเมาท์ React (<div id="root">)
+- SVG (Scalable Vector Graphics ใน JSX/TS):
+  ใช้วาดกราฟคลินิกทุกชนิด (REHAB INDEX, ROM, มินิเกม, รายเดือน), ตัวมาสคอตน้องหมอเทค
+  และภาพประกอบการ์ดมินิเกมกว่า 100 ภาพแบบคมชัดไม่แตกทุกขนาดหน้าจอ
+- JSON / JSONC (package.json, tsconfig.json, wrangler.jsonc, tauri.conf.json):
+  ตั้งค่า Monorepo workspaces, ตัวคอมไพล์ TypeScript, Cloudflare Workers และ Tauri Desktop
+- TOML (Cargo.toml, .cargo/config.toml — 8 ไฟล์):
+  ตั้งค่าแพ็กเกจและแฟลกคอมไพล์ของภาษา Rust ทั้ง 4 Crates
+- YAML (.github/workflows/ci.yml — 19 บรรทัด):
+  ตั้งค่า GitHub Actions CI/CD รัน typecheck, test และ build อัตโนมัติทุกครั้งที่ push โค้ด
+
+
+================================================================================
+ส่วนที่ 3: โมเดล AI, Web APIs และโครงสร้างพื้นฐานที่ทำงานร่วมกัน
+================================================================================
+
+1. ระบบ AI / Computer Vision บนเบราว์เซอร์ (Client-Side Edge AI):
+   - MediaPipe Tasks Vision (@mediapipe/tasks-vision) + โมเดล:
+     * pose_landmarker.task / pose_landmarker_full.task (8.96 MB) — จับโครงกระดูก 33 จุด
+     * hand_landmarker.task (7.46 MB) — จับนิ้วมือ 21 จุด (ใช้ในมินิเกมและสั่งงานไร้สัมผัส)
+     * face_landmarker.task (3.58 MB) — จับจุดใบหน้า 468 จุด (ตรวจการกะพริบตา/หันหน้ากันปลอม)
+   - ONNX Runtime Web (onnxruntime-web) + InsightFace ONNX Models:
+     * det_10g.onnx (16.14 MB) — ตรวจจับตำแหน่งใบหน้า
+     * w600k_r50.onnx (166.31 MB, แบ่งเป็น 11 chunks) — สกัดเวกเตอร์ใบหน้า ArcFace ความแม่นยำสูง
+   - @vladmandic/human — ระบบเสริมตรวจจับและวิเคราะห์ใบหน้า
+
+2. Web Browser APIs ที่ใช้งานจริง:
+   - WebAssembly (WASM + SIMD128) — รันโค้ด Rust บนเบราว์เซอร์และ Edge
+   - Web Workers — แยกเธรดคำนวณ Biometric ไม่ให้หน้าจอค้าง
+   - MediaDevices / getUserMedia + HTML5 Canvas 2D — รับภาพกล้องเว็บแคมและวาดโครงกระดูกทับสด
+   - Web Speech API (speechSynthesis) + TTS Proxy — พากย์เสียงโค้ชและสรุปผล 3 ภาษา (ไทย/อังกฤษ/จีน)
+   - LocalStorage / SessionStorage — แคชข้อมูลออฟไลน์, ธีมห้องเรียน, และบันทึกประกาศในสตรีม
+
+3. โครงสร้างพื้นฐานและเครื่องมือพัฒนา (Infrastructure & Tooling):
+   - Hosting & Edge Compute : Cloudflare Workers + Cloudflare Static Assets (Wrangler 4)
+   - Cloud Database & Auth  : Supabase (PostgreSQL + PostgREST + RPC + RLS)
+   - Local Backend Server   : Node.js 22 + Express 5 + Zod + Helmet + Pino
+   - Frontend Bundler       : Vite 6 + esbuild + Framer Motion + Lucide React
+   - Testing & CI           : Vitest 3 + Supertest + GitHub Actions
+
+
+================================================================================
+สรุปแบบสั้นที่สุด (สำหรับนำไปตอบคำถามหรือใส่สไลด์นำเสนอ)
+================================================================================
+โปรเจกต์ Dr.Tech.Care พัฒนาด้วยสถาปัตยกรรม Full-Stack Edge + AI โดยใช้ 6 ภาษาหลัก ได้แก่:
+1) TypeScript & TSX (React 19 + Node.js/Express 5 + Cloudflare Edge Router) — 91.6%
+2) Rust (คอมไพล์เป็น WebAssembly SIMD128 สำหรับ Face ID 24-Pillar, 3D Pose, Tauri Kiosk) — 4.6%
+3) SQL (PostgreSQL / PL/pgSQL & RLS บน Supabase) — 2.1%
+4) CSS (Tailwind CSS v4 + Responsive/Print CSS) — 0.95%
+5) Python 3 (สคริปต์ทดสอบ OpenCV + MediaPipe ROM ฝั่งเครื่อง) — 0.4%
+6) JavaScript ESM (Cloudflare Worker Entrypoint และสคริปต์ Build/Deploy) — 0.3%
+ร่วมกับ HTML5, SVG, JSON/JSONC, TOML, YAML และโมเดล AI (MediaPipe + ONNX Runtime Web)
+================================================================================
+

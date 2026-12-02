@@ -58,6 +58,7 @@ import {
   wasmAuditChainHashHex,
   wasmBatchMatch1ToN,
   wasmCenteredCosine,
+  wasmComputeFrameMotionGate,
   wasmComputeOcularIrisZncc256,
   wasmComputePatchGradZncc384,
   wasmComputePatchZncc384,
@@ -70,6 +71,7 @@ import {
   wasmForecastRecoveryRom,
   wasmFuseMultifactorIdentity,
   wasmFuseQualityWeightedTemplate,
+  wasmFusedLumaNormAndSharpness,
   wasmMatchSkeletal32D,
   wasmPackEmbeddingQ8Base64,
   wasmSha256Hex,
@@ -131,9 +133,9 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     expect(loaded).toBe(true);
   });
 
-  it('loads compiled Rust SIMD128 WASM v800 and accelerates TrueDepth 3D Procrustes & Attention', () => {
+  it('loads compiled Rust SIMD128 WASM v900 and accelerates TrueDepth 3D Procrustes & Attention', () => {
     expect(isRustBiometricsWasmReady()).toBe(true);
-    expect(getRustBiometricsEngineVersion()).toBe(800);
+    expect(getRustBiometricsEngineVersion()).toBe(900);
 
     const realFace = buildSynthetic478Face(1.0);
     const idMat = [
@@ -618,7 +620,7 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     );
     const edgeOk = await initEdgeRustWasmFromBytes(wasmBytes);
     expect(edgeOk).toBe(true);
-    expect(getEdgeRustWasmStatus()).toEqual({ ready: true, version: 800 });
+    expect(getEdgeRustWasmStatus()).toEqual({ ready: true, version: 900 });
   });
 
   it('runs v8.0 Rust Auto-Zoom Controller for distant faces & Catmull-Rom + USM Super-Resolution', () => {
@@ -692,6 +694,52 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     expect(sr224!.length).toBe(224 * 224 * 4);
     const sharp = wasmComputeRgbaSharpness(sr224!, 224, 224)!;
     expect(sharp).toBeGreaterThan(12);
+  });
+
+  it('runs v9.0 Rust Optical Motion Gate (Idle Saver) & Fused Luma/Sharpness Kernel', () => {
+    const w = 64;
+    const h = 48;
+    const frameA = new Uint8ClampedArray(w * h * 4);
+    frameA.fill(90);
+    for (let i = 3; i < frameA.length; i += 4) frameA[i] = 255;
+
+    const staticGate = wasmComputeFrameMotionGate(frameA, frameA, w, h, 14, 0.015);
+    expect(staticGate.acceleratedByRustWasm).toBe(true);
+    expect(staticGate.motionDetected).toBe(false);
+    expect(staticGate.meanAbsDiff).toBe(0);
+
+    const frameMoved = new Uint8ClampedArray(frameA);
+    for (let y = 12; y < 36; y += 1) {
+      for (let x = 20; x < 44; x += 1) {
+        const idx = (y * w + x) * 4;
+        frameMoved[idx] = 215;
+        frameMoved[idx + 1] = 185;
+        frameMoved[idx + 2] = 165;
+      }
+    }
+    const moveGate = wasmComputeFrameMotionGate(frameA, frameMoved, w, h, 14, 0.015);
+    expect(moveGate.acceleratedByRustWasm).toBe(true);
+    expect(moveGate.motionDetected).toBe(true);
+    expect(moveGate.changedRatio).toBeGreaterThan(0.1);
+
+    const fw = 96;
+    const fh = 96;
+    const dark = new Uint8ClampedArray(fw * fh * 4);
+    for (let y = 0; y < fh; y += 1) {
+      for (let x = 0; x < fw; x += 1) {
+        const idx = (y * fw + x) * 4;
+        const v = (x * 3 + y * 5) % 7 < 3 ? 48 : 96;
+        dark[idx] = v;
+        dark[idx + 1] = v;
+        dark[idx + 2] = v;
+        dark[idx + 3] = 255;
+      }
+    }
+    const fused = wasmFusedLumaNormAndSharpness(dark, fw, fh, 132)!;
+    expect(fused).not.toBeNull();
+    expect(fused.appliedGain).toBeGreaterThan(1.4);
+    expect(fused.meanLumaAfter).toBeGreaterThan(115);
+    expect(fused.sharpness).toBeGreaterThan(40);
   });
 
   it('reconciles local biometric caches authoritatively against live Supabase roster and purges deleted ghost accounts', async () => {

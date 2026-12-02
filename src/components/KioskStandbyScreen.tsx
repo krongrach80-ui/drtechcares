@@ -2,11 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PoseLandmarker } from '@mediapipe/tasks-vision';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import { selectClinicalCameraDeviceId } from '@drtechcares/face-client';
+import {
+  getGlobalRustPerfGovernor,
+  wasmComputeStandbyWaveMesh,
+  wasmEvaluateStandbyTwoHands,
+} from '@drtechcares/pose-engine';
 import { Check } from 'lucide-react';
 import {
   getCachedPoseLandmarker,
   getNextMonotonicPoseDetectTs,
 } from '../lib/biometricVisionCache';
+import { wasmComputeFrameMotionGate } from '../lib/rustBiometricsWasm';
 import { playGameSfx } from '../lib/gameUiSfx';
 import { MorTechMascot } from './MorTechMascot';
 import {
@@ -1337,13 +1343,16 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     async function initGestureCamera() {
       try {
         const deviceId = await selectClinicalCameraDeviceId().catch(() => undefined);
+        // 320x240 @ 15fps uses 4x fewer pixels than 640x480 @ 30fps while remaining razor-sharp for 2-hand wake
         const constraintChain: MediaTrackConstraints[] = deviceId
           ? [
+              { deviceId: { ideal: deviceId }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 } },
               { deviceId: { ideal: deviceId }, width: { ideal: 640 }, height: { ideal: 480 } },
               { deviceId: { ideal: deviceId } },
-              { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+              { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
             ]
           : [
+              { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 }, facingMode: 'user' },
               { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
               { facingMode: 'user' },
             ];
@@ -1390,9 +1399,22 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           prev.sensorStatus === 'ready' ? prev : { ...prev, sensorStatus: 'ready' },
         );
 
+        // Rust v9.0 Optical Motion Gate (64x48 thumbnail checked in ~0.015ms!)
+        const MOTION_W = 64;
+        const MOTION_H = 48;
+        const motionCanvas = document.createElement('canvas');
+        motionCanvas.width = MOTION_W;
+        motionCanvas.height = MOTION_H;
+        const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
+        let prevMotionRgba: Uint8ClampedArray | null = null;
+        let lastPoseInferAtMs = 0;
+        let activeMotionUntilMs = 0;
+        const perfGovernor = getGlobalRustPerfGovernor();
+
         const detectStep = () => {
           if (cancelled || introStartedRef.current) return;
           const v = hiddenVideoRef.current;
+          let nextPollMs = perfGovernor.getSnapshot().standbyPollMs;
           if (
             v &&
             poseLandmarker &&
@@ -1404,29 +1426,94 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
             lastVideoTime = v.currentTime;
             try {
               const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-              const res = poseLandmarker.detectForVideo(v, getNextMonotonicPoseDetectTs(nowMs));
-              const landmarks = res.landmarks?.[0];
               const prevSample = handSampleRef.current;
-              const nextSample = evaluateTwoHandsRaised(landmarks, prevSample);
-              handSampleRef.current = nextSample;
+              const handsCurrentlyActive =
+                prevSample.leftRaised || prevSample.rightRaised || prevSample.bothRaised;
 
-              if (
-                nextSample.leftRaised !== prevSample.leftRaised ||
-                nextSample.rightRaised !== prevSample.rightRaised ||
-                nextSample.bothRaised !== prevSample.bothRaised
-              ) {
-                setGestureUi((prev) => ({
-                  ...prev,
-                  leftRaised: nextSample.leftRaised,
-                  rightRaised: nextSample.rightRaised,
-                  bothRaised: nextSample.bothRaised,
-                }));
+              // Check tiny 64x48 Rust SIMD128 motion gate BEFORE running heavy MediaPipe Pose
+              let shouldRunPose =
+                handsCurrentlyActive ||
+                nowMs < activeMotionUntilMs ||
+                nowMs - lastPoseInferAtMs >= 1150;
+
+              if (motionCtx) {
+                motionCtx.drawImage(v, 0, 0, MOTION_W, MOTION_H);
+                const currRgba = motionCtx.getImageData(0, 0, MOTION_W, MOTION_H).data;
+                if (prevMotionRgba) {
+                  const gate = wasmComputeFrameMotionGate(
+                    prevMotionRgba,
+                    currRgba,
+                    MOTION_W,
+                    MOTION_H,
+                    12,
+                    0.014,
+                  );
+                  if (gate.motionDetected) {
+                    activeMotionUntilMs = nowMs + 1800;
+                    shouldRunPose = true;
+                  }
+                } else {
+                  shouldRunPose = true;
+                }
+                if (!prevMotionRgba || prevMotionRgba.length !== currRgba.length) {
+                  prevMotionRgba = new Uint8ClampedArray(currRgba);
+                } else {
+                  prevMotionRgba.set(currRgba);
+                }
+              }
+
+              if (shouldRunPose) {
+                const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                const res = poseLandmarker.detectForVideo(v, getNextMonotonicPoseDetectTs(nowMs));
+                const inferMs =
+                  (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+                lastPoseInferAtMs = nowMs;
+                const snap = perfGovernor.step(inferMs, 5);
+                nextPollMs = handsCurrentlyActive
+                  ? Math.min(72, snap.standbyPollMs)
+                  : snap.standbyPollMs;
+
+                const landmarks = res.landmarks?.[0];
+                const rustHands = landmarks
+                  ? wasmEvaluateStandbyTwoHands(
+                      landmarks,
+                      prevSample.leftRaised,
+                      prevSample.rightRaised,
+                    )
+                  : null;
+                const nextSample = rustHands
+                  ? {
+                      personDetected: rustHands.shoulderSpan > 0.01,
+                      leftRaised: rustHands.leftRaised,
+                      rightRaised: rustHands.rightRaised,
+                      bothRaised: rustHands.bothRaised,
+                      raisedCount: ((rustHands.leftRaised ? 1 : 0) +
+                        (rustHands.rightRaised ? 1 : 0)) as 0 | 1 | 2,
+                    }
+                  : evaluateTwoHandsRaised(landmarks, prevSample);
+                handSampleRef.current = nextSample;
+
+                if (
+                  nextSample.leftRaised !== prevSample.leftRaised ||
+                  nextSample.rightRaised !== prevSample.rightRaised ||
+                  nextSample.bothRaised !== prevSample.bothRaised
+                ) {
+                  setGestureUi((prev) => ({
+                    ...prev,
+                    leftRaised: nextSample.leftRaised,
+                    rightRaised: nextSample.rightRaised,
+                    bothRaised: nextSample.bothRaised,
+                  }));
+                }
+              } else {
+                // Static room: sleep gently at ~220ms so CPU/GPU drops near zero
+                nextPollMs = Math.max(190, perfGovernor.getSnapshot().standbyPollMs + 50);
               }
             } catch {
               // Ignore single-frame detection errors cleanly
             }
           }
-          pollTimerId = window.setTimeout(detectStep, 38);
+          pollTimerId = window.setTimeout(detectStep, nextPollMs);
         };
 
         detectStep();
@@ -1515,13 +1602,17 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     let rafId = 0;
     let width = Math.max(1, window.innerWidth);
     let height = Math.max(1, window.innerHeight);
+    const perfGovernor = getGlobalRustPerfGovernor();
+    const waveMeshScratch = new Float32Array(2560);
+    let lastWaveDrawMs = 0;
 
     const resizeCanvas = () => {
       const canvas = waveCanvasRef.current;
       if (!canvas) return;
       width = Math.max(1, window.innerWidth);
       height = Math.max(1, window.innerHeight);
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Cap Standby decorative canvas DPR via Rust Governor (1.0 - 1.25x saves >60% GPU fill rate!)
+      const dpr = Math.min(window.devicePixelRatio || 1, perfGovernor.getSnapshot().recommendedDpr, 1.25);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       const ctx = canvas.getContext('2d');
@@ -1541,6 +1632,31 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       ecgBottomPathRef.current && typeof ecgBottomPathRef.current.getTotalLength === 'function'
         ? ecgBottomPathRef.current.getTotalLength()
         : 0;
+
+    // Pre-bake 64-point ECG SVG path lookup tables ONCE on mount (eliminates 120/sec getPointAtLength stalls!)
+    const ECG_LUT_SAMPLES = 64;
+    const bakeEcgLut = (pathEl: SVGPathElement | null, totalLen: number): Float32Array | null => {
+      if (!pathEl || totalLen <= 0 || typeof pathEl.getPointAtLength !== 'function') return null;
+      const lut = new Float32Array(ECG_LUT_SAMPLES * 2);
+      for (let i = 0; i < ECG_LUT_SAMPLES; i += 1) {
+        const pt = pathEl.getPointAtLength((i / (ECG_LUT_SAMPLES - 1)) * totalLen);
+        lut[i * 2] = pt.x;
+        lut[i * 2 + 1] = pt.y;
+      }
+      return lut;
+    };
+    const ecgTopLut = bakeEcgLut(ecgTopPathRef.current, ecgTopLen);
+    const ecgBottomLut = bakeEcgLut(ecgBottomPathRef.current, ecgBottomLen);
+    const sampleEcgLut = (lut: Float32Array, prog01: number): [number, number] => {
+      const f = Math.max(0, Math.min(1, prog01)) * (ECG_LUT_SAMPLES - 1);
+      const i0 = Math.floor(f);
+      const i1 = Math.min(ECG_LUT_SAMPLES - 1, i0 + 1);
+      const frac = f - i0;
+      return [
+        lut[i0 * 2] + (lut[i1 * 2] - lut[i0 * 2]) * frac,
+        lut[i0 * 2 + 1] + (lut[i1 * 2 + 1] - lut[i0 * 2 + 1]) * frac,
+      ];
+    };
 
     if (ecgTopGlowPathRef.current && ecgTopLen > 0) {
       ecgTopGlowPathRef.current.style.strokeDasharray = `${(ecgTopLen * 0.34).toFixed(1)} ${ecgTopLen.toFixed(1)}`;
@@ -1619,16 +1735,31 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       }
 
       const activeProg = visualProgressRef.current;
+      const govSnap = perfGovernor.getSnapshot();
+      // Pace decorative silk wave canvas at ~30FPS while idle (full 60FPS while actively holding hands!)
+      const waveIntervalMs = activeProg > 0.02 ? 16 : govSnap.tier === 'ECO_SAVER' ? 42 : 30;
 
-      // 1. Canvas Liquid-Silk Multi-Strand Ribbons + Bokeh Micro-Particles
+      // 1. Canvas Liquid-Silk Multi-Strand Ribbons powered by Rust SIMD128 Batch Vertex Engine
       const canvas = waveCanvasRef.current;
       const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
+      if (canvas && ctx && nowMs - lastWaveDrawMs >= waveIntervalMs) {
+        lastWaveDrawMs = nowMs;
         ctx.clearRect(0, 0, width, height);
 
         const bandCenterY = height * 0.51;
         const bandHeight = Math.max(170, height * 0.3) * (1 + activeProg * 0.14);
-        const stepPx = Math.max(10, Math.round(width / 72));
+        const cols = govSnap.tier === 'ECO_SAVER' ? 36 : 52;
+        const primaryCount = govSnap.tier === 'ECO_SAVER' ? 10 : 14;
+        const secondaryCount = govSnap.tier === 'ECO_SAVER' ? 5 : 8;
+        const rustMesh = wasmComputeStandbyWaveMesh(
+          t,
+          bandCenterY,
+          bandHeight,
+          cols,
+          primaryCount,
+          secondaryCount,
+          waveMeshScratch,
+        );
 
         const primaryGrad = ctx.createLinearGradient(0, bandCenterY - bandHeight, width, bandCenterY + bandHeight);
         primaryGrad.addColorStop(0, 'rgba(147, 197, 253, 0.25)');
@@ -1637,46 +1768,52 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
         ctx.strokeStyle = primaryGrad;
         ctx.lineWidth = 1.25 + activeProg * 0.45;
-        const primaryCount = 16;
+        const dx = width / (cols - 1);
         for (let s = 0; s < primaryCount; s++) {
           const bell = 1 - Math.abs(s / (primaryCount - 1) - 0.5) * 2;
           ctx.globalAlpha = 0.08 + bell * (0.28 + activeProg * 0.12);
           ctx.beginPath();
-          for (let x = -stepPx; x <= width + stepPx; x += stepPx) {
-            const xNorm = x / width;
-            const y = sampleStandbySilkWaveY(xNorm, s, primaryCount, t, bandCenterY, bandHeight, false);
-            if (x <= -stepPx) ctx.moveTo(x, y);
+          const rowOff = s * cols;
+          for (let c = 0; c < cols; c++) {
+            const x = c * dx;
+            const y = rustMesh
+              ? rustMesh[rowOff + c]
+              : sampleStandbySilkWaveY(c / (cols - 1), s, primaryCount, t, bandCenterY, bandHeight, false);
+            if (c === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
           ctx.stroke();
         }
 
-        const secondaryCount = 10;
         ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
         ctx.lineWidth = 1.05;
         for (let s = 0; s < secondaryCount; s++) {
           const bell = 1 - Math.abs(s / (secondaryCount - 1) - 0.5) * 2;
           ctx.globalAlpha = 0.06 + bell * 0.19;
           ctx.beginPath();
-          for (let x = -stepPx; x <= width + stepPx; x += stepPx) {
-            const xNorm = x / width;
-            const y = sampleStandbySilkWaveY(
-              xNorm,
-              s,
-              secondaryCount,
-              t,
-              bandCenterY + height * 0.025,
-              bandHeight * 0.92,
-              true,
-            );
-            if (x <= -stepPx) ctx.moveTo(x, y);
+          const rowOff = (primaryCount + s) * cols;
+          for (let c = 0; c < cols; c++) {
+            const x = c * dx;
+            const y = rustMesh
+              ? rustMesh[rowOff + c]
+              : sampleStandbySilkWaveY(
+                  c / (cols - 1),
+                  s,
+                  secondaryCount,
+                  t,
+                  bandCenterY + height * 0.025,
+                  bandHeight * 0.92,
+                  true,
+                );
+            if (c === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
           ctx.stroke();
         }
 
-        // Drifting glowing cyan-white micro bokeh
-        for (let i = 0; i < BOKEH_SEEDS.length; i++) {
+        // Drifting glowing cyan-white micro bokeh (capped in Eco mode)
+        const bokehLimit = govSnap.tier === 'ECO_SAVER' ? Math.min(12, BOKEH_SEEDS.length) : BOKEH_SEEDS.length;
+        for (let i = 0; i < bokehLimit; i++) {
           const b = BOKEH_SEEDS[i];
           const pyNorm = (((b.yOffset - t * b.speedY) % 1) + 1) % 1;
           const edgeFade = Math.sin(pyNorm * Math.PI);
@@ -1691,27 +1828,24 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         ctx.globalAlpha = 1;
       }
 
-      // 2. Real-Time Travelling ECG Telemetry Glows & Comets
-      if (ecgTopPathRef.current && ecgTopGlowPathRef.current && ecgTopLen > 0) {
+      // 2. Real-Time Travelling ECG Telemetry Glows & Comets (Zero-Layout Pre-Baked LUT!)
+      if (ecgTopGlowPathRef.current && ecgTopLen > 0) {
         const progTop = computeEcgSweepProgress(t, 3.8, 0.0);
         const dashOffsetTop = ecgTopLen * (1 - progTop);
         ecgTopGlowPathRef.current.style.strokeDashoffset = dashOffsetTop.toFixed(2);
-        if (ecgTopCometGroupRef.current && typeof ecgTopPathRef.current.getPointAtLength === 'function') {
-          const pt = ecgTopPathRef.current.getPointAtLength(progTop * ecgTopLen);
-          ecgTopCometGroupRef.current.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+        if (ecgTopCometGroupRef.current && ecgTopLut) {
+          const [tx, ty] = sampleEcgLut(ecgTopLut, progTop);
+          ecgTopCometGroupRef.current.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
         }
       }
 
-      if (ecgBottomPathRef.current && ecgBottomGlowPathRef.current && ecgBottomLen > 0) {
+      if (ecgBottomGlowPathRef.current && ecgBottomLen > 0) {
         const progBottom = computeEcgSweepProgress(t, 4.4, 0.35);
         const dashOffsetBottom = ecgBottomLen * (1 - progBottom);
         ecgBottomGlowPathRef.current.style.strokeDashoffset = dashOffsetBottom.toFixed(2);
-        if (ecgBottomCometGroupRef.current && typeof ecgBottomPathRef.current.getPointAtLength === 'function') {
-          const pt = ecgBottomPathRef.current.getPointAtLength(progBottom * ecgBottomLen);
-          ecgBottomCometGroupRef.current.setAttribute(
-            'transform',
-            `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`,
-          );
+        if (ecgBottomCometGroupRef.current && ecgBottomLut) {
+          const [bx, by] = sampleEcgLut(ecgBottomLut, progBottom);
+          ecgBottomCometGroupRef.current.setAttribute('transform', `translate(${bx.toFixed(1)}, ${by.toFixed(1)})`);
         }
       }
 

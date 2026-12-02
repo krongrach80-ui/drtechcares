@@ -32,7 +32,10 @@ import {
   parseExerciseCodeAndSide,
   sortExercisesElderlyUpperFirst,
   type BodySide,
+  getGlobalRustPerfGovernor,
+  readStoredPerfModePref,
   type ExerciseConfig,
+  type RustPerformanceModePref,
 } from '@drtechcares/pose-engine';
 import {
   Activity,
@@ -1428,6 +1431,15 @@ export function ClinicalStaffPortalShell({
     currentUser?.role?.toUpperCase() === 'SUPER_ADMIN' ||
     (currentUser?.role as string) === 'ผู้ดูแลระบบ';
   const isAdmin = isAdminUser;
+  const [rustPerfModePref, setRustPerfModePref] = useState<RustPerformanceModePref>(() =>
+    readStoredPerfModePref(),
+  );
+  const handleCycleRustPerfMode = useCallback(() => {
+    const order: readonly RustPerformanceModePref[] = ['auto', 'eco', 'ultra'];
+    const next = order[(order.indexOf(rustPerfModePref) + 1) % order.length];
+    setRustPerfModePref(next);
+    getGlobalRustPerfGovernor().setModePreference(next);
+  }, [rustPerfModePref]);
 
   const [activeTab, setActiveTab] = useState<PortalTab>(() => initialTab ?? (isAdmin ? 'staff' : 'patients'));
   const [selectedAssessmentPatientId, setSelectedAssessmentPatientId] = useState<string | null>(null);
@@ -3036,6 +3048,29 @@ export function ClinicalStaffPortalShell({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              data-testid="rust-perf-mode-toggle-btn"
+              onClick={handleCycleRustPerfMode}
+              title="สลับโหมดเร่งความเร็ว Rust SIMD128 (อัตโนมัติ / ประหยัดสเปค Eco / สูงสุด)"
+              className={`whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border px-2.5 font-extrabold cursor-pointer transition shrink-0 ${
+                rustPerfModePref === 'eco'
+                  ? 'border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100'
+                  : rustPerfModePref === 'ultra'
+                    ? 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+                    : 'border-sky-200 bg-sky-50 text-[#0F4C81] hover:bg-sky-100'
+              }`}
+            >
+              <Zap className="h-3 w-3 shrink-0" />
+              <span>
+                {rustPerfModePref === 'eco'
+                  ? 'Rust Eco'
+                  : rustPerfModePref === 'ultra'
+                    ? 'Rust Ultra'
+                    : 'Rust Auto'}
+              </span>
+            </button>
 
             <button
               type="button"

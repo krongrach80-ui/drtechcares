@@ -88,6 +88,12 @@ export default defineConfig({
           if (normalized.includes('/node_modules/@mediapipe/tasks-vision/')) {
             return 'vendor-mediapipe';
           }
+          if (normalized.includes('/node_modules/onnxruntime-web/')) {
+            return 'vendor-onnx';
+          }
+          if (normalized.includes('/node_modules/@vladmandic/human/')) {
+            return 'vendor-human';
+          }
           if (normalized.includes('/node_modules/@supabase/')) {
             return 'vendor-supabase';
           }

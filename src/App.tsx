@@ -1,7 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AdminPortalApp } from '@apps/admin';
-import { KioskPortalApp, PhysicalCardGame, type PhysicalCardGameSummary } from '@apps/kiosk';
-import { PtPortalApp } from '@apps/pt';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PhysicalCardGameSummary } from '@apps/kiosk';
 import {
   DrTechCaresApiClient,
   clearPatientCompletedTodayInStorage,
@@ -16,13 +14,17 @@ import {
   type RehabSessionRecord,
   type UserAccount,
 } from '@drtechcares/api-client';
+import {
+  applyPerfModeToDocument,
+  initRustPoseWasm,
+  readStoredPerfModePref,
+} from '@drtechcares/pose-engine';
 import { convertRehabSessionToAssessment } from './lib/clinicalAssessmentStore';
 import { computeLongitudinalProgressSummary, type PatientClinicalAssessmentRecord } from './types/clinicalAssessment';
 import {
   buildPatientProgressSummaryReport,
   buildUnifiedRehabMinigameSummary,
 } from './utils/unifiedRehabMinigameSummary';
-import { PatientProgressSummaryModal } from './components/PatientProgressSummaryModal';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
   buildTtsProxyUrl,
@@ -31,25 +33,20 @@ import {
   subscribeKioskVoiceMuted,
   writeStoredKioskVoiceLang,
 } from './components/VoiceCoachBanner';
-import { PatientPersonalPortal } from './PatientPersonalPortal';
-import { StaffLoginModalOrPage, type StaffAuthIntent } from './StaffLoginModalOrPage';
-import {
-  KioskBiometricLoginView,
-  type KioskLoginSuccessPayload,
-} from './components/KioskBiometricLoginView';
+import type { StaffAuthIntent } from './StaffLoginModalOrPage';
+import type { KioskLoginSuccessPayload } from './components/KioskBiometricLoginView';
 import { KioskStandbyScreen } from './components/KioskStandbyScreen';
 import {
   preloadKioskBiometricPipeline,
   preloadRehabPosePipeline,
+  releaseIdleVisionModels,
 } from './lib/biometricVisionCache';
-import { StaffAssistedEnrollmentModal } from './components/StaffAssistedEnrollmentModal';
 import { ArrowRight, Calendar, CheckCircle2, Gamepad2, Hand, Leaf, RotateCcw, Shuffle, Volume2 } from 'lucide-react';
 import {
   RandomHandStartPrompt,
   pickRandomHandSide,
   type HandChallengeSide,
 } from './components/RandomHandStartPrompt';
-import { SmartRehabKioskUI } from './components/SmartRehabKioskUI';
 import { DrTechCareMascot } from './components/DrTechCareMascot';
 import {
   GameCelebrationBurst,
@@ -62,6 +59,44 @@ import {
   mapTodayExercisesToPrescriptions,
   type ExercisePrescriptionOption,
 } from './hooks/useKioskSocket';
+
+// Route & Modal Code-Splitting: prevents browser from parsing 2.5MB+ of unused portals on boot!
+const AdminPortalApp = lazy(() =>
+  import('@apps/admin').then((m) => ({ default: m.AdminPortalApp })),
+);
+const PtPortalApp = lazy(() =>
+  import('@apps/pt').then((m) => ({ default: m.PtPortalApp })),
+);
+const KioskPortalApp = lazy(() =>
+  import('@apps/kiosk').then((m) => ({ default: m.KioskPortalApp })),
+);
+const PhysicalCardGame = lazy(() =>
+  import('@apps/kiosk').then((m) => ({ default: m.PhysicalCardGame })),
+);
+const PatientPersonalPortal = lazy(() =>
+  import('./PatientPersonalPortal').then((m) => ({ default: m.PatientPersonalPortal })),
+);
+const StaffLoginModalOrPage = lazy(() =>
+  import('./StaffLoginModalOrPage').then((m) => ({ default: m.StaffLoginModalOrPage })),
+);
+const KioskBiometricLoginView = lazy(() =>
+  import('./components/KioskBiometricLoginView').then((m) => ({
+    default: m.KioskBiometricLoginView,
+  })),
+);
+const SmartRehabKioskUI = lazy(() =>
+  import('./components/SmartRehabKioskUI').then((m) => ({ default: m.SmartRehabKioskUI })),
+);
+const StaffAssistedEnrollmentModal = lazy(() =>
+  import('./components/StaffAssistedEnrollmentModal').then((m) => ({
+    default: m.StaffAssistedEnrollmentModal,
+  })),
+);
+const PatientProgressSummaryModal = lazy(() =>
+  import('./components/PatientProgressSummaryModal').then((m) => ({
+    default: m.PatientProgressSummaryModal,
+  })),
+);
 
 type AppRoute = '/' | '/login' | '/admin' | '/pt' | '/patient';
 type KioskViewMode = 'standby' | 'login' | 'training' | 'rehab' | 'classic';
@@ -329,9 +364,14 @@ export function shouldShowCompletedTodayScreen(params: {
   return params.hasCompletedRehabToday && !params.bypassDailyLimit && params.trainingStage === 'overview';
 }
 
-export function App() {
+function AppInner() {
   const { lang, setLang } = useClinicalI18n();
   const kc = KIOSK_TRAINING_COPY[lang];
+
+  useEffect(() => {
+    applyPerfModeToDocument(readStoredPerfModePref());
+    void initRustPoseWasm();
+  }, []);
 
   const overviewAudioRef = useRef<HTMLAudioElement | null>(null);
   const overviewSpeakSeqRef = useRef(0);
@@ -798,6 +838,8 @@ export function App() {
         }
       };
     }
+    // Free idle Kiosk GPU/WASM vision landmarkers when entering Staff/Patient portals to drop RAM!
+    releaseIdleVisionModels();
     let cancelled = false;
     apiClient.getMe({ forceRefresh: true }).then((u) => {
       if (!cancelled) {
@@ -2000,6 +2042,21 @@ export function App() {
     <div className="animate-view-enter min-h-screen bg-slate-100">
       <PatientPersonalPortal apiClient={apiClient} currentUser={currentUser} onLogout={handleLogout} />
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600">
+          <div className="h-9 w-9 rounded-full border-[3px] border-sky-200 border-t-[#0F4C81] animate-spin" />
+          <p className="text-xs font-extrabold tracking-wide">กำลังโหลดโมดูล Dr.Tech.Care (Rust SIMD)...</p>
+        </div>
+      }
+    >
+      <AppInner />
+    </Suspense>
   );
 }
 export default App;
