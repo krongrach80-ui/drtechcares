@@ -4650,10 +4650,18 @@ export function SmartRehabKioskUI({
                 (rWr && (rWr.visibility ?? 1) > 0.25 && rWr.y <= shMidY + 0.06) ||
                 (lEl && (lEl.visibility ?? 1) > 0.25 && lEl.y <= shMidY + 0.03) ||
                 (rEl && (rEl.visibility ?? 1) > 0.25 && rEl.y <= shMidY + 0.03);
+              const sustainedMultiPose =
+                latestPoseCount > 1 &&
+                multiPersonStartAtMs > 0 &&
+                now - multiPersonStartAtMs >= 500;
+              const isCervicalHeadMove =
+                Boolean(curEx.base_code?.startsWith('MOPH_NECK_')) &&
+                Math.max(smoothedRom ?? 0, latestRawPrimaryRomDeg ?? 0) >= 15;
               const tRef = poseGuardTelemetryRef.current;
               tRef.activeRomDeg = Math.max(smoothedRom ?? 0, latestRawPrimaryRomDeg ?? 0);
-              tRef.armsNearOrAboveFace = wristOrElbowElevated || tRef.activeRomDeg >= 35;
-              tRef.posePersonCount = Math.max(1, latestPoseCount);
+              tRef.armsNearOrAboveFace =
+                wristOrElbowElevated || isCervicalHeadMove || tRef.activeRomDeg >= 25;
+              tRef.posePersonCount = sustainedMultiPose ? latestPoseCount : 1;
               tRef.torsoCx = shMidX;
               tRef.torsoCy = shMidY + shWidth * 0.45;
               tRef.shoulderWidth = shWidth;

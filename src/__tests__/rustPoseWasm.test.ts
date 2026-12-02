@@ -454,6 +454,88 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
       )!;
       expect(vStranger2.identityStatus).toBe('UNAUTHORIZED_PERSON');
       expect(vStranger2.canExercise).toBe(false);
+
+      // 5. Real owner returns at 3.1m distance (face_w = 0.20, blue shirt back on) -> auto-recovers in 2 keep-alive checks!
+      const simReturn = guard.updateTorsoSig(blueShirtSig, false);
+      expect(simReturn).toBeGreaterThan(0.9);
+      const vRec1 = guard.step(
+        {
+          matchedOwner: false,
+          keepAliveMatched: true,
+          isClearImpostor: false,
+          bestRawCosine: 0.80,
+          bestCenteredCosine: 0.63,
+          isRelu6: true,
+          hasEvaluatedEmbedding: true,
+          faceCount: 1,
+          faceBox: { x: 0.40, y: 0.21, width: 0.20, height: 0.25 },
+          torsoBhattacharyya: simReturn,
+          activeRomDeg: 10,
+          armsNearOrAboveFace: false,
+          posePersonCount: 1,
+          poseTorsoCx: 0.5,
+          poseTorsoCy: 0.55,
+          poseShoulderWidth: 0.22,
+          enrolledRawCosine: 0.80,
+          enrolledCenteredCosine: 0.63,
+        },
+        7000,
+      )!;
+      expect(vRec1.identityStatus).toBe('UNAUTHORIZED_PERSON');
+      const vRec2 = guard.step(
+        {
+          matchedOwner: false,
+          keepAliveMatched: true,
+          isClearImpostor: false,
+          bestRawCosine: 0.81,
+          bestCenteredCosine: 0.64,
+          isRelu6: true,
+          hasEvaluatedEmbedding: true,
+          faceCount: 1,
+          faceBox: { x: 0.40, y: 0.21, width: 0.20, height: 0.25 },
+          torsoBhattacharyya: simReturn,
+          activeRomDeg: 10,
+          armsNearOrAboveFace: false,
+          posePersonCount: 1,
+          poseTorsoCx: 0.5,
+          poseTorsoCy: 0.55,
+          poseShoulderWidth: 0.22,
+          enrolledRawCosine: 0.81,
+          enrolledCenteredCosine: 0.64,
+        },
+        7450,
+      )!;
+      expect(vRec2.identityStatus).toBe('VERIFIED_OWNER');
+      expect(vRec2.canExercise).toBe(true);
+
+      // 6. Owner rests for 15 continuous checks (~6.75s) at 3.1m with arms down and backlit/lanyard shadow
+      //    (torso_sim = 0.62, centered = 0.36) -> NEVER expires into false lockout!
+      for (let restTick = 1; restTick <= 15; restTick += 1) {
+        const vRest = guard.step(
+          {
+            matchedOwner: false,
+            keepAliveMatched: false,
+            isClearImpostor: true,
+            bestRawCosine: 0.75,
+            bestCenteredCosine: 0.36,
+            isRelu6: true,
+            hasEvaluatedEmbedding: true,
+            faceCount: 1,
+            faceBox: { x: 0.40, y: 0.21, width: 0.20, height: 0.25 },
+            torsoBhattacharyya: 0.62,
+            activeRomDeg: 8,
+            armsNearOrAboveFace: false,
+            posePersonCount: 1,
+            poseTorsoCx: 0.5,
+            poseTorsoCy: 0.55,
+            poseShoulderWidth: 0.22,
+          },
+          7450 + restTick * 450,
+        )!;
+        expect(vRest.identityStatus).toBe('VERIFIED_OWNER');
+        expect(vRest.canExercise).toBe(true);
+        expect(vRest.occlusionShieldActive).toBe(true);
+      }
     } finally {
       guard.dispose();
     }

@@ -489,6 +489,47 @@ describe('Continuous Account-Owner Face Guard & Biometric Exercise Lock', () => 
     guard = stepAccountOwnerGuardState(guard, { ...genuineEval, nowMs: 2470 });
     expect(guard.identityStatus).toBe('VERIFIED_OWNER');
     expect(guard.canExercise).toBe(true);
+
+    // 5. Real ReLU6 owner sitting at 2.5-3.1m rehab distance (centeredCos ~0.58-0.66, rawCos ~0.82-0.86)
+    //    MUST remain smoothly in keep-alive hysteresis band and NEVER be misclassified as clear impostor!
+    const rehabDistanceOwnerProbe = blendNormalized(ownerCenter, makeRelu6Embedding1024(33), 0.56);
+    const rehabDistEval = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: rehabDistanceOwnerProbe,
+          embeddingDim: 1024,
+          score: 0.88,
+          box: { x: 0.39, y: 0.2, width: 0.21, height: 0.26 },
+        },
+      ],
+      ownerEmbeddings,
+    });
+    expect(rehabDistEval.isRelu6).toBe(true);
+    expect(rehabDistEval.keepAliveMatched).toBe(true);
+    expect(rehabDistEval.isClearImpostor).toBe(false);
+    for (let step = 1; step <= 6; step += 1) {
+      guard = stepAccountOwnerGuardState(guard, { ...rehabDistEval, nowMs: 2500 + step * 450 });
+      expect(guard.identityStatus).toBe('VERIFIED_OWNER');
+      expect(guard.canExercise).toBe(true);
+      expect(guard.mismatchStreak).toBe(0);
+    }
+  });
+
+  it('prevents Stage 2 misaligned patch overrides and ensures canonical + mirror fallback in useAccountOwnerFaceGuard', () => {
+    const root = process.cwd();
+    const guardHookSrc = fs.readFileSync(
+      path.join(root, 'src', 'hooks', 'useAccountOwnerFaceGuard.ts'),
+      'utf8',
+    );
+    const rehabUiSrc = fs.readFileSync(
+      path.join(root, 'src', 'components', 'SmartRehabKioskUI.tsx'),
+      'utf8',
+    );
+    expect(guardHookSrc).toContain('captureCanonicalFaceSnapshot');
+    expect(guardHookSrc).toContain('createMirroredCanvasSnapshot');
+    expect(guardHookSrc).toContain('isStrictlyBetterEvaluation');
+    expect(guardHookSrc).not.toContain('needsPatchCrossCheck');
+    expect(rehabUiSrc).toContain('sustainedMultiPose');
   });
 
   it('enforces UI lock copy, zero emojis, and 60FPS non-blocking guardrails across modified files', () => {
