@@ -803,6 +803,12 @@ export interface AnimatedRehabCoachModelProps {
   targetSide?: ExerciseSideCode;
   /** Optional explicit cycle time; if omitted, subscribes to 60FPS shared clock cleanly */
   cycleElapsedSec?: number;
+  /** Optional explicit 0..1 kinematic progress override (for interactive slider / pose inspector) */
+  manualProgress?: number;
+  /** Optional camera angle override ('auto' keeps exercise default; 'side' / 'front' toggles orientation) */
+  viewMode?: 'auto' | 'side' | 'front';
+  /** When true, omits embedded SVG background rect & tiny top pills so outer modal renders crisp chrome */
+  hideEmbeddedChrome?: boolean;
   compact?: boolean;
   className?: string;
 }
@@ -811,33 +817,101 @@ function AnimatedRehabCoachModelInner({
   exercise,
   targetSide,
   cycleElapsedSec,
+  manualProgress,
+  viewMode = 'auto',
+  hideEmbeddedChrome = false,
   compact = false,
   className = 'w-full h-full',
 }: AnimatedRehabCoachModelProps) {
-  const internalElapsed = useSyncedCoachClock(cycleElapsedSec === undefined);
+  const isManual = typeof manualProgress === 'number' && Number.isFinite(manualProgress);
+  const internalElapsed = useSyncedCoachClock(!isManual && cycleElapsedSec === undefined);
   const effectiveElapsed = cycleElapsedSec ?? internalElapsed;
   const targetHoldSec = Math.max(1, Math.round(exercise.hold_sec || 3));
   const targetRom = Math.max(20, Math.round(exercise.target_rom_deg || 110));
-  const frame = computeCoachTimelineFrame(effectiveElapsed, targetHoldSec);
+  const baseFrame = computeCoachTimelineFrame(effectiveElapsed, targetHoldSec);
+  const clampedManual = isManual ? Math.max(0, Math.min(1, manualProgress)) : baseFrame.motionProgress;
+  const frame: CoachTimelineFrame = isManual
+    ? {
+        ...baseFrame,
+        motionProgress: clampedManual,
+        phase:
+          clampedManual <= 0.04
+            ? 'prepare'
+            : clampedManual >= 0.65
+              ? 'hold'
+              : 'move',
+        phaseLabelTh:
+          clampedManual <= 0.04
+            ? '1. เตรียมท่า'
+            : clampedManual >= 0.65
+              ? '3. ค้างท่า'
+              : '2. ขยับขึ้น',
+      }
+    : baseFrame;
   const kind = resolveCoachMotionKind(exercise);
   const resolvedSide = resolveCoachSide(exercise, targetSide);
   const activeLeft = resolvedSide === 'LEFT' || resolvedSide === 'BOTH';
   const activeRight = resolvedSide === 'RIGHT' || resolvedSide === 'BOTH';
 
   const currentDeg = Math.round(targetRom * frame.motionProgress);
-  const isMoving = frame.phase === 'move';
-  const isHoldOrLower = frame.phase === 'hold' || frame.phase === 'lower';
+  const isMoving = !hideEmbeddedChrome && frame.phase === 'move';
+  const isHoldOrLower = !hideEmbeddedChrome && (frame.phase === 'hold' || frame.phase === 'lower');
   const sideLabel =
     resolvedSide === 'BOTH' ? 'ทั้ง 2 ข้าง' : resolvedSide === 'LEFT' ? 'ซ้าย (L)' : 'ขวา (R)';
+
+  const isHandZoomKind =
+    kind === 'wrist_finger' || kind === 'thumb_pinch' || kind === 'forearm_turn';
+  const isSeatedLowerKind =
+    kind === 'sit_to_stand' || kind === 'knee_extension' || kind === 'trunk_reach';
+  const isDefaultSideKind =
+    kind === 'shoulder_flexion' ||
+    kind === 'scap_protract' ||
+    kind === 'clasped_forward_push';
+  const useSideStandingView =
+    !isHandZoomKind &&
+    !isSeatedLowerKind &&
+    (viewMode === 'side' || (viewMode === 'auto' && isDefaultSideKind));
 
   // Dynamic tight framing per exercise category so Nong MorTech fills the stage ~2x larger
   // without empty side margins or unused lower-body whitespace on upper-body exercises.
   const stageFrame = (() => {
-    if (
-      kind === 'shoulder_flexion' ||
-      kind === 'scap_protract' ||
-      kind === 'clasped_forward_push'
-    ) {
+    if (hideEmbeddedChrome) {
+      if (useSideStandingView) {
+        return {
+          x: 24,
+          y: -10,
+          w: 196,
+          h: 226,
+          leftPillX: 73,
+          rightPillX: 180,
+          pillY: 5,
+          holdBounds: { minX: 78, maxX: 174, minY: 22 },
+        };
+      }
+      if (isHandZoomKind) {
+        return {
+          x: 20,
+          y: 18,
+          w: 210,
+          h: 184,
+          leftPillX: 59,
+          rightPillX: 190,
+          pillY: 33,
+          holdBounds: { minX: 68, maxX: 184, minY: 48 },
+        };
+      }
+      return {
+        x: 22,
+        y: -10,
+        w: 216,
+        h: 226,
+        leftPillX: 61,
+        rightPillX: 198,
+        pillY: 3,
+        holdBounds: { minX: 66, maxX: 192, minY: 20 },
+      };
+    }
+    if (useSideStandingView) {
       return {
         x: 36,
         y: -6,
@@ -849,7 +923,7 @@ function AnimatedRehabCoachModelInner({
         holdBounds: { minX: 78, maxX: 174, minY: 22 },
       };
     }
-    if (kind === 'wrist_finger' || kind === 'thumb_pinch' || kind === 'forearm_turn') {
+    if (isHandZoomKind) {
       return {
         x: 20,
         y: 22,
@@ -893,44 +967,102 @@ function AnimatedRehabCoachModelInner({
   })();
 
   const renderScene = () => {
-    // 1. SIDE / 3/4 VIEW: SHOULDER FLEXION / SCAP PROTRACT / CLASPED FORWARD PUSH / SIT-TO-STAND
-    if (
-      kind === 'shoulder_flexion' ||
-      kind === 'scap_protract' ||
-      kind === 'clasped_forward_push'
-    ) {
-      // Face right (+x is forward)
+    // 1. SIDE / 3/4 VIEW: SHOULDER FLEXION / SCAP PROTRACT / CLASPED FORWARD PUSH (OR ANY UPPER-BODY POSE WHEN viewMode === 'side')
+    if (useSideStandingView) {
+      // Face right (+x is forward); mirror gently when testing LEFT side in interactive mode
       const cx = 104;
-      const shoulder = { x: cx + 2, y: 66 };
+      const sideShrugLift =
+        kind === 'shoulder_shrug_roll'
+          ? (isManual ? frame.motionProgress : Math.sin(frame.motionProgress * Math.PI)) * 12
+          : 0;
+      const sideNeckDeg =
+        kind === 'neck_tilt' || kind === 'neck_turn'
+          ? (isManual ? frame.motionProgress : Math.sin(frame.motionProgress * Math.PI)) * 22
+          : 0;
+      const shoulder = { x: cx + 2, y: 66 - sideShrugLift };
       const hip = { x: cx - 2, y: 124 };
       const backArmEnd = { x: cx - 10, y: 122 };
       const knee = { x: cx + 2, y: 164 };
       const ankle = { x: cx - 2, y: 204 };
 
-      const reachMaxDeg = kind === 'shoulder_flexion' ? Math.min(176, Math.max(60, targetRom)) : 90;
-      const currentArmAngle =
-        kind === 'shoulder_flexion' ? reachMaxDeg * frame.motionProgress : 90;
+      const reachMaxDeg =
+        kind === 'shoulder_flexion' || kind === 'shoulder_abduction' || kind === 'clasped_arm_raise'
+          ? Math.min(178, Math.max(60, targetRom))
+          : 90;
       const forwardPushPx =
         kind === 'scap_protract' || kind === 'clasped_forward_push'
           ? 24 * frame.motionProgress
           : 0;
 
-      const curElbow = polarPt(
-        { x: shoulder.x + forwardPushPx * 0.45, y: shoulder.y },
-        36,
-        currentArmAngle,
-      );
-      const curWrist = polarPt(curElbow, 32, currentArmAngle);
-      const targetElbow = polarPt(
-        { x: shoulder.x + (kind === 'shoulder_flexion' ? 0 : 11), y: shoulder.y },
-        36,
-        reachMaxDeg,
-      );
-      const targetWrist = polarPt(targetElbow, 32, reachMaxDeg);
-      const restWrist = polarPt(shoulder, 68, kind === 'shoulder_flexion' ? 6 : 90);
+      let curElbow: Pt;
+      let curWrist: Pt;
+      let targetElbow: Pt;
+      let targetWrist: Pt;
+      let restWrist = polarPt(shoulder, 68, kind === 'scap_protract' || kind === 'clasped_forward_push' ? 90 : 4);
+
+      if (kind === 'elbow_flexion') {
+        const elbowPt = { x: shoulder.x + 2, y: shoulder.y + 34 };
+        const faAng = lerp(4, 146, frame.motionProgress);
+        curElbow = elbowPt;
+        curWrist = polarPt(elbowPt, 32, faAng);
+        targetElbow = elbowPt;
+        targetWrist = polarPt(elbowPt, 32, 146);
+        restWrist = polarPt(elbowPt, 32, 4);
+      } else if (kind === 'hand_to_head') {
+        const restE = { x: shoulder.x + 2, y: shoulder.y + 34 };
+        const restW = { x: shoulder.x + 3, y: shoulder.y + 66 };
+        targetElbow = { x: shoulder.x + 30, y: 42 };
+        targetWrist = { x: cx + 6, y: 20 };
+        curElbow = lerpPt(restE, targetElbow, frame.motionProgress);
+        curWrist = lerpPt(restW, targetWrist, frame.motionProgress);
+        restWrist = restW;
+      } else if (kind === 'shoulder_rotation') {
+        const elbowPt = { x: shoulder.x + 2, y: shoulder.y + 32 };
+        const faAng = lerp(88, 152, frame.motionProgress);
+        curElbow = elbowPt;
+        curWrist = polarPt(elbowPt, 32, faAng);
+        targetElbow = elbowPt;
+        targetWrist = polarPt(elbowPt, 32, 152);
+        restWrist = polarPt(elbowPt, 32, 88);
+      } else if (kind === 'cross_body_reach') {
+        const restE = { x: shoulder.x + 2, y: shoulder.y + 34 };
+        const restW = { x: shoulder.x + 3, y: shoulder.y + 66 };
+        targetElbow = { x: shoulder.x + 24, y: 84 };
+        targetWrist = { x: shoulder.x + 42, y: 66 };
+        curElbow = lerpPt(restE, targetElbow, frame.motionProgress);
+        curWrist = lerpPt(restW, targetWrist, frame.motionProgress);
+        restWrist = restW;
+      } else if (kind === 'neck_tilt' || kind === 'neck_turn' || kind === 'shoulder_shrug_roll') {
+        curElbow = { x: shoulder.x + 2, y: shoulder.y + 34 };
+        curWrist = { x: shoulder.x + 3, y: shoulder.y + 66 };
+        targetElbow = curElbow;
+        targetWrist = curWrist;
+      } else {
+        const currentArmAngle =
+          kind === 'scap_protract' || kind === 'clasped_forward_push'
+            ? 90
+            : reachMaxDeg * frame.motionProgress;
+        curElbow = polarPt(
+          { x: shoulder.x + forwardPushPx * 0.45, y: shoulder.y },
+          36,
+          currentArmAngle,
+        );
+        curWrist = polarPt(curElbow, 32, currentArmAngle);
+        targetElbow = polarPt(
+          { x: shoulder.x + (kind === 'scap_protract' || kind === 'clasped_forward_push' ? 11 : 0), y: shoulder.y },
+          36,
+          reachMaxDeg,
+        );
+        targetWrist = polarPt(targetElbow, 32, reachMaxDeg);
+      }
+
+      const flipLeftTransform =
+        isManual && resolvedSide === 'LEFT'
+          ? `translate(${stageFrame.x * 2 + stageFrame.w}, 0) scale(-1, 1)`
+          : undefined;
 
       return (
-        <g data-testid="mascot-coach-character">
+        <g data-testid="mascot-coach-character" transform={flipLeftTransform}>
           <ellipse cx={cx} cy={208} rx={56} ry={7} fill="#0F4C81" opacity={0.14} />
           {/* Cute Otter Tail on Back */}
           <path
@@ -949,7 +1081,7 @@ function AnimatedRehabCoachModelInner({
                 p1={{ x: shoulder.x - 10, y: shoulder.y - 3 }}
                 p2={{ x: curElbow.x - 10, y: curElbow.y - 4 }}
                 p3={{ x: curWrist.x - 10, y: curWrist.y - 5 }}
-                active
+                active={kind !== 'neck_tilt' && kind !== 'neck_turn'}
                 width={12}
               />
             ) : (
@@ -966,18 +1098,22 @@ function AnimatedRehabCoachModelInner({
           <ellipse cx={cx + 10} cy={106} rx={12.5} ry={25} fill={OTTER_CREAM} />
           {/* Side Mint Clinical Scarf + Badge */}
           <path
-            d={`M ${cx - 20} 70 C ${cx - 6} 79, ${cx + 14} 79, ${cx + 22} 70 C ${cx + 24} 78, ${cx + 16} 85, ${cx + 2} 86 C ${cx - 12} 85, ${cx - 22} 78, ${cx - 20} 70 Z`}
+            d={`M ${cx - 20} ${70 - sideShrugLift * 0.6} C ${cx - 6} ${79 - sideShrugLift * 0.6}, ${cx + 14} ${79 - sideShrugLift * 0.6}, ${cx + 22} ${70 - sideShrugLift * 0.6} C ${cx + 24} ${78 - sideShrugLift * 0.6}, ${cx + 16} ${85 - sideShrugLift * 0.6}, ${cx + 2} ${86 - sideShrugLift * 0.6} C ${cx - 12} ${85 - sideShrugLift * 0.6}, ${cx - 22} ${78 - sideShrugLift * 0.6}, ${cx - 20} ${70 - sideShrugLift * 0.6} Z`}
             fill={MINT_SCARF}
             stroke={MINT_DARK}
             strokeWidth={1.9}
             strokeLinejoin="round"
           />
-          <MascotEmblem cx={cx + 11} cy={79} scale={0.85} />
+          <MascotEmblem cx={cx + 11} cy={79 - sideShrugLift * 0.6} scale={0.85} />
           {/* Nong MorTech Side Otter Head */}
-          <MascotOtterHeadSide cx={cx + 2} cy={46} scale={1.06} />
+          <g transform={sideNeckDeg ? `rotate(${sideNeckDeg.toFixed(1)} ${cx + 2} 66)` : undefined}>
+            <MascotOtterHeadSide cx={cx + 2} cy={46} scale={1.06} />
+          </g>
 
           {/* Dashed Target Ghost + Star */}
-          <TargetGhostLimb p1={shoulder} p2={targetElbow} p3={targetWrist} />
+          {kind !== 'neck_tilt' && kind !== 'neck_turn' && kind !== 'shoulder_shrug_roll' && (
+            <TargetGhostLimb p1={shoulder} p2={targetElbow} p3={targetWrist} />
+          )}
           {(kind === 'scap_protract' || kind === 'clasped_forward_push') && (
             <TargetStarBadge x={targetWrist.x + 18} y={targetWrist.y} />
           )}
@@ -986,10 +1122,10 @@ function AnimatedRehabCoachModelInner({
             p1={{ x: shoulder.x + forwardPushPx * 0.45, y: shoulder.y }}
             p2={curElbow}
             p3={curWrist}
-            active
+            active={kind !== 'neck_tilt' && kind !== 'neck_turn'}
             width={14}
           />
-          {kind === 'clasped_forward_push' && (
+          {(kind === 'clasped_forward_push' || kind === 'clasped_arm_raise') && (
             <circle cx={curWrist.x} cy={curWrist.y} r={11} fill="#10b981" fillOpacity={0.28} stroke="#047857" strokeWidth={2} />
           )}
           {isMoving && <DirectionalArrow from={restWrist} to={targetWrist} bulge={-22} />}
@@ -1260,17 +1396,18 @@ function AnimatedRehabCoachModelInner({
     const cx = 130;
     const isLeftArm = activeLeft;
     const isRightArm = activeRight;
+    const linearOrWave = isManual ? frame.motionProgress : Math.sin(frame.motionProgress * Math.PI);
     const shoulderLiftLeft =
-      kind === 'shoulder_shrug_roll' ? Math.sin(frame.motionProgress * Math.PI) * 14 : 0;
+      kind === 'shoulder_shrug_roll' ? linearOrWave * 14 : 0;
     const shoulderLiftRight =
-      kind === 'shoulder_shrug_roll' ? Math.sin(frame.motionProgress * Math.PI) * 14 : 0;
+      kind === 'shoulder_shrug_roll' ? linearOrWave * 14 : 0;
     const neckTiltDeg =
       kind === 'neck_tilt'
-        ? Math.sin(frame.motionProgress * Math.PI) * (resolvedSide === 'LEFT' ? -30 : 30)
+        ? linearOrWave * (resolvedSide === 'LEFT' ? -30 : 30)
         : 0;
     const neckShiftX =
       kind === 'neck_turn'
-        ? Math.sin(frame.motionProgress * Math.PI) * (resolvedSide === 'LEFT' ? -8 : 8)
+        ? linearOrWave * (resolvedSide === 'LEFT' ? -10 : 10)
         : 0;
 
     const ls: Pt = { x: cx - 24, y: 64 - shoulderLiftLeft };
@@ -1288,7 +1425,52 @@ function AnimatedRehabCoachModelInner({
     let arrowFrom: Pt | null = null;
     let arrowTo: Pt | null = null;
 
-    if (kind === 'shoulder_abduction') {
+    if (kind === 'shoulder_flexion') {
+      const t = frame.motionProgress;
+      const liftY = lerp(68, -62, t);
+      const midY = lerp(34, -31, t);
+      if (isLeftArm) {
+        leftElbow = { x: ls.x - 4, y: ls.y + midY };
+        leftWrist = { x: ls.x - 5, y: ls.y + liftY };
+        targetGhostLeft = [ls, { x: ls.x - 4, y: ls.y - 31 }, { x: ls.x - 5, y: ls.y - 62 }];
+        arrowFrom = { x: ls.x - 8, y: ls.y + 60 };
+        arrowTo = { x: ls.x - 5, y: ls.y - 58 };
+        activeEndpoint = leftWrist;
+      }
+      if (isRightArm) {
+        rightElbow = { x: rs.x + 4, y: rs.y + midY };
+        rightWrist = { x: rs.x + 5, y: rs.y + liftY };
+        targetGhostRight = [rs, { x: rs.x + 4, y: rs.y - 31 }, { x: rs.x + 5, y: rs.y - 62 }];
+        arrowFrom = { x: rs.x + 8, y: rs.y + 60 };
+        arrowTo = { x: rs.x + 5, y: rs.y - 58 };
+        activeEndpoint = rightWrist;
+      }
+    } else if (kind === 'scap_protract' || kind === 'clasped_forward_push') {
+      const t = frame.motionProgress;
+      if (kind === 'clasped_forward_push') {
+        const pushPt = { x: cx, y: lerp(92, 74, t) };
+        leftElbow = { x: ls.x - 6, y: lerp(94, 82, t) };
+        rightElbow = { x: rs.x + 6, y: lerp(94, 82, t) };
+        leftWrist = { x: pushPt.x - 4, y: pushPt.y };
+        rightWrist = { x: pushPt.x + 4, y: pushPt.y };
+        targetGhostLeft = [ls, { x: ls.x - 6, y: 82 }, { x: cx - 4, y: 74 }];
+        targetGhostRight = [rs, { x: rs.x + 6, y: 82 }, { x: cx + 4, y: 74 }];
+        activeEndpoint = pushPt;
+      } else {
+        if (isLeftArm) {
+          leftElbow = { x: ls.x - 4, y: lerp(ls.y + 30, ls.y + 12, t) };
+          leftWrist = { x: ls.x - 2, y: lerp(ls.y + 60, ls.y + 16, t) };
+          targetGhostLeft = [ls, { x: ls.x - 4, y: ls.y + 12 }, { x: ls.x - 2, y: ls.y + 16 }];
+          activeEndpoint = leftWrist;
+        }
+        if (isRightArm) {
+          rightElbow = { x: rs.x + 4, y: lerp(rs.y + 30, rs.y + 12, t) };
+          rightWrist = { x: rs.x + 2, y: lerp(rs.y + 60, rs.y + 16, t) };
+          targetGhostRight = [rs, { x: rs.x + 4, y: rs.y + 12 }, { x: rs.x + 2, y: rs.y + 16 }];
+          activeEndpoint = rightWrist;
+        }
+      }
+    } else if (kind === 'shoulder_abduction') {
       const maxAbd = Math.min(172, Math.max(45, targetRom));
       const ang = maxAbd * frame.motionProgress;
       if (isLeftArm) {
@@ -1528,49 +1710,57 @@ function AnimatedRehabCoachModelInner({
         role="img"
         aria-label={`น้องหมอเทคมาสคอตสาธิต ${exercise.name_th} (${sideLabel})`}
       >
-        <defs>
-          <linearGradient id="coachBgGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f0f9ff" />
-            <stop offset="100%" stopColor="#ecfdf5" />
-          </linearGradient>
-        </defs>
-        <rect
-          x={stageFrame.x}
-          y={stageFrame.y}
-          width={stageFrame.w}
-          height={stageFrame.h}
-          rx={12}
-          fill="url(#coachBgGrad)"
-        />
+        {!hideEmbeddedChrome && (
+          <>
+            <defs>
+              <linearGradient id="coachBgGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#f0f9ff" />
+                <stop offset="100%" stopColor="#ecfdf5" />
+              </linearGradient>
+            </defs>
+            <rect
+              x={stageFrame.x}
+              y={stageFrame.y}
+              width={stageFrame.w}
+              height={stageFrame.h}
+              rx={12}
+              fill="url(#coachBgGrad)"
+            />
+          </>
+        )}
 
         {renderScene()}
 
-        {/* Compact Active Side Pill Top-Left (clear of otter head) */}
-        <g transform={`translate(${stageFrame.leftPillX}, ${stageFrame.pillY})`}>
-          <rect x={-35} y={-9} width={70} height={18} rx={9} fill="#10b981" />
-          <circle cx={-26} cy={0} r={2.6} fill="#ffffff" />
-          <text x={4} y={3.2} textAnchor="middle" fill="#ffffff" fontSize={9.5} fontWeight={900}>
-            {sideLabel}
-          </text>
-        </g>
+        {!hideEmbeddedChrome && (
+          <>
+            {/* Compact Active Side Pill Top-Left (clear of otter head) */}
+            <g transform={`translate(${stageFrame.leftPillX}, ${stageFrame.pillY})`}>
+              <rect x={-35} y={-9} width={70} height={18} rx={9} fill="#10b981" />
+              <circle cx={-26} cy={0} r={2.6} fill="#ffffff" />
+              <text x={4} y={3.2} textAnchor="middle" fill="#ffffff" fontSize={9.5} fontWeight={900}>
+                {sideLabel}
+              </text>
+            </g>
 
-        {/* Compact Live Angle Pill Top-Right (clear of otter head) */}
-        <g transform={`translate(${stageFrame.rightPillX}, ${stageFrame.pillY})`}>
-          <rect
-            x={-37}
-            y={-9}
-            width={74}
-            height={18}
-            rx={9}
-            fill="#ffffff"
-            fillOpacity={0.94}
-            stroke="#0284c7"
-            strokeWidth={1.6}
-          />
-          <text x={0} y={3.2} textAnchor="middle" fill="#0f172a" fontSize={9.5} fontWeight={900}>
-            {currentDeg}° → {targetRom}°
-          </text>
-        </g>
+            {/* Compact Live Angle Pill Top-Right (clear of otter head) */}
+            <g transform={`translate(${stageFrame.rightPillX}, ${stageFrame.pillY})`}>
+              <rect
+                x={-37}
+                y={-9}
+                width={74}
+                height={18}
+                rx={9}
+                fill="#ffffff"
+                fillOpacity={0.94}
+                stroke="#0284c7"
+                strokeWidth={1.6}
+              />
+              <text x={0} y={3.2} textAnchor="middle" fill="#0f172a" fontSize={9.5} fontWeight={900}>
+                {currentDeg}° → {targetRom}°
+              </text>
+            </g>
+          </>
+        )}
       </svg>
     </div>
   );

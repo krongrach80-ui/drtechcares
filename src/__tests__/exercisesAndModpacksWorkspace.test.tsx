@@ -8,6 +8,10 @@ import {
   parseExerciseDisplayMeta,
   resolveExerciseBodyPartGroup,
 } from '../components/ExercisesAndModpacksWorkspace';
+import {
+  ExercisePoseDemoModal,
+  buildExercisePoseDemoSpec,
+} from '../components/ExercisePoseDemoModal';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
 
@@ -139,5 +143,74 @@ describe('ExercisesAndModpacksWorkspace (Clean Clinical Minimal Redesign)', () =
     expect(lockedHtml).toContain('ล็อกเฉพาะมินิเกม (Locked)');
     expect(lockedHtml).toContain('ปลดล็อก AI Pose');
     expect(EMOJI_RE.test(lockedHtml)).toBe(false);
+  });
+
+  it('renders ExercisePoseDemoModal dynamically for every exercise type with tailored ROM, side, view, and instructions', () => {
+    const shFlex = SAMPLE_EXERCISES.find((e) => e.code === 'ELDERLY_SH_FLEX')!;
+    const wristEx = SAMPLE_EXERCISES.find((e) => e.code === 'ELDERLY_WRIST_FINGER')!;
+    const neckEx = SAMPLE_EXERCISES.find((e) => e.code === 'MOPH_NECK_TILT')!;
+    const claspedEx = SAMPLE_EXERCISES.find((e) => e.code === 'ELDERLY_CLASPED_ARM_RAISE')!;
+
+    const flexSpec = buildExercisePoseDemoSpec(shFlex, 'th');
+    expect(flexSpec.defaultViewMode).toBe('side');
+    expect(flexSpec.maxRomDeg).toBe(180);
+    expect(flexSpec.targetPresetDeg).toBe(120);
+    expect(flexSpec.canToggleSide).toBe(true);
+
+    const neckSpec = buildExercisePoseDemoSpec(neckEx, 'th');
+    expect(neckSpec.defaultViewMode).toBe('front');
+    expect(neckSpec.maxRomDeg).toBe(45);
+    expect(neckSpec.defaultSide).toBe('BOTH');
+    expect(neckSpec.canToggleSide).toBe(false);
+
+    const wristSpec = buildExercisePoseDemoSpec(wristEx, 'th');
+    expect(wristSpec.maxRomDeg).toBe(85);
+    expect(wristSpec.sliderLabel.th).toContain('ข้อมือ');
+
+    const claspedSpec = buildExercisePoseDemoSpec(claspedEx, 'th');
+    expect(claspedSpec.defaultSide).toBe('BOTH');
+
+    const flexModalHtml = renderToStaticMarkup(
+      React.createElement(ExercisePoseDemoModal, {
+        open: true,
+        exercise: shFlex,
+        lang: 'th',
+        onClose: () => {},
+        onLaunchRealCamera: () => {},
+      }),
+    );
+
+    expect(flexModalHtml).toContain('exercise-pose-demo-modal');
+    expect(flexModalHtml).toContain('ยกแขนไปด้านหน้า');
+    expect(flexModalHtml).toContain('ELDERLY_SH_FLEX');
+    expect(flexModalHtml).toContain('มุมด้านข้าง');
+    expect(flexModalHtml).toContain('มุมด้านหน้า');
+    expect(flexModalHtml).toContain('น้องหมอเทคสาธิต • 1 เตรียมท่า');
+    expect(flexModalHtml).toContain('ขวา (R)');
+    expect(flexModalHtml).toContain('0° → 180°');
+    expect(flexModalHtml).toContain('0° เตรียมท่า');
+    expect(flexModalHtml).toContain('120° เป้าหมาย');
+    expect(flexModalHtml).toContain('180° สุดช่วง');
+    expect(flexModalHtml).toContain('คำแนะนำท่าฝึก');
+    expect(flexModalHtml).toContain('มุมข้อต่อ (ROM)');
+    expect(flexModalHtml).toContain('จำนวนครั้งสำเร็จ');
+    expect(flexModalHtml).toContain('ปรับองศาแขนมาสคอต');
+    expect(flexModalHtml).toContain('จำลองทำท่าสำเร็จ +1 ครั้ง');
+    expect(flexModalHtml).toContain('ปิดหน้าต่างทดสอบ');
+    expect(EMOJI_RE.test(flexModalHtml)).toBe(false);
+
+    const neckModalHtml = renderToStaticMarkup(
+      React.createElement(ExercisePoseDemoModal, {
+        open: true,
+        exercise: neckEx,
+        lang: 'th',
+        onClose: () => {},
+      }),
+    );
+    expect(neckModalHtml).toContain('MOPH_NECK_TILT');
+    expect(neckModalHtml).toContain('0° → 45°');
+    expect(neckModalHtml).toContain('สองข้าง (L+R)');
+    expect(neckModalHtml).toContain('ปรับองศาคอและไหล่มาสคอต');
+    expect(EMOJI_RE.test(neckModalHtml)).toBe(false);
   });
 });
