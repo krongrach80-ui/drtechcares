@@ -9,7 +9,6 @@ import type {
   StockScoreCalculationMode,
 } from '../utils/rehabStockScoreEngine';
 import type { DoctorClinicalBrief } from '../utils/doctorClinicalBrief';
-import { GameRankBadge } from './GameJuiceEffects';
 
 export interface RehabStockPerformanceCardProps {
   patientName: string;
@@ -92,7 +91,11 @@ function lookupTargetSpecs(
   const upperRaw = exerciseCode.trim().toUpperCase();
   const fromStock = stockIndex.prescribedExercises.find((spec) => {
     const sc = spec.exerciseCode.toUpperCase();
-    return sc === upperRaw || sc === upperBase || parseExerciseCodeAndSide(sc).baseCode.toUpperCase() === upperBase;
+    return (
+      sc === upperRaw ||
+      sc === upperBase ||
+      parseExerciseCodeAndSide(sc).baseCode.toUpperCase() === upperBase
+    );
   });
   if (fromStock) {
     return {
@@ -102,9 +105,10 @@ function lookupTargetSpecs(
   }
   const catalog = CLINICAL_EXERCISES.find((ex) => ex.code.toUpperCase() === upperBase);
   return {
-    targetRomDeg: catalog?.detection.targetMinDeg && catalog.detection.targetMinDeg > 0
-      ? catalog.detection.targetMinDeg
-      : 90,
+    targetRomDeg:
+      catalog?.detection.targetMinDeg && catalog.detection.targetMinDeg > 0
+        ? catalog.detection.targetMinDeg
+        : 90,
     targetReps: 10,
   };
 }
@@ -125,11 +129,15 @@ function computeRealSetPct(params: {
     return round1(repPct);
   }
   const romPct =
-    params.achievedRomDeg !== null && Number.isFinite(params.achievedRomDeg) && params.targetRomDeg > 0
+    params.achievedRomDeg !== null &&
+    Number.isFinite(params.achievedRomDeg) &&
+    params.targetRomDeg > 0
       ? clampPct((Math.max(0, params.achievedRomDeg) / params.targetRomDeg) * 100)
       : null;
   const accPct =
-    params.accuracyPct !== null && Number.isFinite(params.accuracyPct) && params.accuracyPct > 0
+    params.accuracyPct !== null &&
+    Number.isFinite(params.accuracyPct) &&
+    params.accuracyPct > 0
       ? clampPct(params.accuracyPct)
       : null;
 
@@ -167,7 +175,6 @@ export function buildRealPerSetChartSeries(params: {
 
   const rawRows: RawSetRow[] = [];
 
-  // 1. Prefer authentic completed exercise sets/sessions from Kiosk/Course history
   if (completedSessions && completedSessions.length > 0) {
     const sorted = completedSessions
       .slice()
@@ -177,11 +184,15 @@ export function buildRealPerSetChartSeries(params: {
     sorted.forEach((sess, idx) => {
       const specs = lookupTargetSpecs(sess.exerciseCode, stockIndex);
       const romVal =
-        sess.achievedRomDeg !== null && Number.isFinite(sess.achievedRomDeg) && sess.achievedRomDeg > 0
+        sess.achievedRomDeg !== null &&
+        Number.isFinite(sess.achievedRomDeg) &&
+        sess.achievedRomDeg > 0
           ? sess.achievedRomDeg
           : null;
       const accVal =
-        sess.accuracyScore !== null && Number.isFinite(sess.accuracyScore) && sess.accuracyScore > 0
+        sess.accuracyScore !== null &&
+        Number.isFinite(sess.accuracyScore) &&
+        sess.accuracyScore > 0
           ? clampPct(sess.accuracyScore)
           : null;
       const repsVal = Math.max(0, Math.round(sess.completedReps || 0));
@@ -206,7 +217,6 @@ export function buildRealPerSetChartSeries(params: {
       });
     });
   } else if (assessments && assessments.length > 0) {
-    // 2. Fallback to authentic physical therapy clinical assessment visits
     const sorted = assessments
       .slice()
       .sort((a, b) => new Date(a.assessed_at).getTime() - new Date(b.assessed_at).getTime())
@@ -251,7 +261,6 @@ export function buildRealPerSetChartSeries(params: {
       });
     });
   } else if (stockIndex.points.length > 0) {
-    // 3. Standalone fallback using real played exercise percentages from stockIndex
     const days = stockIndex.points.slice(-16);
     for (const day of days) {
       const played = day.exerciseBreakdown.filter((ex) => ex.played);
@@ -304,7 +313,6 @@ export function buildRealPerSetChartSeries(params: {
     const metricParts: string[] = [];
     if (row.volumeReps > 0) metricParts.push(`${row.volumeReps} ครั้ง`);
     if (row.achievedRomDeg !== null) metricParts.push(`ROM ${row.achievedRomDeg.toFixed(0)}°`);
-    if (row.accuracyPct !== null) metricParts.push(`แม่นยำ ${Math.round(row.accuracyPct)}%`);
 
     return {
       key: row.key,
@@ -312,9 +320,9 @@ export function buildRealPerSetChartSeries(params: {
       setIndex,
       labelShortTh: `เซตที่ ${setIndex}`,
       exerciseNameTh: row.exerciseNameTh,
-      detailTh: `${row.dateShortTh} • เซตที่ ${setIndex}: ${row.exerciseNameTh}${
+      detailTh: `เซตที่ ${setIndex} • ${row.exerciseNameTh} — ${row.setPct.toFixed(1)}%${
         metricParts.length > 0 ? ` (${metricParts.join(' • ')})` : ''
-      } • ทำได้ ${row.setPct.toFixed(1)}% • เฉลี่ยรายเซต ${runningAvgVal.toFixed(1)}%`,
+      }`,
       pctVal: row.setPct,
       runningAvgVal,
       openVal,
@@ -390,33 +398,23 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
     return round1(latest.pctVal - prev.pctVal);
   }, [realSetPoints]);
 
-  const headlineTrend: 'UP' | 'DOWN' | 'FLAT' =
-    latestSetDeltaPct === null || Math.abs(latestSetDeltaPct) < 0.1
-      ? 'FLAT'
-      : latestSetDeltaPct > 0
-        ? 'UP'
-        : 'DOWN';
+  const accentStroke =
+    latestSetDeltaPct !== null && latestSetDeltaPct < -0.1 ? '#e11d48' : '#059669';
 
-  const accentStroke = headlineTrend === 'DOWN' ? '#e11d48' : '#059669';
-
-  // Pure 60FPS Dual-Pane SVG Geometry (Real Per-Set % Upper Pane + Rep Volume Lower Pane)
+  // Clean Single-Pane Minimal SVG Geometry (Zero duplicate axes, zero overlapping labels, zero sub-chart clutter)
   const svgGeom = useMemo(() => {
     const nodes = realSetPoints;
     const minW = compact ? 560 : 640;
-    const width = Math.max(minW, nodes.length > 8 ? nodes.length * 72 + 136 : minW);
-    const height = compact ? 250 : 298;
-    const padL = 62;
-    const padR = 64;
-    const padT = compact ? 24 : 28;
-    const priceH = compact ? 132 : 164;
-    const gapBetweenPanes = compact ? 16 : 18;
-    const volTop = padT + priceH + gapBetweenPanes;
-    const volH = compact ? 34 : 42;
-    const innerPadX = 36;
+    const width = Math.max(minW, nodes.length > 8 ? nodes.length * 76 + 128 : minW);
+    const height = compact ? 236 : 268;
+    const padL = 52;
+    const padR = 58;
+    const padT = 36;
+    const padB = 46;
+    const priceH = height - padT - padB;
+    const innerPadX = 48;
     const plotW = width - padL - padR;
     const usableW = Math.max(40, plotW - innerPadX * 2);
-
-    const maxVol = Math.max(10, ...nodes.map((n) => n.volumeReps));
 
     const yForPct = (pct: number) =>
       padT + priceH - (clampPct(pct) / 100) * priceH;
@@ -434,9 +432,6 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
       const yAvg = yForPct(n.runningAvgVal);
       const bullish = n.closeVal >= n.openVal;
 
-      const volBarH = n.volumeReps > 0 ? Math.max(4, (n.volumeReps / maxVol) * volH) : 0;
-      const volY = volTop + volH - volBarH;
-
       return {
         node: n,
         x,
@@ -448,8 +443,6 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
         yClose,
         yAvg,
         bullish,
-        volBarH,
-        volY,
       };
     });
 
@@ -461,7 +454,6 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
         : '';
 
     const candleW = Math.min(18, Math.max(8, usableW / Math.max(8, mapped.length * 2.2)));
-    const volBarW = Math.min(22, Math.max(8, usableW / Math.max(8, mapped.length * 1.9)));
 
     return {
       width,
@@ -470,17 +462,13 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
       padR,
       padT,
       priceH,
-      volTop,
-      volH,
       plotW,
-      maxVol,
       yForPct,
       mapped,
       linePoints,
       avgPoints,
       areaPoints,
       candleW,
-      volBarW,
     };
   }, [realSetPoints, compact]);
 
@@ -510,82 +498,57 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
       data-testid="rehab-stock-performance-card"
       className={
         fillHeight
-          ? 'flex-1 min-h-0 h-full flex flex-col gap-2.5 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-[0_2px_14px_rgba(15,76,129,0.05)] animate-view-enter'
+          ? 'flex-1 min-h-0 h-full flex flex-col gap-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs animate-view-enter'
           : compact
-            ? 'rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm space-y-3 animate-view-enter'
-            : 'rounded-3xl border border-slate-200/90 bg-white p-5 shadow-md space-y-4 animate-view-enter'
+            ? 'rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs space-y-3 animate-view-enter'
+            : 'rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4 animate-view-enter'
       }
     >
-      {/* Clean Balanced Executive Card Header — Real Per-Set Average Percentage */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 pb-1">
+      {/* Calm Minimal Header */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
-          <span className="text-base sm:text-lg font-black tracking-tight text-slate-900">
+          <span className="text-sm sm:text-base font-black tracking-tight text-slate-800">
             REHAB INDEX
           </span>
           <span className="sr-only">
             REHAB INDEX • {patientHn || 'PATIENT'} • {patientName}
           </span>
-          <span className="text-slate-300 font-black">•</span>
           <span
             data-testid="stock-index-current-pct"
-            className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums leading-none ${
-              headlineTrend === 'DOWN' ? 'text-rose-600' : 'text-[#17725B]'
-            }`}
+            className="text-2xl sm:text-3xl font-black tracking-tight tabular-nums leading-none text-[#17725B]"
           >
             {realSetPoints.length > 0 ? `${averageSetPct.toFixed(1)}%` : '0.0%'}
           </span>
           <span
             data-testid="stock-index-score-fraction"
-            className="text-xs sm:text-sm font-bold text-slate-600 tabular-nums"
+            className="text-xs font-semibold text-slate-500 tabular-nums"
           >
-            (เฉลี่ยรายเซต {realSetPoints.length} เซต • ฝึกแล้ว{' '}
-            {activePoint
-              ? `${activePoint.completedExercisesCount}/${activePoint.totalExercisesCount}`
-              : `0/${stockIndex.totalPrescribedExercises}`}{' '}
-            ท่า)
+            เฉลี่ยรายเซต {realSetPoints.length} เซต
           </span>
-          <span className="hidden 2xl:inline-flex">
-            <GameRankBadge pct={realSetPoints.length > 0 ? averageSetPct : 0} />
-          </span>
-          {latestSetDeltaPct !== null && (
-            <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${
-                latestSetDeltaPct > 0
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : latestSetDeltaPct < 0
-                    ? 'border-rose-200 bg-rose-50 text-rose-700'
-                    : 'border-slate-200 bg-slate-50 text-slate-600'
-              }`}
-            >
-              {latestSetDeltaPct >= 0 ? '+' : ''}
-              {latestSetDeltaPct.toFixed(1)}%
-            </span>
-          )}
         </div>
 
-        {/* Sleek Segmented View Switch + Compact Settings Toggle */}
         <div className="flex items-center gap-1.5 shrink-0">
           {realSetPoints.length > 0 && (
-            <div className="inline-flex rounded-full border border-slate-200 bg-slate-100/90 p-0.5 text-xs font-black">
+            <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold">
               <button
                 type="button"
                 data-testid="stock-view-daily-trend"
                 onClick={() => setManualVisualView('DAILY_TREND')}
-                className={`rounded-full px-3.5 py-1 cursor-pointer transition-all ${
+                className={`rounded-full px-3 py-1 cursor-pointer transition-colors ${
                   effectiveVisualView === 'DAILY_TREND'
-                    ? 'bg-[#1A537E] text-white shadow-xs'
+                    ? 'bg-slate-900 text-white'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                ค่าเฉลี่ยรายเซต
+                รายเซต
               </button>
               <button
                 type="button"
                 data-testid="stock-view-exercise-bars"
                 onClick={() => setManualVisualView('EXERCISE_BARS')}
-                className={`rounded-full px-3.5 py-1 cursor-pointer transition-all ${
+                className={`rounded-full px-3 py-1 cursor-pointer transition-colors ${
                   effectiveVisualView === 'EXERCISE_BARS'
-                    ? 'bg-[#17856B] text-white shadow-xs'
+                    ? 'bg-[#17856B] text-white'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -597,13 +560,13 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
           <button
             type="button"
             onClick={() => setShowAdvancedControls((v) => !v)}
-            className={`rounded-full border px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+            className={`rounded-full border px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
               showAdvancedControls
                 ? 'border-sky-300 bg-sky-50 text-[#0F4C81]'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                : 'border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50'
             }`}
           >
-            ตั้งค่ากราฟ
+            ตั้งค่า
           </button>
         </div>
       </div>
@@ -613,7 +576,7 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
         hidden={!showAdvancedControls}
         className={
           showAdvancedControls
-            ? 'shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 py-1.5 text-xs font-extrabold'
+            ? 'shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs font-bold'
             : 'hidden'
         }
       >
@@ -627,7 +590,7 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
                 setManualVisualView('DAILY_TREND');
               }}
               className={`rounded-md px-2.5 py-1 cursor-pointer ${
-                chartStyle === 'AREA' ? 'bg-[#0F4C81] text-white' : 'text-slate-600 hover:text-slate-900'
+                chartStyle === 'AREA' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               กราฟพื้นที่ (Area)
@@ -647,13 +610,13 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
             </button>
           </div>
 
-          <div className="inline-flex rounded-lg border border-sky-200 bg-white p-0.5">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
             <button
               type="button"
               data-testid="stock-mode-smart"
               onClick={() => setScoreMode('SMART_WEIGHTED')}
               className={`rounded-md px-2.5 py-1 cursor-pointer ${
-                scoreMode === 'SMART_WEIGHTED' ? 'bg-emerald-600 text-white' : 'text-emerald-800'
+                scoreMode === 'SMART_WEIGHTED' ? 'bg-emerald-600 text-white' : 'text-slate-700'
               }`}
             >
               อัจฉริยะ (ROM+แม่นยำ)
@@ -663,7 +626,7 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
               data-testid="stock-mode-raw"
               onClick={() => setScoreMode('RAW_REPS')}
               className={`rounded-md px-2.5 py-1 cursor-pointer ${
-                scoreMode === 'RAW_REPS' ? 'bg-[#0F4C81] text-white' : 'text-[#0F4C81]'
+                scoreMode === 'RAW_REPS' ? 'bg-[#0F4C81] text-white' : 'text-slate-700'
               }`}
             >
               เทียบจำนวนครั้ง (Reps %)
@@ -677,373 +640,335 @@ export const RehabStockPerformanceCard = React.memo(function RehabStockPerforman
               showAverageLine ? 'border-sky-300 bg-sky-50 text-[#0F4C81]' : 'border-slate-200 bg-white text-slate-500'
             }`}
           >
-            เส้นค่าเฉลี่ยรายเซต
+            เส้นค่าเฉลี่ย
           </button>
         </div>
 
-        <span className="text-slate-500 font-bold">
+        <span className="text-slate-500 font-semibold tabular-nums">
           สูงสุด {highStat !== null ? `${highStat.toFixed(1)}%` : '-'} • ต่ำสุด{' '}
-          {lowStat !== null ? `${lowStat.toFixed(1)}%` : '-'} • เฉลี่ย{' '}
-          {realSetPoints.length > 0 ? `${averageSetPct.toFixed(1)}%` : '-'}
+          {lowStat !== null ? `${lowStat.toFixed(1)}%` : '-'}
         </span>
       </div>
 
-      {/* FULL-WIDTH REAL PER-SET PERCENTAGE CHART ARENA */}
+      {/* CLEAN SINGLE-PANE CHART AREA */}
       {svgGeom.mapped.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center rounded-2xl border border-dashed border-sky-200 bg-slate-50/60 p-6 text-center space-y-2">
-          <div className="text-base font-black text-slate-800">
-            {stockIndex.totalPrescribedExercises > 0
-              ? `พร้อมเริ่มเก็บสถิติ (${stockIndex.totalPrescribedExercises} ท่า • เฉลี่ยรายเซต 0-100%)`
-              : 'ยังไม่มีข้อมูลการฝึกสำหรับผู้ป่วยรายนี้'}
+        <div className="flex-1 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 p-6 text-center space-y-1.5">
+          <div className="text-sm font-black text-slate-700">
+            ยังไม่มีข้อมูลการฝึกสำหรับผู้ป่วยรายนี้
           </div>
-          <p className="text-sm text-slate-600 max-w-md">
+          <p className="text-xs text-slate-500 max-w-md">
             เมื่อผู้ป่วยฝึกหน้าตู้ Kiosk กราฟเปอร์เซ็นต์เฉลี่ยรายเซตจะแสดงที่นี่อัตโนมัติ
           </p>
         </div>
-      ) : (
+      ) : effectiveVisualView === 'EXERCISE_BARS' && activePoint ? (
         <div
-          className={
-            fillHeight
-              ? 'flex-1 min-h-0 flex flex-col gap-2 overflow-hidden'
-              : compact
-                ? 'space-y-2.5'
-                : 'space-y-3.5'
-          }
+          data-testid="stock-single-day-exercise-bars"
+          className="flex-1 min-h-0 flex flex-col gap-2.5 pt-1 overflow-hidden"
         >
-          <div
-            className={
-              fillHeight
-                ? 'flex-1 min-h-[260px] w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-b from-[#FAFDFE] via-white to-[#F8FCFA] p-3.5 flex flex-col'
-                : 'w-full overflow-x-auto rounded-2xl border border-slate-200/80 bg-gradient-to-b from-[#FAFDFE] via-white to-[#F8FCFA] p-3.5 flex flex-col'
-            }
-          >
-            {effectiveVisualView === 'EXERCISE_BARS' && activePoint ? (
-              <div
-                data-testid="stock-single-day-exercise-bars"
-                className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden"
-              >
-                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                    <span className="text-sm font-black text-slate-900">
-                      ผลฝึกแต่ละท่า • {activePoint.labelFullTh}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px] font-extrabold">
-                    <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                      ผ่านเกณฑ์ (80%+)
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-slate-500">
-                      <span className="h-2 w-2 rounded-full bg-slate-300" />
-                      รอฝึก
-                    </span>
-                    {totalBarPages > 1 && (
-                      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
-                        <button
-                          type="button"
-                          aria-label="ชุดท่าก่อนหน้า"
-                          onClick={() => setBarChartPage((p) => (p - 1 + totalBarPages) % totalBarPages)}
-                          className="px-2 py-0.5 text-xs font-black text-slate-700 hover:text-[#0F4C81] cursor-pointer"
-                        >
-                          &lt;
-                        </button>
-                        <span className="px-1.5 text-xs font-black text-slate-800 tabular-nums">
-                          {safeBarPage + 1}/{totalBarPages}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="ชุดท่าถัดไป"
-                          onClick={() => setBarChartPage((p) => (p + 1) % totalBarPages)}
-                          className="px-2 py-0.5 text-xs font-black text-slate-700 hover:text-[#0F4C81] cursor-pointer"
-                        >
-                          &gt;
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
-                  {visibleBarItems.map((ex, idx) => {
-                    const rowIndex = safeBarPage * BAR_CHART_PER_PAGE + idx + 1;
-                    const pctVal = isSmartMode ? ex.smartPct : ex.rawPct;
-                    const clampedPct = clampPct(pctVal);
-                    const friendlyTitle = formatFriendlyStockExerciseName(
-                      ex.exerciseNameTh,
-                      ex.exerciseCode,
-                    );
-                    const barColor = !ex.played
-                      ? 'bg-slate-200'
-                      : pctVal >= 80
-                        ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                        : pctVal >= 60
-                          ? 'bg-gradient-to-r from-[#0F4C81] to-sky-400'
-                          : 'bg-gradient-to-r from-amber-500 to-orange-400';
-                    return (
-                      <div
-                        key={ex.exerciseCode}
-                        className={`rounded-xl border px-3 py-2 flex items-center gap-3 min-w-0 transition-colors ${
-                          ex.played
-                            ? 'border-emerald-200/70 bg-white hover:border-emerald-300 shadow-[0_1px_3px_rgba(15,23,42,0.03)]'
-                            : 'border-slate-200/70 bg-slate-50/70'
-                        }`}
-                      >
-                        <span
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black tabular-nums ${
-                            ex.played
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-200/80 text-slate-500'
-                          }`}
-                        >
-                          {rowIndex}
-                        </span>
-
-                        <div className="w-36 sm:w-48 shrink-0 text-xs sm:text-sm font-bold text-slate-900 truncate">
-                          {friendlyTitle}
-                        </div>
-
-                        <div className="relative flex-1 h-7 rounded-full bg-slate-100 border border-slate-200/70 overflow-hidden">
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none absolute top-0 bottom-0 left-[80%] z-10 border-r-2 border-dashed border-sky-500/70"
-                          />
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                            style={{ width: `${ex.played ? Math.max(10, clampedPct) : 0}%` }}
-                          />
-                          <div className="absolute inset-0 flex items-center justify-between px-3 text-xs font-black">
-                            <span
-                              className={
-                                ex.played && clampedPct >= 34 ? 'text-white drop-shadow-2xs' : 'text-slate-500'
-                              }
-                            >
-                              {ex.played ? `${pctVal.toFixed(0)}% • ${ex.completedReps}/${ex.targetReps} ครั้ง` : 'รอฝึก'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="w-24 sm:w-28 shrink-0 text-right">
-                          {ex.played ? (
-                            <span className="inline-block rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-black text-emerald-800 tabular-nums whitespace-nowrap">
-                              {ex.achievedRomDeg !== null
-                                ? `${ex.achievedRomDeg.toFixed(0)}° / ${Math.round(ex.targetRomDeg)}°`
-                                : `${ex.accuracyPct}%`}
-                            </span>
-                          ) : (
-                            <span className="inline-block rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-400">
-                              รอฝึก
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <div className="flex-1 min-h-0 flex flex-col gap-2">
-                {/* Live Real-Data Set Strip */}
-                {activeMapped && (
-                  <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-1.5 text-xs">
-                    <span className="font-extrabold text-[#0F4C81] leading-snug">
-                      {activeMapped.node.detailTh}
-                    </span>
-                    <span className="shrink-0 rounded-full bg-white border border-emerald-200 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 shadow-2xs">
-                      เปอร์เซ็นต์จริงรายเซต ({realSetPoints.length} เซต)
-                    </span>
-                  </div>
-                )}
-
-                <svg
-                  viewBox={`0 0 ${svgGeom.width} ${svgGeom.height}`}
-                  preserveAspectRatio="xMidYMid meet"
-                  className={fillHeight ? 'flex-1 w-full h-full max-h-full select-none' : 'w-full h-auto select-none'}
-                  role="img"
-                  aria-label="กราฟเปอร์เซ็นต์ที่ทำได้จริงเฉลี่ยในแต่ละเซต"
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span className="font-bold text-slate-700">
+              ผลฝึกแต่ละท่า • {activePoint.labelFullTh}
+            </span>
+            {totalBarPages > 1 && (
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+                <button
+                  type="button"
+                  aria-label="ชุดท่าก่อนหน้า"
+                  onClick={() => setBarChartPage((p) => (p - 1 + totalBarPages) % totalBarPages)}
+                  className="px-2 py-0.5 text-xs font-black text-slate-700 hover:text-[#0F4C81] cursor-pointer"
                 >
-                  <defs>
-                    <linearGradient id="stockUpAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.16" />
-                      <stop offset="75%" stopColor="#34d399" stopOpacity="0.04" />
-                      <stop offset="100%" stopColor="#34d399" stopOpacity="0.0" />
-                    </linearGradient>
-                    <linearGradient id="stockDownAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#e11d48" stopOpacity="0.18" />
-                      <stop offset="75%" stopColor="#f43f5e" stopOpacity="0.04" />
-                      <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.0" />
-                    </linearGradient>
-                    <linearGradient id="stockMintColGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#65D0B1" stopOpacity="0.72" />
-                      <stop offset="100%" stopColor="#A7E8D4" stopOpacity="0.45" />
-                    </linearGradient>
-                    <linearGradient id="stockMintColActiveGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#1A9C7E" stopOpacity="0.95" />
-                      <stop offset="100%" stopColor="#34C29E" stopOpacity="0.82" />
-                    </linearGradient>
-                  </defs>
-
-                  <rect
-                    x={svgGeom.padL}
-                    y={svgGeom.yForPct(100)}
-                    width={svgGeom.plotW}
-                    height={svgGeom.yForPct(80) - svgGeom.yForPct(100)}
-                    fill="#10b981"
-                    fillOpacity="0.10"
-                  />
-                  <rect
-                    x={svgGeom.padL}
-                    y={svgGeom.yForPct(80)}
-                    width={svgGeom.plotW}
-                    height={svgGeom.yForPct(60) - svgGeom.yForPct(80)}
-                    fill="#0284c7"
-                    fillOpacity="0.04"
-                  />
-
-                  {/* Clean Translucent Mint Column Bars Behind the Trend Line */}
-                  {chartStyle === 'AREA' &&
-                    svgGeom.mapped.map((m) => {
-                      if (m.pctVal <= 0) return null;
-                      const isSelected = activeMapped?.node.key === m.node.key;
-                      const colW = Math.min(44, Math.max(18, (svgGeom.plotW / Math.max(3, svgGeom.mapped.length)) * 0.42));
-                      const baseY = svgGeom.yForPct(0);
-                      const colH = Math.max(6, baseY - m.y);
-                      return (
-                        <rect
-                          key={`col-${m.node.key}`}
-                          x={m.x - colW / 2}
-                          y={m.y}
-                          width={colW}
-                          height={colH}
-                          rx="8"
-                          fill={isSelected ? 'url(#stockMintColActiveGrad)' : 'url(#stockMintColGrad)'}
-                          pointerEvents="none"
-                        />
-                      );
-                    })}
-
-                  {/* Percentage Y-Axis Ticks (0% - 100% on both sides — Zero Points Scale) */}
-                  {[0, 25, 50, 75, 100].map((pctTick) => {
-                    const y = svgGeom.yForPct(pctTick);
-                    return (
-                      <g key={pctTick}>
-                        <line
-                          x1={svgGeom.padL}
-                          y1={y}
-                          x2={svgGeom.width - svgGeom.padR}
-                          y2={y}
-                          stroke={pctTick === 0 ? '#cbd5e1' : '#e2e8f0'}
-                          strokeDasharray={pctTick === 0 ? undefined : '3 3'}
-                          strokeWidth="1.2"
-                        />
-                        <text x={svgGeom.padL - 8} y={y + 4} textAnchor="end" fill="#475569" fontSize="12" fontWeight="800">
-                          {pctTick}%
-                        </text>
-                        <text x={svgGeom.width - svgGeom.padR + 8} y={y + 4} textAnchor="start" fill="#334155" fontSize="12" fontWeight="800">
-                          {pctTick}%
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  <g>
-                    <line
-                      x1={svgGeom.padL}
-                      y1={svgGeom.yForPct(80)}
-                      x2={svgGeom.width - svgGeom.padR}
-                      y2={svgGeom.yForPct(80)}
-                      stroke="#0284c7"
-                      strokeDasharray="6 4"
-                      strokeWidth="1.6"
-                      opacity="0.8"
-                    />
-                    <rect x={svgGeom.padL + 6} y={svgGeom.yForPct(80) - 20} width="138" height="17" rx="8" fill="#ffffff" fillOpacity="0.92" />
-                    <text x={svgGeom.padL + 12} y={svgGeom.yForPct(80) - 8} textAnchor="start" fill="#0369a1" fontSize="11.5" fontWeight="900">
-                      เกณฑ์ฟื้นตัวดีเยี่ยม 80%
-                    </text>
-                  </g>
-
-                  {activeMapped && (
-                    <g pointerEvents="none">
-                      <line x1={activeMapped.x} y1={svgGeom.padT} x2={activeMapped.x} y2={svgGeom.volTop + svgGeom.volH} stroke="#64748b" strokeDasharray="3 3" strokeWidth="1.2" opacity="0.65" />
-                      <line x1={svgGeom.padL} y1={activeMapped.y} x2={svgGeom.width - svgGeom.padR} y2={activeMapped.y} stroke={accentStroke} strokeDasharray="3 3" strokeWidth="1.2" opacity="0.65" />
-                      <rect x={svgGeom.width - svgGeom.padR + 3} y={activeMapped.y - 11} width="58" height="22" rx="6" fill={accentStroke} />
-                      <text x={svgGeom.width - svgGeom.padR + 32} y={activeMapped.y + 4} textAnchor="middle" fill="#ffffff" fontSize="11.5" fontWeight="900">
-                        {activeMapped.pctVal.toFixed(1)}%
-                      </text>
-                    </g>
-                  )}
-
-                  {chartStyle === 'AREA' && (
-                    <>
-                      {svgGeom.areaPoints && svgGeom.mapped.length >= 2 && (
-                        <polygon points={svgGeom.areaPoints} fill={headlineTrend === 'DOWN' ? 'url(#stockDownAreaGrad)' : 'url(#stockUpAreaGrad)'} />
-                      )}
-                      {svgGeom.mapped.length >= 2 && (
-                        <polyline data-testid="stock-area-polyline" fill="none" stroke={accentStroke} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" points={svgGeom.linePoints} />
-                      )}
-                    </>
-                  )}
-
-                  {chartStyle === 'CANDLE' &&
-                    svgGeom.mapped.map((m) => {
-                      const color = m.bullish ? '#059669' : '#e11d48';
-                      const bodyTop = Math.min(m.yOpen, m.yClose);
-                      const bodyH = Math.max(5, Math.abs(m.yClose - m.yOpen));
-                      return (
-                        <g key={`candle-${m.node.key}`} data-testid={`stock-candle-${m.node.key}`}>
-                          <line x1={m.x} y1={m.yHigh} x2={m.x} y2={m.yLow} stroke={color} strokeWidth="2.2" />
-                          <rect x={m.x - svgGeom.candleW / 2} y={bodyTop} width={svgGeom.candleW} height={bodyH} rx="3" fill={color} stroke={color} strokeWidth="1" />
-                        </g>
-                      );
-                    })}
-
-                  {showAverageLine && svgGeom.mapped.length >= 2 && (
-                    <polyline data-testid="stock-ma3-polyline" fill="none" stroke="#0284c7" strokeWidth="2.2" strokeDasharray="6 4" strokeLinecap="round" strokeLinejoin="round" opacity="0.88" points={svgGeom.avgPoints} />
-                  )}
-
-                  <line x1={svgGeom.padL} y1={svgGeom.volTop - 6} x2={svgGeom.width - svgGeom.padR} y2={svgGeom.volTop - 6} stroke="#cbd5e1" strokeWidth="1.2" />
-                  <text x={svgGeom.padL - 8} y={svgGeom.volTop + 16} textAnchor="end" fill="#475569" fontSize="11" fontWeight="800">
-                    จำนวนครั้ง
-                  </text>
-
-                  {svgGeom.mapped.map((m) => {
-                    const isSelected = activeMapped?.node.key === m.node.key;
-                    const volFill = m.bullish ? '#10b981' : '#f43f5e';
-                    const labelY = m.y < svgGeom.padT + 24 ? m.y + 24 : m.y - 14;
-                    return (
-                      <g
-                        key={m.node.key}
-                        onMouseEnter={() => setActiveTrendKey(m.node.key)}
-                        onClick={() => setActiveTrendKey(m.node.key)}
-                        className="cursor-pointer"
-                      >
-                        <rect x={m.x - 26} y={svgGeom.padT} width="52" height={svgGeom.volTop + svgGeom.volH - svgGeom.padT} fill="transparent" />
-                        {m.volBarH > 0 && (
-                          <rect x={m.x - svgGeom.volBarW / 2} y={m.volY} width={svgGeom.volBarW} height={m.volBarH} rx="4" fill={volFill} fillOpacity={isSelected ? '0.9' : '0.42'} />
-                        )}
-                        {chartStyle === 'AREA' && (
-                          <>
-                            {isSelected && <circle cx={m.x} cy={m.y} r="12" fill={accentStroke} fillOpacity="0.16" stroke={accentStroke} strokeWidth="1.4" />}
-                            <circle cx={m.x} cy={m.y} r={isSelected ? '7' : '5'} fill={isSelected ? accentStroke : '#ffffff'} stroke={accentStroke} strokeWidth="2.8" />
-                            <rect x={m.x - 24} y={labelY - 12} width="48" height="18" rx="9" fill={isSelected ? accentStroke : '#ffffff'} stroke={accentStroke} strokeWidth="1.4" opacity="0.98" />
-                            <text x={m.x} y={labelY + 1} textAnchor="middle" fill={isSelected ? '#ffffff' : '#0f172a'} fontSize="11.5" fontWeight="900">
-                              {m.pctVal.toFixed(0)}%
-                            </text>
-                          </>
-                        )}
-                        <text x={m.x} y={svgGeom.volTop + svgGeom.volH + 14} textAnchor="middle" fill="#475569" fontSize="11" fontWeight="800">
-                          {m.node.volumeReps > 0 ? `${m.node.volumeReps} ครั้ง` : '-'}
-                        </text>
-                        <text x={m.x} y={svgGeom.volTop + svgGeom.volH + 29} textAnchor="middle" fill={isSelected ? '#0F4C81' : '#334155'} fontSize="11.5" fontWeight="900">
-                          {m.node.labelShortTh}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
+                  &lt;
+                </button>
+                <span className="px-1.5 text-xs font-black text-slate-800 tabular-nums">
+                  {safeBarPage + 1}/{totalBarPages}
+                </span>
+                <button
+                  type="button"
+                  aria-label="ชุดท่าถัดไป"
+                  onClick={() => setBarChartPage((p) => (p + 1) % totalBarPages)}
+                  className="px-2 py-0.5 text-xs font-black text-slate-700 hover:text-[#0F4C81] cursor-pointer"
+                >
+                  &gt;
+                </button>
               </div>
             )}
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+            {visibleBarItems.map((ex, idx) => {
+              const rowIndex = safeBarPage * BAR_CHART_PER_PAGE + idx + 1;
+              const pctVal = isSmartMode ? ex.smartPct : ex.rawPct;
+              const clampedPct = clampPct(pctVal);
+              const friendlyTitle = formatFriendlyStockExerciseName(
+                ex.exerciseNameTh,
+                ex.exerciseCode,
+              );
+              const barColor = !ex.played
+                ? 'bg-slate-200'
+                : pctVal >= 80
+                  ? 'bg-emerald-500'
+                  : pctVal >= 60
+                    ? 'bg-sky-500'
+                    : 'bg-amber-500';
+              return (
+                <div
+                  key={ex.exerciseCode}
+                  className="rounded-xl border border-slate-100 bg-slate-50/50 px-3 py-2 flex items-center gap-3 min-w-0"
+                >
+                  <span className="text-xs font-bold text-slate-400 w-5 text-center tabular-nums">
+                    {rowIndex}
+                  </span>
+                  <div className="w-36 sm:w-44 shrink-0 text-xs sm:text-sm font-bold text-slate-800 truncate">
+                    {friendlyTitle}
+                  </div>
+                  <div className="relative flex-1 h-6 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                      style={{ width: `${ex.played ? Math.max(8, clampedPct) : 0}%` }}
+                    />
+                  </div>
+                  <span className="w-16 shrink-0 text-right text-xs font-black text-slate-800 tabular-nums">
+                    {ex.played ? `${pctVal.toFixed(0)}%` : 'รอฝึก'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col gap-1.5">
+          {/* Calm Single-Line Caption (Zero cluttered border box or duplicate right pill) */}
+          {activeMapped && (
+            <div className="text-xs font-semibold text-slate-500 px-0.5 truncate">
+              {activeMapped.node.detailTh}
+            </div>
+          )}
+
+          <div className="w-full overflow-x-auto">
+            <svg
+              viewBox={`0 0 ${svgGeom.width} ${svgGeom.height}`}
+              preserveAspectRatio="xMidYMid meet"
+              className={fillHeight ? 'flex-1 w-full h-full max-h-full select-none' : 'w-full h-auto select-none'}
+              role="img"
+              aria-label="กราฟเปอร์เซ็นต์ที่ทำได้จริงเฉลี่ยในแต่ละเซต"
+            >
+              <defs>
+                <linearGradient id="stockUpAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.10" />
+                  <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                </linearGradient>
+                <linearGradient id="stockDownAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#e11d48" stopOpacity="0.10" />
+                  <stop offset="100%" stopColor="#e11d48" stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
+
+              {/* Subtle Horizontal Gridlines + Left-Only Percentage Axis */}
+              {[0, 25, 50, 75, 100].map((pctTick) => {
+                const y = svgGeom.yForPct(pctTick);
+                return (
+                  <g key={pctTick}>
+                    <line
+                      x1={svgGeom.padL}
+                      y1={y}
+                      x2={svgGeom.width - svgGeom.padR}
+                      y2={y}
+                      stroke={pctTick === 0 ? '#e2e8f0' : '#f1f5f9'}
+                      strokeDasharray={pctTick === 0 ? undefined : '4 4'}
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={svgGeom.padL - 10}
+                      y={y + 4}
+                      textAnchor="end"
+                      fill="#94a3b8"
+                      fontSize="11.5"
+                      fontWeight="700"
+                    >
+                      {pctTick}%
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Subtle 80% Target Line with Clean Margin Label (Never overlaps any point or bar!) */}
+              <g pointerEvents="none">
+                <line
+                  x1={svgGeom.padL}
+                  y1={svgGeom.yForPct(80)}
+                  x2={svgGeom.width - svgGeom.padR}
+                  y2={svgGeom.yForPct(80)}
+                  stroke="#93c5fd"
+                  strokeDasharray="5 5"
+                  strokeWidth="1.25"
+                />
+                <text
+                  x={svgGeom.width - svgGeom.padR + 8}
+                  y={svgGeom.yForPct(80) + 4}
+                  textAnchor="start"
+                  fill="#0284c7"
+                  fontSize="11"
+                  fontWeight="800"
+                >
+                  เป้า 80%
+                </text>
+              </g>
+
+              {/* Soft Rounded Column Bars */}
+              {chartStyle === 'AREA' &&
+                svgGeom.mapped.map((m) => {
+                  if (m.pctVal <= 0) return null;
+                  const isSelected = activeMapped?.node.key === m.node.key;
+                  const colW = Math.min(
+                    34,
+                    Math.max(16, (svgGeom.plotW / Math.max(4, svgGeom.mapped.length)) * 0.32),
+                  );
+                  const baseY = svgGeom.yForPct(0);
+                  const colH = Math.max(4, baseY - m.y);
+                  return (
+                    <rect
+                      key={`col-${m.node.key}`}
+                      x={m.x - colW / 2}
+                      y={m.y}
+                      width={colW}
+                      height={colH}
+                      rx="7"
+                      fill={isSelected ? '#10b981' : '#d1fae5'}
+                      fillOpacity={isSelected ? '0.88' : '0.85'}
+                      pointerEvents="none"
+                    />
+                  );
+                })}
+
+              {/* Trend Area + Smooth Line */}
+              {chartStyle === 'AREA' && (
+                <>
+                  {svgGeom.areaPoints && svgGeom.mapped.length >= 2 && (
+                    <polygon
+                      points={svgGeom.areaPoints}
+                      fill={
+                        latestSetDeltaPct !== null && latestSetDeltaPct < -0.1
+                          ? 'url(#stockDownAreaGrad)'
+                          : 'url(#stockUpAreaGrad)'
+                      }
+                    />
+                  )}
+                  {svgGeom.mapped.length >= 2 && (
+                    <polyline
+                      data-testid="stock-area-polyline"
+                      fill="none"
+                      stroke={accentStroke}
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={svgGeom.linePoints}
+                    />
+                  )}
+                </>
+              )}
+
+              {/* Optional Candle Style */}
+              {chartStyle === 'CANDLE' &&
+                svgGeom.mapped.map((m) => {
+                  const color = m.bullish ? '#059669' : '#e11d48';
+                  const bodyTop = Math.min(m.yOpen, m.yClose);
+                  const bodyH = Math.max(5, Math.abs(m.yClose - m.yOpen));
+                  return (
+                    <g key={`candle-${m.node.key}`} data-testid={`stock-candle-${m.node.key}`}>
+                      <line x1={m.x} y1={m.yHigh} x2={m.x} y2={m.yLow} stroke={color} strokeWidth="2" />
+                      <rect
+                        x={m.x - svgGeom.candleW / 2}
+                        y={bodyTop}
+                        width={svgGeom.candleW}
+                        height={bodyH}
+                        rx="3"
+                        fill={color}
+                      />
+                    </g>
+                  );
+                })}
+
+              {/* Subtle Dashed Running Average Line */}
+              {showAverageLine && svgGeom.mapped.length >= 2 && (
+                <polyline
+                  data-testid="stock-ma3-polyline"
+                  fill="none"
+                  stroke="#0284c7"
+                  strokeWidth="1.8"
+                  strokeDasharray="5 4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.55"
+                  points={svgGeom.avgPoints}
+                />
+              )}
+
+              {/* Clean Interactive Set Points & Non-Overlapping Labels */}
+              {svgGeom.mapped.map((m) => {
+                const isSelected = activeMapped?.node.key === m.node.key;
+                const baselineY = svgGeom.yForPct(0);
+                return (
+                  <g
+                    key={m.node.key}
+                    onMouseEnter={() => setActiveTrendKey(m.node.key)}
+                    onClick={() => setActiveTrendKey(m.node.key)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={m.x - 28}
+                      y={svgGeom.padT - 12}
+                      width="56"
+                      height={svgGeom.priceH + 54}
+                      fill="transparent"
+                    />
+                    {chartStyle === 'AREA' && (
+                      <>
+                        <circle
+                          cx={m.x}
+                          cy={m.y}
+                          r={isSelected ? '5.5' : '4'}
+                          fill={isSelected ? accentStroke : '#ffffff'}
+                          stroke={accentStroke}
+                          strokeWidth="2.4"
+                        />
+                        <text
+                          x={m.x}
+                          y={m.y - 12}
+                          textAnchor="middle"
+                          fill={isSelected ? '#047857' : '#334155'}
+                          fontSize="12"
+                          fontWeight="800"
+                        >
+                          {m.pctVal.toFixed(0)}%
+                        </text>
+                      </>
+                    )}
+                    <text
+                      x={m.x}
+                      y={baselineY + 18}
+                      textAnchor="middle"
+                      fill={isSelected ? '#0f172a' : '#475569'}
+                      fontSize="12"
+                      fontWeight={isSelected ? '800' : '700'}
+                    >
+                      {m.node.labelShortTh}
+                    </text>
+                    {m.node.volumeReps > 0 && (
+                      <text
+                        x={m.x}
+                        y={baselineY + 33}
+                        textAnchor="middle"
+                        fill="#94a3b8"
+                        fontSize="10.5"
+                        fontWeight="600"
+                      >
+                        {m.node.volumeReps} ครั้ง
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
           </div>
         </div>
       )}

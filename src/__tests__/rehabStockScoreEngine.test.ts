@@ -385,6 +385,8 @@ describe('Intelligent Stock-Market-Style Total Rehab Percentage & Full-Score Eng
     expect(html).toContain('เทียบจำนวนครั้ง (Reps %)');
     expect(html).toContain('data-testid="stock-area-polyline"');
     expect(html).toContain('data-testid="stock-ma3-polyline"');
+    expect(html).toContain('เป้า 80%');
+    expect(html).not.toContain('เกณฑ์ฟื้นตัวดีเยี่ยม 80%');
     expect(html).not.toContain('10 แต้ม');
     expect(html).not.toContain('data-testid="doctor-clinical-brief-card"');
     expect(EMOJI_RE.test(html)).toBe(false);

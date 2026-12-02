@@ -3807,5 +3807,117 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
       expect(css).toContain(token);
     }
   });
+
+  it('uses 3-second hold across all 15 exercises and counts 10/10 reps smoothly without red-line lockup after rep 5', () => {
+    for (const ex of CLINICAL_EXERCISES) {
+      expect(ex.detection.holdSec, `Expected 3s hold on ${ex.code}`).toBe(3);
+    }
+
+    // Verify full 10-rep flow with 3.0s holds, seated rest at 42 deg, and off-plane arm drop after rep 5
+    let repState: ElderlyHoldRepState = {
+      phase: 'PHASE_1_HOLDING',
+      holdElapsedSec: 0,
+      completedReps: 0,
+      cooldownStartedAtMs: 0,
+      repCelebrateUntilMs: 0,
+      loweredFrameStreak: 0,
+    };
+    let planeLock = createRepPlaneTrajectoryLockState();
+    let nowMs = 10_000;
+
+    for (let rep = 1; rep <= 10; rep += 1) {
+      // Simulate a brief 2-frame wrong-plane glitch before rep 6 that recovers cleanly on sustained good form
+      if (rep === 6) {
+        planeLock = stepRepPlaneTrajectoryLock(planeLock, {
+          expectedPlane: 'flexion',
+          rawRomDeg: 68,
+          frameWrongPlane: true,
+        }).nextState;
+        const tainted = stepRepPlaneTrajectoryLock(planeLock, {
+          expectedPlane: 'flexion',
+          rawRomDeg: 72,
+          frameWrongPlane: true,
+        });
+        expect(tainted.tainted).toBe(true);
+        planeLock = tainted.nextState;
+
+        // Sustained clean posture (18 frames ~0.6s) self-recovers without trapping the patient permanently red
+        for (let f = 0; f < 18; f += 1) {
+          planeLock = stepRepPlaneTrajectoryLock(planeLock, {
+            expectedPlane: 'flexion',
+            rawRomDeg: 112,
+            frameWrongPlane: false,
+          }).nextState;
+        }
+        expect(planeLock.tainted).toBe(false);
+      }
+
+      // Hold in target zone for 3.0s
+      let scored = false;
+      for (let tick = 0; tick < 35; tick += 1) {
+        nowMs += 100;
+        const step = stepElderlyHoldAndRepStateMachine({
+          state: repState,
+          activeRomDeg: 115,
+          leftArmRomDeg: 115,
+          rightArmRomDeg: 115,
+          exerciseCode: 'ELDERLY_SH_FLEX_BOTH',
+          exerciseSide: 'BOTH',
+          targetRomDeg: 120,
+          targetHoldSec: 3.0,
+          targetReps: 10,
+          dtSec: 0.1,
+          nowMs,
+          sideViolation: 'NONE',
+          wrongSideBannerTh: null,
+          wrongPlaneRaised: planeLock.tainted,
+          wrongPlaneBannerTh: null,
+          isCompensatedNow: false,
+          postureBannerTh: null,
+        });
+        repState = step.nextState;
+        if (step.justCompletedRep) {
+          scored = true;
+          break;
+        }
+      }
+      expect(scored, `Rep ${rep} should score after 3.0s hold`).toBe(true);
+      expect(repState.completedReps).toBe(rep);
+
+      if (rep < 10) {
+        // Lower fatigued arm to 42 deg even while drifting slightly off-plane -> MUST still unlock Phase 2!
+        let unlocked = false;
+        for (let f = 0; f < 5; f += 1) {
+          nowMs += 33;
+          const step = stepElderlyHoldAndRepStateMachine({
+            state: repState,
+            activeRomDeg: 42,
+            leftArmRomDeg: 42,
+            rightArmRomDeg: 42,
+            exerciseCode: 'ELDERLY_SH_FLEX_BOTH',
+            exerciseSide: 'BOTH',
+            targetRomDeg: 120,
+            targetHoldSec: 3.0,
+            targetReps: 10,
+            dtSec: 0.033,
+            nowMs,
+            sideViolation: 'NONE',
+            wrongSideBannerTh: null,
+            wrongPlaneRaised: rep >= 5,
+            wrongPlaneBannerTh: rep >= 5 ? 'off-plane while lowering' : null,
+            isCompensatedNow: false,
+            postureBannerTh: null,
+          });
+          repState = step.nextState;
+          if (step.unlockedToReady) {
+            unlocked = true;
+            break;
+          }
+        }
+        expect(unlocked, `Rep ${rep} must unlock cleanly for next rep`).toBe(true);
+      }
+    }
+    expect(repState.completedReps).toBe(10);
+  });
 });
 

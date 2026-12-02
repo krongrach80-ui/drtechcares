@@ -1565,50 +1565,51 @@ export function solveElderlyClinicalJointBiomechanics(
         const wElForward = wSh && hasValidWEl && wEl ? (wSh.z ?? 0) - (wEl.z ?? 0) : 0;
         const wElUp = wSh && hasValidWEl && wEl ? wSh.y - wEl.y : 0;
 
-        if (expectedPlane === 'abduction' && sideEffElevDeg >= 36) {
+        if (expectedPlane === 'abduction' && sideEffElevDeg >= 40) {
           const outwardLatRatio = distal
             ? ((distal.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX)
             : (sideLatRatio ?? 0);
           const absLatRatio = sideLatRatio ?? Math.abs(outwardLatRatio);
-          const notPureOverhead = !distal || distal.y >= sPt.y - shoulderSpanX * 0.55;
+          const notPureOverhead = !distal || distal.y >= sPt.y - shoulderSpanX * 0.45;
           const image2dForwardForAbduction =
-            (outwardLatRatio < 0.42 || absLatRatio < 0.42) &&
-            (sideEffElevDeg <= 145 || notPureOverhead);
+            (outwardLatRatio < 0.34 || absLatRatio < 0.34) &&
+            sideEffElevDeg <= 132 &&
+            notPureOverhead;
           const worldForwardForAbduction =
             hasValidWEl &&
-            sideEffElevDeg <= 150 &&
-            wForward >= 0.16 &&
-            wForward > Math.max(0.06, wOutLat) * 1.25 &&
-            wForward > Math.max(0, wUp) * 0.55;
+            sideEffElevDeg <= 132 &&
+            wForward >= 0.19 &&
+            wForward > Math.max(0.08, wOutLat) * 1.45 &&
+            wForward > Math.max(0, wUp) * 0.65;
           if (image2dForwardForAbduction || worldForwardForAbduction) {
             return {
               wrong: true,
               bannerTh: 'ท่านี้ต้องกางแขนออกด้านข้างเท่านั้น (ห้ามยกแขนไปด้านหน้า)',
             };
           }
-        } else if (expectedPlane === 'flexion' && sideRomDeg >= 32) {
+        } else if (expectedPlane === 'flexion' && sideRomDeg >= 38) {
           const elOutLat = ePt ? ((ePt.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX) : 0;
           const wrOutLat = wPt ? ((wPt.x - sPt.x) * outwardSign) / Math.max(0.08, shoulderSpanX) : 0;
           const dxMetric = distal ? Math.abs(distal.x - sPt.x) * aspectScale : 0;
           const dyAbs = distal ? Math.abs(distal.y - sPt.y) : 0;
           const dzAbs = distal ? Math.abs((distal.z ?? 0) - (sPt.z ?? 0)) * aspectScale : 0;
-          const forwardProxy = Math.max(dyAbs, dzAbs * 0.65);
+          const forwardProxy = Math.max(dyAbs, dzAbs * 0.72);
 
           const image2dSidewaysForFlexion =
-            sideRomDeg <= 152 &&
-            ((wrOutLat >= 0.58 && elOutLat >= 0.34) ||
-              (elOutLat >= 0.46 && wrOutLat >= 0.50) ||
-              elOutLat >= 0.54) &&
-            dxMetric > forwardProxy * 0.72;
+            sideRomDeg <= 138 &&
+            ((wrOutLat >= 0.65 && elOutLat >= 0.40) ||
+              (elOutLat >= 0.52 && wrOutLat >= 0.56) ||
+              elOutLat >= 0.60) &&
+            dxMetric > forwardProxy * 0.80;
           const worldSidewaysForFlexion =
             hasValidWEl &&
-            sideRomDeg <= 155 &&
-            ((wOutLat >= 0.20 &&
-              wOutLat > Math.max(0.06, Math.abs(wForward)) * 0.90 &&
-              wOutLat > Math.max(0, wUp) * 0.55) ||
-              (wElOutLat >= 0.15 &&
-                wElOutLat > Math.max(0.05, Math.abs(wElForward)) * 0.95 &&
-                wElOutLat > Math.max(0, wElUp) * 0.60));
+            sideRomDeg <= 138 &&
+            ((wOutLat >= 0.24 &&
+              wOutLat > Math.max(0.08, Math.abs(wForward)) * 1.15 &&
+              wOutLat > Math.max(0, wUp) * 0.65) ||
+              (wElOutLat >= 0.19 &&
+                wElOutLat > Math.max(0.07, Math.abs(wElForward)) * 1.20 &&
+                wElOutLat > Math.max(0, wElUp) * 0.70));
           if (image2dSidewaysForFlexion || worldSidewaysForFlexion) {
             return {
               wrong: true,
@@ -1780,7 +1781,7 @@ export function solveElderlyClinicalJointBiomechanics(
     } else if (effectiveSideMode === 'BOTH' && !isDistalFineMotorMode) {
       const lVal = leftArmRom ?? 0;
       const rVal = rightArmRom ?? 0;
-      const oneArmRaisedOnly = (lVal >= 65 && rVal < 35) || (rVal >= 65 && lVal < 35);
+      const oneArmRaisedOnly = (lVal >= 75 && rVal < 28) || (rVal >= 75 && lVal < 28);
       if (oneArmRaisedOnly) {
         sideViolation = 'SINGLE_ARM_IN_BOTH_MODE';
         sideViolationBannerTh =
@@ -2036,21 +2037,8 @@ export function stepElderlyHoldAndRepStateMachine(
     };
   }
 
-  // 2. Wrong Movement Plane Violation -> Pause / slow-decay timer cleanly, preserve Wait-Lower lock
-  if (input.wrongPlaneRaised) {
-    if (isPhase2WaitLower) {
-      next.holdElapsedSec = safeTargetHold;
-      next.loweredFrameStreak = 0;
-      return {
-        nextState: next,
-        holdProgressPct: 100,
-        holdRemainingSec: 0,
-        justCompletedRep: false,
-        holdCompleteWaitLower: true,
-        bannerTh: input.wrongPlaneBannerTh,
-        statusKind: 'WRONG_PLANE',
-      };
-    }
+  // 2. Wrong Movement Plane Violation -> Pause / slow-decay timer during Phase 1, NEVER trap Phase 2 lowering!
+  if (input.wrongPlaneRaised && !isPhase2WaitLower) {
     next.holdElapsedSec = Math.max(0, next.holdElapsedSec - dt * 0.15);
     next.loweredFrameStreak = 0;
     next.phase = 'PHASE_1_HOLDING';
@@ -2067,7 +2055,7 @@ export function stepElderlyHoldAndRepStateMachine(
   }
 
   const isKneeFlex = Boolean(input.isKneeExercise && safeTargetRom < 140);
-  const loweredRomThreshold = Math.min(Math.max(28, safeTargetRom * 0.50), safeTargetRom * 0.65);
+  const loweredRomThreshold = Math.min(Math.max(36, safeTargetRom * 0.56), safeTargetRom * 0.68);
   const rotationGate = input.rotationGate;
   const requiresRealRotation = Boolean(rotationGate?.required);
   const exCodeUpper = String(input.exerciseCode ?? '').toUpperCase();
@@ -2242,15 +2230,17 @@ export function stepElderlyHoldAndRepStateMachine(
   };
 }
 
-export const REP_PLANE_TAINT_MIN_ELEV_DEG = 34;
+export const REP_PLANE_TAINT_MIN_ELEV_DEG = 42;
 export const REP_PLANE_TAINT_CONFIRM_FRAMES = 2;
-export const REP_PLANE_RESET_MAX_ROM_DEG = 32;
+export const REP_PLANE_RESET_MAX_ROM_DEG = 45;
 export const REP_PLANE_RESET_CONFIRM_FRAMES = 3;
+export const REP_PLANE_CLEAN_SELF_RECOVER_FRAMES = 18;
 
 export interface RepPlaneTrajectoryLockState {
   tainted: boolean;
   wrongPlaneElevatedStreak: number;
   resetLowerStreak: number;
+  cleanRecoverStreak?: number;
   violatedPlane: 'flexion' | 'abduction' | null;
 }
 
@@ -2274,6 +2264,7 @@ export function createRepPlaneTrajectoryLockState(): RepPlaneTrajectoryLockState
     tainted: false,
     wrongPlaneElevatedStreak: 0,
     resetLowerStreak: 0,
+    cleanRecoverStreak: 0,
     violatedPlane: null,
   };
 }
@@ -2316,7 +2307,7 @@ export function stepRepPlaneTrajectoryLock(
     const armClearlyLowered =
       !input.frameWrongPlane &&
       ((rawRom !== null && rawRom <= REP_PLANE_RESET_MAX_ROM_DEG) ||
-        (Boolean(input.armWristLowered) && (rawRom === null || rawRom <= 40)));
+        (Boolean(input.armWristLowered) && (rawRom === null || rawRom <= 55)));
     if (armClearlyLowered) {
       const nextResetStreak = prev.resetLowerStreak + 1;
       if (nextResetStreak >= REP_PLANE_RESET_CONFIRM_FRAMES) {
@@ -2326,6 +2317,7 @@ export function stepRepPlaneTrajectoryLock(
       const next: RepPlaneTrajectoryLockState = {
         ...prev,
         resetLowerStreak: nextResetStreak,
+        cleanRecoverStreak: (prev.cleanRecoverStreak ?? 0) + 1,
       };
       return {
         nextState: next,
@@ -2334,9 +2326,18 @@ export function stepRepPlaneTrajectoryLock(
       };
     }
 
+    // Self-recovery safeguard: if the patient sustains genuinely clean correct-plane form for
+    // REP_PLANE_CLEAN_SELF_RECOVER_FRAMES (~0.6s), never deadlock the skeleton red permanently!
+    const nextCleanRecover = !input.frameWrongPlane ? (prev.cleanRecoverStreak ?? 0) + 1 : 0;
+    if (nextCleanRecover >= REP_PLANE_CLEAN_SELF_RECOVER_FRAMES) {
+      const clean = createRepPlaneTrajectoryLockState();
+      return { nextState: clean, tainted: false, bannerTh: null };
+    }
+
     const next: RepPlaneTrajectoryLockState = {
       ...prev,
       resetLowerStreak: 0,
+      cleanRecoverStreak: nextCleanRecover,
       violatedPlane: prev.violatedPlane ?? input.expectedPlane,
     };
     return {
