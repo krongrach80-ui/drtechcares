@@ -459,19 +459,19 @@ export function RandomHandStartPrompt({
         />
 
         {!cameraReady && !cameraErrorText && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/90 text-xs sm:text-sm font-bold text-[#0F4C81] px-4">
+          <div className="absolute inset-0 flex items-center justify-center bg-white/90 text-lg sm:text-2xl font-black text-[#0F4C81] px-5">
             {rhCopy.openingCamera}
           </div>
         )}
         {cameraErrorText && (
-          <div className="absolute inset-0 flex items-center justify-center bg-white/95 text-xs sm:text-sm font-bold text-[#0284C7] px-4">
+          <div className="absolute inset-0 flex items-center justify-center bg-white/95 text-lg sm:text-2xl font-black text-[#0284C7] px-5">
             {cameraErrorText}
           </div>
         )}
 
         <div className="absolute inset-x-3 bottom-3 flex items-center justify-center">
           <span
-            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border shadow transition-colors duration-200 ${
+            className={`px-5 py-2.5 rounded-full text-base sm:text-xl font-black border-2 shadow-lg transition-colors duration-200 ${
               evalState.targetMatched
                 ? isLeft
                   ? 'bg-[#0284C7] text-white border-sky-200 animate-rep-pop'
@@ -496,8 +496,8 @@ export function RandomHandStartPrompt({
         type="button"
         onClick={handleManualConfirm}
         className={`btn-primary-sheen shrink-0 relative overflow-hidden w-full ${
-          compact ? 'py-2.5 px-4' : 'py-3.5 px-5'
-        } rounded-2xl text-white font-extrabold text-sm cursor-pointer transition-colors ${
+          compact ? 'py-4 sm:py-5 px-6' : 'py-5 sm:py-6 px-7'
+        } rounded-2xl text-white font-black text-lg sm:text-2xl cursor-pointer transition-colors ${
           isLeft
             ? 'btn-game-3d-amber bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400'
             : 'btn-game-3d-emerald bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500'

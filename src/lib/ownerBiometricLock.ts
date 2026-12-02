@@ -842,14 +842,16 @@ export function drawUprightLabelOnMirroredCanvas(
   bgColor: string,
   textColor = '#FFFFFF',
   align: 'left' | 'center' = 'left',
-  font = '800 12px "Sarabun", sans-serif',
+  font = '800 16px "Sarabun", sans-serif',
 ): void {
   ctx.save();
   ctx.font = font;
-  const padX = 10;
+  const fontSizeMatch = /(\d+(?:\.\d+)?)px/.exec(font);
+  const fontSizePx = fontSizeMatch ? Number(fontSizeMatch[1]) : 16;
+  const padX = Math.max(10, Math.round(fontSizePx * 0.8));
   const tw = ctx.measureText(text).width;
   const pillW = tw + padX * 2;
-  const pillH = 22;
+  const pillH = Math.max(24, Math.round(fontSizePx * 1.8));
 
   ctx.translate(rawX, rawY);
   // Cancel outer CSS `scale-x-[-1]` so glyphs appear left-to-right readable!
@@ -860,7 +862,7 @@ export function drawUprightLabelOnMirroredCanvas(
 
   ctx.fillStyle = bgColor;
   ctx.beginPath();
-  ctx.roundRect(rx, ry, pillW, pillH, 10);
+  ctx.roundRect(rx, ry, pillW, pillH, Math.round(pillH / 2));
   ctx.fill();
 
   ctx.fillStyle = textColor;
@@ -913,9 +915,19 @@ export function drawOwnerBiometricOverlayOnCanvas(
     ctx.restore();
 
     // Put upright label above right edge (since scale-x-[-1] flips xMax -> visual left!)
+    const dynamicFontPx = cw >= 640 ? 20 : cw >= 460 ? 17 : 14;
     const labelAnchorX = xMax;
-    const labelAnchorY = Math.max(16, yMin - 14);
-    drawUprightLabelOnMirroredCanvas(ctx, labelAnchorX, labelAnchorY, labelText, color, '#FFFFFF', 'left');
+    const labelAnchorY = Math.max(Math.round(dynamicFontPx * 1.15), yMin - Math.round(dynamicFontPx * 1.0));
+    drawUprightLabelOnMirroredCanvas(
+      ctx,
+      labelAnchorX,
+      labelAnchorY,
+      labelText,
+      color,
+      '#FFFFFF',
+      'left',
+      `800 ${dynamicFontPx}px "Sarabun", sans-serif`,
+    );
   };
 
   if (faceBox) {

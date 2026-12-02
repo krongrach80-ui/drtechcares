@@ -648,7 +648,9 @@ export const KineticAuthStatusBadge: React.FC<KineticAuthStatusBadgeProps> = ({
             )}
           </div>
           {resolvedSubtitle && (
-            <p className="mt-1.5 text-sm font-bold text-slate-600">{resolvedSubtitle}</p>
+            <p className="mt-2 text-base sm:text-xl font-extrabold text-slate-700">
+              {resolvedSubtitle}
+            </p>
           )}
         </div>
       ) : (
@@ -657,13 +659,13 @@ export const KineticAuthStatusBadge: React.FC<KineticAuthStatusBadgeProps> = ({
             data-testid="kinetic-not-found-heading"
             style={{ color: '#b91c1c' }}
             className={`${
-              compact ? 'text-xl sm:text-2xl' : 'text-2xl md:text-3xl'
+              compact ? 'text-2xl sm:text-3xl' : 'text-3xl md:text-4xl'
             } font-black text-red-700 tracking-tight`}
           >
             {heading ?? 'ไม่พบบัญชี'}
           </h3>
           {resolvedSubtitle && (
-            <p className="mt-1 text-xs sm:text-sm font-semibold text-red-600/90 max-w-sm">
+            <p className="mt-1.5 text-base sm:text-lg font-bold text-red-600/90 max-w-xl">
               {resolvedSubtitle}
             </p>
           )}
