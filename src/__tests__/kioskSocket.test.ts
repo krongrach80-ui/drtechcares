@@ -15,8 +15,10 @@ import {
   CLINICAL_EXERCISES,
   ClinicalHandOneEuroFilter,
   ClinicalOneEuroLandmarkFilter,
+  ClinicalRotationCycleTracker,
   HAND21_INDEX,
   HOLD_COMPLETED_WAIT_LOWER_BANNER_TH,
+  MIN_REHAB_COUNT_ROM_DEG,
   PHASE_2_LOWER_ARM_PROMPT_BANNER_TH,
   POSE_INDEX,
   createRepPlaneTrajectoryLockState,
@@ -24,6 +26,7 @@ import {
   formatRepScoredBannerTh,
   mergeDuplicateSideExercises,
   resolveActiveExerciseSide,
+  resolveRehabCountMinRomDeg,
   solveElderlyClinicalJointBiomechanics,
   stepElderlyHoldAndRepStateMachine,
   stepRepPlaneTrajectoryLock,
@@ -3990,6 +3993,511 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
       }
     }
     expect(repState.completedReps).toBe(10);
+  });
+
+  it('executes all 15 canonical exercises end-to-end with realistic human kinematics (3s hold, +1 rep, clean reset) and tolerates natural scapular planes', () => {
+    expect(MIN_REHAB_COUNT_ROM_DEG).toBe(90);
+    expect(resolveRehabCountMinRomDeg(180)).toBe(90);
+    expect(resolveRehabCountMinRomDeg(115)).toBe(90);
+    expect(resolveRehabCountMinRomDeg(35)).toBe(23.8);
+    expect(resolveRehabCountMinRomDeg(50)).toBe(34);
+    expect(resolveRehabCountMinRomDeg(60)).toBe(40.8);
+    expect(resolveRehabCountMinRomDeg(70)).toBe(47.6);
+    expect(resolveRehabCountMinRomDeg(80, { isRotation: true })).toBe(44);
+    expect(resolveRehabCountMinRomDeg(65, { isRotation: true })).toBe(35.8);
+    expect(resolveRehabCountMinRomDeg(45, { isRotation: true })).toBe(24.8);
+
+    const makeRealPose = (
+      overrides: Partial<Record<number, NormalizedLandmark>> = {},
+    ): NormalizedLandmark[] => {
+      const base = createNeutralLandmarks({
+        [POSE_INDEX.NOSE]: { x: 0.50, y: 0.21, z: -0.04, visibility: 0.99 },
+        [POSE_INDEX.LEFT_EYE]: { x: 0.53, y: 0.19, z: -0.03, visibility: 0.99 },
+        [POSE_INDEX.RIGHT_EYE]: { x: 0.47, y: 0.19, z: -0.03, visibility: 0.99 },
+        [POSE_INDEX.LEFT_EAR]: { x: 0.56, y: 0.21, z: 0.0, visibility: 0.99 },
+        [POSE_INDEX.RIGHT_EAR]: { x: 0.44, y: 0.21, z: 0.0, visibility: 0.99 },
+        [POSE_INDEX.LEFT_INDEX]: { x: 0.61, y: 0.72, z: 0, visibility: 0.95 },
+        [POSE_INDEX.LEFT_PINKY]: { x: 0.63, y: 0.71, z: 0, visibility: 0.95 },
+        [POSE_INDEX.LEFT_THUMB]: { x: 0.59, y: 0.70, z: 0, visibility: 0.95 },
+        [POSE_INDEX.RIGHT_INDEX]: { x: 0.39, y: 0.72, z: 0, visibility: 0.95 },
+        [POSE_INDEX.RIGHT_PINKY]: { x: 0.37, y: 0.71, z: 0, visibility: 0.95 },
+        [POSE_INDEX.RIGHT_THUMB]: { x: 0.41, y: 0.70, z: 0, visibility: 0.95 },
+        ...overrides,
+      });
+      return base;
+    };
+
+    const makeRightHand21 = (opts: {
+      mode: 'open_extended' | 'fist' | 'pinch_touch' | 'pinch_open' | 'supinated' | 'pronated';
+    }): NormalizedLandmark[] => {
+      const w = { x: 0.38, y: 0.46, z: -0.10, visibility: 1 };
+      const pts: NormalizedLandmark[] = Array.from({ length: 21 }, () => ({ ...w }));
+      const set = (idx: number, dx: number, dy: number, dz = 0) => {
+        pts[idx] = { x: w.x + dx, y: w.y + dy, z: w.z + dz, visibility: 1 };
+      };
+      if (opts.mode === 'supinated' || opts.mode === 'pronated') {
+        const flip = opts.mode === 'supinated' ? 1 : -1;
+        // Palm oriented facing up/camera (supinated) vs down/away (pronated)
+        set(HAND21_INDEX.MIDDLE_MCP, 0, -0.06, -0.02);
+        set(HAND21_INDEX.INDEX_MCP, 0.025 * flip, -0.055, -0.01);
+        set(HAND21_INDEX.PINKY_MCP, -0.025 * flip, -0.055, -0.01);
+        set(HAND21_INDEX.THUMB_CMC, 0.02 * flip, -0.015, 0);
+        set(HAND21_INDEX.THUMB_MCP, 0.032 * flip, -0.03, 0);
+        set(HAND21_INDEX.THUMB_IP, 0.042 * flip, -0.045, 0);
+        set(HAND21_INDEX.THUMB_TIP, 0.05 * flip, -0.06, 0);
+        for (const [m, p, d, t, ox] of [
+          [5, 6, 7, 8, 0.025 * flip],
+          [9, 10, 11, 12, 0],
+          [13, 14, 15, 16, -0.014 * flip],
+          [17, 18, 19, 20, -0.025 * flip],
+        ]) {
+          set(m, ox, -0.055, -0.01);
+          set(p, ox, -0.08, -0.015);
+          set(d, ox, -0.10, -0.02);
+          set(t, ox, -0.118, -0.025);
+        }
+        return pts;
+      }
+
+      // Common upright palm layout (palmWidth ~ 0.05, palmLength ~ 0.06)
+      set(HAND21_INDEX.INDEX_MCP, 0.025, -0.058, 0);
+      set(HAND21_INDEX.MIDDLE_MCP, 0.0, -0.062, 0);
+      set(HAND21_INDEX.RING_MCP, -0.014, -0.058, 0);
+      set(HAND21_INDEX.PINKY_MCP, -0.025, -0.052, 0);
+
+      if (opts.mode === 'open_extended' || opts.mode === 'pinch_open') {
+        set(HAND21_INDEX.THUMB_CMC, 0.022, -0.015, 0);
+        set(HAND21_INDEX.THUMB_MCP, 0.042, -0.035, 0);
+        set(HAND21_INDEX.THUMB_IP, 0.058, -0.055, 0);
+        set(HAND21_INDEX.THUMB_TIP, 0.072, -0.075, 0);
+        for (const [m, p, d, t, ox, topY] of [
+          [5, 6, 7, 8, 0.025, -0.122],
+          [9, 10, 11, 12, 0.0, -0.130],
+          [13, 14, 15, 16, -0.014, -0.122],
+          [17, 18, 19, 20, -0.025, -0.108],
+        ]) {
+          set(m, ox, -0.058, 0);
+          set(p, ox * 1.05, -0.082, 0);
+          set(d, ox * 1.08, -0.104, 0);
+          set(t, ox * 1.12, topY, 0);
+        }
+        return pts;
+      }
+
+      if (opts.mode === 'fist') {
+        set(HAND21_INDEX.THUMB_CMC, 0.018, -0.015, 0);
+        set(HAND21_INDEX.THUMB_MCP, 0.024, -0.032, 0);
+        set(HAND21_INDEX.THUMB_IP, 0.012, -0.042, -0.01);
+        set(HAND21_INDEX.THUMB_TIP, 0.0, -0.044, -0.015);
+        for (const [m, p, d, t, ox] of [
+          [5, 6, 7, 8, 0.025],
+          [9, 10, 11, 12, 0.0],
+          [13, 14, 15, 16, -0.014],
+          [17, 18, 19, 20, -0.025],
+        ]) {
+          set(m, ox, -0.058, 0);
+          set(p, ox, -0.070, -0.02);
+          set(d, ox, -0.052, -0.035);
+          set(t, ox, -0.034, -0.02);
+        }
+        return pts;
+      }
+
+      // pinch_touch: realistic 2m webcam thumb-to-index pinch (minPinchRatio ~ 0.36)
+      set(HAND21_INDEX.THUMB_CMC, 0.020, -0.015, 0);
+      set(HAND21_INDEX.THUMB_MCP, 0.032, -0.036, -0.01);
+      set(HAND21_INDEX.THUMB_IP, 0.030, -0.060, -0.02);
+      set(HAND21_INDEX.THUMB_TIP, 0.026, -0.084, -0.02);
+      set(HAND21_INDEX.INDEX_PIP, 0.024, -0.076, -0.01);
+      set(HAND21_INDEX.INDEX_DIP, 0.022, -0.086, -0.015);
+      set(HAND21_INDEX.INDEX_TIP, 0.020, -0.095, -0.02);
+      for (const [m, p, d, t, ox] of [
+        [9, 10, 11, 12, 0.0],
+        [13, 14, 15, 16, -0.014],
+        [17, 18, 19, 20, -0.025],
+      ]) {
+        set(m, ox, -0.058, 0);
+        set(p, ox, -0.082, 0);
+        set(d, ox, -0.104, 0);
+        set(t, ox, -0.120, 0);
+      }
+      return pts;
+    };
+
+    const all15 = buildAll15ClinicalExercisePrescriptions();
+    expect(all15).toHaveLength(15);
+
+    const restPose = makeRealPose();
+    const calibrator = new AutoBoneBaselineCalibrator();
+    let baseline = calibrator.update(restPose);
+    for (let i = 0; i < 6; i += 1) {
+      baseline = calibrator.update(restPose);
+    }
+
+    interface ExerciseKinematicsScenario {
+      prepFrames?: Array<{
+        pose: NormalizedLandmark[];
+        handRight?: NormalizedLandmark[];
+      }>;
+      holdPose: NormalizedLandmark[];
+      holdHandRight?: NormalizedLandmark[];
+      returnPose: NormalizedLandmark[];
+      returnHandRight?: NormalizedLandmark[];
+    }
+
+    const scenarios: Record<string, ExerciseKinematicsScenario> = {
+      ELDERLY_SH_FLEX: {
+        // Realistic seated 105-deg forward raise with slight natural scapular outward angle
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.39, y: 0.31, z: -0.14, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.38, y: 0.25, z: -0.26, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+      ELDERLY_SH_ABD: {
+        // Realistic 100-deg side abduction
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.24, y: 0.33, z: -0.03, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.10, y: 0.30, z: -0.05, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+      ELDERLY_CROSS_BODY: {
+        // Right wrist reaches across chest toward left shoulder
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.48, y: 0.44, z: -0.10, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.56, y: 0.37, z: -0.12, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+      ELDERLY_SH_ROT: {
+        // Start with 90-deg elbow tucked pointing forward, then sweep outward ~48 deg, then return neutral
+        prepFrames: [
+          {
+            pose: makeRealPose({
+              [POSE_INDEX.RIGHT_ELBOW]: { x: 0.41, y: 0.50, z: -0.02, visibility: 0.99 },
+              [POSE_INDEX.RIGHT_WRIST]: { x: 0.40, y: 0.50, z: -0.16, visibility: 0.99 },
+            }),
+          },
+          {
+            pose: makeRealPose({
+              [POSE_INDEX.RIGHT_ELBOW]: { x: 0.41, y: 0.50, z: -0.02, visibility: 0.99 },
+              [POSE_INDEX.RIGHT_WRIST]: { x: 0.33, y: 0.50, z: -0.13, visibility: 0.99 },
+            }),
+          },
+        ],
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.41, y: 0.50, z: -0.02, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.26, y: 0.50, z: -0.09, visibility: 0.99 },
+        }),
+        returnPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.41, y: 0.50, z: -0.02, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.40, y: 0.50, z: -0.16, visibility: 0.99 },
+        }),
+      },
+      ELDERLY_SCAP_PROTRACT: {
+        // Straight chest-height forward push (~90 deg shoulder + forward reach)
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.41, y: 0.35, z: -0.14, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.40, y: 0.35, z: -0.28, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+      ELDERLY_ELB_FLEX_EXT: {
+        // Realistic human anatomical elbow curl (~125 deg flexion, NOT impossible 147.6 deg!)
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.41, y: 0.52, z: -0.02, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.37, y: 0.38, z: -0.09, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+      ELDERLY_HAND_TO_HEAD: {
+        // Right hand lifted near crown/forehead without dropping neck
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.33, y: 0.31, z: -0.06, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.46, y: 0.18, z: -0.06, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+      ELDERLY_FOREARM_TURN: {
+        // Start pronated, flip smoothly to supinated (~100 deg sweep), hold 3s, then flip back pronated
+        prepFrames: [
+          {
+            pose: makeRealPose({
+              [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.50, z: -0.04, visibility: 0.99 },
+              [POSE_INDEX.RIGHT_WRIST]: { x: 0.38, y: 0.46, z: -0.10, visibility: 0.99 },
+            }),
+            handRight: makeRightHand21({ mode: 'pronated' }),
+          },
+        ],
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.50, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.38, y: 0.46, z: -0.10, visibility: 0.99 },
+        }),
+        holdHandRight: makeRightHand21({ mode: 'supinated' }),
+        returnPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.50, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.38, y: 0.46, z: -0.10, visibility: 0.99 },
+        }),
+        returnHandRight: makeRightHand21({ mode: 'pronated' }),
+      },
+      ELDERLY_WRIST_FINGER: {
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.50, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.38, y: 0.46, z: -0.10, visibility: 0.99 },
+        }),
+        holdHandRight: makeRightHand21({ mode: 'open_extended' }),
+        returnPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.50, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.38, y: 0.46, z: -0.10, visibility: 0.99 },
+        }),
+        returnHandRight: makeRightHand21({ mode: 'fist' }),
+      },
+      ELDERLY_THUMB_PINCH: {
+        holdPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.50, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.38, y: 0.46, z: -0.10, visibility: 0.99 },
+        }),
+        holdHandRight: makeRightHand21({ mode: 'pinch_touch' }),
+        returnPose: makeRealPose({
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.50, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.38, y: 0.46, z: -0.10, visibility: 0.99 },
+        }),
+        returnHandRight: makeRightHand21({ mode: 'pinch_open' }),
+      },
+      ELDERLY_CLASPED_ARM_RAISE: {
+        holdPose: makeRealPose({
+          [POSE_INDEX.LEFT_ELBOW]: { x: 0.55, y: 0.24, z: -0.10, visibility: 0.99 },
+          [POSE_INDEX.LEFT_WRIST]: { x: 0.51, y: 0.14, z: -0.12, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.45, y: 0.24, z: -0.10, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.49, y: 0.14, z: -0.12, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+      ELDERLY_CLASPED_FORWARD_PUSH: {
+        // Straight bilateral chest push, then pull clasped elbows back to chest (~82 deg) to unlock rep #2
+        holdPose: makeRealPose({
+          [POSE_INDEX.LEFT_ELBOW]: { x: 0.55, y: 0.37, z: -0.14, visibility: 0.99 },
+          [POSE_INDEX.LEFT_WRIST]: { x: 0.51, y: 0.36, z: -0.28, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.45, y: 0.37, z: -0.14, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.49, y: 0.36, z: -0.28, visibility: 0.99 },
+        }),
+        returnPose: makeRealPose({
+          [POSE_INDEX.LEFT_ELBOW]: { x: 0.61, y: 0.47, z: -0.05, visibility: 0.99 },
+          [POSE_INDEX.LEFT_WRIST]: { x: 0.52, y: 0.41, z: -0.09, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_ELBOW]: { x: 0.39, y: 0.47, z: -0.05, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_WRIST]: { x: 0.48, y: 0.41, z: -0.09, visibility: 0.99 },
+        }),
+      },
+      MOPH_NECK_TILT: {
+        // Realistic ~28 deg lateral neck tilt
+        holdPose: makeRealPose({
+          [POSE_INDEX.NOSE]: { x: 0.54, y: 0.22, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.LEFT_EYE]: { x: 0.56, y: 0.215, z: -0.03, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_EYE]: { x: 0.507, y: 0.187, z: -0.03, visibility: 0.99 },
+          [POSE_INDEX.LEFT_EAR]: { x: 0.59, y: 0.24, z: 0, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_EAR]: { x: 0.484, y: 0.184, z: 0, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+      MOPH_NECK_TURN: {
+        // Realistic ~45 deg head turn where far ear is occluded behind cheek (vis = 0.10)
+        holdPose: makeRealPose({
+          [POSE_INDEX.NOSE]: { x: 0.545, y: 0.21, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.LEFT_EYE]: { x: 0.555, y: 0.19, z: -0.01, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_EYE]: { x: 0.505, y: 0.19, z: -0.04, visibility: 0.99 },
+          [POSE_INDEX.LEFT_EAR]: { x: 0.56, y: 0.21, z: 0.04, visibility: 0.10 },
+          [POSE_INDEX.RIGHT_EAR]: { x: 0.46, y: 0.21, z: -0.04, visibility: 0.95 },
+        }),
+        returnPose: restPose,
+      },
+      MOPH_SHOULDER_SHRUG_ROLL: {
+        // Realistic 14% vertical shoulder lift (0.35 -> 0.326) + subtle backward circular roll
+        prepFrames: [
+          { pose: restPose },
+          {
+            pose: makeRealPose({
+              [POSE_INDEX.LEFT_SHOULDER]: { x: 0.576, y: 0.334, z: -0.02, visibility: 0.99 },
+              [POSE_INDEX.RIGHT_SHOULDER]: { x: 0.424, y: 0.334, z: -0.02, visibility: 0.99 },
+            }),
+          },
+        ],
+        holdPose: makeRealPose({
+          [POSE_INDEX.LEFT_SHOULDER]: { x: 0.584, y: 0.326, z: 0.022, visibility: 0.99 },
+          [POSE_INDEX.RIGHT_SHOULDER]: { x: 0.416, y: 0.326, z: 0.022, visibility: 0.99 },
+        }),
+        returnPose: restPose,
+      },
+    };
+
+    for (const ex of all15) {
+      const code = ex.catalog_exercise_id ?? ex.exercise_id;
+      const sc = scenarios[code];
+      expect(sc, `Scenario missing for ${code}`).toBeDefined();
+
+      const expectedPlane = resolveExpectedPlaneForExercise(ex);
+      const exSide = resolveActiveExerciseSide(ex, undefined, ex.target_joint, expectedPlane);
+      const rotTracker = new ClinicalRotationCycleTracker();
+      let repState: ElderlyHoldRepState = {
+        phase: 'PHASE_1_HOLDING',
+        holdElapsedSec: 0,
+        completedReps: 0,
+        cooldownStartedAtMs: 0,
+        repCelebrateUntilMs: 0,
+        loweredFrameStreak: 0,
+      };
+      let nowMs = 1000;
+
+      const runFrame = (
+        pose: NormalizedLandmark[],
+        handRight: NormalizedLandmark[] | undefined,
+        dtSec: number,
+      ) => {
+        nowMs += Math.round(dtSec * 1000);
+        const measured = measureLiveJointAngleAndTilt(
+          pose,
+          ex.target_joint,
+          expectedPlane,
+          undefined,
+          ex,
+          {
+            handLandmarksBySide: handRight ? { right: handRight } : undefined,
+            baseline,
+            targetRomDeg: ex.target_rom_deg,
+          },
+        );
+        const rotEval = measured.rotationTelemetry
+          ? rotTracker.update({
+              mode: measured.rotationTelemetry.mode,
+              signedAngleDeg: measured.rotationTelemetry.signedAngleDeg,
+              secondaryRollSignal: measured.rotationTelemetry.secondaryRollSignal,
+              postureReady: measured.rotationTelemetry.postureReady,
+              targetRomDeg: ex.target_rom_deg,
+              nowMs,
+            })
+          : null;
+        const activeRom = rotEval ? rotEval.effectiveRotationRomDeg : measured.romDeg;
+        const step = stepElderlyHoldAndRepStateMachine({
+          state: repState,
+          activeRomDeg: activeRom,
+          leftArmRomDeg: measured.leftArmRom,
+          rightArmRomDeg: measured.rightArmRom,
+          exerciseCode: ex.exercise_id,
+          exerciseSide: exSide,
+          targetRomDeg: ex.target_rom_deg,
+          targetHoldSec: ex.hold_sec,
+          targetReps: ex.target_reps,
+          dtSec,
+          nowMs,
+          armWristLowered: false,
+          sideViolation: measured.sideViolation ?? 'NONE',
+          wrongSideBannerTh: measured.wrongSideBannerTh,
+          wrongPlaneRaised: measured.wrongPlaneRaised,
+          wrongPlaneBannerTh: measured.wrongPlaneBannerTh,
+          isCompensatedNow: false,
+          postureBannerTh: null,
+          rotationGate: rotEval
+            ? {
+                required: true,
+                rotationVerified: rotEval.rotationVerified,
+                returnedToStart: rotEval.returnedToStart,
+                guidanceBannerTh: rotEval.guidanceBannerTh,
+              }
+            : undefined,
+        });
+        repState = step.nextState;
+        if (step.justCompletedRep && rotEval) {
+          rotTracker.notifyRepCompleted();
+        }
+        return { measured, rotEval, step };
+      };
+
+      for (const prep of sc.prepFrames ?? []) {
+        runFrame(prep.pose, prep.handRight, 0.1);
+      }
+
+      // Hold realistic posture for 3.2s -> MUST bank +1 rep with zero false wrong-plane/wrong-side!
+      let banked = false;
+      for (let i = 0; i < 34; i += 1) {
+        const { measured, step } = runFrame(sc.holdPose, sc.holdHandRight, 0.1);
+        expect(measured.wrongPlaneRaised, `${code} must not falsely flag wrongPlaneRaised`).toBe(false);
+        expect(measured.wrongSideRaised, `${code} must not falsely flag wrongSideRaised`).toBe(false);
+        if (step.justCompletedRep) {
+          banked = true;
+          break;
+        }
+      }
+      expect(banked, `${code} MUST complete a 3.0s hold rep from realistic human pose`).toBe(true);
+      expect(repState.completedReps, `${code} completedReps should be 1`).toBe(1);
+      expect(repState.phase).toBe('PHASE_2_WAIT_LOWER_TO_SCORE');
+
+      // Return to natural rest/reverse position -> MUST unlock cleanly for Rep #2!
+      let unlocked = false;
+      for (let i = 0; i < 6; i += 1) {
+        const { step } = runFrame(sc.returnPose, sc.returnHandRight, 0.1);
+        if (step.unlockedToReady) {
+          unlocked = true;
+          break;
+        }
+      }
+      expect(unlocked, `${code} MUST unlock cleanly on return to rest for rep #2`).toBe(true);
+      expect(repState.phase).toBe('PHASE_1_HOLDING');
+    }
+
+    // Natural scapular-plane raises (~25 deg outward during flexion, ~25 deg forward during abduction)
+    // MUST NOT falsely trigger red wrongPlaneRaised!
+    const naturalScapularFlex2d = makeRealPose({
+      [POSE_INDEX.RIGHT_ELBOW]: { x: 0.36, y: 0.32, z: -0.14, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: 0.33, y: 0.29, z: -0.26, visibility: 0.99 },
+    });
+    const naturalScapularFlex3d = makeRealPose({
+      [POSE_INDEX.LEFT_SHOULDER]: { x: 0.16, y: 0, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: -0.16, y: 0, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_ELBOW]: { x: -0.26, y: -0.05, z: -0.22, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: -0.36, y: -0.10, z: -0.44, visibility: 0.99 },
+    });
+    const scapFlexCheck = measureLiveJointAngleAndTilt(
+      naturalScapularFlex2d,
+      'right_shoulder',
+      'flexion',
+      naturalScapularFlex3d,
+    );
+    expect(scapFlexCheck.wrongPlaneRaised).toBe(false);
+    expect(scapFlexCheck.romDeg ?? 0).toBeGreaterThanOrEqual(90);
+
+    const naturalScapularAbd2d = makeRealPose({
+      [POSE_INDEX.RIGHT_ELBOW]: { x: 0.28, y: 0.34, z: -0.08, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: 0.16, y: 0.32, z: -0.14, visibility: 0.99 },
+    });
+    const naturalScapularAbd3d = makeRealPose({
+      [POSE_INDEX.LEFT_SHOULDER]: { x: 0.16, y: 0, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: -0.16, y: 0, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_ELBOW]: { x: -0.36, y: -0.04, z: -0.11, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: -0.56, y: -0.08, z: -0.22, visibility: 0.99 },
+    });
+    const scapAbdCheck = measureLiveJointAngleAndTilt(
+      naturalScapularAbd2d,
+      'right_shoulder',
+      'abduction',
+      naturalScapularAbd3d,
+    );
+    expect(scapAbdCheck.wrongPlaneRaised).toBe(false);
+    expect(scapAbdCheck.romDeg ?? 0).toBeGreaterThanOrEqual(90);
+
+    // Kiosk HUD renders the clear minimum counting ROM badge ("เริ่มนับ 90° ขึ้นไป")
+    const hudHtml = renderToStaticMarkup(
+      React.createElement(SmartRehabKioskUI, {
+        isPoseTestMode: true,
+        patient: POSE_TEST_PATIENT,
+        ownerBiometrics: null,
+        prescribedExercises: all15,
+        initialExerciseCode: 'ELDERLY_SH_FLEX',
+        isStaffAuthorized: true,
+        onBackToAdminPortal: () => {},
+      }),
+    );
+    expect(hudHtml).toContain('data-testid="kiosk-min-count-rom-badge"');
+    expect(hudHtml).toContain('เริ่มนับ 90° ขึ้นไป');
   });
 });
 

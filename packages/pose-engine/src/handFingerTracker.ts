@@ -391,10 +391,10 @@ export function analyzeHand21Biomechanics(params: {
       bestFinger = f;
     }
   }
-  const activePinchFinger: PinchTargetFinger | null = minPinchRatio <= 0.42 ? bestFinger : null;
+  const activePinchFinger: PinchTargetFinger | null = minPinchRatio <= 0.48 ? bestFinger : null;
   const activePinchFingerTh = activePinchFinger ? PINCH_FINGER_TH[activePinchFinger] : null;
-  // Exact pinch closure score in degrees: 0 deg when wide open (>= 0.85 palm width), 60-75 deg when touching (<= 0.28)
-  const pinchClosure = clamp((0.88 - minPinchRatio) / (0.88 - 0.24), 0, 1.12);
+  // Exact pinch closure score in degrees: 0 deg when wide open (>= 0.92 palm width), 55-72 deg when touching (<= 0.30-0.42)
+  const pinchClosure = clamp((0.92 - minPinchRatio) / (0.92 - 0.30), 0, 1.12);
   const pinchAngleScoreDeg = Number(clamp(pinchClosure * 68, 0, 78).toFixed(1));
 
   return {
@@ -515,17 +515,17 @@ export class ClinicalRotationCycleTracker {
 
       const stepDelta =
         this.lastSignedAngleDeg !== null ? Math.abs(signedAngleDeg - this.lastSignedAngleDeg) : 0;
-      if (stepDelta >= 1.5 && stepDelta <= 70) {
-        this.cumulativeArcDeg = Math.min(240, this.cumulativeArcDeg + stepDelta);
+      if (stepDelta >= 1.5 && stepDelta <= 185) {
+        this.cumulativeArcDeg = Math.min(240, this.cumulativeArcDeg + Math.min(stepDelta, 120));
       }
       this.lastSignedAngleDeg = signedAngleDeg;
 
       // Net angular rotation away from starting palm angle (static hand => netRotation = 0!)
       const netRotationDeg = Math.abs(signedAngleDeg - this.baselineAngleDeg);
-      const requiredSweep = Math.max(48, Math.min(82, targetRomDeg * 0.78));
+      const requiredSweep = Math.max(40, Math.min(62, targetRomDeg * 0.62));
 
       if (this.awaitingReturnAfterPeak) {
-        const returned = netRotationDeg >= 36;
+        const returned = netRotationDeg >= 30;
         if (returned) {
           this.awaitingReturnAfterPeak = false;
           this.baselineAngleDeg = signedAngleDeg;
@@ -547,8 +547,8 @@ export class ClinicalRotationCycleTracker {
         };
       }
 
-      // Must actually sweep through at least 48 deg (and cumulative motion >= 40 deg) so static hand NEVER scores!
-      const rotationVerified = postureReady && netRotationDeg >= requiredSweep && this.cumulativeArcDeg >= 38;
+      // Must actually sweep through at least 40 deg (and cumulative motion >= 30 deg) so static hand NEVER scores!
+      const rotationVerified = postureReady && netRotationDeg >= requiredSweep && this.cumulativeArcDeg >= 30;
       const effectiveRom = postureReady ? Number(clamp(netRotationDeg, 0, 95).toFixed(1)) : 0;
       const palmLabel =
         signedAngleDeg >= 28 ? 'หงายฝ่ามือ' : signedAngleDeg <= -28 ? 'คว่ำฝ่ามือ' : 'สันมือตรง';
@@ -582,25 +582,25 @@ export class ClinicalRotationCycleTracker {
         };
       }
 
-      // Must visit neutral/internal zone (<= 22 deg) first so starting already parked sideways never auto-counts
-      if (signedAngleDeg <= 24) {
+      // Must visit neutral/internal zone (<= 28 deg) first so starting already parked sideways never auto-counts
+      if (signedAngleDeg <= 28) {
         this.visitedNeutral = true;
         this.baselineAngleDeg = Math.min(this.baselineAngleDeg ?? signedAngleDeg, signedAngleDeg);
       }
 
       const stepDelta =
         this.lastSignedAngleDeg !== null ? Math.abs(signedAngleDeg - this.lastSignedAngleDeg) : 0;
-      if (stepDelta >= 1.2 && stepDelta <= 65) {
-        this.cumulativeArcDeg = Math.min(200, this.cumulativeArcDeg + stepDelta);
+      if (stepDelta >= 1.2 && stepDelta <= 120) {
+        this.cumulativeArcDeg = Math.min(200, this.cumulativeArcDeg + Math.min(stepDelta, 90));
       }
       this.lastSignedAngleDeg = signedAngleDeg;
 
       const neutralRef = this.baselineAngleDeg ?? 0;
-      const sweptOutwardDeg = Math.max(0, signedAngleDeg - Math.min(20, neutralRef));
-      const requiredExternalDeg = Math.max(40, targetRomDeg * 0.80);
+      const sweptOutwardDeg = Math.max(0, signedAngleDeg - Math.min(24, neutralRef));
+      const requiredExternalDeg = Math.max(34, targetRomDeg * 0.62);
 
       if (this.awaitingReturnAfterPeak) {
-        const returned = signedAngleDeg <= Math.min(24, targetRomDeg * 0.40);
+        const returned = signedAngleDeg <= Math.min(26, targetRomDeg * 0.42);
         if (returned) {
           this.awaitingReturnAfterPeak = false;
           this.visitedNeutral = true;
@@ -634,8 +634,8 @@ export class ClinicalRotationCycleTracker {
 
       const rotationVerified =
         signedAngleDeg >= requiredExternalDeg &&
-        sweptOutwardDeg >= Math.max(30, targetRomDeg * 0.55) &&
-        this.cumulativeArcDeg >= 25;
+        sweptOutwardDeg >= Math.max(24, targetRomDeg * 0.44) &&
+        this.cumulativeArcDeg >= 18;
       const effectiveRom = Number(clamp(Math.max(0, signedAngleDeg), 0, 90).toFixed(1));
 
       return {
@@ -656,9 +656,9 @@ export class ClinicalRotationCycleTracker {
     // -----------------------------------------------------------------------
     const elevDeg = Math.max(0, signedAngleDeg);
     const rollAxis = input.secondaryRollSignal ?? 0;
-    const minLiftDeg = Math.max(22, targetRomDeg * 0.65);
+    const minLiftDeg = Math.max(22, targetRomDeg * 0.56);
 
-    if (elevDeg <= 14) {
+    if (elevDeg <= 15) {
       this.shrugReturnedLow = true;
     }
     this.shrugMaxElevationDeg = Math.max(this.shrugMaxElevationDeg, elevDeg);
@@ -703,7 +703,7 @@ export class ClinicalRotationCycleTracker {
       postureReady &&
       this.shrugReturnedLow &&
       elevDeg >= minLiftDeg &&
-      (this.shrugCircleSweptDeg >= 25 || Math.abs(rollAxis) >= 0.024);
+      (this.shrugCircleSweptDeg >= 16 || Math.abs(rollAxis) >= 0.016);
 
     return {
       effectiveRotationRomDeg: Number(clamp(elevDeg, 0, 75).toFixed(1)),

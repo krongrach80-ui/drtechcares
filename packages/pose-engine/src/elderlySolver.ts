@@ -179,6 +179,36 @@ export interface ElderlyPoseSolveResult {
   rotationTelemetry?: ElderlyRotationTelemetry | null;
 }
 
+export const MIN_REHAB_COUNT_ROM_DEG = 90;
+
+/**
+ * Resolves the minimum ROM angle (in degrees) required to start the 3-second hold countdown:
+ * - Full-ROM upper-limb targets (`>= 90 deg`, e.g. 115–180 deg): begins counting at `90 deg`
+ *   so elderly patients and anatomically capped joints (elbow flexion ~135 deg, chest push ~95 deg)
+ *   count reliably while still aiming for their full clinical ROM.
+ * - Small-ROM targets (`< 90 deg`, e.g. neck tilt 35 deg, neck turn 50 deg, shrug 45 deg,
+ *   pinch 60 deg, shoulder rotation 65 deg, wrist/finger 70 deg, forearm turn 80 deg):
+ *   scales to `68%` of `targetRomDeg` (minimum `15 deg`), matching clinical `targetMinDeg`.
+ * - Real-rotation exercises (`isRotation = true`): aligns with `ClinicalRotationCycleTracker`
+ *   entry floors (`max(20, 55% of targetRomDeg)`).
+ */
+export function resolveRehabCountMinRomDeg(
+  targetRomDeg: number,
+  options?: { isKneeFlex?: boolean; isRotation?: boolean },
+): number {
+  const safeTarget = Math.max(15, Number.isFinite(targetRomDeg) ? targetRomDeg : 110);
+  if (options?.isKneeFlex) {
+    return Number((safeTarget + 12).toFixed(1));
+  }
+  if (options?.isRotation) {
+    return Number(Math.max(20, safeTarget * 0.55).toFixed(1));
+  }
+  if (safeTarget >= MIN_REHAB_COUNT_ROM_DEG) {
+    return MIN_REHAB_COUNT_ROM_DEG;
+  }
+  return Number(Math.max(15, safeTarget * 0.68).toFixed(1));
+}
+
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
@@ -406,14 +436,26 @@ function computePoseDistalFallbackRom(params: {
     return { deg: null, signedRollDeg: null };
   }
 
-  // wrist_finger fallback: true wrist dorsiflexion angle between elbow->wrist and wrist->index/pinky
+  // wrist_finger fallback: combines wrist dorsiflexion angle with open thumb/index-to-pinky span
+  // so elderly wrist-and-finger open exercises still work cleanly if HandLandmarker momentarily drops.
   const handTip = index && (index.visibility ?? 0) >= 0.2 ? index : pinky;
   if (!handTip || !handLifted) {
-    return { deg: handLifted ? 0 : 0 };
+    return { deg: 0 };
   }
   const interiorWrist = computeJointAngle3D(el, wr, handTip);
   const wristDevDeg = clamp(Math.abs(180 - interiorWrist), 0, 85);
-  return { deg: Number(wristDevDeg.toFixed(1)) };
+  const palmRef = Math.max(0.032, shoulderSpanX * 0.28);
+  let fingerSpreadDeg = 0;
+  if (pinky && (pinky.visibility ?? 0) >= 0.2) {
+    const tpSpan =
+      thumb && (thumb.visibility ?? 0) >= 0.2 ? dist2D(thumb, pinky) / palmRef : 0;
+    const ipSpan =
+      index && (index.visibility ?? 0) >= 0.2 ? dist2D(index, pinky) / palmRef : 0;
+    const openRatio = Math.max(tpSpan, ipSpan * 1.15);
+    fingerSpreadDeg = clamp((openRatio - 0.30) / (0.88 - 0.30), 0, 1) * 58;
+  }
+  const combinedDeg = Math.max(wristDevDeg, fingerSpreadDeg * 0.72 + wristDevDeg * 0.55);
+  return { deg: Number(clamp(combinedDeg, 0, 88).toFixed(1)) };
 }
 
 /**
@@ -447,6 +489,8 @@ export function solveElderlyClinicalJointBiomechanics(
 
   const shoulderSpanX = baseline.shoulderWidth;
   const targetRomGoal = input.targetRomDeg ?? 110;
+  const countMinRomDeg = resolveRehabCountMinRomDeg(targetRomGoal);
+  const rotCountMinRomDeg = resolveRehabCountMinRomDeg(targetRomGoal, { isRotation: true });
 
   const liveSpineDeg = computeSignedSpineAngleDeg(landmarks);
   const trunkTiltDeg = Math.abs(liveSpineDeg);
@@ -835,7 +879,7 @@ export function solveElderlyClinicalJointBiomechanics(
     if (!sPt || !oPt || !wPt || (wPt.visibility ?? 0) < UPPER_MIN_VIS) return null;
     const distToOpp = dist2D(wPt, oPt) / Math.max(0.10, shoulderSpanX);
     // Keep hanging/lap-rest arms below trigger threshold until wrist elevates out of resting hang
-    const armLiftedOutOfRest = wPt.y <= sPt.y + effTorsoSpan * 0.72;
+    const armLiftedOutOfRest = wPt.y <= sPt.y + effTorsoSpan * 0.85;
     const rawReach =
       distToOpp <= 0.85
         ? 1.0 + clamp((0.85 - distToOpp) / 0.85, 0, 0.08)
@@ -877,7 +921,10 @@ export function solveElderlyClinicalJointBiomechanics(
     }
     const distal = wPt ?? elPt;
     const forwardReachDepth = distal ? Math.max(0, (sPt.z ?? 0) - (distal.z ?? 0)) : 0;
-    const protractBonus = clamp(forwardReachDepth * 22, 0, 12);
+    const chestPushActive = res.angleDeg >= 65 && (res.elbowAngleDeg ?? 180) >= 125;
+    const protractBonus = chestPushActive
+      ? clamp(forwardReachDepth * 42 + 10, 0, 22)
+      : clamp(forwardReachDepth * 22, 0, 12);
     return {
       deg: Number(clamp(res.angleDeg + protractBonus, 0, 180).toFixed(1)),
       elbowDeg: res.elbowAngleDeg,
@@ -918,8 +965,8 @@ export function solveElderlyClinicalJointBiomechanics(
     const safeFore = Math.max(0.07, baseline.forearmLen);
 
     // Must NOT be a straight relaxed arm hanging vertically down!
-    const armNotHanging = dyDown <= safeFore * 0.58;
-    const elbowFlexOk = armNotHanging && driftRatio <= 0.48 && elAngle >= 45 && elAngle <= 145;
+    const armNotHanging = dyDown <= safeFore * 0.62;
+    const elbowFlexOk = armNotHanging && driftRatio <= 0.65 && elAngle >= 30 && elAngle <= 158;
     if (!armNotHanging) {
       return { deg: 0, signedDeg: 0, driftRatio, elbowFlexOk: false, elbowAngleDeg: elAngle };
     }
@@ -931,14 +978,18 @@ export function solveElderlyClinicalJointBiomechanics(
     let signedDeg = 0;
     if (validW && wE && wW) {
       const fDx = (wW.x - wE.x) * outwardSign;
-      const fDzForward = Math.max(0.03, -(wW.z ?? 0) + (wE.z ?? 0), Math.abs((wW.z ?? 0) - (wE.z ?? 0)));
+      const fDzForward = Math.max(
+        0.03,
+        (-(wW.z ?? 0) + (wE.z ?? 0)) * 0.85,
+        Math.abs((wW.z ?? 0) - (wE.z ?? 0)) * 0.85,
+      );
       signedDeg = (Math.atan2(fDx, fDzForward) * 180) / Math.PI;
     } else {
       const signedDx = (wPt.x - elPt.x) * outwardSign;
       const absDx = Math.abs(signedDx);
       const dy = wPt.y - elPt.y;
-      const dzSensor = Math.abs((wPt.z ?? 0) - (elPt.z ?? 0));
-      const dzSphere = Math.sqrt(Math.max(0, safeFore * safeFore - absDx * absDx - dy * dy));
+      const dzSensor = Math.abs((wPt.z ?? 0) - (elPt.z ?? 0)) * 0.85;
+      const dzSphere = Math.sqrt(Math.max(0, safeFore * safeFore - absDx * absDx - dy * dy)) * 0.88;
       const forwardDepth = Math.max(0.03, dzSensor, dzSphere);
       signedDeg = (Math.atan2(signedDx, forwardDepth) * 180) / Math.PI;
     }
@@ -975,7 +1026,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeSh.x, y: activeSh.y },
         targetNorm: { x: oppSh.x, y: oppSh.y },
         currentNorm: { x: activeWr.x, y: activeWr.y },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= countMinRomDeg,
         labelTh: 'แตะไหล่ตรงข้าม',
       };
     } else {
@@ -1012,7 +1063,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeSh.x, y: activeSh.y },
         targetNorm: crownNorm,
         currentNorm: { x: activeWr.x, y: activeWr.y },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= countMinRomDeg,
         labelTh: 'ยกมือแตะศีรษะ',
       };
     } else {
@@ -1041,7 +1092,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeSh.x, y: activeSh.y },
         targetNorm: { x: activeSh.x, y: activeSh.y - shoulderSpanX * 0.08 },
         currentNorm: wr ? { x: wr.x, y: wr.y } : undefined,
-        inTargetZone: rawPrimaryRomDeg >= targetRomGoal * 0.82,
+        inTargetZone: rawPrimaryRomDeg >= countMinRomDeg,
         labelTh: 'ยื่นแขนตรงระดับอก',
       };
     } else {
@@ -1072,10 +1123,12 @@ export function solveElderlyClinicalJointBiomechanics(
     elbowAngleDeg =
       lExt !== null && rExt !== null ? Number((0.5 * (lExt + rExt)).toFixed(1)) : (lExt ?? rExt ?? null);
 
-    const lLiftGate = lElev.angleDeg !== null ? clamp((lElev.angleDeg - 32) / 30, 0, 1) : 0;
-    const rLiftGate = rElev.angleDeg !== null ? clamp((rElev.angleDeg - 32) / 30, 0, 1) : 0;
-    const lPush = lExt !== null ? Number((lExt * lLiftGate).toFixed(1)) : null;
-    const rPush = rExt !== null ? Number((rExt * rLiftGate).toFixed(1)) : null;
+    const lLiftGate = lElev.angleDeg !== null ? clamp((lElev.angleDeg - 22) / 26, 0, 1) : 0;
+    const rLiftGate = rElev.angleDeg !== null ? clamp((rElev.angleDeg - 22) / 26, 0, 1) : 0;
+    const lExtGate = lExt !== null ? clamp((lExt - 65) / 45, 0, 1) : 0;
+    const rExtGate = rExt !== null ? clamp((rExt - 65) / 45, 0, 1) : 0;
+    const lPush = lExt !== null ? Number((lExt * lLiftGate * lExtGate).toFixed(1)) : null;
+    const rPush = rExt !== null ? Number((rExt * rLiftGate * rExtGate).toFixed(1)) : null;
     leftArmRom = lPush;
     rightArmRom = rPush;
 
@@ -1102,7 +1155,7 @@ export function solveElderlyClinicalJointBiomechanics(
       overlayHint = {
         pivotNorm: { x: midX, y: midY },
         targetNorm: { x: midX, y: midY - shoulderSpanX * 0.05 },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.85,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= countMinRomDeg,
         labelTh: 'ประสานมือดันเหยียดศอกไปด้านหน้า',
       };
     }
@@ -1130,7 +1183,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: activeEl.x, y: activeEl.y },
         targetNorm: { x: activeSh.x, y: activeSh.y + shoulderSpanX * 0.12 },
         currentNorm: activeWr ? { x: activeWr.x, y: activeWr.y } : undefined,
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= countMinRomDeg,
         labelTh: exerciseSide === 'BOTH' ? 'พับศอกทั้ง 2 ข้าง' : 'พับศอกเข้าหาไหล่',
       };
     }
@@ -1158,7 +1211,7 @@ export function solveElderlyClinicalJointBiomechanics(
         lowVisibilityAlertTh = 'กรุณาให้เห็นข้อศอกและข้อมือทั้ง 2 ข้างชัดเจนในกรอบกล้อง';
       }
     } else if (pRot.deg !== null && activeSh && activeEl && activeWr) {
-      if (pRot.driftRatio > 0.48) {
+      if (pRot.driftRatio > 0.65) {
         postureCompensated = true;
         postureBannerTh = 'กรุณาหนีบข้อศอกให้ชิดข้างลำตัวไว้ครับ';
       }
@@ -1177,7 +1230,7 @@ export function solveElderlyClinicalJointBiomechanics(
           y: activeEl.y,
         },
         currentNorm: { x: activeWr.x, y: activeWr.y },
-        inTargetZone: pRot.elbowFlexOk && rawPrimaryRomDeg >= targetRomGoal * 0.82,
+        inTargetZone: pRot.elbowFlexOk && rawPrimaryRomDeg >= rotCountMinRomDeg,
         labelTh: `หมุนปลายแขนออกด้านข้าง (${rawPrimaryRomDeg.toFixed(0)}°)`,
       };
     } else {
@@ -1189,8 +1242,10 @@ export function solveElderlyClinicalJointBiomechanics(
       const midMcp = activeHand21[HAND21_INDEX.MIDDLE_MCP];
       const palmLen = Math.max(0.02, dist2D(w, midMcp));
       // True combined wrist dorsiflexion angle + 5-finger joint extension score (MCP/PIP/DIP)
-      const fingerOpenDeg = (activeHandBio.meanFingerExtensionPct / 100) * 58;
-      const wristExtContrib = activeHandBio.wristExtensionDeg * 0.42;
+      // Gate wrist extension contribution by finger openness so closing into a fist cleanly resets ROM below lower threshold.
+      const fingerOpenDeg = (activeHandBio.meanFingerExtensionPct / 100) * 64;
+      const fingerOpenGate = clamp((activeHandBio.meanFingerExtensionPct - 18) / 38, 0, 1);
+      const wristExtContrib = activeHandBio.wristExtensionDeg * 0.45 * fingerOpenGate;
       rawPrimaryRomDeg = Number(clamp(fingerOpenDeg + wristExtContrib, 0, 90).toFixed(1));
       romDeg = rawPrimaryRomDeg;
       overlayHint = {
@@ -1200,7 +1255,7 @@ export function solveElderlyClinicalJointBiomechanics(
           x: activeHand21[HAND21_INDEX.INDEX_TIP].x,
           y: activeHand21[HAND21_INDEX.INDEX_TIP].y,
         },
-        inTargetZone: activeHandBio.extendedFingerCount >= 4 && rawPrimaryRomDeg >= targetRomGoal * 0.82,
+        inTargetZone: activeHandBio.extendedFingerCount >= 3 && rawPrimaryRomDeg >= countMinRomDeg,
         labelTh: `กางนิ้ว ${activeHandBio.extendedFingerCount}/5 นิ้ว • ข้อมือ ${activeHandBio.wristExtensionDeg.toFixed(0)}°`,
       };
     } else {
@@ -1235,7 +1290,7 @@ export function solveElderlyClinicalJointBiomechanics(
           x: activeHand21[HAND21_INDEX.THUMB_MCP].x,
           y: activeHand21[HAND21_INDEX.THUMB_MCP].y,
         },
-        inTargetZone: rawPrimaryRomDeg >= targetRomGoal * 0.80,
+        inTargetZone: rawPrimaryRomDeg >= rotCountMinRomDeg,
         labelTh: `พลิกข้อมือ: ${activeHandBio.palmOrientationTh} (${signedRollDeg >= 0 ? '+' : ''}${signedRollDeg.toFixed(0)}°)`,
       };
     } else {
@@ -1277,7 +1332,7 @@ export function solveElderlyClinicalJointBiomechanics(
         pivotNorm: { x: targetTip.x, y: targetTip.y },
         targetNorm: { x: (thumbTip.x + targetTip.x) / 2, y: (thumbTip.y + targetTip.y) / 2 },
         currentNorm: { x: thumbTip.x, y: thumbTip.y },
-        inTargetZone: activeHandBio.activePinchFinger !== null && rawPrimaryRomDeg >= targetRomGoal * 0.82,
+        inTargetZone: activeHandBio.activePinchFinger !== null && rawPrimaryRomDeg >= countMinRomDeg,
         labelTh: activeHandBio.activePinchFingerTh
           ? `จีบนิ้วโป้งแตะ${activeHandBio.activePinchFingerTh}`
           : 'จีบนิ้วโป้งแตะปลายนิ้ว',
@@ -1366,7 +1421,7 @@ export function solveElderlyClinicalJointBiomechanics(
         overlayHint = {
           pivotNorm: { x: (lSh.x + rSh.x) / 2, y: (lSh.y + rSh.y) / 2 },
           targetNorm: { x: nose.x + (primarySide === 'left' ? 0.06 : -0.06), y: nose.y + 0.03 },
-          inTargetZone: rawPrimaryRomDeg >= targetRomGoal * 0.82,
+          inTargetZone: rawPrimaryRomDeg >= countMinRomDeg,
           labelTh: `เอียงคอ (${rawPrimaryRomDeg.toFixed(0)}°)`,
         };
       }
@@ -1374,7 +1429,7 @@ export function solveElderlyClinicalJointBiomechanics(
   } else if (jointMode === 'neck_turn') {
     if (nose && (nose.visibility ?? 0) >= UPPER_MIN_VIS) {
       let signedOffsetX = 0;
-      if (lEar && rEar && (lEar.visibility ?? 0) >= UPPER_MIN_VIS && (rEar.visibility ?? 0) >= UPPER_MIN_VIS) {
+      if (lEar && rEar && (lEar.visibility ?? 0) >= 0.35 && (rEar.visibility ?? 0) >= 0.35) {
         const midEarX = (lEar.x + rEar.x) / 2;
         const earSpan = Math.max(0.04, dist2D(lEar, rEar));
         signedOffsetX = nose.x - midEarX;
@@ -1389,8 +1444,20 @@ export function solveElderlyClinicalJointBiomechanics(
         const midEyeX = (lEye.x + rEye.x) / 2;
         const eyeSpan = Math.max(0.03, dist2D(lEye, rEye));
         signedOffsetX = nose.x - midEyeX;
-        const sinRatio = clamp(Math.abs(signedOffsetX) / (eyeSpan * 0.82), 0, 1);
-        rawPrimaryRomDeg = Number(clamp((Math.asin(sinRatio) * 180) / Math.PI, 0, 80).toFixed(1));
+        // Anatomical nose protrusion in front of eye midpoint is ~0.48 * inter-eye span
+        const sinEyeRatio = clamp(Math.abs(signedOffsetX) / (eyeSpan * 0.48), 0, 1);
+        const yawFromEyes = (Math.asin(sinEyeRatio) * 180) / Math.PI;
+        let fusedYaw = yawFromEyes;
+        if (lSh && rSh && (lSh.visibility ?? 0) >= UPPER_MIN_VIS && (rSh.visibility ?? 0) >= UPPER_MIN_VIS) {
+          const midShX = (lSh.x + rSh.x) / 2;
+          const shOffset = nose.x - midShX;
+          if (Math.sign(shOffset) === Math.sign(signedOffsetX) || Math.abs(signedOffsetX) < 0.004) {
+            const sinShRatio = clamp(Math.abs(shOffset) / (shoulderSpanX * 0.38), 0, 1);
+            const yawFromSh = (Math.asin(sinShRatio) * 180) / Math.PI;
+            fusedYaw = 0.65 * yawFromEyes + 0.35 * yawFromSh;
+          }
+        }
+        rawPrimaryRomDeg = Number(clamp(fusedYaw, 0, 80).toFixed(1));
       } else if (lSh && rSh) {
         const midShX = (lSh.x + rSh.x) / 2;
         signedOffsetX = nose.x - midShX;
@@ -1433,7 +1500,7 @@ export function solveElderlyClinicalJointBiomechanics(
         overlayHint = {
           pivotNorm: { x: (lSh.x + rSh.x) / 2, y: nose.y },
           targetNorm: { x: clamp(nose.x + targetDx, 0.1, 0.9), y: nose.y },
-          inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+          inTargetZone: (rawPrimaryRomDeg ?? 0) >= countMinRomDeg,
           labelTh: `หันศีรษะ (${(rawPrimaryRomDeg ?? 0).toFixed(0)}°)`,
         };
       }
@@ -1458,12 +1525,13 @@ export function solveElderlyClinicalJointBiomechanics(
                 (earGaps.reduce((a, b) => a + b, 0) / earGaps.length) / Math.max(0.08, shoulderSpanX),
             )
           : 0;
-      // Exact clavicle elevation angle (arctan of vertical shoulder lift over half-clavicle span)
-      const exactShrugDeg = (Math.atan(Math.max(liftVsBaseline, earLift) * 2.1) * 180) / Math.PI;
+      // Real-world clavicle elevation angle (normal human shrug lifts shoulders 10-18% of shoulder width -> 24-39 deg)
+      const exactShrugDeg = (Math.atan(Math.max(liftVsBaseline, earLift) * 4.4) * 180) / Math.PI;
       const rollDepthZ = curMidShZ - (baseline.restingMidShoulderZ ?? 0);
       const rollWidthSwing =
         (shoulderSpanX - baseline.shoulderWidth) / Math.max(0.08, baseline.shoulderWidth);
-      const rollCombinedSignal = rollDepthZ + rollWidthSwing * 0.85;
+      const rollAsymSwing = Math.abs(lSh.y - rSh.y) / Math.max(0.08, baseline.shoulderWidth);
+      const rollCombinedSignal = rollDepthZ + rollWidthSwing * 1.15 + rollAsymSwing * 0.25;
       rawPrimaryRomDeg = Number(clamp(exactShrugDeg, 0, 65).toFixed(1));
       romDeg = rawPrimaryRomDeg;
       rotationTelemetry = {
@@ -1475,7 +1543,7 @@ export function solveElderlyClinicalJointBiomechanics(
       overlayHint = {
         pivotNorm: { x: (lSh.x + rSh.x) / 2, y: curMidShY },
         targetNorm: { x: (lSh.x + rSh.x) / 2, y: Math.max(0.05, curMidShY - shoulderSpanX * 0.18) },
-        inTargetZone: rawPrimaryRomDeg >= targetRomGoal * 0.80,
+        inTargetZone: rawPrimaryRomDeg >= rotCountMinRomDeg,
         labelTh: `ยักและหมุนหัวไหล่ (${rawPrimaryRomDeg.toFixed(0)}°)`,
       };
     }
@@ -1507,7 +1575,7 @@ export function solveElderlyClinicalJointBiomechanics(
       overlayHint = {
         pivotNorm: { x: midX, y: midY },
         targetNorm: { x: midX, y: Math.max(0.06, midY - baseline.upperArmLen * 1.15) },
-        inTargetZone: (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.85,
+        inTargetZone: (rawPrimaryRomDeg ?? 0) >= countMinRomDeg,
         labelTh: 'ประสานมือยกแขนเหนือศีรษะ',
       };
     }
@@ -1585,17 +1653,17 @@ export function solveElderlyClinicalJointBiomechanics(
           const absLatRatio = sideLatRatio ?? Math.abs(outwardLatRatio);
           const notPureOverhead = !distal || distal.y >= sPt.y - shoulderSpanX * 0.45;
           // Above ~125 deg overhead abduction, hands naturally converge inward near the head;
-          // never false-flag high overhead abduction as wrong forward flexion.
+          // also tolerate natural 25-30 deg scapular-plane abduction without false red-line lockouts.
           const image2dForwardForAbduction =
-            (outwardLatRatio < 0.32 || absLatRatio < 0.32) &&
+            (outwardLatRatio < 0.26 || absLatRatio < 0.26) &&
             sideEffElevDeg <= 125 &&
             notPureOverhead;
           const worldForwardForAbduction =
             hasValidWEl &&
             sideEffElevDeg <= 130 &&
-            wForward >= 0.22 &&
-            wForward > Math.max(0.06, wOutLat) * 1.35 &&
-            wForward > Math.max(0, wUp) * 0.60;
+            wForward >= 0.28 &&
+            wForward > Math.max(0.06, wOutLat) * 1.65 &&
+            wForward > Math.max(0, wUp) * 0.65;
           if (image2dForwardForAbduction || worldForwardForAbduction) {
             return {
               wrong: true,
@@ -1611,21 +1679,20 @@ export function solveElderlyClinicalJointBiomechanics(
           const forwardProxy = Math.max(dyAbs, dzAbs * 0.65);
 
           // Above ~132 deg overhead, flexion and abduction converge near vertical overhead;
-          // allow natural shoulder-width forward raises without false red-line lockouts.
+          // allow natural 20-30 deg scapular-plane forward raises without false red-line lockouts.
           const image2dSidewaysForFlexion =
             sideRomDeg <= 132 &&
-            ((wrOutLat >= 0.68 && elOutLat >= 0.42) ||
-              (elOutLat >= 0.50 && wrOutLat >= 0.60) ||
-              elOutLat >= 0.60) &&
-            dxMetric > forwardProxy * 0.78;
+            ((wrOutLat >= 0.78 && elOutLat >= 0.52) ||
+              elOutLat >= 0.68) &&
+            dxMetric > forwardProxy * 0.85;
           const worldSidewaysForFlexion =
             hasValidWEl &&
             sideRomDeg <= 135 &&
-            ((wOutLat >= 0.28 &&
-              wOutLat > Math.max(0.06, Math.abs(wForward)) * 1.05 &&
-              wOutLat > Math.max(0, wUp) * 0.60) ||
-              (wElOutLat >= 0.20 &&
-                wElOutLat > Math.max(0.05, Math.abs(wElForward)) * 1.05 &&
+            ((wOutLat >= 0.32 &&
+              wOutLat > Math.max(0.06, Math.abs(wForward)) * 1.45 &&
+              wOutLat > Math.max(0, wUp) * 0.65) ||
+              (wElOutLat >= 0.21 &&
+                wElOutLat > Math.max(0.05, Math.abs(wElForward)) * 1.55 &&
                 wElOutLat > Math.max(0, wElUp) * 0.65));
           if (image2dSidewaysForFlexion || worldSidewaysForFlexion) {
             return {
@@ -1707,7 +1774,7 @@ export function solveElderlyClinicalJointBiomechanics(
           y: clamp(activeSh.y + targetOffsetY, 0.04, 0.94),
         },
         currentNorm: activeWr ? { x: activeWr.x, y: activeWr.y } : undefined,
-        inTargetZone: !wrongPlaneRaised && (rawPrimaryRomDeg ?? 0) >= targetRomGoal * 0.82,
+        inTargetZone: !wrongPlaneRaised && (rawPrimaryRomDeg ?? 0) >= countMinRomDeg,
         labelTh:
           exerciseSide === 'BOTH'
             ? expectedPlane === 'abduction'
@@ -2101,9 +2168,16 @@ export function stepElderlyHoldAndRepStateMachine(
   }
 
   const isKneeFlex = Boolean(input.isKneeExercise && safeTargetRom < 140);
-  const loweredRomThreshold = Math.min(Math.max(42, safeTargetRom * 0.52), safeTargetRom * 0.68);
   const rotationGate = input.rotationGate;
   const requiresRealRotation = Boolean(rotationGate?.required);
+  const holdEntryRomDeg = resolveRehabCountMinRomDeg(safeTargetRom, {
+    isKneeFlex,
+    isRotation: requiresRealRotation,
+  });
+  const loweredRomThreshold =
+    safeTargetRom >= MIN_REHAB_COUNT_ROM_DEG
+      ? Math.min(Math.max(42, safeTargetRom * 0.52), Math.max(35, holdEntryRomDeg - 25))
+      : Math.max(10, Number((holdEntryRomDeg * 0.55).toFixed(1)));
   const exCodeUpper = String(input.exerciseCode ?? '').toUpperCase();
   const isFineMotorTimed =
     !requiresRealRotation &&
@@ -2207,12 +2281,12 @@ export function stepElderlyHoldAndRepStateMachine(
     };
   }
 
-  // 4. PHASE_1_HOLDING -> Exact Anatomical Angle Gate (>= 82% of target ROM) + Real Rotation Verification
+  // 4. PHASE_1_HOLDING -> Practical Clinical Count Gate (>= 90 deg for >=90 deg targets, 68% for small-ROM, calibrated floor for rotations)
   const romReachedExactTarget =
     Boolean(input.handsOutOfFrameRaised) ||
     (rom !== null &&
       Number.isFinite(rom) &&
-      (isKneeFlex ? rom <= safeTargetRom + 12 : rom >= safeTargetRom * 0.82));
+      (isKneeFlex ? rom <= holdEntryRomDeg : rom >= holdEntryRomDeg));
   const inTargetHoldZone = requiresRealRotation
     ? Boolean(rotationGate?.rotationVerified) && romReachedExactTarget
     : romReachedExactTarget;

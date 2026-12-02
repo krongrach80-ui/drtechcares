@@ -40,6 +40,7 @@ import {
   isRustPoseWasmReady,
   parseExerciseCodeAndSide,
   resolveActiveExerciseSide,
+  resolveRehabCountMinRomDeg,
   solveElderlyClinicalJointBiomechanics,
   stabilizeArmIdentity,
   stepElderlyHoldAndRepStateMachine,
@@ -940,19 +941,66 @@ export function resolveUnifiedKioskCoachingBanner(params: {
     };
   }
 
+  const bannerJointMode = classifyExerciseJointMode(params.exercise);
+  const bannerIsRotation =
+    bannerJointMode === 'forearm_turn' ||
+    bannerJointMode === 'shoulder_rotation' ||
+    bannerJointMode === 'shoulder_shrug';
+  const bannerMinCountDeg = Math.round(
+    resolveRehabCountMinRomDeg(params.targetRomDeg, {
+      isKneeFlex:
+        Boolean(params.exercise.target_joint?.includes('knee')) && params.targetRomDeg < 140,
+      isRotation: bannerIsRotation,
+    }),
+  );
+
   const movePrompt =
-    activeSide === 'BOTH'
-      ? 'ยกแขนทั้ง 2 ข้างขึ้นพร้อมกันถึงมุมเป้าหมาย'
-      : activeSide === 'LEFT'
-        ? 'ยกแขนข้างซ้ายขึ้นถึงมุมเป้าหมาย'
+    bannerJointMode === 'neck'
+      ? activeSide === 'LEFT'
+        ? `ค่อยๆ เอียงคอไปด้านซ้ายให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
         : activeSide === 'RIGHT'
-          ? 'ยกแขนข้างขวาขึ้นถึงมุมเป้าหมาย'
-          : 'เคลื่อนไหวตามท่าทางเป้าหมายอย่างต่อเนื่อง';
+          ? `ค่อยๆ เอียงคอไปด้านขวาให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+          : `ค่อยๆ เอียงศีรษะไปด้านข้างให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+      : bannerJointMode === 'neck_turn'
+        ? activeSide === 'LEFT'
+          ? `ค่อยๆ หันศีรษะมองด้านซ้ายให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+          : activeSide === 'RIGHT'
+            ? `ค่อยๆ หันศีรษะมองด้านขวาให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+            : `ค่อยๆ หันศีรษะมองด้านข้างให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+        : bannerJointMode === 'shoulder_shrug'
+          ? `ยักและหมุนหัวไหล่ขึ้นเป็นวงกลมให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+          : bannerJointMode === 'elbow'
+            ? activeSide === 'BOTH'
+              ? `พับข้อศอกทั้ง 2 ข้างเข้าหาไหล่ให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+              : `พับข้อศอก${activeSide === 'LEFT' ? 'ซ้าย' : 'ขวา'}เข้าหาไหล่ให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+            : bannerJointMode === 'forearm_turn'
+              ? `พลิกหงาย-คว่ำฝ่ามือ${activeSide === 'LEFT' ? 'ซ้าย' : activeSide === 'RIGHT' ? 'ขวา' : ''}ให้ครบจังหวะ (${bannerMinCountDeg}° ขึ้นไป)`
+              : bannerJointMode === 'wrist_finger'
+                ? `กระดกข้อมือพร้อมกางนิ้วทั้ง 5 นิ้วให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+                : bannerJointMode === 'thumb_pinch'
+                  ? `จีบปลายนิ้วโป้งแตะปลายนิ้วให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+                  : bannerJointMode === 'shoulder_rotation'
+                    ? `แนบศอกชิดลำตัวแล้วหมุนปลายแขนออกด้านข้างให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+                    : bannerJointMode === 'cross_body'
+                      ? `เอื้อมมือข้ามหน้าอกแตะไหล่ฝั่งตรงข้ามให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+                      : bannerJointMode === 'scap_protract'
+                        ? `เหยียดแขนระดับอกแล้วดันไปด้านหน้าให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+                        : bannerJointMode === 'clasped_push'
+                          ? `ประสานมือระดับอกแล้วดันเหยียดศอกตรงไปด้านหน้า (${bannerMinCountDeg}° ขึ้นไป)`
+                          : bannerJointMode === 'hand_to_head'
+                            ? `ยกมือขึ้นแตะศีรษะช้าๆ ให้ถึง ${bannerMinCountDeg}° ขึ้นไป`
+                            : activeSide === 'BOTH'
+                              ? `ยกแขนทั้ง 2 ข้างขึ้นพร้อมกันถึง ${bannerMinCountDeg}° ขึ้นไป`
+                              : activeSide === 'LEFT'
+                                ? `ยกแขนข้างซ้ายขึ้นถึง ${bannerMinCountDeg}° ขึ้นไป`
+                                : activeSide === 'RIGHT'
+                                  ? `ยกแขนข้างขวาขึ้นถึง ${bannerMinCountDeg}° ขึ้นไป`
+                                  : `เคลื่อนไหวตามท่าทางเป้าหมาย (${bannerMinCountDeg}° ขึ้นไป)`;
 
   return {
     tone: 'emerald',
     titleTh: movePrompt,
-    subtitleTh: `มุมปัจจุบัน ${Math.round(params.currentRomDeg)}° / เป้าหมาย ${Math.round(params.targetRomDeg)}° • ค้าง ${params.holdTargetSec.toFixed(1)} วินาที แล้วลดแขนลงเพื่อนับ +1 ครั้ง`,
+    subtitleTh: `มุมปัจจุบัน ${Math.round(params.currentRomDeg)}° • เริ่มนับที่ ${bannerMinCountDeg}° ขึ้นไป (เป้าสูงสุด ${Math.round(params.targetRomDeg)}°) • ค้าง ${params.holdTargetSec.toFixed(1)} วินาที`,
     badgeTh: `${Math.round(params.currentRomDeg)}° / ${Math.round(params.targetRomDeg)}°`,
   };
 }
@@ -2168,9 +2216,16 @@ export function drawLivePoseOverlayOnCanvas(
         y: rawCanvasY(opts.overlayHint.currentNorm.y),
       }
       : null;
+    const drawCountMinDeg = resolveRehabCountMinRomDeg(opts.targetRomDeg, {
+      isKneeFlex: Boolean(opts.targetJoint?.includes('knee')) && opts.targetRomDeg < 140,
+      isRotation:
+        drawJointMode === 'forearm_turn' ||
+        drawJointMode === 'shoulder_rotation' ||
+        drawJointMode === 'shoulder_shrug',
+    });
     const inTargetZone =
       opts.romDeg !== null &&
-      opts.romDeg >= opts.targetRomDeg * 0.82 &&
+      opts.romDeg >= drawCountMinDeg &&
       !opts.postureBannerTh &&
       !opts.wrongPlaneRaised;
     const zoneColor = opts.postureBannerTh ? '#F59E0B' : inTargetZone ? '#10B981' : '#38BDF8';
@@ -4221,7 +4276,7 @@ export function SmartRehabKioskUI({
                           }
                         } else if (
                           latestHandLandmarksBySide[sideKey] &&
-                          now - lastHandSeenAtBySide[sideKey] <= 125
+                          now - lastHandSeenAtBySide[sideKey] <= 260
                         ) {
                           // Only carry over briefly if the cached hand is STILL anchored right on the current body wrist
                           const curWr =
@@ -4373,13 +4428,13 @@ export function SmartRehabKioskUI({
                 const planeLockRes = stepRepPlaneTrajectoryLock(repPlaneLock, {
                   expectedPlane: curExpectedPlane,
                   rawRomDeg: measured.rawPrimaryRomDeg ?? measured.romDeg,
-                  frameWrongPlane: Boolean(measured.wrongPlaneRaised) && wrongPlaneStreak >= 3,
+                  frameWrongPlane: Boolean(measured.wrongPlaneRaised) && wrongPlaneStreak >= 5,
                   armWristLowered: frameArmWristLowered,
                   isWaitingLowerPhase: inPostRepLowerGrace,
                 });
                 repPlaneLock = planeLockRes.nextState;
                 latestWrongPlaneRaised =
-                  !inPostRepLowerGrace && (wrongPlaneStreak >= 5 || planeLockRes.tainted);
+                  !inPostRepLowerGrace && (wrongPlaneStreak >= 7 || planeLockRes.tainted);
                 latestWrongPlaneBannerTh = planeLockRes.tainted
                   ? planeLockRes.bannerTh
                   : measured.wrongPlaneBannerTh;
@@ -4412,12 +4467,12 @@ export function SmartRehabKioskUI({
                 if (latestRawPrimaryRomDeg !== null) prevVelocityRom = latestRawPrimaryRomDeg;
                 prevSafetySampleAt = now;
 
-                if (measured.trunkTiltDeg > 32) {
+                if (measured.trunkTiltDeg > 42) {
                   if (swayStartedAtMs === 0) swayStartedAtMs = now;
                 } else {
                   swayStartedAtMs = 0;
                 }
-                if (headDropVel > 0.78 || shDropVel > 0.78) {
+                if (headDropVel > 1.25 && shDropVel > 1.05) {
                   if (dropStartedAtMs === 0) {
                     dropStartedAtMs = now;
                     dropStartHeadY = measured.headY ?? null;
@@ -4428,7 +4483,7 @@ export function SmartRehabKioskUI({
                   dropStartHeadY = null;
                   dropStartShY = null;
                 }
-                const sustainedSwayEmergency = swayStartedAtMs > 0 && now - swayStartedAtMs >= 900;
+                const sustainedSwayEmergency = swayStartedAtMs > 0 && now - swayStartedAtMs >= 1800;
                 const actualDropDisp = Math.max(
                   dropStartHeadY !== null && measured.headY !== null && measured.headY !== undefined
                     ? measured.headY - dropStartHeadY
@@ -4438,7 +4493,10 @@ export function SmartRehabKioskUI({
                     : 0,
                 );
                 const sustainedDropEmergency =
-                  dropStartedAtMs > 0 && now - dropStartedAtMs >= 450 && actualDropDisp >= 0.14;
+                  dropStartedAtMs > 0 &&
+                  now - dropStartedAtMs >= 600 &&
+                  actualDropDisp >= 0.24 &&
+                  (measured.headY ?? 0) > 0.55;
                 if (!isPoseTestModeRef.current && (sustainedSwayEmergency || sustainedDropEmergency)) {
                   swayStartedAtMs = 0;
                   dropStartedAtMs = 0;
@@ -4796,9 +4854,10 @@ export function SmartRehabKioskUI({
               const el = activeLms[side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW];
               const wr = activeLms[side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
               if (!sh || (sh.visibility ?? 0) < 0.3) return false;
+              const clippedMinCountDeg = resolveRehabCountMinRomDeg(effectiveTargetRomRef.current);
               const armElevated =
                 Boolean(el && (el.visibility ?? 0) >= 0.3 && el.y <= sh.y + 0.02) &&
-                ((targetRomDeg ?? 0) >= effectiveTargetRomRef.current * 0.65 ||
+                ((targetRomDeg ?? 0) >= clippedMinCountDeg * 0.85 ||
                   Boolean(el && el.y < sh.y - 0.04));
               const wristClippedTopOrSide =
                 !wr ||
@@ -5430,6 +5489,18 @@ export function SmartRehabKioskUI({
     }
   }, [isEmergency, selectedExercise.name_th, ownerDisplayName]);
 
+  const activeJointModeUi = classifyExerciseJointMode(selectedExercise);
+  const isSelectedRotationEx =
+    activeJointModeUi === 'forearm_turn' ||
+    activeJointModeUi === 'shoulder_rotation' ||
+    activeJointModeUi === 'shoulder_shrug';
+  const minCountRomDeg = Math.round(
+    resolveRehabCountMinRomDeg(effectiveTargetRomDeg, {
+      isKneeFlex: selectedExercise.target_joint.includes('knee') && effectiveTargetRomDeg < 140,
+      isRotation: isSelectedRotationEx,
+    }),
+  );
+
   const ownerMascotPose: 'explaining' | 'encouraging' | 'speaking' | 'celebrating' =
     effectiveOwnerIdentityStatus === 'UNAUTHORIZED_PERSON'
       ? 'explaining'
@@ -5997,6 +6068,18 @@ export function SmartRehabKioskUI({
               className="bg-white/96 border-[3px] border-blue-600 text-blue-950 font-black text-3xl sm:text-4xl md:text-5xl px-5 py-2 rounded-2xl shadow-lg tabular-mono leading-none"
             >
               {Math.round(activeRom)}° / {effectiveTargetRomDeg}°
+            </div>
+            <div
+              data-testid="kiosk-min-count-rom-badge"
+              className={`rounded-full border px-3 py-0.5 text-xs sm:text-sm font-extrabold shadow-sm tabular-mono ${
+                activeRom >= minCountRomDeg
+                  ? 'border-emerald-300 bg-emerald-600/95 text-white'
+                  : 'border-blue-200 bg-white/95 text-blue-800'
+              }`}
+            >
+              {activeRom >= minCountRomDeg
+                ? `ถึงเกณฑ์แล้ว (${minCountRomDeg}° ขึ้นไป)`
+                : `เริ่มนับ ${minCountRomDeg}° ขึ้นไป`}
             </div>
           </div>
 
