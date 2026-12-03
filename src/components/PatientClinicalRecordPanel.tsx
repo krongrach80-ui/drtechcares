@@ -12,6 +12,7 @@ import { CLINICAL_EXERCISES, parseExerciseCodeAndSide } from '@drtechcares/pose-
 import {
   Activity,
   ArrowDownRight,
+  ArrowLeft,
   ArrowUpRight,
   Award,
   BarChart3,
@@ -26,6 +27,7 @@ import {
   ChevronRight,
   ChevronUp,
   ClipboardList,
+  Clock,
   Copy,
   Download,
   FileText,
@@ -121,6 +123,7 @@ export interface PatientClinicalRecordPanelProps {
   patientRehabSchedulesOverride?: RehabScheduleItem[];
   patientSessionHistoryOverride?: RehabSessionHistoryEntry[];
   initialRecordsOverride?: PatientClinicalAssessmentRecord[];
+  initialSelectedStreamDayKey?: string | null;
 }
 
 type DateRangeFilter = 'ALL' | '7D' | '30D' | '90D';
@@ -708,6 +711,196 @@ export function buildGradebookExerciseItems(params: {
     });
 }
 
+export interface DailyDetailSessionBar {
+  id: string;
+  orderIndex: number;
+  kind: 'physio' | 'minigame';
+  clockTimeTh: string;
+  titleTh: string;
+  sideLabelTh: string | null;
+  pct: number;
+  primaryBadgeTh: string;
+  secondaryBadgeTh: string;
+  facilityName: string;
+  item: UnifiedActivityTimelineItem;
+}
+
+export interface DailyDetailReport {
+  dayKey: string;
+  dateHeadingTh: string;
+  shortDateBadgeTh: string;
+  dayOfMonthNum: string;
+  monthShortTh: string;
+  isToday: boolean;
+  timeRangeTh: string;
+  facilities: string[];
+  totalItems: number;
+  physioCount: number;
+  minigameCount: number;
+  avgPhysioAchievementPct: number | null;
+  maxRomDeg: number | null;
+  minRomDeg: number | null;
+  avgScore0To6: number | null;
+  bestScore0To6: number | null;
+  avgMinigameAccuracyPct: number | null;
+  bestMinigameLabel: string | null;
+  minigameTotalCorrect: number;
+  minigameTotalQuestions: number;
+  overallDayPct: number | null;
+  exercises: GradebookExerciseStatItem[];
+  chronologicalSessions: DailyDetailSessionBar[];
+}
+
+export function buildDailyDetailReport(group: StreamDailyGroup): DailyDetailReport {
+  const dayPhysioRecords: PatientClinicalAssessmentRecord[] = [];
+  const physioPctValues: number[] = [];
+  const romValues: number[] = [];
+  const scoreValues: number[] = [];
+  const minigameAccValues: number[] = [];
+  let minigameTotalCorrect = 0;
+  let minigameTotalQuestions = 0;
+  const facilitySet = new Set<string>();
+
+  for (const item of group.items) {
+    if (item.facilityName && item.facilityName.trim()) {
+      facilitySet.add(item.facilityName.trim());
+    }
+    if (item.kind === 'minigame') {
+      const mg = item.minigameSession;
+      if (mg) {
+        if (Number.isFinite(mg.accuracyPct)) {
+          minigameAccValues.push(Math.max(0, Math.min(100, mg.accuracyPct)));
+        }
+        minigameTotalCorrect += Math.max(0, Math.round(mg.correct || 0));
+        minigameTotalQuestions += Math.max(0, Math.round(mg.total || 0));
+      }
+    } else if (item.physioRecord) {
+      const pr = item.physioRecord;
+      dayPhysioRecords.push(pr);
+      if (Number.isFinite(pr.measured_rom_deg)) {
+        romValues.push(pr.measured_rom_deg);
+        const target = pr.target_rom_deg > 0 ? pr.target_rom_deg : 90;
+        physioPctValues.push(Math.min(100, computeTargetAchievementPct(pr.measured_rom_deg, target)));
+      }
+      if (Number.isFinite(pr.initial_score_0_to_6)) {
+        scoreValues.push(pr.initial_score_0_to_6);
+      }
+    }
+  }
+
+  const avgPhysioAchievementPct =
+    physioPctValues.length > 0
+      ? Number(
+          (
+            physioPctValues.reduce((acc, v) => acc + v, 0) / physioPctValues.length
+          ).toFixed(1),
+        )
+      : null;
+  const maxRomDeg = romValues.length > 0 ? Math.max(...romValues) : group.maxRomDeg;
+  const minRomDeg = romValues.length > 0 ? Math.min(...romValues) : null;
+  const avgScore0To6 =
+    scoreValues.length > 0
+      ? Number((scoreValues.reduce((acc, v) => acc + v, 0) / scoreValues.length).toFixed(1))
+      : null;
+  const avgMinigameAccuracyPct =
+    minigameAccValues.length > 0
+      ? Number(
+          (
+            minigameAccValues.reduce((acc, v) => acc + v, 0) / minigameAccValues.length
+          ).toFixed(1),
+        )
+      : null;
+
+  const overallParts = [avgPhysioAchievementPct, avgMinigameAccuracyPct].filter(
+    (v): v is number => v !== null,
+  );
+  const overallDayPct =
+    overallParts.length > 0
+      ? Number((overallParts.reduce((acc, v) => acc + v, 0) / overallParts.length).toFixed(1))
+      : null;
+
+  const exercises = buildGradebookExerciseItems({
+    records: dayPhysioRecords,
+    courseSummaries: [],
+  });
+
+  const chronologicalItems = group.items.slice().sort((a, b) => {
+    const ta = new Date(a.timestampIso).getTime();
+    const tb = new Date(b.timestampIso).getTime();
+    return (Number.isFinite(ta) ? ta : 0) - (Number.isFinite(tb) ? tb : 0);
+  });
+
+  const chronologicalSessions: DailyDetailSessionBar[] = chronologicalItems.map((item, idx) => {
+    const d = new Date(item.timestampIso);
+    const clockTimeTh = Number.isFinite(d.getTime()) ? `${formatThaiClockHHMM(d)} น.` : '-';
+    const friendlyTitle = formatFriendlyExerciseLabel(
+      item.titleTh,
+      item.physioRecord?.exercise_code,
+    );
+    if (item.kind === 'minigame') {
+      const mg = item.minigameSession;
+      const pct = mg && Number.isFinite(mg.accuracyPct) ? Math.round(Math.max(0, Math.min(100, mg.accuracyPct))) : 0;
+      return {
+        id: item.id,
+        orderIndex: idx + 1,
+        kind: 'minigame',
+        clockTimeTh,
+        titleTh: friendlyTitle,
+        sideLabelTh: null,
+        pct,
+        primaryBadgeTh: mg ? `${mg.correct}/${mg.total} ข้อ` : item.primaryMetricLabel,
+        secondaryBadgeTh: `${pct}%`,
+        facilityName: item.facilityName,
+        item,
+      };
+    }
+    const pr = item.physioRecord;
+    const target = pr && pr.target_rom_deg > 0 ? pr.target_rom_deg : 90;
+    const pct = pr
+      ? Math.round(Math.min(100, computeTargetAchievementPct(pr.measured_rom_deg, target)))
+      : 0;
+    return {
+      id: item.id,
+      orderIndex: idx + 1,
+      kind: 'physio',
+      clockTimeTh,
+      titleTh: friendlyTitle,
+      sideLabelTh: pr ? formatSideTh(pr.target_side) : null,
+      pct,
+      primaryBadgeTh: pr ? `${pr.measured_rom_deg.toFixed(0)}°` : item.primaryMetricLabel,
+      secondaryBadgeTh: pr ? `ระดับ ${pr.initial_score_0_to_6}/6` : item.secondaryMetricLabel,
+      facilityName: item.facilityName,
+      item,
+    };
+  });
+
+  return {
+    dayKey: group.dayKey,
+    dateHeadingTh: group.dateHeadingTh,
+    shortDateBadgeTh: group.shortDateBadgeTh,
+    dayOfMonthNum: group.dayOfMonthNum,
+    monthShortTh: group.monthShortTh,
+    isToday: group.isToday,
+    timeRangeTh: group.timeRangeTh,
+    facilities: Array.from(facilitySet),
+    totalItems: group.items.length,
+    physioCount: group.physioCount,
+    minigameCount: group.minigameCount,
+    avgPhysioAchievementPct,
+    maxRomDeg,
+    minRomDeg,
+    avgScore0To6,
+    bestScore0To6: group.bestScore0To6,
+    avgMinigameAccuracyPct,
+    bestMinigameLabel: group.bestMinigameLabel,
+    minigameTotalCorrect,
+    minigameTotalQuestions,
+    overallDayPct,
+    exercises,
+    chronologicalSessions,
+  };
+}
+
 function normalizeDefaultSide(patient: PatientRecord | null, exCode: string): AssessmentTargetSide {
   const matched = CLINICAL_EXERCISES.find((e) => e.code === exCode || e.id === exCode);
   if (matched?.detection.side === 'both') return 'BOTH';
@@ -729,6 +922,7 @@ export function PatientClinicalRecordPanel({
   patientRehabSchedulesOverride,
   patientSessionHistoryOverride,
   initialRecordsOverride,
+  initialSelectedStreamDayKey = null,
 }: PatientClinicalRecordPanelProps) {
   const [patientQuery, setPatientQuery] = useState('');
   const [records, setRecords] = useState<PatientClinicalAssessmentRecord[]>(
@@ -766,6 +960,13 @@ export function PatientClinicalRecordPanel({
   const [showBannerClassInfo, setShowBannerClassInfo] = useState<boolean>(false);
   const [expandedStreamDayKeys, setExpandedStreamDayKeys] = useState<Record<string, boolean>>({});
   const [visibleStreamDayLimit, setVisibleStreamDayLimit] = useState<number>(5);
+  const [selectedStreamDayKey, setSelectedStreamDayKey] = useState<string | null>(
+    () => initialSelectedStreamDayKey ?? null,
+  );
+  const [dailyDetailKindFilter, setDailyDetailKindFilter] = useState<'ALL' | 'PHYSIO' | 'MINIGAME'>('ALL');
+  const [selectedDailySessionId, setSelectedDailySessionId] = useState<string | null>(null);
+  const dailyDetailTopRef = useRef<HTMLDivElement | null>(null);
+  const prevStreamResetPatientIdRef = useRef<string | null>(selectedPatientId ?? null);
   const [selectedGradebookExerciseKey, setSelectedGradebookExerciseKey] = useState<string | null>(null);
   const gradebookScrollRef = useRef<HTMLDivElement | null>(null);
   const assessmentFormSectionRef = useRef<HTMLDivElement | null>(null);
@@ -2098,6 +2299,12 @@ export function PatientClinicalRecordPanel({
     setExpandedStreamDayKeys({});
     setVisibleStreamDayLimit(5);
     setSelectedGradebookExerciseKey(null);
+    if (prevStreamResetPatientIdRef.current !== (selectedPatient?.id ?? null)) {
+      prevStreamResetPatientIdRef.current = selectedPatient?.id ?? null;
+      setSelectedStreamDayKey(null);
+      setDailyDetailKindFilter('ALL');
+      setSelectedDailySessionId(null);
+    }
   }, [selectedPatient?.id, exerciseFilter, sideFilter, dateRangeFilter, sourceFilter, timelineKindFilter, selectedMonthKey]);
 
   // Sync Google Classroom per-patient Stream posts and custom banner theme
@@ -2265,6 +2472,19 @@ export function PatientClinicalRecordPanel({
     [filteredUnifiedTimeline],
   );
 
+  const selectedStreamDayIndex = useMemo(() => {
+    if (!selectedStreamDayKey) return -1;
+    return streamDailyGroups.findIndex((g) => g.dayKey === selectedStreamDayKey);
+  }, [streamDailyGroups, selectedStreamDayKey]);
+
+  const selectedStreamDayGroup =
+    selectedStreamDayIndex >= 0 ? streamDailyGroups[selectedStreamDayIndex] : null;
+
+  const selectedDailyReport = useMemo(
+    () => (selectedStreamDayGroup ? buildDailyDetailReport(selectedStreamDayGroup) : null),
+    [selectedStreamDayGroup],
+  );
+
   const gradebookExerciseItems = useMemo(
     () =>
       buildGradebookExerciseItems({
@@ -2295,6 +2515,21 @@ export function PatientClinicalRecordPanel({
   const allVisibleStreamDaysExpanded =
     visibleStreamDailyGroups.length > 0 &&
     visibleStreamDailyGroups.every((group) => Boolean(expandedStreamDayKeys[group.dayKey]));
+  const handleOpenStreamDayDetail = (dayKey: string) => {
+    setSelectedStreamDayKey(dayKey);
+    setDailyDetailKindFilter('ALL');
+    setSelectedDailySessionId(null);
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        dailyDetailTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 40);
+    }
+  };
+  const handleCloseStreamDayDetail = () => {
+    setSelectedStreamDayKey(null);
+    setDailyDetailKindFilter('ALL');
+    setSelectedDailySessionId(null);
+  };
   const handleToggleStreamDay = (dayKey: string) => {
     setExpandedStreamDayKeys((prev) => ({
       ...prev,
@@ -2903,8 +3138,600 @@ export function PatientClinicalRecordPanel({
               </article>
             ))}
 
-            {/* 3. Live Kiosk Rehab Submissions & Minigame Quizzes — Big Daily Topic Cards (Expandable) */}
-            <div className="space-y-3.5" data-testid="classroom-stream-daily-feed">
+            {/* 3. Live Kiosk Rehab Submissions & Minigame Quizzes — Big Daily Topic Cards + Clickable Day Detail View */}
+            <div ref={dailyDetailTopRef} className="space-y-3.5" data-testid="classroom-stream-daily-feed">
+              {selectedStreamDayGroup && selectedDailyReport ? (() => {
+                const dayReport = selectedDailyReport;
+                const newerDayGroup =
+                  selectedStreamDayIndex > 0
+                    ? streamDailyGroups[selectedStreamDayIndex - 1]
+                    : null;
+                const olderDayGroup =
+                  selectedStreamDayIndex >= 0 &&
+                  selectedStreamDayIndex < streamDailyGroups.length - 1
+                    ? streamDailyGroups[selectedStreamDayIndex + 1]
+                    : null;
+                const activeDailySessionBar =
+                  dayReport.chronologicalSessions.find((s) => s.id === selectedDailySessionId) ??
+                  dayReport.chronologicalSessions[dayReport.chronologicalSessions.length - 1] ??
+                  null;
+                const filteredDayItems = dayReport.chronologicalSessions
+                  .slice()
+                  .reverse()
+                  .filter((entry) => {
+                    if (dailyDetailKindFilter === 'PHYSIO') return entry.kind === 'physio';
+                    if (dailyDetailKindFilter === 'MINIGAME') return entry.kind === 'minigame';
+                    return true;
+                  });
+                const dayVerdictLabel =
+                  dayReport.overallDayPct === null
+                    ? 'บันทึกแล้ว'
+                    : dayReport.overallDayPct >= 80
+                      ? 'ทำได้ยอดเยี่ยม'
+                      : dayReport.overallDayPct >= 60
+                        ? 'อยู่ในเกณฑ์ดี'
+                        : 'กำลังฟื้นฟูต่อเนื่อง';
+
+                return (
+                  <div
+                    data-testid="classroom-stream-daily-detail"
+                    data-day-key={dayReport.dayKey}
+                    className="space-y-4 animate-view-enter"
+                  >
+                    {/* Top Navigation Bar: Back to Daily Topics + Prev/Next Day Switcher */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        data-testid="daily-detail-back-btn"
+                        onClick={handleCloseStreamDayDetail}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50 px-3.5 py-2 text-xs sm:text-sm font-black text-slate-800 shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <ArrowLeft className="h-4 w-4 text-[#1967D2]" />
+                        <span>กลับไปรายการรายวัน</span>
+                      </button>
+
+                      {streamDailyGroups.length > 1 && (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!olderDayGroup}
+                            onClick={() => olderDayGroup && handleOpenStreamDayDetail(olderDayGroup.dayKey)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-700 disabled:opacity-40 cursor-pointer"
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                            <span>วันก่อนหน้า</span>
+                          </button>
+                          <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-black text-slate-600 tabular-nums">
+                            วันที่ {selectedStreamDayIndex + 1} / {streamDailyGroups.length}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!newerDayGroup}
+                            onClick={() => newerDayGroup && handleOpenStreamDayDetail(newerDayGroup.dayKey)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-700 disabled:opacity-40 cursor-pointer"
+                          >
+                            <span>วันถัดไป</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Day Header Banner */}
+                    <div className="rounded-2xl border border-sky-200 bg-white p-4 sm:p-5 shadow-[0_4px_18px_rgba(25,103,210,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <div
+                          className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl text-white shadow-sm ${activeClassroomTheme.accentBg}`}
+                        >
+                          <span className="text-[11px] font-bold tracking-wide opacity-90 leading-none">
+                            {dayReport.monthShortTh}
+                          </span>
+                          <span className="text-3xl font-black leading-none mt-1 tabular-nums">
+                            {dayReport.dayOfMonthNum}
+                          </span>
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2
+                              data-testid="daily-detail-heading"
+                              className="text-lg sm:text-xl font-black text-slate-900 tracking-tight"
+                            >
+                              {dayReport.dateHeadingTh}
+                            </h2>
+                            {dayReport.isToday && (
+                              <span className="rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-black text-emerald-800">
+                                วันนี้
+                              </span>
+                            )}
+                            <span className="rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-xs font-black text-[#1967D2] tabular-nums">
+                              รวม {dayReport.totalItems} รายการ
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-slate-500">
+                            {selectedPatient && (
+                              <span className="font-extrabold text-slate-700">
+                                {selectedPatient.fullName} ({selectedPatient.hn})
+                              </span>
+                            )}
+                            {dayReport.timeRangeTh && (
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="h-3.5 w-3.5 text-slate-400" />
+                                <span>{dayReport.timeRangeTh}</span>
+                              </span>
+                            )}
+                            {dayReport.facilities.length > 0 && (
+                              <span className="truncate">{dayReport.facilities.join(' • ')}</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50/70 px-4 py-2.5 text-left sm:text-right">
+                        <div className="text-[11px] font-extrabold text-emerald-800">ผลรวมประจำวัน</div>
+                        <div
+                          data-testid="daily-detail-overall-pct"
+                          className="text-2xl sm:text-3xl font-black text-emerald-700 tabular-nums leading-tight"
+                        >
+                          {dayReport.overallDayPct !== null ? `${dayReport.overallDayPct.toFixed(1)}%` : '-'}
+                        </div>
+                        <div className="text-[11px] font-bold text-emerald-700/90">
+                          {dayVerdictLabel}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4-Card Day-Specific Results KPI Strip */}
+                    <div
+                      data-testid="daily-detail-kpi-strip"
+                      className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+                    >
+                      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-1">
+                        <span className="text-[11px] font-extrabold text-slate-500">
+                          ผลเฉลี่ยกายภาพวันนี้
+                        </span>
+                        <div className="text-2xl sm:text-3xl font-black text-[#17725B] tabular-nums leading-none">
+                          {dayReport.avgPhysioAchievementPct !== null
+                            ? `${dayReport.avgPhysioAchievementPct.toFixed(1)}%`
+                            : '-'}
+                        </div>
+                        <div className="text-[11px] font-bold text-slate-500 tabular-nums">
+                          {dayReport.physioCount > 0
+                            ? `กายภาพ ${dayReport.physioCount} รอบ • ${dayReport.exercises.length} ท่า`
+                            : 'ไม่มีรายการกายภาพวันนี้'}
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-1">
+                        <span className="text-[11px] font-extrabold text-slate-500">
+                          องศา ROM สูงสุด / ต่ำสุด
+                        </span>
+                        <div className="text-2xl sm:text-3xl font-black text-[#184B73] tabular-nums leading-none">
+                          {dayReport.maxRomDeg !== null ? `${dayReport.maxRomDeg.toFixed(0)}°` : '-'}
+                        </div>
+                        <div className="text-[11px] font-bold text-slate-500 tabular-nums">
+                          {dayReport.minRomDeg !== null
+                            ? `ต่ำสุดวันนี้ ${dayReport.minRomDeg.toFixed(0)}°`
+                            : 'รอวัดองศา ROM'}
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-1.5">
+                        <span className="text-[11px] font-extrabold text-slate-500">
+                          กำลังกล้ามเนื้อวันนี้ (0-6)
+                        </span>
+                        <div className="text-2xl sm:text-3xl font-black text-slate-900 tabular-nums leading-none">
+                          {dayReport.bestScore0To6 !== null ? `${dayReport.bestScore0To6} / 6` : '-'}
+                        </div>
+                        <div className="grid grid-cols-6 gap-1 pt-0.5">
+                          {[1, 2, 3, 4, 5, 6].map((lvl) => (
+                            <span
+                              key={`day-lvl-${lvl}`}
+                              className={`h-2 rounded-sm ${
+                                (dayReport.bestScore0To6 ?? 0) >= lvl ? 'bg-[#48B89F]' : 'bg-slate-100'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-indigo-100 bg-white p-3.5 shadow-2xs space-y-1">
+                        <span className="text-[11px] font-extrabold text-indigo-700">
+                          มินิเกมฝึกสมองวันนี้
+                        </span>
+                        <div className="text-2xl sm:text-3xl font-black text-indigo-700 tabular-nums leading-none">
+                          {dayReport.avgMinigameAccuracyPct !== null
+                            ? `${Math.round(dayReport.avgMinigameAccuracyPct)}%`
+                            : '-'}
+                        </div>
+                        <div className="text-[11px] font-bold text-slate-500 tabular-nums">
+                          {dayReport.minigameCount > 0
+                            ? `${dayReport.minigameTotalCorrect}/${dayReport.minigameTotalQuestions} ข้อ • ${dayReport.minigameCount} รอบ`
+                            : 'ไม่มีรอบมินิเกมวันนี้'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Per-Exercise Results Breakdown of That Clicked Date */}
+                    {dayReport.exercises.length > 0 && (
+                      <div
+                        data-testid="daily-detail-exercise-breakdown"
+                        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="inline-flex items-center gap-1.5 text-sm font-black text-slate-900">
+                            <ClipboardList className={`h-4 w-4 ${activeClassroomTheme.accentText}`} />
+                            <span>สรุปผลแยกตามท่าที่ฝึกในวันนี้ ({dayReport.exercises.length} ท่า)</span>
+                          </div>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            อิงจากผลกายภาพจริงในวันที่ {dayReport.shortDateBadgeTh}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {dayReport.exercises.map((exItem) => {
+                            const pctVal = exItem.achievementPct ?? 0;
+                            return (
+                              <div
+                                key={`day-ex-${exItem.key}`}
+                                data-testid={`daily-detail-exercise-${exItem.key}`}
+                                className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2.5"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="text-sm font-black text-slate-900 leading-snug">
+                                      {exItem.exerciseNameTh}
+                                    </div>
+                                    <div className="text-[11px] font-bold text-slate-500 mt-0.5">
+                                      ข้าง{formatSideTh(exItem.targetSide)} • เป้า {Math.round(exItem.targetRomDeg)}° • ฝึก {exItem.sessionCount} รอบวันนี้
+                                    </div>
+                                  </div>
+                                  <div className="shrink-0 text-right">
+                                    <div
+                                      className={`text-xl font-black tabular-nums leading-none ${
+                                        pctVal >= 80
+                                          ? 'text-emerald-700'
+                                          : pctVal >= 50
+                                            ? 'text-[#1967D2]'
+                                            : 'text-amber-700'
+                                      }`}
+                                    >
+                                      {exItem.achievementPct !== null ? `${exItem.achievementPct}%` : '-'}
+                                    </div>
+                                    {exItem.bestScore0To6 !== null && (
+                                      <span className="mt-1 inline-block rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-black text-white tabular-nums">
+                                        ระดับ {exItem.bestScore0To6}/6
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${
+                                      pctVal >= 80
+                                        ? 'bg-emerald-500'
+                                        : pctVal >= 50
+                                          ? 'bg-sky-500'
+                                          : 'bg-amber-500'
+                                    }`}
+                                    style={{ width: `${pctVal}%` }}
+                                  />
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] font-bold text-slate-600 tabular-nums">
+                                  <div className="flex items-center gap-3">
+                                    <span>
+                                      สูงสุด {exItem.maxRomDeg !== null ? `${exItem.maxRomDeg.toFixed(0)}°` : '-'}
+                                    </span>
+                                    <span>
+                                      ต่ำสุด {exItem.minRomDeg !== null ? `${exItem.minRomDeg.toFixed(0)}°` : '-'}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleOpenGradingForExercise(
+                                        exItem.exerciseCode,
+                                        exItem.targetSide,
+                                        exItem.courseResult,
+                                      )
+                                    }
+                                    className="rounded-lg border border-sky-200 bg-white hover:bg-sky-50 px-2.5 py-1 text-[11px] font-extrabold text-[#1967D2] cursor-pointer"
+                                  >
+                                    ตรวจประเมิน 0-6
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Clickable Day-Specific Vertical Bar Chart */}
+                    {dayReport.chronologicalSessions.length > 0 && (
+                      <div
+                        data-testid="daily-detail-bar-chart"
+                        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="inline-flex items-center gap-1.5 text-sm font-black text-slate-900">
+                            <BarChart3 className={`h-4 w-4 ${activeClassroomTheme.accentText}`} />
+                            <span>กราฟผลการฝึกรายรอบในวันที่ {dayReport.shortDateBadgeTh}</span>
+                          </div>
+                          <span className="text-[11px] font-bold text-slate-500">
+                            กดที่แท่งเพื่อดูรายละเอียดเวลาและผลของรอบนั้น
+                          </span>
+                        </div>
+
+                        {activeDailySessionBar && (
+                          <div
+                            data-testid="daily-detail-selected-bar-callout"
+                            className={`rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                              activeDailySessionBar.kind === 'minigame'
+                                ? 'border-indigo-200 bg-indigo-50/60 text-indigo-950'
+                                : 'border-emerald-200 bg-emerald-50/60 text-emerald-950'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center gap-2 font-bold">
+                              <span className="rounded-md bg-white px-2 py-0.5 font-black shadow-2xs tabular-nums">
+                                รอบที่ {activeDailySessionBar.orderIndex} • {activeDailySessionBar.clockTimeTh}
+                              </span>
+                              <span className="font-black">{activeDailySessionBar.titleTh}</span>
+                              {activeDailySessionBar.sideLabelTh && (
+                                <span className="rounded-md bg-white/80 px-2 py-0.5 text-[11px]">
+                                  ข้าง{activeDailySessionBar.sideLabelTh}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 font-black tabular-nums">
+                              <span>{activeDailySessionBar.primaryBadgeTh}</span>
+                              <span>•</span>
+                              <span>{activeDailySessionBar.secondaryBadgeTh}</span>
+                              <span className="rounded-md bg-white px-2 py-0.5 text-[11px]">
+                                {activeDailySessionBar.pct}%
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="overflow-x-auto pb-1">
+                          <div className="flex items-end gap-3 min-h-[175px] pt-6 px-2 border-b border-slate-200 min-w-max">
+                            {dayReport.chronologicalSessions.map((bar) => {
+                              const isBarSelected = activeDailySessionBar?.id === bar.id;
+                              const barHeightPx = Math.max(18, Math.round((bar.pct / 100) * 118));
+                              return (
+                                <button
+                                  key={`day-bar-${bar.id}`}
+                                  type="button"
+                                  data-testid={`daily-detail-bar-${bar.orderIndex}`}
+                                  aria-pressed={isBarSelected}
+                                  onClick={() => setSelectedDailySessionId(bar.id)}
+                                  className="group flex flex-col items-center gap-1.5 w-[74px] sm:w-[86px] shrink-0 cursor-pointer focus:outline-none"
+                                >
+                                  <span
+                                    className={`text-xs font-black tabular-nums ${
+                                      isBarSelected
+                                        ? bar.kind === 'minigame'
+                                          ? 'text-indigo-700'
+                                          : 'text-emerald-700'
+                                        : 'text-slate-600'
+                                    }`}
+                                  >
+                                    {bar.pct}%
+                                  </span>
+                                  <div className="w-full flex items-end justify-center h-[122px]">
+                                    <div
+                                      style={{ height: `${barHeightPx}px` }}
+                                      className={`w-10 sm:w-12 rounded-t-xl transition-all ${
+                                        bar.kind === 'minigame'
+                                          ? isBarSelected
+                                            ? 'bg-indigo-600 ring-2 ring-indigo-300 shadow-md'
+                                            : 'bg-indigo-400/85 group-hover:bg-indigo-500'
+                                          : isBarSelected
+                                            ? 'bg-emerald-600 ring-2 ring-emerald-300 shadow-md'
+                                            : 'bg-emerald-400/85 group-hover:bg-emerald-500'
+                                      }`}
+                                    />
+                                  </div>
+                                  <div className="text-center leading-tight pt-1">
+                                    <div className="text-[11px] font-black text-slate-800 tabular-nums">
+                                      รอบที่ {bar.orderIndex}
+                                    </div>
+                                    <div className="text-[10px] font-bold text-slate-500 tabular-nums">
+                                      {bar.clockTimeTh}
+                                    </div>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Complete Detailed List of Training & Minigame Results of That Date */}
+                    <div
+                      data-testid="daily-detail-activity-list"
+                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 text-sm font-black text-slate-900">
+                          <History className={`h-4 w-4 ${activeClassroomTheme.accentText}`} />
+                          <span>รายการฝึกและผลลัพธ์ทั้งหมดของวันที่นี้ ({filteredDayItems.length} รายการ)</span>
+                        </div>
+
+                        {dayReport.physioCount > 0 && dayReport.minigameCount > 0 && (
+                          <div className="inline-flex items-center gap-1 rounded-full bg-slate-100 p-0.5 text-[11px] font-extrabold">
+                            {(
+                              [
+                                ['ALL', `ทั้งหมด (${dayReport.totalItems})`],
+                                ['PHYSIO', `กายภาพ (${dayReport.physioCount})`],
+                                ['MINIGAME', `มินิเกม (${dayReport.minigameCount})`],
+                              ] as const
+                            ).map(([key, label]) => (
+                              <button
+                                key={key}
+                                type="button"
+                                onClick={() => setDailyDetailKindFilter(key)}
+                                className={`rounded-full px-2.5 py-1 transition-colors cursor-pointer ${
+                                  dailyDetailKindFilter === key
+                                    ? 'bg-white text-slate-900 shadow-2xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {filteredDayItems.map((entry) => {
+                          const item = entry.item;
+                          const isMinigameItem = entry.kind === 'minigame';
+                          const pr = item.physioRecord;
+                          const isHighlighted = activeDailySessionBar?.id === entry.id;
+                          return (
+                            <div
+                              key={`day-item-${item.id}`}
+                              data-testid={`daily-detail-item-${item.id}`}
+                              className={`rounded-xl border p-3.5 sm:p-4 transition-all space-y-2 ${
+                                isHighlighted
+                                  ? 'border-sky-300 bg-sky-50/35 ring-1 ring-sky-200'
+                                  : 'border-slate-200 bg-white hover:border-sky-200'
+                              }`}
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-start gap-3 min-w-0">
+                                  <span
+                                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-2xs ${
+                                      isMinigameItem
+                                        ? 'bg-indigo-600'
+                                        : activeClassroomTheme.accentBg
+                                    }`}
+                                  >
+                                    {isMinigameItem ? (
+                                      <Gamepad2 className="h-4.5 w-4.5" />
+                                    ) : (
+                                      <ClipboardList className="h-4.5 w-4.5" />
+                                    )}
+                                  </span>
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-black text-slate-700 tabular-nums">
+                                        {entry.clockTimeTh}
+                                      </span>
+                                      <span className="text-xs sm:text-sm font-black text-slate-900">
+                                        {entry.titleTh}
+                                      </span>
+                                      {entry.sideLabelTh && (
+                                        <span className="rounded-full bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10.5px] font-extrabold text-[#0F4C81]">
+                                          ข้าง{entry.sideLabelTh}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11px] font-semibold text-slate-500">
+                                      {item.facilityName}
+                                      {pr?.assessor_staff_name ? ` • ผู้ประเมิน: ${pr.assessor_staff_name}` : ''}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                      <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-800 tabular-nums">
+                                        {pr
+                                          ? `ROM ${pr.measured_rom_deg.toFixed(1)}° / เป้า ${Math.round(pr.target_rom_deg)}° (${entry.pct}%)`
+                                          : item.primaryMetricLabel}
+                                      </span>
+                                      <span
+                                        className={`rounded-md px-2.5 py-0.5 text-[11px] font-black text-white tabular-nums ${
+                                          isMinigameItem ? 'bg-indigo-600' : 'bg-emerald-600'
+                                        }`}
+                                      >
+                                        {item.secondaryMetricLabel}
+                                      </span>
+                                      {item.deltaLabel && (
+                                        <span
+                                          className={`rounded-md px-2 py-0.5 text-[10.5px] font-black tabular-nums ${
+                                            item.deltaPositive
+                                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                          }`}
+                                        >
+                                          {item.deltaLabel}
+                                        </span>
+                                      )}
+                                      {pr &&
+                                        typeof pr.pain_vas_0_to_10 === 'number' &&
+                                        Number.isFinite(pr.pain_vas_0_to_10) && (
+                                          <span className="rounded-md bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10.5px] font-extrabold text-rose-700 tabular-nums">
+                                            ปวด {pr.pain_vas_0_to_10}/10
+                                          </span>
+                                        )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                                  {!isMinigameItem && pr && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleOpenGradingForExercise(pr.exercise_code, pr.target_side)
+                                      }
+                                      className="rounded-lg border border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 cursor-pointer"
+                                    >
+                                      ตรวจงาน 0-6
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setClassroomTab('GRADES');
+                                      setActiveWorkspaceTab(isMinigameItem ? 'MINIGAME' : 'STOCK');
+                                    }}
+                                    className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold text-white cursor-pointer ${
+                                      isMinigameItem
+                                        ? 'bg-indigo-600 hover:bg-indigo-700'
+                                        : activeClassroomTheme.accentBg
+                                    }`}
+                                  >
+                                    ดูกราฟรวม
+                                  </button>
+                                </div>
+                              </div>
+
+                              {pr &&
+                                (pr.chief_complaint || pr.clinical_handover_note || pr.next_session_goal) && (
+                                  <div className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 text-[11px] font-medium text-slate-600 space-y-0.5">
+                                    {pr.chief_complaint && (
+                                      <div>
+                                        <span className="font-extrabold text-slate-700">อาการรอบนี้: </span>
+                                        <span>{pr.chief_complaint}</span>
+                                      </div>
+                                    )}
+                                    {pr.clinical_handover_note && (
+                                      <div>
+                                        <span className="font-extrabold text-slate-700">บันทึกคลินิก: </span>
+                                        <span>{pr.clinical_handover_note}</span>
+                                      </div>
+                                    )}
+                                    {pr.next_session_goal && (
+                                      <div>
+                                        <span className="font-extrabold text-slate-700">เป้าหมายถัดไป: </span>
+                                        <span>{pr.next_session_goal}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })() : (
+              <>
               <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 text-sm font-black text-slate-800">
@@ -2951,14 +3778,13 @@ export function PatientClinicalRecordPanel({
                             : 'border-slate-200 shadow-[0_2px_10px_rgba(15,23,42,0.05)] hover:border-sky-300 hover:shadow-[0_4px_16px_rgba(15,23,42,0.07)]'
                         }`}
                       >
-                        <button
-                          type="button"
-                          data-testid={`classroom-stream-day-toggle-${group.dayKey}`}
-                          aria-expanded={isDayExpanded}
-                          onClick={() => handleToggleStreamDay(group.dayKey)}
-                          className="group w-full text-left px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 cursor-pointer transition-colors hover:bg-slate-50/70"
-                        >
-                          <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="group px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-colors hover:bg-slate-50/70">
+                          <button
+                            type="button"
+                            data-testid={`classroom-stream-day-open-${group.dayKey}`}
+                            onClick={() => handleOpenStreamDayDetail(group.dayKey)}
+                            className="flex items-start gap-3.5 min-w-0 flex-1 text-left cursor-pointer"
+                          >
                             <div
                               className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl text-white shadow-sm ${activeClassroomTheme.accentBg}`}
                             >
@@ -2972,7 +3798,7 @@ export function PatientClinicalRecordPanel({
 
                             <div className="min-w-0 flex-1 space-y-1.5">
                               <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight leading-snug">
+                                <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight leading-snug group-hover:text-[#1967D2] transition-colors">
                                   {group.dateHeadingTh}
                                 </h3>
                                 {group.isToday && (
@@ -3025,29 +3851,38 @@ export function PatientClinicalRecordPanel({
                                 </p>
                               )}
                             </div>
-                          </div>
+                          </button>
 
-                          <div className="flex items-center justify-end shrink-0 self-end sm:self-center">
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-black transition-all ${
+                          <div className="flex items-center justify-end gap-1.5 shrink-0 self-end sm:self-center">
+                            <button
+                              type="button"
+                              data-testid={`classroom-stream-day-enter-btn-${group.dayKey}`}
+                              onClick={() => handleOpenStreamDayDetail(group.dayKey)}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-50 text-[#1967D2] border border-sky-200 hover:bg-[#1967D2] hover:text-white hover:border-[#1967D2] px-3.5 py-2 text-xs sm:text-sm font-black transition-all cursor-pointer"
+                            >
+                              <span>ดูเพิ่มเติม ({group.items.length})</span>
+                              <ChevronRight className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`classroom-stream-day-toggle-${group.dayKey}`}
+                              aria-label={isDayExpanded ? 'ย่อรายการด่วน' : 'ขยายรายการด่วน'}
+                              aria-expanded={isDayExpanded}
+                              onClick={() => handleToggleStreamDay(group.dayKey)}
+                              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
                                 isDayExpanded
-                                  ? 'bg-slate-900 text-white shadow-xs'
-                                  : 'bg-sky-50 text-[#1967D2] border border-sky-200 group-hover:bg-[#1967D2] group-hover:text-white group-hover:border-[#1967D2]'
+                                  ? 'border-slate-900 bg-slate-900 text-white'
+                                  : 'border-slate-200 bg-white text-slate-500 hover:border-sky-300 hover:text-[#1967D2]'
                               }`}
                             >
-                              <span>
-                                {isDayExpanded
-                                  ? 'ซ่อนรายละเอียด'
-                                  : `ดูเพิ่มเติม (${group.items.length})`}
-                              </span>
                               {isDayExpanded ? (
                                 <ChevronUp className="h-4 w-4" />
                               ) : (
                                 <ChevronDown className="h-4 w-4" />
                               )}
-                            </span>
+                            </button>
                           </div>
-                        </button>
+                        </div>
 
                         {isDayExpanded && (
                           <div
@@ -3201,6 +4036,8 @@ export function PatientClinicalRecordPanel({
                     <span>ไปที่งานของชั้นเรียนเพื่อบันทึกประเมิน</span>
                   </button>
                 </div>
+              )}
+              </>
               )}
             </div>
           </div>

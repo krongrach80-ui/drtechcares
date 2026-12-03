@@ -25,6 +25,7 @@ import {
 } from '../utils/unifiedRehabMinigameSummary';
 import {
   PatientClinicalRecordPanel,
+  buildDailyDetailReport,
   buildGradebookExerciseItems,
   groupStreamTimelineByDay,
 } from '../components/PatientClinicalRecordPanel';
@@ -826,6 +827,144 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     expect(items[1].minRomDeg).toBe(90);
     expect(items[1].latestScore0To6).toBe(6);
     expect(items[1].sessionCount).toBe(2);
+  });
+
+  it('builds a strictly date-scoped daily detail report and renders the clicked day training list and results view', () => {
+    const records: PatientClinicalAssessmentRecord[] = [
+      makeAssessment({
+        id: 'day1-rec-1',
+        visit_number: 1,
+        assessed_at: '2026-12-01T09:00:00+07:00',
+        exercise_code: 'ELDERLY_ELBOW_FLEXION',
+        exercise_name_th: 'งอข้อศอก (เฉพาะวันที่ 1)',
+        target_side: 'LEFT',
+        initial_score_0_to_6: 3,
+        measured_rom_deg: 100,
+        target_rom_deg: 180,
+      }),
+      makeAssessment({
+        id: 'day2-rec-1',
+        visit_number: 2,
+        assessed_at: '2026-12-02T14:34:00+07:00',
+        exercise_code: 'ELDERLY_SHOULDER_FLEXION',
+        exercise_name_th: 'ยกแขนไปด้านหน้า',
+        target_side: 'BOTH',
+        initial_score_0_to_6: 5,
+        measured_rom_deg: 144,
+        target_rom_deg: 180,
+      }),
+      makeAssessment({
+        id: 'day2-rec-2',
+        visit_number: 3,
+        assessed_at: '2026-12-02T14:36:00+07:00',
+        exercise_code: 'ELDERLY_SHOULDER_ABDUCTION',
+        exercise_name_th: 'กางแขนด้านข้าง',
+        target_side: 'BOTH',
+        initial_score_0_to_6: 6,
+        measured_rom_deg: 180,
+        target_rom_deg: 180,
+      }),
+    ];
+    const sessions: RehabSessionRecord[] = [
+      makeMinigameSession({
+        id: 'mg-day2-1',
+        patientId: 'pat-sync-1',
+        correct: 9,
+        total: 10,
+        accuracyPercent: 90,
+        createdAt: '2026-12-02T14:39:00+07:00',
+      }),
+    ];
+
+    const summary = computeLongitudinalProgressSummary(records);
+    const unified = buildUnifiedRehabMinigameSummary({
+      patientId: 'pat-sync-1',
+      sessions,
+      longitudinalSummary: summary,
+    });
+    const groups = groupStreamTimelineByDay(unified.timeline, '2026-12-02');
+    const dec2Group = groups.find((g) => g.dayKey === '2026-12-02');
+    expect(dec2Group).toBeDefined();
+
+    const report = buildDailyDetailReport(dec2Group!);
+    expect(report.dayKey).toBe('2026-12-02');
+    expect(report.dateHeadingTh).toBe('วันพุธที่ 2 ธันวาคม 2569');
+    expect(report.totalItems).toBe(3);
+    expect(report.physioCount).toBe(2);
+    expect(report.minigameCount).toBe(1);
+    // Physio avg = (80% + 100%) / 2 = 90.0%, Minigame = 90.0%, Overall = 90.0%
+    expect(report.avgPhysioAchievementPct).toBe(90);
+    expect(report.maxRomDeg).toBe(180);
+    expect(report.minRomDeg).toBe(144);
+    expect(report.bestScore0To6).toBe(6);
+    expect(report.avgMinigameAccuracyPct).toBe(90);
+    expect(report.minigameTotalCorrect).toBe(9);
+    expect(report.minigameTotalQuestions).toBe(10);
+    expect(report.overallDayPct).toBe(90);
+    expect(report.exercises).toHaveLength(2);
+    expect(report.chronologicalSessions).toHaveLength(3);
+    expect(report.chronologicalSessions[0].orderIndex).toBe(1);
+    expect(report.chronologicalSessions[2].kind).toBe('minigame');
+
+    const patient: PatientRecord = {
+      id: 'pat-sync-1',
+      hn: 'HN-840407',
+      fullName: 'นาย pj pj',
+      age: 65,
+      gender: 'ชาย',
+      phone: '0891112233',
+      diagnosis: 'Elderly Upper Limb Weakness',
+      affectedSide: 'BOTH',
+      assignedPtId: 'pt-1',
+      delegatedToPtId: null,
+      delegationNote: null,
+      nextAppointmentDate: '2026-12-05',
+      registrationStatus: 'active',
+      enrolledAt: '2026-11-01T00:00:00.000Z',
+      universalHealthLinkCode: 'DTC-EHR-A34CDBE9',
+    };
+    const staffUser: UserAccount = {
+      id: 'staff-1',
+      username: 'pt_demo',
+      fullName: 'กภ. หมอเทค',
+      role: 'pt',
+      phone: '02-000-0001',
+      active: true,
+      createdAt: '2026-11-01T00:00:00.000Z',
+    };
+
+    const detailHtml = renderToStaticMarkup(
+      React.createElement(PatientClinicalRecordPanel, {
+        patients: [patient],
+        sessions,
+        currentUser: staffUser,
+        selectedPatientId: patient.id,
+        onSelectPatientId: () => {},
+        initialRecordsOverride: records,
+        initialSelectedStreamDayKey: '2026-12-02',
+      }),
+    );
+
+    // Extract the Stream Daily Detail section (excluding SSR-hidden GRADES all-time tab)
+    const detailStart = detailHtml.indexOf('data-testid="classroom-stream-daily-detail"');
+    const classworkStart = detailHtml.indexOf('data-testid="classroom-panel-CLASSWORK"');
+    expect(detailStart).toBeGreaterThan(-1);
+    const streamDetailSlice =
+      classworkStart > detailStart ? detailHtml.slice(detailStart, classworkStart) : detailHtml.slice(detailStart);
+
+    expect(streamDetailSlice).toContain('data-testid="daily-detail-back-btn"');
+    expect(streamDetailSlice).toContain('วันพุธที่ 2 ธันวาคม 2569');
+    expect(streamDetailSlice).toContain('data-testid="daily-detail-kpi-strip"');
+    expect(streamDetailSlice).toContain('data-testid="daily-detail-exercise-breakdown"');
+    expect(streamDetailSlice).toContain('data-testid="daily-detail-bar-chart"');
+    expect(streamDetailSlice).toContain('data-testid="daily-detail-activity-list"');
+    expect(streamDetailSlice).toContain('ผลรวมประจำวัน');
+    expect(streamDetailSlice).toContain('90.0%');
+    expect(streamDetailSlice).toContain('9/10 ข้อ');
+    // Must strictly isolate Dec 2 and NOT show Dec 1's exercise inside Dec 2's daily detail view
+    expect(streamDetailSlice).not.toContain('งอข้อศอก (เฉพาะวันที่ 1)');
+    expect(streamDetailSlice).not.toContain('day1-rec-1');
+    expect(EMOJI_RE.test(detailHtml)).toBe(false);
   });
 });
 
