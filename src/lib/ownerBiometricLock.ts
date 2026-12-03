@@ -872,6 +872,210 @@ export function drawUprightLabelOnMirroredCanvas(
   ctx.restore();
 }
 
+export interface OwnerLockRoiRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ConfirmAutoZoomTransform {
+  tx: number;
+  ty: number;
+  scale: number;
+  cssTransform: string;
+}
+
+/**
+ * Computes GPU `translate3d + scale` CSS transform for the Verified Confirmation camera stage
+ * (`origin-top-left` wrapper containing `object-cover scale-x-[-1]` video + canvas), keeping the
+ * verified owner centered and edge-clamped with zero black borders.
+ */
+export function computeConfirmAutoZoomTransform(params: {
+  videoW: number;
+  videoH: number;
+  containerW: number;
+  containerH: number;
+  zoom: number;
+  panCx: number;
+  panCy: number;
+  mirrored?: boolean;
+}): ConfirmAutoZoomTransform {
+  const { videoW, videoH, containerW, containerH, zoom, panCx, panCy, mirrored = true } = params;
+  if (
+    !Number.isFinite(zoom) ||
+    zoom <= 1.005 ||
+    containerW <= 0 ||
+    containerH <= 0 ||
+    videoW <= 0 ||
+    videoH <= 0
+  ) {
+    return {
+      tx: 0,
+      ty: 0,
+      scale: 1,
+      cssTransform: 'translate3d(0px, 0px, 0) scale(1)',
+    };
+  }
+  const coverScale = Math.max(containerW / videoW, containerH / videoH);
+  const renderW = videoW * coverScale;
+  const renderH = videoH * coverScale;
+  const ox = (renderW - containerW) * 0.5;
+  const oy = (renderH - containerH) * 0.5;
+  const visCx = (mirrored ? 1 - panCx : panCx) * renderW - ox;
+  const visCy = panCy * renderH - oy;
+  const tx = Math.max(containerW * (1 - zoom), Math.min(0, containerW * 0.5 - visCx * zoom));
+  const ty = Math.max(containerH * (1 - zoom), Math.min(0, containerH * 0.5 - visCy * zoom));
+  return {
+    tx,
+    ty,
+    scale: zoom,
+    cssTransform: `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${zoom.toFixed(4)})`,
+  };
+}
+
+/**
+ * Computes the active zoomed sensor ROI (`[0..1]` raw video coords) from Rust Auto-Zoom state
+ * so Face, Hand, and Pose detectors zoom in onto the verified owner and crop out far-edge bystanders.
+ */
+export function computeConfirmAutoZoomRoi(
+  zoomState: {
+    isZoomActive: boolean;
+    panCx: number;
+    panCy: number;
+    roiW: number;
+    roiH: number;
+  },
+  marginScale = 1.04,
+): OwnerLockRoiRect | null {
+  if (!zoomState.isZoomActive || zoomState.roiW >= 0.96 || zoomState.roiH >= 0.96) {
+    return null;
+  }
+  const w = Math.min(1, Math.max(0.18, zoomState.roiW * marginScale));
+  const h = Math.min(1, Math.max(0.18, zoomState.roiH * marginScale));
+  const x = Math.max(0, Math.min(1 - w, zoomState.panCx - w * 0.5));
+  const y = Math.max(0, Math.min(1 - h, zoomState.panCy - h * 0.5));
+  return { x, y, w, h };
+}
+
+/**
+ * Maps landmarks detected inside a zoomed sensor ROI back into full normalized `[0..1]` video
+ * coordinates so face boxes, owner-hand envelopes, and canvas overlays stay 1:1 aligned.
+ */
+export function mapRoiLandmarksToFullFrame<
+  T extends { x: number; y: number; z?: number; visibility?: number },
+>(landmarks: readonly T[], roi: OwnerLockRoiRect | null): T[] {
+  if (!roi) return [...landmarks];
+  return landmarks.map((pt) => ({
+    ...pt,
+    x: roi.x + pt.x * roi.w,
+    y: roi.y + pt.y * roi.h,
+    ...(typeof pt.z === 'number' ? { z: pt.z * roi.w } : {}),
+  }));
+}
+
+/**
+ * Selects the verified owner's face when multiple faces appear in frame by prioritizing spatial
+ * continuity with the verified owner's last known face anchor (instead of blindly jumping to a
+ * closer bystander walking past the edge of the room).
+ */
+export function selectOwnerAnchoredFace<T extends { x: number; y: number }>(
+  faces: ReadonlyArray<ReadonlyArray<T>>,
+  ownerAnchorBox: { x: number; y: number; width: number; height: number } | null,
+  activeRoi?: OwnerLockRoiRect | null,
+): {
+  primaryFace: ReadonlyArray<T> | null;
+  extraFaces: ReadonlyArray<ReadonlyArray<T>>;
+  effectiveFaceCount: number;
+} {
+  if (!faces || faces.length === 0) {
+    return { primaryFace: null, extraFaces: [], effectiveFaceCount: 0 };
+  }
+
+  const measured = faces
+    .map((lm) => {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const p of lm) {
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+      const w = maxX - minX;
+      const h = maxY - minY;
+      return {
+        lm,
+        cx: (minX + maxX) * 0.5,
+        cy: (minY + maxY) * 0.5,
+        w,
+        h,
+        area: w * h,
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  if (measured.length === 0) {
+    return { primaryFace: null, extraFaces: [], effectiveFaceCount: 0 };
+  }
+
+  // Filter out far-edge background bystanders strictly outside the active zoomed owner ROI
+  const inZone = activeRoi
+    ? measured.filter(
+        (m) =>
+          m.cx >= activeRoi.x &&
+          m.cx <= activeRoi.x + activeRoi.w &&
+          m.cy >= activeRoi.y &&
+          m.cy <= activeRoi.y + activeRoi.h,
+      )
+    : measured;
+  const pool = inZone.length > 0 ? inZone : measured;
+
+  if (pool.length === 1) {
+    return {
+      primaryFace: pool[0].lm,
+      extraFaces: [],
+      effectiveFaceCount: 1,
+    };
+  }
+
+  let primary = pool[0];
+  if (ownerAnchorBox && ownerAnchorBox.width > 0.01 && ownerAnchorBox.height > 0.01) {
+    const anchorCx = ownerAnchorBox.x + ownerAnchorBox.width * 0.5;
+    const anchorCy = ownerAnchorBox.y + ownerAnchorBox.height * 0.5;
+    const anchorDiag = Math.max(0.06, Math.hypot(ownerAnchorBox.width, ownerAnchorBox.height));
+    let bestCost = Infinity;
+    for (const cand of pool) {
+      const dist = Math.hypot(cand.cx - anchorCx, cand.cy - anchorCy);
+      const sizeRatio = Math.max(
+        cand.h / Math.max(0.02, ownerAnchorBox.height),
+        ownerAnchorBox.height / Math.max(0.02, cand.h),
+      );
+      const cost = dist / anchorDiag + Math.max(0, sizeRatio - 1) * 0.35;
+      if (cost < bestCost) {
+        bestCost = cost;
+        primary = cand;
+      }
+    }
+  } else {
+    primary = [...pool].sort((a, b) => b.area - a.area)[0];
+  }
+
+  // Only count secondary faces that are meaningful in size (>= 35% of primary height) and inside the active zone
+  const significantExtras = pool.filter(
+    (cand) => cand !== primary && cand.h >= primary.h * 0.35,
+  );
+  return {
+    primaryFace: primary.lm,
+    extraFaces: significantExtras.map((c) => c.lm),
+    effectiveFaceCount: 1 + significantExtras.length,
+  };
+}
+
 /**
  * Renders the Owner Face Bounding Box + Label + Owner Biometric Tether HUD + Intruder warnings
  * directly onto a full-bleed `scale-x-[-1]` canvas matching `<video class="object-cover scale-x-[-1]" />`.
@@ -887,9 +1091,20 @@ export function drawOwnerBiometricOverlayOnCanvas(
     ownerFaceVerified: boolean;
     faceCount: number;
     handEval?: OwnerBoundHandEvaluation | null;
+    stageZoom?: number;
   },
 ): void {
-  const { ownerName, faceBox, extraFaceBoxes = [], ownerFaceVerified, faceCount, handEval } = params;
+  const {
+    ownerName,
+    faceBox,
+    extraFaceBoxes = [],
+    ownerFaceVerified,
+    faceCount,
+    handEval,
+    stageZoom = 1,
+  } = params;
+  const safeZoom = Number.isFinite(stageZoom) ? Math.max(1, Math.min(3.5, stageZoom)) : 1;
+  const invZ = 1 / safeZoom;
 
   const drawFaceBox = (
     box: OwnerFaceBoxMetrics,
@@ -900,24 +1115,29 @@ export function drawOwnerBiometricOverlayOnCanvas(
     const { xMin, yMin, width, height, xMax } = box.rawPx;
     ctx.save();
     ctx.shadowBlur = 0;
-    if (dashed) ctx.setLineDash([7, 5]);
+    if (dashed) ctx.setLineDash([7 * invZ, 5 * invZ]);
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = Math.max(1.8, 5 * invZ);
     ctx.beginPath();
-    ctx.roundRect(xMin, yMin, width, height, 14);
+    ctx.roundRect(xMin, yMin, width, height, Math.max(5, 14 * invZ));
     ctx.stroke();
 
     ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = Math.max(1.2, 3 * invZ);
     ctx.beginPath();
-    ctx.roundRect(xMin, yMin, width, height, 14);
+    ctx.roundRect(xMin, yMin, width, height, Math.max(5, 14 * invZ));
     ctx.stroke();
     ctx.restore();
 
     // Put upright label above right edge (since scale-x-[-1] flips xMax -> visual left!)
-    const dynamicFontPx = cw >= 640 ? 20 : cw >= 460 ? 17 : 14;
+    // Scale font & vertical offset inversely by stageZoom so pill stays crisp under GPU Auto-Zoom
+    const baseFontPx = cw >= 640 ? 20 : cw >= 460 ? 17 : 14;
+    const dynamicFontPx = Math.max(7, Math.round(baseFontPx * invZ));
     const labelAnchorX = xMax;
-    const labelAnchorY = Math.max(Math.round(dynamicFontPx * 1.15), yMin - Math.round(dynamicFontPx * 1.0));
+    const labelAnchorY = Math.max(
+      Math.round(dynamicFontPx * 1.15),
+      yMin - Math.round(dynamicFontPx * 1.05),
+    );
     drawUprightLabelOnMirroredCanvas(
       ctx,
       labelAnchorX,
@@ -959,16 +1179,16 @@ export function drawOwnerBiometricOverlayOnCanvas(
         if (!palm) return;
         ctx.save();
         ctx.shadowBlur = 0;
-        ctx.setLineDash([7, 5]);
+        ctx.setLineDash([7 * invZ, 5 * invZ]);
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
-        ctx.lineWidth = 4.5;
+        ctx.lineWidth = Math.max(1.8, 4.5 * invZ);
         ctx.beginPath();
         ctx.moveTo(anchorX, anchorY);
         ctx.lineTo(palm.rawX, palm.rawY);
         ctx.stroke();
 
         ctx.strokeStyle = '#10B981';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = Math.max(1.2, 2.5 * invZ);
         ctx.beginPath();
         ctx.moveTo(anchorX, anchorY);
         ctx.lineTo(palm.rawX, palm.rawY);
@@ -976,10 +1196,10 @@ export function drawOwnerBiometricOverlayOnCanvas(
 
         ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.arc(palm.rawX, palm.rawY, 16, 0, Math.PI * 2);
+        ctx.arc(palm.rawX, palm.rawY, Math.max(7, 16 * invZ), 0, Math.PI * 2);
         ctx.fillStyle = handEval.bothUp ? 'rgba(16,185,129,0.34)' : 'rgba(16,185,129,0.20)';
         ctx.fill();
-        ctx.lineWidth = 3;
+        ctx.lineWidth = Math.max(1.2, 3 * invZ);
         ctx.strokeStyle = '#10B981';
         ctx.stroke();
         ctx.restore();
@@ -991,29 +1211,31 @@ export function drawOwnerBiometricOverlayOnCanvas(
     }
 
     // Intruder hand markers (#EF4444)
+    const badFontPx = Math.max(8, Math.round(16 * invZ));
     for (const bad of handEval.intruderPalms) {
       ctx.save();
       ctx.shadowBlur = 0;
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)';
-      ctx.lineWidth = 5.5;
+      ctx.lineWidth = Math.max(2, 5.5 * invZ);
       ctx.beginPath();
-      ctx.arc(bad.rawX, bad.rawY, 18, 0, Math.PI * 2);
+      ctx.arc(bad.rawX, bad.rawY, Math.max(8, 18 * invZ), 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(239,68,68,0.28)';
       ctx.fill();
       ctx.stroke();
 
       ctx.strokeStyle = '#EF4444';
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = Math.max(1.4, 3.5 * invZ);
       ctx.stroke();
       ctx.restore();
       drawUprightLabelOnMirroredCanvas(
         ctx,
         bad.rawX,
-        Math.max(16, bad.rawY - 24),
+        Math.max(Math.round(badFontPx * 1.1), bad.rawY - Math.round(24 * invZ)),
         'มือบุคคลอื่น',
         '#EF4444',
         '#FFFFFF',
         'center',
+        `800 ${badFontPx}px "Sarabun", sans-serif`,
       );
     }
   }

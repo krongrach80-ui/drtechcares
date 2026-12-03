@@ -812,6 +812,46 @@ describe('Kiosk Fast 60FPS Biometric Login, Multi-Angle 2-Frame Lock & 2.0s Two-
     );
     expect(successHtml).toContain('data-testid="drtechcare-mascot"');
     expect(successHtml).toContain('data-pose="greeting"');
+    expect(successHtml).toContain('data-testid="kiosk-confirm-auto-zoom-stage"');
+    expect(successHtml).not.toContain('data-testid="kiosk-confirm-auto-zoom-badge"');
     expect(EMOJI_RE.test(successHtml)).toBe(false);
+
+    // 5. Verified confirmation card displays Auto-Zoom pill cleanly when distant owner triggers zoom >= 1.15x
+    const zoomedHtml = renderToStaticMarkup(
+      <KioskVerifiedConfirmationCard
+        lang="th"
+        verifiedModalPayload={payload}
+        modalCopy={copy}
+        scanGeneration={2}
+        verifiedAnimDone={true}
+        voiceMuted={false}
+        isWelcomeSpeechDone={true}
+        raisedDuringSpeech={false}
+        twoHandCameraReady={true}
+        twoHandDetectorReady={true}
+        twoHandDetected={false}
+        twoHandProgress={0}
+        leftHandUpState={false}
+        rightHandUpState={false}
+        ownerGuardBanner={null}
+        confirmVideoRef={makeCardRef<HTMLVideoElement>()}
+        confirmCanvasRef={makeCardRef<HTMLCanvasElement>()}
+        confirmAutoZoomStageRef={makeCardRef<HTMLDivElement>()}
+        confirmAutoZoomFactor={1.9}
+        confirmProgressFillRef={makeCardRef<HTMLDivElement>()}
+        confirmProgressTextRef={makeCardRef<HTMLSpanElement>()}
+        confirmPillLabelRef={makeCardRef<HTMLSpanElement>()}
+        confirmBtnFillRef={makeCardRef<HTMLSpanElement>()}
+        confirmBtnLabelRef={makeCardRef<HTMLSpanElement>()}
+        onSelectLang={() => {}}
+        onToggleVoiceMute={() => {}}
+        onProceedToExercise={() => {}}
+        onRejectWrongMatch={() => {}}
+      />,
+    );
+    expect(zoomedHtml).toContain('data-testid="kiosk-confirm-auto-zoom-stage"');
+    expect(zoomedHtml).toContain('data-testid="kiosk-confirm-auto-zoom-badge"');
+    expect(zoomedHtml).toContain('ซูมอัตโนมัติ 1.9x');
+    expect(EMOJI_RE.test(zoomedHtml)).toBe(false);
   });
 });

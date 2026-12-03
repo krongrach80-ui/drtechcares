@@ -5,14 +5,19 @@ import {
   l2Normalize,
 } from '@drtechcares/smart-biometric-core';
 import {
+  computeConfirmAutoZoomRoi,
+  computeConfirmAutoZoomTransform,
   computeObjectCoverLayout,
   computeOwnerFaceBoxMetrics,
   evaluateOwnerBoundKinematicHands,
+  mapRoiLandmarksToFullFrame,
   projectMirroredNormToCoverViewport,
   projectRawNormToCoverCanvas,
+  selectOwnerAnchoredFace,
   verifyOwnerFace1to1,
   type OwnerBiometricTemplate,
 } from '../lib/ownerBiometricLock';
+import { RustFaceAutoZoomController } from '../lib/rustBiometricsWasm';
 
 function mkPersonVec(seed: number): number[] {
   const out = new Array<number>(FACE_EMBEDDING_DIM);
@@ -359,6 +364,116 @@ describe('Continuous 1:1 Owner Lock, Full-Bleed Cover Math & Owner-Bound Hand Fi
         ownerTemplate: humanTemplate,
       }).matched,
     ).toBe(false);
+  });
+
+  it('auto-zooms onto distant verified owner, crops out far-edge bystanders, maps ROI landmarks 1:1, and preserves close-range multi-person lock', () => {
+    // Distant seated patient matching screenshot geometry: small face (w=0.085, h=0.145) at center
+    // while a bystander stands on the far-left edge (x=0.06..0.14).
+    const controller = new RustFaceAutoZoomController();
+    let zState = controller.step({
+      hasFace: true,
+      faceCx: 0.49,
+      faceCy: 0.54,
+      faceW: 0.085,
+      faceH: 0.145,
+      dtMs: 180,
+      targetFaceH: 0.27,
+      maxZoom: 2.35,
+    });
+    for (let i = 0; i < 18; i += 1) {
+      zState = controller.step({
+        hasFace: true,
+        faceCx: 0.49,
+        faceCy: 0.54,
+        faceW: 0.085,
+        faceH: 0.145,
+        dtMs: 33,
+        targetFaceH: 0.27,
+        maxZoom: 2.35,
+      });
+    }
+    expect(zState.isZoomActive).toBe(true);
+    expect(zState.zoom).toBeGreaterThanOrEqual(1.7);
+    expect(zState.zoom).toBeLessThanOrEqual(2.35);
+
+    const xf = computeConfirmAutoZoomTransform({
+      videoW: 1280,
+      videoH: 720,
+      containerW: 640,
+      containerH: 360,
+      zoom: zState.zoom,
+      panCx: zState.panCx,
+      panCy: zState.panCy,
+      mirrored: true,
+    });
+    expect(xf.scale).toBeCloseTo(zState.zoom, 3);
+    expect(xf.tx).toBeLessThanOrEqual(0);
+    expect(xf.tx).toBeGreaterThanOrEqual(640 * (1 - zState.zoom));
+    expect(xf.ty).toBeLessThanOrEqual(0);
+    expect(xf.ty).toBeGreaterThanOrEqual(360 * (1 - zState.zoom));
+    expect(xf.cssTransform).toContain('translate3d(');
+
+    // Zoomed sensor ROI crops out far-left bystander (x=0.08) while keeping owner & raised hands inside!
+    const roi = computeConfirmAutoZoomRoi(zState, 1.04)!;
+    expect(roi).not.toBeNull();
+    expect(roi.x).toBeGreaterThan(0.16);
+    expect(roi.x).toBeLessThan(0.32);
+    expect(roi.x + roi.w).toBeGreaterThan(0.68);
+
+    // Build owner face at (0.49, 0.54) + far-left closer bystander at (0.08, 0.45, taller!)
+    const mkFace = (cx: number, cy: number, w: number, h: number) => [
+      { x: cx - w * 0.5, y: cy - h * 0.5 },
+      { x: cx + w * 0.5, y: cy - h * 0.5 },
+      { x: cx, y: cy },
+      { x: cx - w * 0.45, y: cy + h * 0.5 },
+      { x: cx + w * 0.45, y: cy + h * 0.5 },
+      { x: cx - w * 0.5, y: cy },
+      { x: cx + w * 0.5, y: cy },
+      { x: cx - w * 0.25, y: cy - h * 0.2 },
+      { x: cx + w * 0.25, y: cy - h * 0.2 },
+      { x: cx, y: cy - h * 0.45 },
+    ];
+    const ownerFace = mkFace(0.49, 0.54, 0.085, 0.145);
+    const farBystanderFace = mkFace(0.08, 0.45, 0.14, 0.22);
+    const ownerAnchor = { x: 0.4475, y: 0.4675, width: 0.085, height: 0.145 };
+
+    // Inside zoomed ROI: far bystander is excluded -> owner alone (effectiveFaceCount === 1)!
+    const isolated = selectOwnerAnchoredFace([farBystanderFace, ownerFace], ownerAnchor, roi);
+    expect(isolated.effectiveFaceCount).toBe(1);
+    expect(isolated.primaryFace).toBe(ownerFace);
+    expect(isolated.extraFaces).toHaveLength(0);
+
+    // Even on full frame (before zoom ramps up): owner anchor still selects owner over larger bystander!
+    const anchoredFull = selectOwnerAnchoredFace([farBystanderFace, ownerFace], ownerAnchor, null);
+    expect(anchoredFull.primaryFace).toBe(ownerFace);
+    expect(anchoredFull.effectiveFaceCount).toBe(2);
+
+    // Real second person stepping RIGHT NEXT TO owner INSIDE zoomed ROI MUST still flag MULTI_PERSON!
+    const closeIntruder = mkFace(0.62, 0.52, 0.085, 0.145);
+    const crowded = selectOwnerAnchoredFace([ownerFace, closeIntruder], ownerAnchor, roi);
+    expect(crowded.primaryFace).toBe(ownerFace);
+    expect(crowded.effectiveFaceCount).toBe(2);
+    expect(crowded.extraFaces).toHaveLength(1);
+
+    // ROI-to-full-frame mapping preserves exact coordinates for both owner hands inside zoomed crop
+    const roiLocalLeftHand = mkHand((0.63 - roi.x) / roi.w, (0.50 - roi.y) / roi.h);
+    const roiLocalRightHand = mkHand((0.35 - roi.x) / roi.w, (0.50 - roi.y) / roi.h);
+    const fullLeftHand = mapRoiLandmarksToFullFrame(roiLocalLeftHand, roi);
+    const fullRightHand = mapRoiLandmarksToFullFrame(roiLocalRightHand, roi);
+    const ownerBox = computeOwnerFaceBoxMetrics(ownerFace, 1280, 720, 640, 360)!;
+    const handEval = evaluateOwnerBoundKinematicHands({
+      ownerFaceVerified: true,
+      ownerFaceBox: ownerBox,
+      faceCount: 1,
+      ownerName: ownerTemplate.fullName,
+      hands: [fullLeftHand, fullRightHand],
+      videoW: 1280,
+      videoH: 720,
+      canvasW: 640,
+      canvasH: 360,
+    });
+    expect(handEval.status).toBe('OK_BOTH_HANDS');
+    expect(handEval.bothUp).toBe(true);
   });
 });
 
