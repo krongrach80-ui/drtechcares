@@ -85,12 +85,18 @@ import {
   preloadRehabPosePipeline,
 } from '../lib/biometricVisionCache';
 import {
+  CONFIRM_AUTO_ZOOM_FACE_ROI_MARGIN,
+  CONFIRM_AUTO_ZOOM_MAX_FACTOR,
+  CONFIRM_AUTO_ZOOM_TARGET_FACE_H,
+  CONFIRM_OWNER_ANCHOR_HOLD_MS,
   computeConfirmAutoZoomRoi,
   computeConfirmAutoZoomTransform,
+  computeConfirmGestureAutoZoomRoi,
   computeOwnerFaceBoxMetrics,
   drawOwnerBiometricOverlayOnCanvas,
   evaluateOwnerBoundKinematicHands,
   mapRoiLandmarksToFullFrame,
+  seedConfirmAutoZoomFromBox,
   selectOwnerAnchoredFace,
   smoothOwnerFaceBoxMetrics,
   verifyOwnerFace1to1,
@@ -1793,6 +1799,7 @@ export interface KioskVerifiedConfirmationCardProps {
   confirmCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   confirmAutoZoomStageRef?: React.RefObject<HTMLDivElement | null>;
   confirmAutoZoomFactor?: number;
+  confirmFarSearchActive?: boolean;
   confirmProgressFillRef: React.RefObject<HTMLDivElement | null>;
   confirmProgressTextRef: React.RefObject<HTMLSpanElement | null>;
   confirmPillLabelRef: React.RefObject<HTMLSpanElement | null>;
@@ -1825,6 +1832,7 @@ export function KioskVerifiedConfirmationCard({
   confirmCanvasRef,
   confirmAutoZoomStageRef,
   confirmAutoZoomFactor = 1,
+  confirmFarSearchActive = false,
   confirmProgressFillRef,
   confirmProgressTextRef,
   confirmPillLabelRef,
@@ -1926,7 +1934,7 @@ export function KioskVerifiedConfirmationCard({
             ref={confirmAutoZoomStageRef}
             data-testid="kiosk-confirm-auto-zoom-stage"
             className="absolute inset-0 will-change-transform origin-top-left"
-            style={{ transform: 'translate3d(0px, 0px, 0) scale(1)' }}
+            style={{ transformOrigin: '0 0' }}
           >
             <video
               ref={confirmVideoRef}
@@ -1953,7 +1961,7 @@ export function KioskVerifiedConfirmationCard({
                 <span className="px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg bg-sky-600/95 text-white border-2 border-sky-200/80 truncate">
                   {modalCopy.speechCornerBadge}
                 </span>
-                {confirmAutoZoomFactor >= 1.15 && (
+                {confirmAutoZoomFactor >= 1.15 ? (
                   <span
                     data-testid="kiosk-confirm-auto-zoom-badge"
                     className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-900/80 backdrop-blur-md text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
@@ -1967,7 +1975,21 @@ export function KioskVerifiedConfirmationCard({
                           : `ซูมอัตโนมัติ ${confirmAutoZoomFactor.toFixed(1)}x`}
                     </span>
                   </span>
-                )}
+                ) : confirmFarSearchActive ? (
+                  <span
+                    data-testid="kiosk-confirm-far-search-badge"
+                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-sky-700/90 backdrop-blur-md text-white border border-sky-300/75 inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-sky-200 animate-ping" />
+                    <span>
+                      {lang === 'en'
+                        ? 'Far-Range Search...'
+                        : lang === 'cn'
+                          ? '正在远距离搜寻...'
+                          : 'กำลังค้นหาระยะไกล...'}
+                    </span>
+                  </span>
+                ) : null}
                 <span className="px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg bg-sky-600/95 text-white border-2 border-sky-200/80 truncate">
                   {modalCopy.speechCornerBadge}
                 </span>
@@ -1984,7 +2006,7 @@ export function KioskVerifiedConfirmationCard({
                 >
                   {leftHandUpState ? 'ยกมือซ้ายแล้ว' : 'รอมือซ้าย'}
                 </span>
-                {confirmAutoZoomFactor >= 1.15 && (
+                {confirmAutoZoomFactor >= 1.15 ? (
                   <span
                     data-testid="kiosk-confirm-auto-zoom-badge"
                     className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-900/80 backdrop-blur-md text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
@@ -1998,7 +2020,21 @@ export function KioskVerifiedConfirmationCard({
                           : `ซูมอัตโนมัติ ${confirmAutoZoomFactor.toFixed(1)}x`}
                     </span>
                   </span>
-                )}
+                ) : confirmFarSearchActive ? (
+                  <span
+                    data-testid="kiosk-confirm-far-search-badge"
+                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-sky-700/90 backdrop-blur-md text-white border border-sky-300/75 inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <span className="h-2 w-2 rounded-full bg-sky-200 animate-ping" />
+                    <span>
+                      {lang === 'en'
+                        ? 'Far-Range Search...'
+                        : lang === 'cn'
+                          ? '正在远距离搜寻...'
+                          : 'กำลังค้นหาระยะไกล...'}
+                    </span>
+                  </span>
+                ) : null}
                 <span
                   data-testid="kiosk-right-hand-badge"
                   className={`px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg transition-colors duration-150 ${
@@ -2777,6 +2813,7 @@ export function KioskBiometricLoginView({
   const confirmCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const confirmAutoZoomStageRef = useRef<HTMLDivElement | null>(null);
   const [confirmAutoZoomHudFactor, setConfirmAutoZoomHudFactor] = useState<number>(1);
+  const [confirmFarSearchHud, setConfirmFarSearchHud] = useState<boolean>(false);
   const confirmProgressFillRef = useRef<HTMLDivElement | null>(null);
   const confirmProgressTextRef = useRef<HTMLSpanElement | null>(null);
   const confirmPillLabelRef = useRef<HTMLSpanElement | null>(null);
@@ -2841,10 +2878,7 @@ export function KioskBiometricLoginView({
     setLeftHandUpState(false);
     setRightHandUpState(false);
     setOwnerGuardBanner(null);
-    setConfirmAutoZoomHudFactor(1);
-    if (confirmAutoZoomStageRef.current) {
-      confirmAutoZoomStageRef.current.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
-    }
+    setConfirmFarSearchHud(false);
     probeWindowRef.current = [];
     if (confirmProgressFillRef.current) {
       confirmProgressFillRef.current.style.transform = 'scaleX(0)';
@@ -3322,6 +3356,8 @@ export function KioskBiometricLoginView({
     setRightHandUpState(false);
     setTwoHandCameraReady(false);
     setOwnerGuardBanner(null);
+    setConfirmAutoZoomHudFactor(1);
+    setConfirmFarSearchHud(false);
     setCameraError(null);
     setCameraPaused(false);
     setScanStage('scanning');
@@ -3683,8 +3719,11 @@ export function KioskBiometricLoginView({
     const rustAutoZoom = new RustFaceAutoZoomController();
     const confirmAutoZoom = new RustFaceAutoZoomController();
     const farPyramidScanner = new KioskFarRangePyramidScanner();
+    const confirmFarPyramidScanner = new KioskFarRangePyramidScanner();
     const autoFocusController = new KioskCameraAutoFocusController();
     let lastFarSearchHudFlag = false;
+    let lastConfirmFarSearchHud = false;
+    let confirmOwnerLastSeenAt = 0;
     let lastAutoZoomState: RustFaceAutoZoomState = {
       zoom: 1,
       panCx: 0.5,
@@ -3724,6 +3763,7 @@ export function KioskBiometricLoginView({
       rustAutoZoom.dispose();
       confirmAutoZoom.dispose();
       farPyramidScanner.reset();
+      confirmFarPyramidScanner.reset();
       autoFocusController.reset();
       if (autoZoomStageRef.current) {
         autoZoomStageRef.current.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
@@ -3733,6 +3773,7 @@ export function KioskBiometricLoginView({
       }
       setAutoZoomHudFactor(1);
       setConfirmAutoZoomHudFactor(1);
+      setConfirmFarSearchHud(false);
       setAutoFocusHud({ mode: 'software', farSearch: false, opticalZoom: 1 });
       if (videoFrameCallbackId !== null && videoEl) {
         const vWithCancel = videoEl as HTMLVideoElement & {
@@ -5275,23 +5316,30 @@ export function KioskBiometricLoginView({
                 lastAnyHandRaisedAt = -Infinity;
                 latestAnyHandUp = false;
                 gestureTriggered = false;
-                confirmAutoZoom.reset();
+                confirmFarPyramidScanner.reset();
+                lastConfirmFarSearchHud = false;
+                setConfirmFarSearchHud(false);
                 confirmOwnerRawFaceBox = lastRawFaceBoxForZoom ? { ...lastRawFaceBoxForZoom } : null;
-                lastConfirmZoomHudDisplay = 1;
+                confirmOwnerLastSeenAt = confirmOwnerRawFaceBox ? performance.now() : 0;
                 if (confirmOwnerRawFaceBox) {
-                  // Pre-seed confirm Auto-Zoom directly from the just-verified owner's face box so
-                  // distant patients stay locked in on Frame 1 and far-edge bystanders are cropped out immediately.
-                  confirmAutoZoomState = confirmAutoZoom.step({
-                    hasFace: true,
-                    faceCx: confirmOwnerRawFaceBox.x + confirmOwnerRawFaceBox.width * 0.5,
-                    faceCy: confirmOwnerRawFaceBox.y + confirmOwnerRawFaceBox.height * 0.5,
-                    faceW: confirmOwnerRawFaceBox.width,
-                    faceH: confirmOwnerRawFaceBox.height,
-                    dtMs: 180,
-                    targetFaceH: 0.27,
-                    maxZoom: 2.35,
-                  });
+                  // Seamless Login-parity Auto-Zoom handoff: pre-converge Rust Auto-Zoom from the
+                  // just-verified owner's face box (targetFaceH=0.38, maxZoom=3.8x) so distant
+                  // patients stay locked in on Frame 1 with zero snap-out to 1.0x.
+                  confirmAutoZoomState = seedConfirmAutoZoomFromBox(
+                    confirmAutoZoom,
+                    confirmOwnerRawFaceBox,
+                    5,
+                  );
+                  const seededDisplayZ =
+                    confirmAutoZoomState.zoom >= 1.15
+                      ? Number(confirmAutoZoomState.zoom.toFixed(1))
+                      : 1;
+                  lastConfirmZoomHudDisplay = seededDisplayZ;
+                  setConfirmAutoZoomHudFactor(seededDisplayZ);
                 } else {
+                  confirmAutoZoom.reset();
+                  lastConfirmZoomHudDisplay = 1;
+                  setConfirmAutoZoomHudFactor(1);
                   confirmAutoZoomState = {
                     zoom: 1,
                     panCx: 0.5,
@@ -5341,14 +5389,27 @@ export function KioskBiometricLoginView({
               });
 
               const cCanvas = confirmCanvasRef.current;
-              const cw = cCanvas?.clientWidth || 320;
-              const ch = cCanvas?.clientHeight || 180;
+              const confirmZoomStageEl = confirmAutoZoomStageRef.current;
+              const cw =
+                confirmZoomStageEl?.clientWidth ||
+                cCanvas?.clientWidth ||
+                confirmVideoRef.current?.clientWidth ||
+                320;
+              const ch =
+                confirmZoomStageEl?.clientHeight ||
+                cCanvas?.clientHeight ||
+                confirmVideoRef.current?.clientHeight ||
+                180;
 
-              // 0. 60FPS Rust WASM Auto-Zoom Stage Controller for the Verified Confirmation Preview:
-              //    Smoothly magnifies distant verified owners up to 2.35x (leaving ample room for both
-              //    raised hands) so far-edge bystanders are cropped out and face verification stays sharp.
+              // 0. 60FPS Login-Parity Rust WASM Auto-Zoom Stage Controller (targetFaceH=0.38, up to 3.8x):
+              //    Identical far-range framing & smooth tracking to the Face Login screen so distant
+              //    verified owners zoom cleanly and far-edge room bystanders stay cropped out.
+              const hasLiveConfirmFaceForZoom = Boolean(
+                confirmOwnerRawFaceBox &&
+                  (confirmOwnerLastSeenAt === 0 || now - confirmOwnerLastSeenAt < 180),
+              );
               confirmAutoZoomState = confirmAutoZoom.step({
-                hasFace: Boolean(confirmOwnerRawFaceBox),
+                hasFace: hasLiveConfirmFaceForZoom,
                 faceCx: confirmOwnerRawFaceBox
                   ? confirmOwnerRawFaceBox.x + confirmOwnerRawFaceBox.width * 0.5
                   : 0.5,
@@ -5358,10 +5419,16 @@ export function KioskBiometricLoginView({
                 faceW: confirmOwnerRawFaceBox?.width ?? 0,
                 faceH: confirmOwnerRawFaceBox?.height ?? 0,
                 dtMs: dt,
-                targetFaceH: 0.27,
-                maxZoom: 2.35,
+                targetFaceH: CONFIRM_AUTO_ZOOM_TARGET_FACE_H,
+                maxZoom: CONFIRM_AUTO_ZOOM_MAX_FACTOR,
               });
-              const confirmZoomStageEl = confirmAutoZoomStageRef.current;
+              if (
+                confirmOwnerRawFaceBox &&
+                confirmOwnerLastSeenAt > 0 &&
+                now - confirmOwnerLastSeenAt >= CONFIRM_OWNER_ANCHOR_HOLD_MS
+              ) {
+                confirmOwnerRawFaceBox = null;
+              }
               if (confirmZoomStageEl && activeVideo && activeVideo.videoWidth > 0 && activeVideo.videoHeight > 0) {
                 const confirmZoomXf = computeConfirmAutoZoomTransform({
                   videoW: activeVideo.videoWidth,
@@ -5384,7 +5451,8 @@ export function KioskBiometricLoginView({
                 }
               }
 
-              // 1. Live 60FPS 2-Stage Auto-Zoom ROI Face Tracking (runs on EVERY fresh frame, even during welcome speech)
+              // 1. Live 60FPS 3-Stage Long-Range Auto-Zoom Face Tracking (matches Face Login pipeline:
+              //    Stage 1: 448px Zoomed Telephoto ROI -> Stage 2: 320px Full Frame -> Stage 3: 5-Tile Far Pyramid)
               if (
                 activeVideo &&
                 activeVideo.readyState >= 2 &&
@@ -5402,18 +5470,23 @@ export function KioskBiometricLoginView({
                   try {
                     const rawVw = activeVideo.videoWidth;
                     const rawVh = activeVideo.videoHeight;
-                    const faceRoi = computeConfirmAutoZoomRoi(confirmAutoZoomState, 1.04);
+                    const faceRoi = computeConfirmAutoZoomRoi(
+                      confirmAutoZoomState,
+                      CONFIRM_AUTO_ZOOM_FACE_ROI_MARGIN,
+                    );
+                    if (!confirmFaceDetectCanvas) {
+                      confirmFaceDetectCanvas = document.createElement('canvas');
+                    }
+                    const fCtx = confirmFaceDetectCanvas.getContext('2d', { alpha: false });
                     let usedFaceRoi: OwnerLockRoiRect | null = null;
+                    let matchedConfirmTileIndex: number | null = null;
                     let faceSource: HTMLVideoElement | HTMLCanvasElement = activeVideo;
 
-                    if (faceRoi) {
-                      if (!confirmFaceDetectCanvas) {
-                        confirmFaceDetectCanvas = document.createElement('canvas');
-                      }
+                    if (faceRoi && fCtx) {
                       const { width: roiWpx, height: roiHpx } = computeAspectPreservingDetectSize(
-                        Math.max(16, Math.round(faceRoi.w * rawVw)),
-                        Math.max(16, Math.round(faceRoi.h * rawVh)),
-                        512,
+                        Math.max(32, Math.round(faceRoi.w * rawVw)),
+                        Math.max(32, Math.round(faceRoi.h * rawVh)),
+                        KIOSK_TELEPHOTO_ROI_MAX_LONG_SIDE_PX,
                       );
                       if (
                         confirmFaceDetectCanvas.width !== roiWpx ||
@@ -5422,31 +5495,98 @@ export function KioskBiometricLoginView({
                         confirmFaceDetectCanvas.width = roiWpx;
                         confirmFaceDetectCanvas.height = roiHpx;
                       }
-                      const fCtx = confirmFaceDetectCanvas.getContext('2d', { alpha: false });
-                      if (fCtx) {
-                        fCtx.drawImage(
-                          activeVideo,
-                          faceRoi.x * rawVw,
-                          faceRoi.y * rawVh,
-                          faceRoi.w * rawVw,
-                          faceRoi.h * rawVh,
-                          0,
-                          0,
-                          roiWpx,
-                          roiHpx,
-                        );
-                        faceSource = confirmFaceDetectCanvas;
-                        usedFaceRoi = faceRoi;
+                      fCtx.drawImage(
+                        activeVideo,
+                        faceRoi.x * rawVw,
+                        faceRoi.y * rawVh,
+                        faceRoi.w * rawVw,
+                        faceRoi.h * rawVh,
+                        0,
+                        0,
+                        roiWpx,
+                        roiHpx,
+                      );
+                      faceSource = confirmFaceDetectCanvas;
+                      usedFaceRoi = faceRoi;
+                    } else if (fCtx) {
+                      const fullSz = computeAspectPreservingDetectSize(
+                        rawVw,
+                        rawVh,
+                        KIOSK_DETECT_MAX_LONG_SIDE_PX,
+                      );
+                      if (
+                        confirmFaceDetectCanvas.width !== fullSz.width ||
+                        confirmFaceDetectCanvas.height !== fullSz.height
+                      ) {
+                        confirmFaceDetectCanvas.width = fullSz.width;
+                        confirmFaceDetectCanvas.height = fullSz.height;
                       }
+                      fCtx.drawImage(activeVideo, 0, 0, fullSz.width, fullSz.height);
+                      faceSource = confirmFaceDetectCanvas;
                     }
 
                     const faceTs = getNextMonotonicVideoDetectTs(now);
                     let fRes = landmarker.detectForVideo(faceSource, faceTs);
-                    // If zoomed ROI momentarily lost the face (sudden lean/exit), immediately re-acquire full-frame
+                    // Stage 2: If zoomed ROI momentarily lost the face, immediately re-acquire full-frame
                     if (usedFaceRoi && (!fRes.faceLandmarks || fRes.faceLandmarks.length === 0)) {
-                      const fullTs = getNextMonotonicVideoDetectTs(performance.now());
-                      fRes = landmarker.detectForVideo(activeVideo, fullTs);
+                      if (fCtx) {
+                        const fullSz = computeAspectPreservingDetectSize(
+                          rawVw,
+                          rawVh,
+                          KIOSK_DETECT_MAX_LONG_SIDE_PX,
+                        );
+                        if (
+                          confirmFaceDetectCanvas.width !== fullSz.width ||
+                          confirmFaceDetectCanvas.height !== fullSz.height
+                        ) {
+                          confirmFaceDetectCanvas.width = fullSz.width;
+                          confirmFaceDetectCanvas.height = fullSz.height;
+                        }
+                        fCtx.drawImage(activeVideo, 0, 0, fullSz.width, fullSz.height);
+                        const fullTs = getNextMonotonicVideoDetectTs(performance.now());
+                        fRes = landmarker.detectForVideo(confirmFaceDetectCanvas, fullTs);
+                      } else {
+                        const fullTs = getNextMonotonicVideoDetectTs(performance.now());
+                        fRes = landmarker.detectForVideo(activeVideo, fullTs);
+                      }
                       usedFaceRoi = null;
+                    }
+
+                    // Stage 3: Long-Range Digital Telephoto Pyramid (2.0m-4.5m) identical to Face Login:
+                    // Sweep full-sensor 2.0x-3.0x tiles at 448px whenever full-frame misses a distant face!
+                    if ((!fRes.faceLandmarks || fRes.faceLandmarks.length === 0) && fCtx) {
+                      const { tile, tileIndex } =
+                        confirmFarPyramidScanner.nextSearchTileOnFullFrameMiss();
+                      const tileSz = computeAspectPreservingDetectSize(
+                        Math.max(32, Math.round(tile.w * rawVw)),
+                        Math.max(32, Math.round(tile.h * rawVh)),
+                        KIOSK_TELEPHOTO_ROI_MAX_LONG_SIDE_PX,
+                      );
+                      if (
+                        confirmFaceDetectCanvas.width !== tileSz.width ||
+                        confirmFaceDetectCanvas.height !== tileSz.height
+                      ) {
+                        confirmFaceDetectCanvas.width = tileSz.width;
+                        confirmFaceDetectCanvas.height = tileSz.height;
+                      }
+                      fCtx.drawImage(
+                        activeVideo,
+                        tile.x * rawVw,
+                        tile.y * rawVh,
+                        tile.w * rawVw,
+                        tile.h * rawVh,
+                        0,
+                        0,
+                        tileSz.width,
+                        tileSz.height,
+                      );
+                      const tileTs = getNextMonotonicVideoDetectTs(performance.now());
+                      const tileRes = landmarker.detectForVideo(confirmFaceDetectCanvas, tileTs);
+                      if (tileRes.faceLandmarks && tileRes.faceLandmarks.length > 0) {
+                        fRes = tileRes;
+                        usedFaceRoi = tile;
+                        matchedConfirmTileIndex = tileIndex;
+                      }
                     }
 
                     const rawFaces = (fRes.faceLandmarks ?? []).map((face) =>
@@ -5465,11 +5605,27 @@ export function KioskBiometricLoginView({
                       cachedConfirmFaceBox = null;
                       cachedConfirmExtraFaceBoxes = [];
                       cachedConfirmOwnerVerified = false;
-                      confirmOwnerRawFaceBox = null;
+                      if (
+                        confirmOwnerLastSeenAt === 0 ||
+                        now - confirmOwnerLastSeenAt >= CONFIRM_OWNER_ANCHOR_HOLD_MS
+                      ) {
+                        confirmOwnerRawFaceBox = null;
+                      }
                     } else {
+                      confirmFarPyramidScanner.markFaceFound(matchedConfirmTileIndex);
+                      confirmOwnerLastSeenAt = now;
                       const liveRawBox = computeBoundingBoxFromLandmarks(primaryLm);
                       if (effCount === 1 && (cachedConfirmOwnerVerified || !confirmOwnerRawFaceBox)) {
                         confirmOwnerRawFaceBox = liveRawBox;
+                      }
+                      if (liveRawBox && activeStreamRef.current) {
+                        autoFocusController.updateForTrackedFace({
+                          stream: activeStreamRef.current,
+                          rawFaceCx: liveRawBox.x + liveRawBox.width * 0.5,
+                          rawFaceCy: liveRawBox.y + liveRawBox.height * 0.5,
+                          desiredZoom: confirmAutoZoomState.zoom,
+                          nowMs: now,
+                        });
                       }
                       cachedConfirmFaceBox = computeOwnerFaceBoxMetrics(
                         primaryLm,
@@ -5550,6 +5706,11 @@ export function KioskBiometricLoginView({
                             });
                         }
                       }
+                    }
+                    const nextConfirmFarSearch = confirmFarPyramidScanner.isFarSearchActive();
+                    if (nextConfirmFarSearch !== lastConfirmFarSearchHud) {
+                      lastConfirmFarSearchHud = nextConfirmFarSearch;
+                      setConfirmFarSearchHud(nextConfirmFarSearch);
                     }
                   } catch {
                     // Keep loop resilient across transient MediaPipe frame errors
@@ -5646,7 +5807,7 @@ export function KioskBiometricLoginView({
                         gestureOffscreenCanvas.height = offH;
                       }
                       const offCtx = gestureOffscreenCanvas.getContext('2d', { alpha: false });
-                      const earlyRoi = computeConfirmAutoZoomRoi(confirmAutoZoomState, 1.06);
+                      const earlyRoi = computeConfirmGestureAutoZoomRoi(confirmAutoZoomState);
                       if (offCtx) {
                         if (earlyRoi) {
                           offCtx.drawImage(
@@ -5738,7 +5899,7 @@ export function KioskBiometricLoginView({
                     gestureOffscreenCanvas.height = offH;
                   }
                   const offCtx = gestureOffscreenCanvas.getContext('2d', { alpha: false });
-                  const gestureRoi = computeConfirmAutoZoomRoi(confirmAutoZoomState, 1.06);
+                  const gestureRoi = computeConfirmGestureAutoZoomRoi(confirmAutoZoomState);
                   if (offCtx) {
                     if (gestureRoi) {
                       offCtx.drawImage(
@@ -5924,8 +6085,13 @@ export function KioskBiometricLoginView({
             if (lastConfirmedPatientId !== null) {
               lastConfirmedPatientId = null;
               confirmOwnerRawFaceBox = null;
+              confirmOwnerLastSeenAt = 0;
               confirmAutoZoom.reset();
+              confirmFarPyramidScanner.reset();
               lastConfirmZoomHudDisplay = 1;
+              lastConfirmFarSearchHud = false;
+              setConfirmAutoZoomHudFactor(1);
+              setConfirmFarSearchHud(false);
             }
 
             if (!videoRef.current) return;
@@ -7894,6 +8060,7 @@ export function KioskBiometricLoginView({
           confirmCanvasRef={confirmCanvasRef}
           confirmAutoZoomStageRef={confirmAutoZoomStageRef}
           confirmAutoZoomFactor={confirmAutoZoomHudFactor}
+          confirmFarSearchActive={confirmFarSearchHud}
           confirmProgressFillRef={confirmProgressFillRef}
           confirmProgressTextRef={confirmProgressTextRef}
           confirmPillLabelRef={confirmPillLabelRef}

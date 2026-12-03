@@ -848,10 +848,10 @@ export function drawUprightLabelOnMirroredCanvas(
   ctx.font = font;
   const fontSizeMatch = /(\d+(?:\.\d+)?)px/.exec(font);
   const fontSizePx = fontSizeMatch ? Number(fontSizeMatch[1]) : 16;
-  const padX = Math.max(10, Math.round(fontSizePx * 0.8));
+  const padX = Math.max(4, Number((fontSizePx * 0.78).toFixed(1)));
   const tw = ctx.measureText(text).width;
   const pillW = tw + padX * 2;
-  const pillH = Math.max(24, Math.round(fontSizePx * 1.8));
+  const pillH = Math.max(9, Number((fontSizePx * 1.78).toFixed(1)));
 
   ctx.translate(rawX, rawY);
   // Cancel outer CSS `scale-x-[-1]` so glyphs appear left-to-right readable!
@@ -862,7 +862,7 @@ export function drawUprightLabelOnMirroredCanvas(
 
   ctx.fillStyle = bgColor;
   ctx.beginPath();
-  ctx.roundRect(rx, ry, pillW, pillH, Math.round(pillH / 2));
+  ctx.roundRect(rx, ry, pillW, pillH, pillH / 2);
   ctx.fill();
 
   ctx.fillStyle = textColor;
@@ -884,6 +884,57 @@ export interface ConfirmAutoZoomTransform {
   ty: number;
   scale: number;
   cssTransform: string;
+}
+
+/**
+ * Login-parity Auto-Zoom constants for the Verified Confirmation camera preview
+ * (identical framing target & 3.8x telephoto magnification to the Face Login screen).
+ */
+export const CONFIRM_AUTO_ZOOM_TARGET_FACE_H = 0.38;
+export const CONFIRM_AUTO_ZOOM_MAX_FACTOR = 3.8;
+export const CONFIRM_AUTO_ZOOM_FACE_ROI_MARGIN = 1.18;
+export const CONFIRM_OWNER_ANCHOR_HOLD_MS = 850;
+
+/**
+ * Pre-converges the Confirmation Modal Rust Auto-Zoom controller directly from the Face Login
+ * screen's tracked face box so distant patients stay seamlessly zoomed in on Frame 1 instead of
+ * resetting back to 1.0x when the Verified Confirmation Card opens.
+ */
+export function seedConfirmAutoZoomFromBox<TState>(
+  controller: {
+    reset(): void;
+    step(input: {
+      hasFace: boolean;
+      faceCx?: number;
+      faceCy?: number;
+      faceW?: number;
+      faceH?: number;
+      dtMs: number;
+      targetFaceH?: number;
+      maxZoom?: number;
+    }): TState;
+  },
+  rawFaceBox: { x: number; y: number; width: number; height: number },
+  steps = 5,
+): TState {
+  controller.reset();
+  const faceCx = rawFaceBox.x + rawFaceBox.width * 0.5;
+  const faceCy = rawFaceBox.y + rawFaceBox.height * 0.5;
+  const totalSteps = Math.max(1, Math.min(12, Math.floor(steps)));
+  let state!: TState;
+  for (let i = 0; i < totalSteps; i += 1) {
+    state = controller.step({
+      hasFace: true,
+      faceCx,
+      faceCy,
+      faceW: rawFaceBox.width,
+      faceH: rawFaceBox.height,
+      dtMs: 220,
+      targetFaceH: CONFIRM_AUTO_ZOOM_TARGET_FACE_H,
+      maxZoom: CONFIRM_AUTO_ZOOM_MAX_FACTOR,
+    });
+  }
+  return state;
 }
 
 /**
@@ -955,6 +1006,46 @@ export function computeConfirmAutoZoomRoi(
   const h = Math.min(1, Math.max(0.18, zoomState.roiH * marginScale));
   const x = Math.max(0, Math.min(1 - w, zoomState.panCx - w * 0.5));
   const y = Math.max(0, Math.min(1 - h, zoomState.panCy - h * 0.5));
+  return { x, y, w, h };
+}
+
+/**
+ * Computes a wider upper-body + raised-hands sensor ROI (`[0..1]` raw video coords) from the
+ * active Rust Auto-Zoom state when visual/face zoom ramps up toward `3.8x`.
+ * Keeps both raised hands and shoulders cleanly inside the gesture detector crop while still
+ * excluding far-edge background bystanders.
+ */
+export function computeConfirmGestureAutoZoomRoi(
+  zoomState: {
+    isZoomActive: boolean;
+    zoom?: number;
+    panCx: number;
+    panCy: number;
+    roiW: number;
+    roiH: number;
+  },
+  minWidthFrac = 0.44,
+): OwnerLockRoiRect | null {
+  if (!zoomState.isZoomActive || zoomState.roiW >= 0.94 || zoomState.roiH >= 0.94) {
+    return null;
+  }
+  const effZoom =
+    typeof zoomState.zoom === 'number' && Number.isFinite(zoomState.zoom) && zoomState.zoom > 1
+      ? zoomState.zoom
+      : zoomState.roiW > 0
+        ? 1 / zoomState.roiW
+        : 1;
+  // Smoothly widen gesture ROI relative to tight face ROI as zoom rises (1.22x at 1.4x -> 1.86x at 3.8x)
+  const dynMarginW = Math.min(1.88, Math.max(1.22, 1.05 + (effZoom - 1) * 0.29));
+  const dynMarginH = Math.min(1.85, Math.max(1.2, 1.05 + (effZoom - 1) * 0.28));
+  const w = Math.min(1, Math.max(minWidthFrac, zoomState.roiW * dynMarginW));
+  const h = Math.min(1, Math.max(minWidthFrac, zoomState.roiH * dynMarginH));
+  if (w >= 0.96 && h >= 0.96) {
+    return null;
+  }
+  const centerY = Math.min(1, zoomState.panCy + h * 0.06);
+  const x = Math.max(0, Math.min(1 - w, zoomState.panCx - w * 0.5));
+  const y = Math.max(0, Math.min(1 - h, centerY - h * 0.5));
   return { x, y, w, h };
 }
 
@@ -1103,7 +1194,7 @@ export function drawOwnerBiometricOverlayOnCanvas(
     handEval,
     stageZoom = 1,
   } = params;
-  const safeZoom = Number.isFinite(stageZoom) ? Math.max(1, Math.min(3.5, stageZoom)) : 1;
+  const safeZoom = Number.isFinite(stageZoom) ? Math.max(1, Math.min(4.0, stageZoom)) : 1;
   const invZ = 1 / safeZoom;
 
   const drawFaceBox = (
@@ -1117,26 +1208,26 @@ export function drawOwnerBiometricOverlayOnCanvas(
     ctx.shadowBlur = 0;
     if (dashed) ctx.setLineDash([7 * invZ, 5 * invZ]);
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)';
-    ctx.lineWidth = Math.max(1.8, 5 * invZ);
+    ctx.lineWidth = Math.max(1.2, 5 * invZ);
     ctx.beginPath();
-    ctx.roundRect(xMin, yMin, width, height, Math.max(5, 14 * invZ));
+    ctx.roundRect(xMin, yMin, width, height, Math.max(3.5, 14 * invZ));
     ctx.stroke();
 
     ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(1.2, 3 * invZ);
+    ctx.lineWidth = Math.max(0.8, 3 * invZ);
     ctx.beginPath();
-    ctx.roundRect(xMin, yMin, width, height, Math.max(5, 14 * invZ));
+    ctx.roundRect(xMin, yMin, width, height, Math.max(3.5, 14 * invZ));
     ctx.stroke();
     ctx.restore();
 
     // Put upright label above right edge (since scale-x-[-1] flips xMax -> visual left!)
-    // Scale font & vertical offset inversely by stageZoom so pill stays crisp under GPU Auto-Zoom
+    // Scale font & vertical offset inversely by stageZoom so pill stays crisp under GPU Auto-Zoom up to 3.8x
     const baseFontPx = cw >= 640 ? 20 : cw >= 460 ? 17 : 14;
-    const dynamicFontPx = Math.max(7, Math.round(baseFontPx * invZ));
+    const dynamicFontPx = Math.max(4.8, Number((baseFontPx * invZ).toFixed(1)));
     const labelAnchorX = xMax;
     const labelAnchorY = Math.max(
-      Math.round(dynamicFontPx * 1.15),
-      yMin - Math.round(dynamicFontPx * 1.05),
+      Number((dynamicFontPx * 1.15).toFixed(1)),
+      yMin - Number((dynamicFontPx * 1.05).toFixed(1)),
     );
     drawUprightLabelOnMirroredCanvas(
       ctx,
@@ -1196,10 +1287,10 @@ export function drawOwnerBiometricOverlayOnCanvas(
 
         ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.arc(palm.rawX, palm.rawY, Math.max(7, 16 * invZ), 0, Math.PI * 2);
+        ctx.arc(palm.rawX, palm.rawY, Math.max(4.5, 16 * invZ), 0, Math.PI * 2);
         ctx.fillStyle = handEval.bothUp ? 'rgba(16,185,129,0.34)' : 'rgba(16,185,129,0.20)';
         ctx.fill();
-        ctx.lineWidth = Math.max(1.2, 3 * invZ);
+        ctx.lineWidth = Math.max(0.85, 3 * invZ);
         ctx.strokeStyle = '#10B981';
         ctx.stroke();
         ctx.restore();
@@ -1211,26 +1302,26 @@ export function drawOwnerBiometricOverlayOnCanvas(
     }
 
     // Intruder hand markers (#EF4444)
-    const badFontPx = Math.max(8, Math.round(16 * invZ));
+    const badFontPx = Math.max(5.5, Number((16 * invZ).toFixed(1)));
     for (const bad of handEval.intruderPalms) {
       ctx.save();
       ctx.shadowBlur = 0;
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.48)';
-      ctx.lineWidth = Math.max(2, 5.5 * invZ);
+      ctx.lineWidth = Math.max(1.4, 5.5 * invZ);
       ctx.beginPath();
-      ctx.arc(bad.rawX, bad.rawY, Math.max(8, 18 * invZ), 0, Math.PI * 2);
+      ctx.arc(bad.rawX, bad.rawY, Math.max(5.0, 18 * invZ), 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(239,68,68,0.28)';
       ctx.fill();
       ctx.stroke();
 
       ctx.strokeStyle = '#EF4444';
-      ctx.lineWidth = Math.max(1.4, 3.5 * invZ);
+      ctx.lineWidth = Math.max(0.95, 3.5 * invZ);
       ctx.stroke();
       ctx.restore();
       drawUprightLabelOnMirroredCanvas(
         ctx,
         bad.rawX,
-        Math.max(Math.round(badFontPx * 1.1), bad.rawY - Math.round(24 * invZ)),
+        Math.max(Number((badFontPx * 1.1).toFixed(1)), bad.rawY - Number((24 * invZ).toFixed(1))),
         'มือบุคคลอื่น',
         '#EF4444',
         '#FFFFFF',

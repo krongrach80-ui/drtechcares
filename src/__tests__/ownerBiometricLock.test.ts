@@ -5,18 +5,27 @@ import {
   l2Normalize,
 } from '@drtechcares/smart-biometric-core';
 import {
+  CONFIRM_AUTO_ZOOM_FACE_ROI_MARGIN,
+  CONFIRM_AUTO_ZOOM_MAX_FACTOR,
+  CONFIRM_AUTO_ZOOM_TARGET_FACE_H,
   computeConfirmAutoZoomRoi,
   computeConfirmAutoZoomTransform,
+  computeConfirmGestureAutoZoomRoi,
   computeObjectCoverLayout,
   computeOwnerFaceBoxMetrics,
   evaluateOwnerBoundKinematicHands,
   mapRoiLandmarksToFullFrame,
   projectMirroredNormToCoverViewport,
   projectRawNormToCoverCanvas,
+  seedConfirmAutoZoomFromBox,
   selectOwnerAnchoredFace,
   verifyOwnerFace1to1,
   type OwnerBiometricTemplate,
 } from '../lib/ownerBiometricLock';
+import {
+  KIOSK_AUTO_ZOOM_MAX_FACTOR,
+  KIOSK_AUTO_ZOOM_TARGET_FACE_H,
+} from '../lib/kioskLongRangeVision';
 import { RustFaceAutoZoomController } from '../lib/rustBiometricsWasm';
 
 function mkPersonVec(seed: number): number[] {
@@ -474,6 +483,84 @@ describe('Continuous 1:1 Owner Lock, Full-Bleed Cover Math & Owner-Bound Hand Fi
     });
     expect(handEval.status).toBe('OK_BOTH_HANDS');
     expect(handEval.bothUp).toBe(true);
+  });
+
+  it('matches Face Login auto-zoom framing (0.38 target / 3.8x max), seamlessly hands off from Login, and keeps raised hands inside widened gesture ROI at 3.8x', () => {
+    expect(CONFIRM_AUTO_ZOOM_TARGET_FACE_H).toBe(KIOSK_AUTO_ZOOM_TARGET_FACE_H);
+    expect(CONFIRM_AUTO_ZOOM_MAX_FACTOR).toBe(KIOSK_AUTO_ZOOM_MAX_FACTOR);
+    expect(CONFIRM_AUTO_ZOOM_FACE_ROI_MARGIN).toBeCloseTo(1.18, 4);
+
+    // Case 1: Mid-far seated patient (~1.8m, face box w=0.145, h=0.255) — previously stayed near 1.05x
+    // with weak 0.27 target, now zooms decisively >= 1.55x on Frame 1 via Login-parity handoff!
+    const midFarCtrl = new RustFaceAutoZoomController();
+    const midFarState = seedConfirmAutoZoomFromBox(midFarCtrl, {
+      x: 0.4275,
+      y: 0.4125,
+      width: 0.145,
+      height: 0.255,
+    });
+    expect(midFarState.isZoomActive).toBe(true);
+    expect(midFarState.zoom).toBeGreaterThanOrEqual(1.55);
+
+    // Case 2: Deep-far standing patient (~3.5m, face box w=0.06, h=0.10) -> zooms right up to ~3.8x
+    const deepFarCtrl = new RustFaceAutoZoomController();
+    const deepFarState = seedConfirmAutoZoomFromBox(deepFarCtrl, {
+      x: 0.47,
+      y: 0.40,
+      width: 0.06,
+      height: 0.10,
+    });
+    expect(deepFarState.isZoomActive).toBe(true);
+    expect(deepFarState.zoom).toBeGreaterThanOrEqual(3.6);
+    expect(deepFarState.zoom).toBeLessThanOrEqual(3.8);
+
+    // Tight face ROI (1.18x) stays focused on distant face, while widened gesture ROI keeps BOTH
+    // raised hands inside the crop while STILL excluding far-left bystanders (x=0.08)!
+    const faceRoi = computeConfirmAutoZoomRoi(deepFarState, CONFIRM_AUTO_ZOOM_FACE_ROI_MARGIN)!;
+    const gestureRoi = computeConfirmGestureAutoZoomRoi(deepFarState)!;
+    expect(faceRoi).not.toBeNull();
+    expect(gestureRoi).not.toBeNull();
+    expect(gestureRoi.w).toBeGreaterThan(faceRoi.w);
+    expect(gestureRoi.x).toBeGreaterThan(0.18); // Far-left bystander at x=0.08 stays cropped out
+    expect(gestureRoi.x + gestureRoi.w).toBeLessThan(0.82);
+
+    // Owner hands raised beside shoulders at 3.5m (raw X=0.61 left, 0.39 right) fit cleanly inside gestureRoi
+    expect(0.61).toBeGreaterThan(gestureRoi.x);
+    expect(0.61).toBeLessThan(gestureRoi.x + gestureRoi.w);
+    expect(0.39).toBeGreaterThan(gestureRoi.x);
+    expect(0.39).toBeLessThan(gestureRoi.x + gestureRoi.w);
+
+    const mkFace = (cx: number, cy: number, w: number, h: number) => [
+      { x: cx - w * 0.5, y: cy - h * 0.5 },
+      { x: cx + w * 0.5, y: cy - h * 0.5 },
+      { x: cx, y: cy },
+      { x: cx - w * 0.45, y: cy + h * 0.5 },
+      { x: cx + w * 0.45, y: cy + h * 0.5 },
+      { x: cx - w * 0.5, y: cy },
+      { x: cx + w * 0.5, y: cy },
+      { x: cx - w * 0.25, y: cy - h * 0.2 },
+      { x: cx + w * 0.25, y: cy - h * 0.2 },
+      { x: cx, y: cy - h * 0.45 },
+    ];
+    const farOwnerFace = mkFace(0.5, 0.45, 0.06, 0.1);
+    const localLeft = mkHand((0.61 - gestureRoi.x) / gestureRoi.w, (0.47 - gestureRoi.y) / gestureRoi.h);
+    const localRight = mkHand((0.39 - gestureRoi.x) / gestureRoi.w, (0.47 - gestureRoi.y) / gestureRoi.h);
+    const mappedLeft = mapRoiLandmarksToFullFrame(localLeft, gestureRoi);
+    const mappedRight = mapRoiLandmarksToFullFrame(localRight, gestureRoi);
+    const ownerBox = computeOwnerFaceBoxMetrics(farOwnerFace, 1280, 720, 640, 360)!;
+    const evalRes = evaluateOwnerBoundKinematicHands({
+      ownerFaceVerified: true,
+      ownerFaceBox: ownerBox,
+      faceCount: 1,
+      ownerName: ownerTemplate.fullName,
+      hands: [mappedLeft, mappedRight],
+      videoW: 1280,
+      videoH: 720,
+      canvasW: 640,
+      canvasH: 360,
+    });
+    expect(evalRes.status).toBe('OK_BOTH_HANDS');
+    expect(evalRes.bothUp).toBe(true);
   });
 });
 

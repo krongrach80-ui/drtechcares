@@ -853,5 +853,43 @@ describe('Kiosk Fast 60FPS Biometric Login, Multi-Angle 2-Frame Lock & 2.0s Two-
     expect(zoomedHtml).toContain('data-testid="kiosk-confirm-auto-zoom-badge"');
     expect(zoomedHtml).toContain('ซูมอัตโนมัติ 1.9x');
     expect(EMOJI_RE.test(zoomedHtml)).toBe(false);
+
+    // 6. Verified confirmation card shows Far-Range Search badge while sweeping 5-tile telephoto pyramid
+    const farSearchHtml = renderToStaticMarkup(
+      <KioskVerifiedConfirmationCard
+        lang="th"
+        verifiedModalPayload={payload}
+        modalCopy={copy}
+        scanGeneration={3}
+        verifiedAnimDone={true}
+        voiceMuted={false}
+        isWelcomeSpeechDone={true}
+        raisedDuringSpeech={false}
+        twoHandCameraReady={true}
+        twoHandDetectorReady={true}
+        twoHandDetected={false}
+        twoHandProgress={0}
+        leftHandUpState={false}
+        rightHandUpState={false}
+        ownerGuardBanner={null}
+        confirmVideoRef={makeCardRef<HTMLVideoElement>()}
+        confirmCanvasRef={makeCardRef<HTMLCanvasElement>()}
+        confirmAutoZoomStageRef={makeCardRef<HTMLDivElement>()}
+        confirmAutoZoomFactor={1}
+        confirmFarSearchActive={true}
+        confirmProgressFillRef={makeCardRef<HTMLDivElement>()}
+        confirmProgressTextRef={makeCardRef<HTMLSpanElement>()}
+        confirmPillLabelRef={makeCardRef<HTMLSpanElement>()}
+        confirmBtnFillRef={makeCardRef<HTMLSpanElement>()}
+        confirmBtnLabelRef={makeCardRef<HTMLSpanElement>()}
+        onSelectLang={() => {}}
+        onToggleVoiceMute={() => {}}
+        onProceedToExercise={() => {}}
+        onRejectWrongMatch={() => {}}
+      />,
+    );
+    expect(farSearchHtml).toContain('data-testid="kiosk-confirm-far-search-badge"');
+    expect(farSearchHtml).toContain('กำลังค้นหาระยะไกล...');
+    expect(EMOJI_RE.test(farSearchHtml)).toBe(false);
   });
 });
