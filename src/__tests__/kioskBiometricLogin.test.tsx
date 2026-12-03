@@ -530,6 +530,7 @@ describe('Kiosk Fast 60FPS Biometric Login, Multi-Angle 2-Frame Lock & 2.0s Two-
   it('invokes proceedToExerciseSession immediately on manual bypass tap and audits all modified files for zero Unicode emojis', () => {
     const payload = makeMatchedPayload();
     const onProceed = vi.fn();
+    const onBack = vi.fn();
     const copy = getKioskVerifiedModalCopy('th', {
       fullName: payload.patient.fullName,
       hn: payload.patient.hn,
@@ -564,6 +565,7 @@ describe('Kiosk Fast 60FPS Biometric Login, Multi-Angle 2-Frame Lock & 2.0s Two-
       onSelectLang: () => {},
       onToggleVoiceMute: () => {},
       onProceedToExercise: onProceed,
+      onBack,
       onRejectWrongMatch: () => {},
     });
 
@@ -592,6 +594,11 @@ describe('Kiosk Fast 60FPS Biometric Login, Multi-Angle 2-Frame Lock & 2.0s Two-
     expect(bypassBtn).toBeDefined();
     bypassBtn?.props.onClick?.();
     expect(onProceed).toHaveBeenCalledTimes(1);
+
+    const backBtn = buttons.find((b) => b.props['data-testid'] === 'kiosk-confirm-back-btn');
+    expect(backBtn).toBeDefined();
+    backBtn?.props.onClick?.();
+    expect(onBack).toHaveBeenCalledTimes(1);
 
     // Structural regression checks & zero-emoji audit across all modified files
     const root = process.cwd();
@@ -890,6 +897,9 @@ describe('Kiosk Fast 60FPS Biometric Login, Multi-Angle 2-Frame Lock & 2.0s Two-
     );
     expect(farSearchHtml).toContain('data-testid="kiosk-confirm-far-search-badge"');
     expect(farSearchHtml).toContain('กำลังค้นหาระยะไกล...');
+    expect(farSearchHtml).toContain('data-testid="kiosk-confirm-back-btn"');
+    expect(farSearchHtml).toContain('กลับไป');
+    expect(farSearchHtml).not.toContain('เปิดหน้าจอวิเคราะห์ชีวกลศาสตร์');
     expect(EMOJI_RE.test(farSearchHtml)).toBe(false);
   });
 });

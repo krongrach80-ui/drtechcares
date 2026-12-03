@@ -191,6 +191,7 @@ import {
 import { DrTechCareMascot } from './DrTechCareMascot';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   Camera,
   CameraOff,
@@ -994,6 +995,7 @@ export interface KioskVerifiedModalCopy {
   gestureReadyPill: string;
   startBtnHolding: string;
   startBtnIdle: string;
+  backBtn: string;
   telemetryBtn: string;
   notMeBtn: string;
   voiceGreeting: string;
@@ -1473,6 +1475,7 @@ export function getKioskVerifiedModalCopy(
       gestureReadyPill: `Guide finished! Raise BOTH hands & hold ${totalSec.toFixed(0)}s to start`,
       startBtnHolding: `Holding BOTH hands... ${heldSec}/${totalSec.toFixed(0)}.0s (${remainSec}s left)`,
       startBtnIdle: `Raise BOTH Hands ${totalSec.toFixed(0)}s or Tap to Start Immediately →`,
+      backBtn: 'Go Back',
       telemetryBtn: 'Open Biomechanics Telemetry (Smart Rehab Telemetry)',
       notMeBtn: 'Not me (Scan again)',
       voiceGreeting: `Identity verified. Welcome, ${params.fullName}. Please raise both hands together and hold for ${totalSec.toFixed(0)} seconds, or tap the button to start.`,
@@ -1493,6 +1496,7 @@ export function getKioskVerifiedModalCopy(
       gestureReadyPill: `语音引导已结束！请双手举起保持 ${totalSec.toFixed(0)} 秒开始训练`,
       startBtnHolding: `正在加载确认... ${heldSec}/${totalSec.toFixed(0)}.0 秒（剩余 ${remainSec} 秒）`,
       startBtnIdle: `同时举起双手保持 ${totalSec.toFixed(0)} 秒 或 点击立即开始训练 →`,
+      backBtn: '返回',
       telemetryBtn: '打开生物力学分析界面 (Smart Rehab Telemetry)',
       notMeBtn: '不是我本人（重新扫描）',
       voiceGreeting: `身份验证成功，欢迎您，${params.fullName}。请同时举起双手保持 ${totalSec.toFixed(0)} 秒，或点击按钮开始训练。`,
@@ -1512,6 +1516,7 @@ export function getKioskVerifiedModalCopy(
     gestureReadyPill: `เสียงพูดจบแล้ว! ยกมือทั้ง 2 ข้างค้างไว้ ${totalSec.toFixed(0)} วิ เพื่อเริ่มฝึก`,
     startBtnHolding: `กำลังโหลด 2 ข้าง... ${heldSec}/${totalSec.toFixed(0)}.0 วิ (เหลือ ${remainSec} วิ)`,
     startBtnIdle: `ยกมือทั้ง 2 ข้างค้าง ${totalSec.toFixed(0)} วิ หรือ กดเพื่อเริ่มฝึกทันที →`,
+    backBtn: 'กลับไป',
     telemetryBtn: 'เปิดหน้าจอวิเคราะห์ชีวกลศาสตร์ (Smart Rehab Telemetry)',
     notMeBtn: 'ไม่ใช่ฉัน (สแกนใหม่)',
     voiceGreeting: `ยืนยันตัวตนสำเร็จ ยินดีต้อนรับคุณ ${params.fullName} กรุณายกมือทั้งสองข้างพร้อมกันค้างไว้ ${totalSec.toFixed(0)} วินาที หรือกดปุ่มเพื่อเริ่มฝึกครับ`,
@@ -1808,6 +1813,7 @@ export interface KioskVerifiedConfirmationCardProps {
   onSelectLang: (nextLang: ClinicalLang) => void;
   onToggleVoiceMute: () => void;
   onProceedToExercise: () => void;
+  onBack?: () => void;
   onOpenTelemetrySimulator?: () => void;
   onRejectWrongMatch: () => void;
 }
@@ -1841,7 +1847,7 @@ export function KioskVerifiedConfirmationCard({
   onSelectLang,
   onToggleVoiceMute,
   onProceedToExercise,
-  onOpenTelemetrySimulator,
+  onBack,
   onRejectWrongMatch,
 }: KioskVerifiedConfirmationCardProps) {
   const clampedProgress = Math.max(0, Math.min(1, twoHandProgress));
@@ -2205,18 +2211,15 @@ export function KioskVerifiedConfirmationCard({
               )}
             </span>
           </button>
-          {onOpenTelemetrySimulator && (
-            <button
-              type="button"
-              onClick={() => {
-                onProceedToExercise();
-                onOpenTelemetrySimulator();
-              }}
-              className="w-full py-4 sm:py-5 px-6 rounded-2xl bg-sky-50 hover:bg-sky-100 border-2 border-sky-300 text-sky-900 text-lg sm:text-2xl font-extrabold cursor-pointer"
-            >
-              {modalCopy.telemetryBtn}
-            </button>
-          )}
+          <button
+            type="button"
+            data-testid="kiosk-confirm-back-btn"
+            onClick={onBack ?? onRejectWrongMatch}
+            className="btn-tactile w-full py-4 sm:py-5 px-6 rounded-2xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 text-slate-800 text-lg sm:text-2xl font-extrabold flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <ArrowLeft className="w-6 h-6 shrink-0" />
+            <span>{modalCopy.backBtn}</span>
+          </button>
           <button
             type="button"
             onClick={onRejectWrongMatch}
@@ -2974,6 +2977,7 @@ export function KioskBiometricLoginView({
     filtered: 0,
   });
   const rescanCooldownUntilRef = useRef<number>(0);
+  const backMatchCooldownUntilRef = useRef<number>(0);
   const unmatchedClearFramesRef = useRef<number>(0);
   const noFaceSinceRef = useRef<number | null>(null);
   const scanDecisionStartAtRef = useRef<number>(0);
@@ -3302,6 +3306,7 @@ export function KioskBiometricLoginView({
     totalEvaluatedFramesRef.current = 0;
     serverRejectCountRef.current = 0;
     rescanCooldownUntilRef.current = Date.now() + KIOSK_RESCAN_COOLDOWN_MS;
+    backMatchCooldownUntilRef.current = 0;
     forceVerifyFreshDbRef.current = true;
     setSystemErrorReason(null);
     setShowNoFaceGuidance(false);
@@ -3365,6 +3370,13 @@ export function KioskBiometricLoginView({
     edgeMatchStreakRef.current = { patientId: null, count: 0 };
     void refreshBiometricLibraryStats(true, true);
   }, [refreshBiometricLibraryStats]);
+
+  const handleBackFromVerifiedModal = useCallback(() => {
+    handleRestartScan();
+    // Pause automatic re-match briefly so clicking "Back" returns cleanly to the Face Login screen
+    // instead of immediately re-triggering the Success modal while standing in front of the camera.
+    backMatchCooldownUntilRef.current = Date.now() + 3000;
+  }, [handleRestartScan]);
 
   const handleRejectWrongMatchAndRescan = useCallback(() => {
     const wrong = verifiedModalPayloadRef.current?.patient;
@@ -6819,6 +6831,7 @@ export function KioskBiometricLoginView({
                   if (
                     !asyncMatchInFlight &&
                     !verifyingLockRef.current &&
+                    Date.now() >= backMatchCooldownUntilRef.current &&
                     exposureSettled &&
                     isDistinctDecodedFrame &&
                     now - lastEmbedCheckAt >= KIOSK_INFERENCE_INTERVAL_MS &&
@@ -8069,7 +8082,7 @@ export function KioskBiometricLoginView({
           onSelectLang={handleSelectLang}
           onToggleVoiceMute={handleToggleVoiceMute}
           onProceedToExercise={() => proceedToExerciseSession(verifiedModalPayload)}
-          onOpenTelemetrySimulator={onOpenTelemetrySimulator}
+          onBack={handleBackFromVerifiedModal}
           onRejectWrongMatch={handleRejectWrongMatchAndRescan}
         />
         </>
