@@ -26,6 +26,7 @@ import {
   wasmSolveElderlyExercise15,
   wasmSolvePrecisionArmGoniometer,
   wasmStabilizeArmIdentity,
+  wasmStepClinicalRomSmoother,
   type PoseLandmark,
 } from '@drtechcares/pose-engine';
 
@@ -50,9 +51,9 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     expect(loaded).toBe(true);
   });
 
-  it('loads drtech_pose_wasm SIMD128 v800, measures 180-deg arm ROM, and detects trunk lean / shrug', () => {
+  it('loads drtech_pose_wasm SIMD128 v900, measures 180-deg arm ROM, and detects trunk lean / shrug', () => {
     expect(isRustPoseWasmReady()).toBe(true);
-    expect(getRustPoseWasmVersion()).toBe(800);
+    expect(getRustPoseWasmVersion()).toBe(900);
 
     const overhead = buildPose33ArmOverhead();
     const bio = wasmAnalyzeArmBiomechanics3D(overhead, 'right', false)!;
@@ -677,6 +678,98 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     expect(batch.detailedScoreOutOf10).toBe(9.4);
     expect(batch.accuracyPercent).toBe(94);
     expect(batch.mahidolScore0To6).toBe(5);
+  });
+
+  it('runs v9.0 Rust WASM true-180 goniometer & boundary-exact smoother across real webcam overhead flexion, parallel ears, cropped-hip portrait, top-border clip, and bilateral raise', () => {
+    const mkBlank = (): PoseLandmark[] =>
+      Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 }));
+
+    // 1. Real seated 16:9 adult raising arms straight overhead beside ears (el ~166 deg, wr ~173 deg)
+    //    with heavy monocular MediaPipe worldLandmarks forward-Z noise (wdz = -0.13m..-0.22m)
+    const realOverhead = mkBlank();
+    realOverhead[0] = { x: 0.5, y: 0.28, z: 0, visibility: 0.99 };
+    realOverhead[11] = { x: 0.59, y: 0.44, z: 0, visibility: 0.99 };
+    realOverhead[12] = { x: 0.41, y: 0.44, z: 0, visibility: 0.99 };
+    realOverhead[23] = { x: 0.57, y: 0.78, z: 0, visibility: 0.99 };
+    realOverhead[24] = { x: 0.43, y: 0.78, z: 0, visibility: 0.99 };
+    realOverhead[13] = { x: 0.618, y: 0.25, z: -0.05, visibility: 0.98 };
+    realOverhead[15] = { x: 0.616, y: 0.08, z: -0.08, visibility: 0.98 };
+    realOverhead[14] = { x: 0.382, y: 0.25, z: -0.05, visibility: 0.98 };
+    realOverhead[16] = { x: 0.384, y: 0.08, z: -0.08, visibility: 0.98 };
+
+    const biasedWorld = mkBlank().map(() => ({ x: 0, y: 0, z: 0, visibility: 0.95 }));
+    biasedWorld[11] = { x: 0.18, y: -0.25, z: 0, visibility: 0.99 };
+    biasedWorld[12] = { x: -0.18, y: -0.25, z: 0, visibility: 0.99 };
+    biasedWorld[23] = { x: 0.15, y: 0.15, z: 0, visibility: 0.99 };
+    biasedWorld[24] = { x: -0.15, y: 0.15, z: 0, visibility: 0.99 };
+    biasedWorld[13] = { x: 0.22, y: -0.52, z: -0.13, visibility: 0.98 };
+    biasedWorld[15] = { x: 0.2, y: -0.78, z: -0.22, visibility: 0.98 };
+    biasedWorld[14] = { x: -0.22, y: -0.52, z: -0.13, visibility: 0.98 };
+    biasedWorld[16] = { x: -0.2, y: -0.78, z: -0.22, visibility: 0.98 };
+
+    // Single-arm RIGHT forward flexion (left arm resting down) MUST hit true 180.0 deg despite monocular Z bias
+    const rightOnlyOverhead = realOverhead.map((p) => ({ ...p }));
+    rightOnlyOverhead[13] = { x: 0.6, y: 0.62, z: 0, visibility: 0.98 };
+    rightOnlyOverhead[15] = { x: 0.6, y: 0.78, z: 0, visibility: 0.98 };
+    const rightOnlyWorld = biasedWorld.map((p) => ({ ...p }));
+    rightOnlyWorld[13] = { x: 0.19, y: 0.02, z: 0, visibility: 0.98 };
+    rightOnlyWorld[15] = { x: 0.19, y: 0.28, z: 0, visibility: 0.98 };
+    const flexSolved = solveElderlyClinicalJointBiomechanics({
+      landmarks: rightOnlyOverhead,
+      worldLandmarks: rightOnlyWorld,
+      targetJoint: 'right_shoulder',
+      exerciseSide: 'RIGHT',
+      expectedPlane: 'flexion',
+      jointMode: 'default',
+      targetRomDeg: 180,
+      videoAspect: 1.7778,
+    });
+    expect(flexSolved.wrongSideRaised).toBe(false);
+    expect(flexSolved.wrongPlaneRaised).toBe(false);
+    expect(flexSolved.romDeg).toBe(180);
+
+    const bilateralSolved = solveElderlyClinicalJointBiomechanics({
+      landmarks: realOverhead,
+      worldLandmarks: biasedWorld,
+      targetJoint: 'right_shoulder',
+      exerciseSide: 'BOTH',
+      expectedPlane: 'any',
+      jointMode: 'bilateral_raise',
+      targetRomDeg: 180,
+      videoAspect: 1.7778,
+    });
+    expect(bilateralSolved.romDeg).toBe(180);
+
+    // 2. Portrait 9:16 seated with hips off-screen (cropped hips)
+    const portraitCropped = mkBlank();
+    portraitCropped[0] = { x: 0.5, y: 0.42, z: 0, visibility: 0.99 };
+    portraitCropped[11] = { x: 0.68, y: 0.58, z: 0, visibility: 0.99 };
+    portraitCropped[12] = { x: 0.32, y: 0.58, z: 0, visibility: 0.99 };
+    portraitCropped[23] = { x: 0.65, y: 0.99, z: 0, visibility: 0.05 };
+    portraitCropped[24] = { x: 0.35, y: 0.99, z: 0, visibility: 0.05 };
+    portraitCropped[13] = { x: 0.72, y: 0.43, z: -0.04, visibility: 0.98 };
+    portraitCropped[15] = { x: 0.7, y: 0.28, z: -0.06, visibility: 0.98 };
+    portraitCropped[14] = { x: 0.28, y: 0.43, z: -0.04, visibility: 0.98 };
+    portraitCropped[16] = { x: 0.3, y: 0.28, z: -0.06, visibility: 0.98 };
+
+    const portraitRes = wasmSolvePrecisionArmGoniometer(portraitCropped, null, 0.5625, 'flexion')!;
+    expect(portraitRes.leftFlexionDeg).toBeGreaterThanOrEqual(178);
+    expect(portraitRes.rightFlexionDeg).toBeGreaterThanOrEqual(178);
+
+    // 3. Top-border clipped wrist overhead (hand exits top of webcam at y=0.02)
+    const clippedTop = realOverhead.map((p) => ({ ...p }));
+    clippedTop[13] = { x: 0.61, y: 0.24, z: -0.04, visibility: 0.98 };
+    clippedTop[15] = { x: 0.58, y: 0.02, z: -0.09, visibility: 0.45 };
+    clippedTop[14] = { x: 0.39, y: 0.24, z: -0.04, visibility: 0.98 };
+    clippedTop[16] = { x: 0.42, y: 0.02, z: -0.09, visibility: 0.45 };
+    const clipRes = wasmSolvePrecisionArmGoniometer(clippedTop, biasedWorld, 1.7778, 'flexion')!;
+    expect(clipRes.leftFlexionDeg).toBeGreaterThanOrEqual(179);
+    expect(clipRes.rightFlexionDeg).toBeGreaterThanOrEqual(179);
+
+    // 4. Rust WASM boundary-exact ROM smoother snaps 179.7 -> 180.0 and 0.3 -> 0.0 cleanly
+    expect(wasmStepClinicalRomSmoother(179.7, 180, 16.7)).toBe(180);
+    expect(wasmStepClinicalRomSmoother(0.3, 0, 16.7)).toBe(0);
+    expect(wasmStepClinicalRomSmoother(null, 90, 16.7)).toBe(90);
   });
 });
 

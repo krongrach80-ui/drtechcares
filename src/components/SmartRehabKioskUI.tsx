@@ -45,6 +45,7 @@ import {
   stabilizeArmIdentity,
   stepElderlyHoldAndRepStateMachine,
   stepRepPlaneTrajectoryLock,
+  wasmStepClinicalRomSmoother,
   type ExerciseSideCode,
   type ElderlyAnatomyBaseline,
   type ElderlyHoldRepState,
@@ -1022,24 +1023,38 @@ export function stepSmoothRomAngle(
   targetRom: number,
   dtMs: number,
 ): number {
+  const rustSmoothed = wasmStepClinicalRomSmoother(currentRom, targetRom, dtMs);
+  if (rustSmoothed !== null && Number.isFinite(rustSmoothed)) {
+    return rustSmoothed;
+  }
   const safeTarget = Math.max(0, Math.min(180, targetRom));
   if (currentRom === null || !Number.isFinite(currentRom)) {
     return safeTarget;
   }
   const safeDt = Math.min(100, Math.max(1, dtMs));
   const rawDelta = safeTarget - currentRom;
+  const absDelta = Math.abs(rawDelta);
+  // Exact boundary endpoint lock: never trap displayed ROM at 179.6 deg or 0.3 deg inside deadband!
+  if (safeTarget >= 179.6 && absDelta <= 1.2) {
+    return 180;
+  }
+  if (safeTarget <= 0.4 && absDelta <= 1.2) {
+    return 0;
+  }
   // Tight deadband of 0.35 deg suppresses stationary jitter while locking onto motion without lag
-  if (Math.abs(rawDelta) < 0.35) {
+  if (absDelta < 0.35) {
     return currentRom;
   }
   // Instant fast-pursuit filter (tau: 3..12ms) + high slew cap (1800 deg/s)
-  const absDelta = Math.abs(rawDelta);
   const adaptiveTau = absDelta >= 12 ? 3 : absDelta >= 4 ? 6 : 12;
   const alpha = 1 - Math.exp(-safeDt / adaptiveTau);
   const emaStep = rawDelta * alpha;
   const maxStep = (1800 * safeDt) / 1000;
   const step = emaStep > 0 ? Math.min(emaStep, maxStep) : Math.max(emaStep, -maxStep);
-  return Math.max(0, Math.min(180, currentRom + step));
+  const next = Math.max(0, Math.min(180, currentRom + step));
+  if (safeTarget >= 179.8 && next >= 179.4) return 180;
+  if (safeTarget <= 0.2 && next <= 0.6) return 0;
+  return next;
 }
 
 export interface LandmarkSmootherOptions {

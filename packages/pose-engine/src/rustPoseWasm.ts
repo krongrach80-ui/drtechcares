@@ -216,6 +216,12 @@ interface DrTechPoseWasmExports {
     targetReps: number,
     outPtr: number,
   ): void;
+  step_clinical_rom_smoother_wasm?(
+    hasCurrent: number,
+    currentRom: number,
+    targetRom: number,
+    dtMs: number,
+  ): number;
 }
 
 export interface RustArmBiomechanicsReport {
@@ -2001,6 +2007,27 @@ export function wasmSolvePrecisionArmGoniometer(
     bilateralSymmetryPct: Number(out[11].toFixed(1)),
     acceleratedByRust: true,
   };
+}
+
+/**
+ * Rust `f64` WASM boundary-exact clinical ROM smoother (v9.0).
+ * Suppresses micro-jitter mid-range while always locking cleanly onto exact `180.0 deg` and `0.0 deg`.
+ */
+export function wasmStepClinicalRomSmoother(
+  currentRom: number | null,
+  targetRom: number,
+  dtMs: number,
+): number | null {
+  const rt = poseRuntime;
+  const fn = rt?.exports.step_clinical_rom_smoother_wasm;
+  if (!rt || typeof fn !== 'function') return null;
+  const hasCur = currentRom !== null && Number.isFinite(currentRom) ? 1 : 0;
+  return fn(
+    hasCur,
+    hasCur ? (currentRom as number) : 0,
+    Number.isFinite(targetRom) ? targetRom : 0,
+    Number.isFinite(dtMs) ? dtMs : 16.67,
+  );
 }
 
 /**

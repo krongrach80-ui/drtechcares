@@ -580,14 +580,32 @@ export function solveElderlyClinicalJointBiomechanics(
       return { angleDeg: null, xyzVector: null, elbowAngleDeg: null };
     }
 
+    const shSpanMetric =
+      lSh && rSh && (lSh.visibility ?? 0) >= 0.25 && (rSh.visibility ?? 0) >= 0.25
+        ? Math.max(0.08, Math.hypot((lSh.x - rSh.x) * aspectScale, lSh.y - rSh.y))
+        : Math.max(0.08, shoulderSpanX * aspectScale);
+    const lHip = landmarks[POSE_INDEX.LEFT_HIP];
+    const rHip = landmarks[POSE_INDEX.RIGHT_HIP];
+    const torsoSpanMetric =
+      hipsVisible && lSh && rSh && lHip && rHip
+        ? Math.hypot(
+            (((lHip.x + rHip.x) / 2) - ((lSh.x + rSh.x) / 2)) * aspectScale,
+            (lHip.y + rHip.y) / 2 - (lSh.y + rSh.y) / 2,
+          )
+        : 0;
     const wristUpRef = hipsVisible
-      ? Math.max(torsoSpanY * 1.02, shoulderSpanX * 1.88)
-      : shoulderSpanX * 2.72;
+      ? Math.max(torsoSpanMetric * 1.02, shSpanMetric * 1.54)
+      : shSpanMetric * 2.18;
+    const overheadReachRef = hipsVisible
+      ? Math.max(torsoSpanMetric * 1.02, shSpanMetric * 1.08)
+      : shSpanMetric * 1.38;
+    const upperArmRef = clamp(baseline.upperArmLen, wristUpRef * 0.46, wristUpRef * 0.62);
+    const overheadUpperRef = Math.max(0.08, overheadReachRef * 0.52);
 
     const measureSegment = (
       pt: PoseLandmark | undefined,
       isWrist: boolean,
-    ): { angleDeg: number; xyzVector: { x: number; y: number; z: number } } | null => {
+    ): { angleDeg: number; xyzVector: { x: number; y: number; z: number }; zRatio: number } | null => {
       if (!pt || (pt.visibility ?? 0) < UPPER_MIN_VIS || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
         return null;
       }
@@ -600,26 +618,27 @@ export function solveElderlyClinicalJointBiomechanics(
       const dzSphere = Math.sqrt(Math.max(0, refLen * refLen - dx * dx - dy * dy));
       const isPlaneRestricted = expectedPlane === 'flexion' || expectedPlane === 'abduction';
       const sagittalWeight =
-        isPlaneRestricted || Math.abs(dx) <= shoulderSpanX * 0.45
+        isPlaneRestricted || Math.abs(dx) <= shSpanMetric * 0.45
           ? 1
-          : Math.max(0, 1 - (Math.abs(dx) - shoulderSpanX * 0.45) / (shoulderSpanX * 0.45));
+          : Math.max(0, 1 - (Math.abs(dx) - shSpanMetric * 0.45) / (shSpanMetric * 0.45));
 
       const projRatio = clamp(
-        dist2D(sh, el && (el.visibility ?? 0) >= UPPER_MIN_VIS ? el : pt) /
-          Math.max(0.08, baseline.upperArmLen),
+        (el && (el.visibility ?? 0) >= UPPER_MIN_VIS
+          ? Math.hypot((el.x - sh.x) * aspectScale, el.y - sh.y)
+          : len2D) / Math.max(0.08, upperArmRef),
         0,
         1,
       );
       const boneForeshorten =
-        expectedPlane !== 'abduction' && dy <= shoulderSpanX * 0.45
-          ? clamp((shoulderSpanX * 0.45 - dy) / (shoulderSpanX * 0.25), 0, 1) *
+        expectedPlane !== 'abduction' && dy <= shSpanMetric * 0.45
+          ? clamp((shSpanMetric * 0.45 - dy) / (shSpanMetric * 0.25), 0, 1) *
             clamp((0.82 - projRatio) / 0.35, 0, 1)
           : 0;
       const foreshortenedForward =
-        expectedPlane !== 'abduction' && dy <= shoulderSpanX * 0.38
+        expectedPlane !== 'abduction' && dy <= shSpanMetric * 0.38
           ? Math.max(
               boneForeshorten,
-              clamp((shoulderSpanX * 0.38 - dy) / (shoulderSpanX * 0.25), 0, 1) *
+              clamp((shSpanMetric * 0.38 - dy) / (shSpanMetric * 0.25), 0, 1) *
                 clamp((refLen * 0.68 - len2D) / (refLen * 0.26), 0, 1),
             )
           : 0;
@@ -629,9 +648,9 @@ export function solveElderlyClinicalJointBiomechanics(
           : dy > 0
             ? Math.max(clamp(Math.abs(dzSensor) / 0.14, 0, 1), foreshortenedForward)
             : 1;
-      // Taper sphere depth completion near vertical overhead (|dy| >= 74% refLen) so straight-up arms report true ~172-180 deg
+      // Taper sphere depth completion near vertical overhead so straight-up arms report true ~175-180 deg
       const overheadTaper =
-        dy < 0 ? clamp((0.92 - Math.abs(dy) / Math.max(0.05, refLen)) / 0.18, 0, 1) : 1;
+        dy < 0 ? clamp((0.90 - Math.abs(dy) / Math.max(0.05, refLen)) / 0.18, 0, 1) : 1;
       const absDz = Math.max(
         Math.abs(dzSensor),
         dzSphere * sagittalWeight * downForwardWeight * overheadTaper,
@@ -640,6 +659,7 @@ export function solveElderlyClinicalJointBiomechanics(
       const horizMagXZ = Math.hypot(dx, absDz);
       const mag3D = Math.hypot(dx, dy, dz);
       const angle3D = mag3D >= 0.02 ? (Math.atan2(horizMagXZ, dy) * 180) / Math.PI : null;
+      const sensorZRatio = dy < -0.02 ? Math.abs(dzSensor) / -dy : 9.9;
       const xyz2DSphere =
         mag3D >= 0.02
           ? {
@@ -666,17 +686,19 @@ export function solveElderlyClinicalJointBiomechanics(
           const wLen3D = Math.hypot(wDx, wDy, wDz);
           if (Number.isFinite(wLen3D) && wLen3D >= 0.08) {
             const worldAngleDeg = (Math.atan2(Math.hypot(wDx, wDz), wDy) * 180) / Math.PI;
+            const worldZRatio = wDy < -0.04 ? Math.abs(wDz) / -wDy : 9.9;
             const stronglyForeshortenedFront =
               expectedPlane !== 'abduction' &&
               angle3D !== null &&
               angle3D >= 65 &&
-              dy <= shoulderSpanX * 0.45 &&
-              Math.abs(dx) <= shoulderSpanX * 0.85 &&
+              dy <= shSpanMetric * 0.45 &&
+              Math.abs(dx) <= shSpanMetric * 0.85 &&
               len2D <= refLen * 0.68;
             if (stronglyForeshortenedFront && worldAngleDeg < angle3D - 18 && xyz2DSphere) {
               return {
                 angleDeg: Number((0.15 * worldAngleDeg + 0.85 * angle3D).toFixed(1)),
                 xyzVector: xyz2DSphere,
+                zRatio: worldZRatio,
               };
             }
             return {
@@ -686,12 +708,13 @@ export function solveElderlyClinicalJointBiomechanics(
                 y: Number((wDy / wLen3D).toFixed(3)),
                 z: Number((wDz / wLen3D).toFixed(3)),
               },
+              zRatio: worldZRatio,
             };
           }
         }
       }
       if (angle3D === null || !xyz2DSphere) return null;
-      return { angleDeg: angle3D, xyzVector: xyz2DSphere };
+      return { angleDeg: angle3D, xyzVector: xyz2DSphere, zRatio: sensorZRatio };
     };
 
     const wristMeasure = measureSegment(wr, true);
@@ -754,6 +777,79 @@ export function solveElderlyClinicalJointBiomechanics(
         xyzVector: elbowMeasure?.xyzVector ?? wristMeasure?.xyzVector ?? null,
         elbowAngleDeg: elbowAngleDeg ?? rustElbowDeg,
       };
+    }
+
+    // Pure-TS fallback parity with Rust v9.0 Monocular Overhead Z-Debiasing while WASM initializes:
+    if (angleDeg !== null) {
+      const elUpFb = el && (el.visibility ?? 0) >= UPPER_MIN_VIS ? sh.y - el.y : 0;
+      const wrUpFb = wr && (wr.visibility ?? 0) >= UPPER_MIN_VIS ? sh.y - wr.y : 0;
+      const elbowNearHeadFb = Boolean(
+        el &&
+          (el.visibility ?? 0) >= UPPER_MIN_VIS &&
+          (nose && (nose.visibility ?? 0) >= 0.25
+            ? el.y <= nose.y + shSpanMetric * 0.24
+            : elUpFb >= overheadUpperRef * 0.8),
+      );
+      const wrClippedFb = Boolean(
+        el &&
+          elbowNearHeadFb &&
+          elUpFb >= shSpanMetric * 0.42 &&
+          (!wr || (wr.visibility ?? 0) < 0.35 || wr.y <= 0.06),
+      );
+      const wrHighFb = Boolean(
+        wr &&
+          elbowNearHeadFb &&
+          (wr.visibility ?? 0) >= UPPER_MIN_VIS &&
+          ((nose && (nose.visibility ?? 0) >= 0.25 && wr.y < nose.y - shSpanMetric * 0.24) ||
+            (!(nose && (nose.visibility ?? 0) >= 0.25) && wrUpFb >= overheadReachRef * 0.82) ||
+            (wr.y <= 0.08 && elUpFb >= shSpanMetric * 0.42)),
+      );
+      const effZRatioFb =
+        elbowMeasure && wristMeasure
+          ? wrClippedFb
+            ? elbowMeasure.zRatio
+            : Math.min(elbowMeasure.zRatio, wristMeasure.zRatio)
+          : (elbowMeasure?.zRatio ?? wristMeasure?.zRatio ?? 9.9);
+      const peakVertReachFb = wrClippedFb
+        ? elUpFb / overheadUpperRef
+        : Math.max(wrUpFb / Math.max(0.1, overheadReachRef), (elUpFb / overheadUpperRef) * 0.96);
+      const corElDegFb =
+        el && (el.visibility ?? 0) >= UPPER_MIN_VIS
+          ? (Math.atan2(Math.abs((el.x - sh.x) * aspectScale), el.y - sh.y) * 180) / Math.PI
+          : 0;
+      const corWrDegFb =
+        wr && (wr.visibility ?? 0) >= UPPER_MIN_VIS
+          ? (Math.atan2(Math.abs((wr.x - sh.x) * aspectScale), wr.y - sh.y) * 180) / Math.PI
+          : 0;
+      let corRefDegFb =
+        corElDegFb > 0 && corWrDegFb > 0
+          ? 0.55 * corElDegFb + 0.45 * corWrDegFb
+          : Math.max(corElDegFb, corWrDegFb);
+      if (wrHighFb && corWrDegFb >= 168 && corElDegFb >= 158) {
+        const closeT =
+          clamp((corWrDegFb - 168) / 4, 0, 1) * clamp((corElDegFb - 158) / 6, 0, 1);
+        corRefDegFb = clamp(corRefDegFb + (180 - corRefDegFb) * closeT, 0, 180);
+      } else if (wrClippedFb && corElDegFb >= 160) {
+        const clipT = clamp((corElDegFb - 160) / 8, 0, 1);
+        corRefDegFb = clamp(Math.max(corRefDegFb, corElDegFb + (180 - corElDegFb) * clipT), 0, 180);
+      }
+      const hasWorldFb = Boolean(worldLandmarks && worldLandmarks.length >= 25);
+      const maxDebiasZRatioFb = hasWorldFb ? 0.78 : 0.26;
+      const debiasZRampFb = hasWorldFb ? 0.2 : 0.1;
+      if (
+        (elbowAngleDeg === null || elbowAngleDeg >= 122 || wrClippedFb) &&
+        (wrHighFb || wrClippedFb) &&
+        corRefDegFb >= 162 &&
+        effZRatioFb <= maxDebiasZRatioFb
+      ) {
+        const reachT = clamp((peakVertReachFb - 0.72) / 0.16, 0, 1);
+        const abdT = clamp((corRefDegFb - 162) / 10, 0, 1);
+        const zOkT = clamp((maxDebiasZRatioFb - effZRatioFb) / debiasZRampFb, 0, 1);
+        const blend = reachT * abdT * zOkT;
+        if (corRefDegFb > angleDeg) {
+          angleDeg += (corRefDegFb - angleDeg) * blend;
+        }
+      }
     }
 
     return {
@@ -871,10 +967,38 @@ export function solveElderlyClinicalJointBiomechanics(
 
     const corEl = elOk && el ? measureCoronalSeg(el) : null;
     const corWr = wrOk && wr ? measureCoronalSeg(wr) : null;
+    const elUp = elOk && el ? -(el.x - sh.x) * aspectScale * eDownX - (el.y - sh.y) * eDownY : 0;
+    const wrUp = wrOk && wr ? -(wr.x - sh.x) * aspectScale * eDownX - (wr.y - sh.y) * eDownY : 0;
+    const torsoSpanMetricAbd =
+      hipsVisible && lSh && rSh && lHip && rHip
+        ? Math.hypot(
+            (((lHip.x + rHip.x) / 2) - ((lSh.x + rSh.x) / 2)) * aspectScale,
+            (lHip.y + rHip.y) / 2 - (lSh.y + rSh.y) / 2,
+          )
+        : 0;
+    const overheadReachRefAbd = hipsVisible
+      ? Math.max(torsoSpanMetricAbd * 1.02, shSpanMetric * 1.08)
+      : shSpanMetric * 1.38;
+    const elbowNearHeadAbd = Boolean(
+      elOk &&
+        el &&
+        (nose && (nose.visibility ?? 0) >= 0.25
+          ? el.y <= nose.y + shSpanMetric * 0.24
+          : elUp >= overheadReachRefAbd * 0.42),
+    );
+    const elbowHighAboveSh = elOk && elUp >= shSpanMetric * 0.42;
+    const wristClippedTopOverhead = Boolean(
+      elbowHighAboveSh && elbowNearHeadAbd && (!wrOk || !wr || wr.y <= 0.06 || (wr.visibility ?? 1) < 0.35),
+    );
     const elbowStraight = res.elbowAngleDeg === null || res.elbowAngleDeg >= 132;
     let abductionDeg = 0;
     if (corEl && corWr) {
-      abductionDeg = elbowStraight ? 0.55 * corEl.deg + 0.45 * corWr.deg : corEl.deg;
+      abductionDeg =
+        wristClippedTopOverhead && corEl.deg >= 158
+          ? Math.max(corEl.deg, 0.55 * corEl.deg + 0.45 * corWr.deg)
+          : elbowStraight
+            ? 0.55 * corEl.deg + 0.45 * corWr.deg
+            : corEl.deg;
     } else if (corEl) {
       abductionDeg = corEl.deg;
     } else if (corWr) {
@@ -884,14 +1008,26 @@ export function solveElderlyClinicalJointBiomechanics(
     const wristHighAboveHead = Boolean(
       wrOk &&
         wr &&
-        ((nose && (nose.visibility ?? 0) >= 0.25 && wr.y < nose.y - shoulderSpanX * 0.2) ||
-          wr.y < sh.y - shoulderSpanX * 0.95),
+        elbowNearHeadAbd &&
+        ((nose && (nose.visibility ?? 0) >= 0.25 && wr.y < nose.y - shSpanMetric * 0.24) ||
+          (!(nose && (nose.visibility ?? 0) >= 0.25) && wrUp >= overheadReachRefAbd * 0.82) ||
+          (wr.y <= 0.08 && elUp >= shSpanMetric * 0.42)),
     );
-    if ((res.elbowAngleDeg === null || res.elbowAngleDeg >= 145) && wristHighAboveHead && corEl && corWr) {
-      if (corWr.deg >= 176 && corEl.deg >= 164 && corWr.latRatio <= 0.18) {
-        const overheadClosure = clamp((corEl.deg - 164) / 8, 0, 1);
-        abductionDeg = Math.max(abductionDeg, 176 + 4 * overheadClosure);
+    if ((res.elbowAngleDeg === null || res.elbowAngleDeg >= 125) && wristHighAboveHead && corEl && corWr) {
+      if (corWr.deg >= 168 && corEl.deg >= 158 && corWr.latRatio <= 0.36) {
+        const wrT = clamp((corWr.deg - 168) / 4, 0, 1);
+        const elT = clamp((corEl.deg - 158) / 6, 0, 1);
+        const latT = clamp((0.36 - Math.max(0, corWr.latRatio)) / 0.14, 0, 1);
+        abductionDeg = clamp(abductionDeg + (180 - abductionDeg) * (wrT * elT * latT), 0, 180);
       }
+      if (corWr.deg >= 174 && corEl.deg >= 152 && corWr.latRatio <= 0.22) {
+        const touchT = clamp((corEl.deg - 152) / 6, 0, 1) * clamp((corWr.deg - 174) / 3, 0, 1);
+        abductionDeg = clamp(abductionDeg + (180 - abductionDeg) * touchT, 0, 180);
+      }
+    }
+    if (wristClippedTopOverhead && corEl && corEl.deg >= 160) {
+      const clipT = clamp((corEl.deg - 160) / 8, 0, 1);
+      abductionDeg = clamp(Math.max(abductionDeg, corEl.deg + (180 - corEl.deg) * clipT), 0, 180);
     }
     if (elbowStraight && wristHighAboveHead && abductionDeg >= 172) {
       const bonus = clamp((abductionDeg - 172) / 5, 0, 1) * 8;

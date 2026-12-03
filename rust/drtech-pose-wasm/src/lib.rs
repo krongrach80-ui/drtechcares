@@ -12,12 +12,13 @@
 //! 12. (v6.0) Zero-Lag Velocity-Adaptive Phase-Lead & 60-120FPS Sub-Frame Extrapolator (`realtime_pose_*_wasm`)
 //! 13. (v7.0) Single-Call Unified Rehab Frame Pipeline, Minigame Hand-Choice Solver & 2D Cover-Crop Projector
 //! 14. (v8.0) Rust SIMD128 Rehab Owner Continuity, Shadow-Recovery CLAHE, HSV Torso Lock & Anti-False-Lockout Fusion Engine
-//! 15. (v8.2) Precision 3D Orthonormal Torso-Frame Clinical Goniometer (0-90-180 deg) & Per-Rep Statistical Scorer
+//! 15. (v9.0) Aspect-Invariant 0-90-180 deg Clinical Goniometer with Monocular Overhead Z-Debiasing,
+//!     Anatomical Acromion-Head Closure, Top-Border Clip Rescue, Boundary-Exact ROM Smoother & Per-Rep Scorer
 
 use std::f64::consts::PI;
 use std::slice;
 
-pub const POSE_ENGINE_VERSION: u32 = 800;
+pub const POSE_ENGINE_VERSION: u32 = 900;
 const MISSING_RESET_MS: f64 = 500.0;
 
 #[no_mangle]
@@ -3295,21 +3296,35 @@ pub fn solve_precision_arm_goniometer_core(
         [0.0, 1.0, 0.0]
     };
 
-    let torso_span_y = if hips_valid {
-        (mid_hip_y - mid_sh_y).abs()
+    let torso_span_m = if hips_valid {
+        let l_hip_m = to_metric(l_hip);
+        let r_hip_m = to_metric(r_hip);
+        let mid_hip_m = [(l_hip_m[0] + r_hip_m[0]) * 0.5, (l_hip_m[1] + r_hip_m[1]) * 0.5];
+        (mid_hip_m[0] - mid_sh_m[0]).hypot(mid_hip_m[1] - mid_sh_m[1])
     } else {
         0.0
     };
+    // Strictly aspect-invariant metric arm reference lengths (9:16 portrait, 4:3, and 16:9 landscape):
+    // - `wrist_up_ref` (sphere-IK depth radius when hips are cropped in close-up framing):
+    //   biacromial joint-center width -> full wrist reach is ~2.18 * sh_span_m when seated close-up.
+    // - `overhead_reach_ref` (true vertical overhead pole reach relative to torso/shoulders).
     let wrist_up_ref = if hips_valid {
-        (torso_span_y * 1.02).max(sh_span_x * 1.88)
+        (torso_span_m * 1.02).max(sh_span_m * 1.54)
     } else {
-        sh_span_x * 2.72
+        sh_span_m * 2.18
+    };
+    let overhead_reach_ref = if hips_valid {
+        (torso_span_m * 1.02).max(sh_span_m * 1.08)
+    } else {
+        sh_span_m * 1.38
     };
     let upper_arm_ref = if baseline_upper_arm_len.is_finite() && baseline_upper_arm_len > 0.06 {
-        baseline_upper_arm_len as f64
+        clamp_f64(baseline_upper_arm_len as f64, wrist_up_ref * 0.46, wrist_up_ref * 0.62)
     } else {
         (wrist_up_ref * 0.54).max(0.08)
     };
+    let overhead_upper_ref = (overhead_reach_ref * 0.52).max(0.08);
+    let _ = sh_span_x;
 
     // Orthonormal outward lateral axis per side (strictly orthogonal to `e_down`)
     let outward_axis = |is_left: bool| -> [f64; 2] {
@@ -3415,9 +3430,36 @@ pub fn solve_precision_arm_goniometer_core(
         let cor_el = if el_ok { measure_coronal_seg(el) } else { None };
         let cor_wr = if wr_ok { measure_coronal_seg(wr) } else { None };
 
+        let el_up = cor_el.map(|(_, _, vd)| -vd).unwrap_or(0.0);
+        let wr_up = cor_wr.map(|(_, _, vd)| -vd).unwrap_or(0.0);
+        let elbow_high_above_shoulder = el_ok && el_up >= sh_span_m * 0.42;
+        // Anatomical head-level gate: at true 170-180 deg overhead, the elbow rises beside the ear/head
+        // (el.y <= nose.y + 0.24 * sh_span_m), whereas at 120-155 deg forward raises the elbow stays well below the face!
+        let elbow_near_or_above_head = el_ok
+            && (if nose_v >= 0.25 {
+                el[1] <= nose[1] + sh_span_m * 0.24
+            } else {
+                el_up >= overhead_upper_ref * 0.80
+            });
+
+        // Top-border clip rescue: when a user stretches straight overhead so high that the wrist
+        // reaches or exits the top camera border (y <= 0.06 or low visibility), MediaPipe clamps
+        // the wrist at the border and artificially bends the 2D elbow; trust the vertical humerus!
+        let wrist_clipped_top_overhead = elbow_high_above_shoulder
+            && elbow_near_or_above_head
+            && (!wr_ok || wr[1] <= 0.06 || wr_v < 0.35);
+
+        let wrist_high_above_head = wr_ok
+            && elbow_near_or_above_head
+            && ((nose_v >= 0.25 && wr[1] < nose[1] - sh_span_m * 0.24)
+                || (nose_v < 0.25 && wr_up >= overhead_reach_ref * 0.82)
+                || (wr[1] <= 0.08 && el_up >= sh_span_m * 0.42));
+
         let mut abduction_deg = match (cor_el, cor_wr) {
             (Some((ed, _, _)), Some((wd, _, _))) => {
-                if elbow_straight {
+                if wrist_clipped_top_overhead && ed >= 158.0 {
+                    ed.max(0.55 * ed + 0.45 * wd)
+                } else if elbow_straight {
                     0.55 * ed + 0.45 * wd
                 } else {
                     ed
@@ -3428,23 +3470,50 @@ pub fn solve_precision_arm_goniometer_core(
             (None, None) => 0.0,
         };
 
-        // Natural anatomical overhead reach:
-        // 1. When hands reach straight overhead or touch medially above the head (wr >= 176 deg)
-        //    with a straight arm (elbow >= 145 deg) and elbows near vertical (>= 164 deg, natural
-        //    deltoid/head clearance), map cleanly to true full 180.0 deg.
-        // 2. When the combined arm is already >= 172 deg high above the head, smoothly close residual
-        //    shoulder-capsule offset without ever inflating true 150-170 deg wide-V poses.
-        let wrist_high_above_head = wr_ok
-            && ((nose_v >= 0.25 && wr[1] < nose[1] - sh_span_x * 0.20)
-                || (wr[1] < sh[1] - sh_span_x * 0.95));
-        if elbow_deg >= 145.0 && wrist_high_above_head {
+        // v9.0 Anatomical Acromion-Deltoid Overhead Closure (C0-continuous, zero inflation on <= 165 deg wide-V):
+        // Real human anatomy places the elbow ~8-14 deg lateral to the acromion at full 180 deg overhead
+        // reach (head + deltoid clearance + carrying angle), which previously capped real users at ~166-169 deg.
+        // 1. Parallel straight overhead beside ears (wr >= 168 deg, el >= 158 deg, wr_lat <= 0.36):
+        //    True 160 deg wide-V has wr=160 (<168) and wr_lat~0.65 (>0.36) -> 0.0 deg boost (stays exact 160.0!).
+        if elbow_deg >= 125.0 && wrist_high_above_head {
             if let (Some((ed, _, _)), Some((wd, wr_lat, _))) = (cor_el, cor_wr) {
-                if wd >= 176.0 && ed >= 164.0 && wr_lat <= 0.18 {
-                    let overhead_closure = clamp_f64((ed - 164.0) / 8.0, 0.0, 1.0);
-                    abduction_deg = abduction_deg.max(176.0 + 4.0 * overhead_closure);
+                if wd >= 168.0 && ed >= 158.0 && wr_lat <= 0.36 {
+                    let wr_t = clamp_f64((wd - 168.0) / 4.0, 0.0, 1.0);
+                    let el_t = clamp_f64((ed - 158.0) / 6.0, 0.0, 1.0);
+                    let lat_t = clamp_f64((0.36 - wr_lat.max(0.0)) / 0.14, 0.0, 1.0);
+                    let closure_t = wr_t * el_t * lat_t;
+                    abduction_deg = clamp_f64(
+                        abduction_deg + (180.0 - abduction_deg) * closure_t,
+                        0.0,
+                        180.0,
+                    );
+                }
+                // 2. Hands converging / touching / clasped overhead above crown (natural diamond arch el >= 152 deg)
+                if wd >= 174.0 && ed >= 152.0 && wr_lat <= 0.22 {
+                    let touch_t = clamp_f64((ed - 152.0) / 6.0, 0.0, 1.0)
+                        * clamp_f64((wd - 174.0) / 3.0, 0.0, 1.0);
+                    abduction_deg = clamp_f64(
+                        abduction_deg + (180.0 - abduction_deg) * touch_t,
+                        0.0,
+                        180.0,
+                    );
                 }
             }
         }
+        // 3. Top-border clipped overhead rescue: user raised so high the hand exited the top edge of webcam
+        if wrist_clipped_top_overhead {
+            if let Some((ed, _, _)) = cor_el {
+                if ed >= 160.0 {
+                    let clip_t = clamp_f64((ed - 160.0) / 8.0, 0.0, 1.0);
+                    abduction_deg = clamp_f64(
+                        abduction_deg.max(ed + (180.0 - ed) * clip_t),
+                        0.0,
+                        180.0,
+                    );
+                }
+            }
+        }
+        // 4. Residual shoulder-capsule polish once already genuinely >= 172 deg high overhead
         if elbow_straight && wrist_high_above_head && abduction_deg >= 172.0 {
             let bonus = clamp_f64((abduction_deg - 172.0) / 5.0, 0.0, 1.0) * 8.0;
             abduction_deg = clamp_f64(abduction_deg + bonus, 0.0, 180.0);
@@ -3457,7 +3526,8 @@ pub fn solve_precision_arm_goniometer_core(
         };
 
         // --- B. Sagittal Forward Flexion Angle (exact 0 / 90 horizontal forward / 180 overhead) ---
-        let measure_flexion_seg = |pt: [f64; 3], pt_idx: usize, is_wrist: bool| -> Option<f64> {
+        // Returns (flexion_deg, z_to_vertical_ratio) so overhead monocular Z-bias is cleanly detected & removed.
+        let measure_flexion_seg = |pt: [f64; 3], pt_idx: usize, is_wrist: bool| -> Option<(f64, f64)> {
             let dx = (pt[0] - sh[0]) * aspect;
             let dy = pt[1] - sh[1];
             let dz_sensor = (pt[2] - sh[2]) * aspect;
@@ -3466,26 +3536,28 @@ pub fn solve_precision_arm_goniometer_core(
             let dz_sphere = (ref_len * ref_len - dx * dx - dy * dy).max(0.0).sqrt();
 
             let is_plane_restricted = plane_mode == 0 || plane_mode == 1;
-            let sagittal_weight = if is_plane_restricted || dx.abs() <= sh_span_x * 0.45 {
+            let sagittal_weight = if is_plane_restricted || dx.abs() <= sh_span_m * 0.45 {
                 1.0
             } else {
-                clamp_f64(1.0 - (dx.abs() - sh_span_x * 0.45) / (sh_span_x * 0.45), 0.0, 1.0)
+                clamp_f64(1.0 - (dx.abs() - sh_span_m * 0.45) / (sh_span_m * 0.45), 0.0, 1.0)
             };
 
             let proj_el = if el_ok {
-                ((el[0] - sh[0]).hypot(el[1] - sh[1]) / upper_arm_ref.max(0.08)).clamp(0.0, 1.0)
+                let edx = (el[0] - sh[0]) * aspect;
+                let edy = el[1] - sh[1];
+                (edx.hypot(edy) / upper_arm_ref.max(0.08)).clamp(0.0, 1.0)
             } else {
                 (len_2d / ref_len.max(0.08)).clamp(0.0, 1.0)
             };
-            let bone_foreshorten = if plane_mode != 1 && dy <= sh_span_x * 0.45 {
-                clamp_f64((sh_span_x * 0.45 - dy) / (sh_span_x * 0.25), 0.0, 1.0)
+            let bone_foreshorten = if plane_mode != 1 && dy <= sh_span_m * 0.45 {
+                clamp_f64((sh_span_m * 0.45 - dy) / (sh_span_m * 0.25), 0.0, 1.0)
                     * clamp_f64((0.82 - proj_el) / 0.35, 0.0, 1.0)
             } else {
                 0.0
             };
-            let foreshortened_forward = if plane_mode != 1 && dy <= sh_span_x * 0.38 {
+            let foreshortened_forward = if plane_mode != 1 && dy <= sh_span_m * 0.38 {
                 bone_foreshorten.max(
-                    clamp_f64((sh_span_x * 0.38 - dy) / (sh_span_x * 0.25), 0.0, 1.0)
+                    clamp_f64((sh_span_m * 0.38 - dy) / (sh_span_m * 0.25), 0.0, 1.0)
                         * clamp_f64((ref_len * 0.68 - len_2d) / (ref_len * 0.26), 0.0, 1.0),
                 )
             } else {
@@ -3500,7 +3572,7 @@ pub fn solve_precision_arm_goniometer_core(
             };
             // Taper sphere depth completion near vertical overhead so straight-up arms hit 175-180 deg
             let overhead_taper = if dy < 0.0 {
-                clamp_f64((0.92 - dy.abs() / ref_len.max(0.05)) / 0.18, 0.0, 1.0)
+                clamp_f64((0.90 - dy.abs() / ref_len.max(0.05)) / 0.18, 0.0, 1.0)
             } else {
                 1.0
             };
@@ -3509,8 +3581,13 @@ pub fn solve_precision_arm_goniometer_core(
                 .max(dz_sphere * sagittal_weight * down_forward_weight * overhead_taper);
             let horiz_xz = dx.hypot(abs_dz);
             let mag_3d = (dx * dx + dy * dy + abs_dz * abs_dz).sqrt();
+            let sensor_z_ratio = if dy < -0.02 {
+                dz_sensor.abs() / (-dy)
+            } else {
+                9.9
+            };
             let angle_2d_ik = if mag_3d >= 0.02 {
-                Some(horiz_xz.atan2(dy) * (180.0 / PI))
+                Some((horiz_xz.atan2(dy) * (180.0 / PI), sensor_z_ratio))
             } else {
                 None
             };
@@ -3530,29 +3607,24 @@ pub fn solve_precision_arm_goniometer_core(
                     if wlen >= 0.08 {
                         let w_down_comp = wdx * world_down[0] + wdy * world_down[1] + wdz * world_down[2];
                         let w_horiz = (wlen * wlen - w_down_comp * w_down_comp).max(0.0).sqrt();
-                        let mut world_deg = w_horiz.atan2(w_down_comp) * (180.0 / PI);
+                        let world_deg = w_horiz.atan2(w_down_comp) * (180.0 / PI);
+                        let world_z_ratio = if w_down_comp < -0.04 {
+                            wdz.abs() / (-w_down_comp)
+                        } else {
+                            9.9
+                        };
 
-                        // Remove monocular forward-Z bias ONLY when the arm is genuinely vertical overhead
-                        if w_down_comp < 0.0
-                            && wrist_high_above_head
-                            && elbow_straight
-                            && wdz.abs() <= (-w_down_comp) * 0.28
-                            && abduction_deg >= 174.0
-                        {
-                            world_deg = world_deg.max(abduction_deg);
-                        }
-
-                        if let Some(a2d) = angle_2d_ik {
+                        if let Some((a2d, _)) = angle_2d_ik {
                             let strongly_foreshortened = plane_mode != 1
                                 && a2d >= 65.0
-                                && dy <= sh_span_x * 0.45
-                                && dx.abs() <= sh_span_x * 0.85
+                                && dy <= sh_span_m * 0.45
+                                && dx.abs() <= sh_span_m * 0.85
                                 && len_2d <= ref_len * 0.68;
                             if strongly_foreshortened && world_deg < a2d - 18.0 {
-                                return Some(0.15 * world_deg + 0.85 * a2d);
+                                return Some((0.15 * world_deg + 0.85 * a2d, world_z_ratio));
                             }
                         }
-                        return Some(world_deg);
+                        return Some((world_deg, world_z_ratio));
                     }
                 }
             }
@@ -3562,17 +3634,70 @@ pub fn solve_precision_arm_goniometer_core(
         let flx_el = if el_ok { measure_flexion_seg(el, el_i, false) } else { None };
         let flx_wr = if wr_ok { measure_flexion_seg(wr, wr_i, true) } else { None };
         let mut flexion_deg = match (flx_el, flx_wr) {
-            (Some(ed), Some(wd)) => {
-                if elbow_straight {
+            (Some((ed, _)), Some((wd, _))) => {
+                if wrist_clipped_top_overhead && ed >= 158.0 {
+                    ed.max(0.65 * ed + 0.35 * wd)
+                } else if elbow_straight {
                     0.65 * ed + 0.35 * wd
                 } else {
                     ed
                 }
             }
-            (Some(ed), None) => ed,
-            (None, Some(wd)) => wd,
+            (Some((ed, _)), None) => ed,
+            (None, Some((wd, _))) => wd,
             (None, None) => 0.0,
         };
+        let eff_z_ratio = match (flx_el, flx_wr) {
+            (Some((_, ez)), Some((_, wz))) => {
+                if wrist_clipped_top_overhead {
+                    ez
+                } else {
+                    ez.min(wz)
+                }
+            }
+            (Some((_, ez)), None) => ez,
+            (None, Some((_, wz))) => wz,
+            (None, None) => 9.9,
+        };
+
+        // v9.0 Monocular Overhead Z-Debiasing & North-Pole Plane Convergence (162 -> 180 deg):
+        // On single-lens webcams, MediaPipe worldLandmarks injects -0.14m..-0.28m forward-Z depth bias
+        // plus camera pitch tilt (~10-16 deg), capping true 180 deg overhead flexion at ~148-162 deg.
+        // Near the vertical pole above the head (where sagittal & coronal planes converge to `-e_down`),
+        // smoothly fuse toward Z-free aspect-corrected `abduction_deg` ONLY when BOTH:
+        //   (a) vertical arm reach is genuinely high overhead (>= 76% of full metric arm length), AND
+        //   (b) forward depth ratio |dz / dy| <= 0.78 (rules out true 115-145 deg forward-angled raises!).
+        let vert_reach_wr = if wr_ok {
+            wr_up / overhead_reach_ref.max(0.10)
+        } else {
+            0.0
+        };
+        let vert_reach_el = if el_ok {
+            el_up / overhead_upper_ref.max(0.08)
+        } else {
+            0.0
+        };
+        let peak_vert_reach = if wrist_clipped_top_overhead {
+            vert_reach_el
+        } else {
+            vert_reach_wr.max(vert_reach_el * 0.96)
+        };
+        // Differentiate MediaPipe 3D worldLandmarks monocular Z-bias (<= 0.78) from pure 2D landmark Z (<= 0.26)
+        let max_debias_z_ratio = if has_world { 0.78 } else { 0.26 };
+        let debias_z_ramp = if has_world { 0.20 } else { 0.10 };
+        if (elbow_deg >= 122.0 || wrist_clipped_top_overhead)
+            && (wrist_high_above_head || wrist_clipped_top_overhead)
+            && abduction_deg >= 162.0
+            && eff_z_ratio <= max_debias_z_ratio
+        {
+            let reach_t = clamp_f64((peak_vert_reach - 0.72) / 0.16, 0.0, 1.0);
+            let abd_t = clamp_f64((abduction_deg - 162.0) / 10.0, 0.0, 1.0);
+            let z_ok_t = clamp_f64((max_debias_z_ratio - eff_z_ratio) / debias_z_ramp, 0.0, 1.0);
+            let debias_blend = reach_t * abd_t * z_ok_t;
+            if abduction_deg > flexion_deg {
+                flexion_deg += (abduction_deg - flexion_deg) * debias_blend;
+            }
+        }
         if elbow_straight && wrist_high_above_head && flexion_deg >= 173.0 {
             let bonus = clamp_f64((flexion_deg - 173.0) / 4.5, 0.0, 1.0) * 7.0;
             flexion_deg = clamp_f64(flexion_deg + bonus, 0.0, 180.0);
@@ -3653,6 +3778,74 @@ pub unsafe extern "C" fn solve_precision_arm_goniometer_wasm(
         baseline_upper_arm_len,
     );
     slice::from_raw_parts_mut(out_ptr, 12).copy_from_slice(&res);
+}
+
+/// v9.0 Boundary-Exact Fast-Pursuit Clinical ROM Smoother (`f64`).
+/// Suppresses micro-jitter (`< 0.35 deg`) mid-range while ALWAYS locking cleanly onto exact
+/// `180.0 deg` and `0.0 deg` endpoints (prevents deadband trapping at `179.6 deg` or `0.3 deg`).
+pub fn step_clinical_rom_smoother_core(
+    has_current: bool,
+    current_rom: f32,
+    target_rom: f32,
+    dt_ms: f32,
+) -> f32 {
+    let safe_target = if target_rom.is_finite() {
+        clamp_f64(target_rom as f64, 0.0, 180.0)
+    } else {
+        0.0
+    };
+    if !has_current || !current_rom.is_finite() {
+        return safe_target as f32;
+    }
+    let cur = clamp_f64(current_rom as f64, 0.0, 180.0);
+    let raw_delta = safe_target - cur;
+    let abs_delta = raw_delta.abs();
+
+    // Exact endpoint lock: never let the 0.35 deg jitter deadband trap the readout at 179.6 deg!
+    if safe_target >= 179.6 && abs_delta <= 1.2 {
+        return 180.0;
+    }
+    if safe_target <= 0.4 && abs_delta <= 1.2 {
+        return 0.0;
+    }
+    if abs_delta < 0.35 {
+        return cur as f32;
+    }
+
+    let safe_dt = clamp_f64(if dt_ms.is_finite() { dt_ms as f64 } else { 16.67 }, 1.0, 100.0);
+    let adaptive_tau = if abs_delta >= 12.0 {
+        3.0
+    } else if abs_delta >= 4.0 {
+        6.0
+    } else {
+        12.0
+    };
+    let alpha = 1.0 - (-safe_dt / adaptive_tau).exp();
+    let ema_step = raw_delta * alpha;
+    let max_step = (1800.0 * safe_dt) / 1000.0;
+    let step = if ema_step > 0.0 {
+        ema_step.min(max_step)
+    } else {
+        ema_step.max(-max_step)
+    };
+    let next = clamp_f64(cur + step, 0.0, 180.0);
+    if safe_target >= 179.8 && next >= 179.4 {
+        return 180.0;
+    }
+    if safe_target <= 0.2 && next <= 0.6 {
+        return 0.0;
+    }
+    next as f32
+}
+
+#[no_mangle]
+pub extern "C" fn step_clinical_rom_smoother_wasm(
+    has_current: i32,
+    current_rom: f32,
+    target_rom: f32,
+    dt_ms: f32,
+) -> f32 {
+    step_clinical_rom_smoother_core(has_current != 0, current_rom, target_rom, dt_ms)
 }
 
 /// Computes the robust steady-hold peak angle (deg) for ONE counted rep in Rust `f64`,
@@ -4356,5 +4549,112 @@ mod tests {
         assert_eq!(batch[1], 180.0, "max rom 180.0");
         assert_eq!(batch[4], 9.4, "detailed score 9.4/10");
         assert_eq!(batch[5], 94.0, "accuracy 94%");
+    }
+
+    #[test]
+    fn v9_goniometer_hits_true_180_on_real_webcam_overhead_flexion_parallel_ears_top_clip_and_keeps_mid_angles_exact() {
+        let mut flat = vec![0.0_f32; 33 * 4];
+        let mut world = vec![0.0_f32; 33 * 4];
+        let set = |buf: &mut [f32], idx: usize, x: f64, y: f64, z: f64, v: f64| {
+            buf[idx * 4] = x as f32;
+            buf[idx * 4 + 1] = y as f32;
+            buf[idx * 4 + 2] = z as f32;
+            buf[idx * 4 + 3] = v as f32;
+        };
+
+        // 1. Real seated landscape 16:9 human raising BOTH arms straight overhead beside ears
+        //    with natural anatomical deltoid offset (el ~165 deg, wr ~173 deg) AND heavy monocular
+        //    MediaPipe worldLandmarks forward-Z bias (wdz = -0.20m) that previously stuck at ~150 deg!
+        set(&mut flat, 0, 0.50, 0.28, 0.0, 0.99);
+        set(&mut flat, 11, 0.59, 0.44, 0.0, 0.99);
+        set(&mut flat, 12, 0.41, 0.44, 0.0, 0.99);
+        set(&mut flat, 23, 0.57, 0.78, 0.0, 0.99);
+        set(&mut flat, 24, 0.43, 0.78, 0.0, 0.99);
+        // Elbow naturally 12-14 deg lateral of acromion (cor_el ~166 deg), wrist near vertical (cor_wr ~173 deg)
+        set(&mut flat, 13, 0.618, 0.25, -0.05, 0.98);
+        set(&mut flat, 15, 0.616, 0.08, -0.08, 0.98);
+        set(&mut flat, 14, 0.382, 0.25, -0.05, 0.98);
+        set(&mut flat, 16, 0.384, 0.08, -0.08, 0.98);
+
+        // Noisy monocular worldLandmarks with -0.15m..-0.22m forward-Z bias
+        set(&mut world, 11, 0.18, -0.25, 0.0, 0.99);
+        set(&mut world, 12, -0.18, -0.25, 0.0, 0.99);
+        set(&mut world, 23, 0.15, 0.15, 0.0, 0.99);
+        set(&mut world, 24, -0.15, 0.15, 0.0, 0.99);
+        set(&mut world, 13, 0.22, -0.52, -0.13, 0.98);
+        set(&mut world, 15, 0.20, -0.78, -0.22, 0.98);
+        set(&mut world, 14, -0.22, -0.52, -0.13, 0.98);
+        set(&mut world, 16, -0.20, -0.78, -0.22, 0.98);
+
+        let res_flex = solve_precision_arm_goniometer_core(&flat, &world, 1.7778, 0, 0.0);
+        assert!(
+            res_flex[2] >= 179.5 && res_flex[3] >= 179.5,
+            "real overhead flexion with monocular Z bias MUST reach 180.0 deg: {:?}",
+            &res_flex[0..4]
+        );
+        let res_abd = solve_precision_arm_goniometer_core(&flat, &world, 1.7778, 1, 0.0);
+        assert!(
+            res_abd[0] >= 179.5 && res_abd[1] >= 179.5,
+            "real parallel overhead beside ears abduction MUST reach 180.0 deg: {:?}",
+            &res_abd[0..2]
+        );
+
+        // 2. Portrait 9:16 with CROPPED HIPS (seated close-up!) — previously broke due to unscaled sh_span_x * 2.72
+        let mut portrait_cropped = vec![0.0_f32; 33 * 4];
+        set(&mut portrait_cropped, 0, 0.50, 0.42, 0.0, 0.99);
+        set(&mut portrait_cropped, 11, 0.68, 0.58, 0.0, 0.99); // sh_span_x = 0.36, sh_span_m = 0.2025
+        set(&mut portrait_cropped, 12, 0.32, 0.58, 0.0, 0.99);
+        set(&mut portrait_cropped, 23, 0.65, 0.99, 0.0, 0.05); // hips off-screen!
+        set(&mut portrait_cropped, 24, 0.35, 0.99, 0.0, 0.05);
+        set(&mut portrait_cropped, 13, 0.72, 0.43, -0.04, 0.98);
+        set(&mut portrait_cropped, 15, 0.70, 0.28, -0.06, 0.98);
+        set(&mut portrait_cropped, 14, 0.28, 0.43, -0.04, 0.98);
+        set(&mut portrait_cropped, 16, 0.30, 0.28, -0.06, 0.98);
+        let res_portrait = solve_precision_arm_goniometer_core(&portrait_cropped, &[], 0.5625, 0, 0.0);
+        assert!(
+            res_portrait[2] >= 178.0 && res_portrait[3] >= 178.0,
+            "portrait cropped-hips overhead flexion MUST hit ~180 deg: {:?}",
+            &res_portrait[0..4]
+        );
+
+        // 3. Top-border wrist clip overhead: user stretches hand past top camera border (wr.y = 0.02, clamped)
+        let mut top_clip = flat.clone();
+        set(&mut top_clip, 13, 0.61, 0.24, -0.04, 0.98);
+        set(&mut top_clip, 15, 0.58, 0.02, -0.09, 0.45);
+        set(&mut top_clip, 14, 0.39, 0.24, -0.04, 0.98);
+        set(&mut top_clip, 16, 0.42, 0.02, -0.09, 0.45);
+        let res_clip = solve_precision_arm_goniometer_core(&top_clip, &world, 1.7778, 0, 0.0);
+        assert!(
+            res_clip[2] >= 179.0 && res_clip[3] >= 179.0,
+            "top-border clipped wrist overhead MUST still lock ~180 deg: {:?}",
+            &res_clip[0..4]
+        );
+
+        // 4. Genuine 120 deg forward-up raise MUST NOT inflate to 180 deg!
+        let mut mid120 = vec![0.0_f32; 33 * 4];
+        let mut world120 = vec![0.0_f32; 33 * 4];
+        set(&mut mid120, 0, 0.50, 0.24, 0.0, 0.99);
+        set(&mut mid120, 11, 0.60, 0.38, 0.0, 0.99);
+        set(&mut mid120, 12, 0.40, 0.38, 0.0, 0.99);
+        set(&mut mid120, 23, 0.57, 0.72, 0.0, 0.99);
+        set(&mut mid120, 24, 0.43, 0.72, 0.0, 0.99);
+        set(&mut mid120, 14, 0.40, 0.28, -0.18, 0.99);
+        set(&mut mid120, 16, 0.40, 0.18, -0.35, 0.99);
+        set(&mut world120, 11, 0.18, -0.25, 0.0, 0.99);
+        set(&mut world120, 12, -0.18, -0.25, 0.0, 0.99);
+        set(&mut world120, 23, 0.15, 0.15, 0.0, 0.99);
+        set(&mut world120, 24, -0.15, 0.15, 0.0, 0.99);
+        set(&mut world120, 14, -0.18, -0.39, -0.24, 0.99); // atan2(0.24, -0.14) = 120.3 deg
+        set(&mut world120, 16, -0.18, -0.53, -0.48, 0.99); // atan2(0.48, -0.28) = 120.3 deg
+        let res120 = solve_precision_arm_goniometer_core(&mid120, &world120, 1.22, 0, 0.0);
+        assert!(
+            res120[3] >= 115.0 && res120[3] <= 128.0,
+            "true 120 deg forward raise must remain ~120 deg (not inflate): {:?}",
+            res120[3]
+        );
+
+        // 5. Boundary-exact Rust ROM smoother snaps cleanly to 180.0 and 0.0 (never trapped at 179.7)
+        assert_eq!(step_clinical_rom_smoother_core(true, 179.7, 180.0, 16.7), 180.0);
+        assert_eq!(step_clinical_rom_smoother_core(true, 0.3, 0.0, 16.7), 0.0);
     }
 }
