@@ -73,6 +73,17 @@ import {
   analyzeLiveVideoFaceAntiSpoofWasm,
   initRustBiometricsWasm,
 } from '../lib/rustBiometricsWasm';
+import {
+  ENROLLMENT_MAX_ZOOM,
+  ENROLLMENT_TARGET_FACE_H,
+  EnrollmentAutoZoomGate,
+  computeCircularStageAutoZoomTransform,
+  mapEnrollmentRoiLandmarksToFull,
+  tryApplyHardwareOpticalZoom,
+  type EnrollmentAutoZoomPhase,
+  type EnrollmentAutoZoomReport,
+  type EnrollmentRoiRect,
+} from '../lib/enrollmentAutoZoomGate';
 
 export type Bucket5Key = keyof AngleEmbeddings5D; // 'center' | 'left' | 'right' | 'up' | 'down'
 export type AngleSnapshots5D = Record<Bucket5Key, string>;
@@ -859,6 +870,18 @@ export default function FaceID120Scanner({
   const [attentionReport, setAttentionReport] = useState<FaceIdAttentionReport | null>(null);
   const [flatSpoofWarning, setFlatSpoofWarning] = useState(false);
   const [neuralSamplesCount, setNeuralSamplesCount] = useState(0);
+  const autoZoomStageRef = useRef<HTMLDivElement | null>(null);
+  const [autoZoomHud, setAutoZoomHud] = useState<{
+    phase: EnrollmentAutoZoomPhase;
+    zoom: number;
+    lockPct: number;
+    reasonCode: EnrollmentAutoZoomReport['reasonCode'];
+  }>({
+    phase: 'SEARCHING',
+    zoom: 1,
+    lockPct: 0,
+    reasonCode: 'NO_FACE',
+  });
 
   const [capturedCount, setCapturedCount] = useState(0);
   const [bucketCounts, setBucketCounts] = useState<Record<Bucket5Key, number>>({
@@ -1303,6 +1326,9 @@ export default function FaceID120Scanner({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    if (autoZoomStageRef.current) {
+      autoZoomStageRef.current.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
+    }
     // Shared cached FaceLandmarker stays alive in biometricVisionCache for instant zero-lag re-entry
     landmarkerRef.current = null;
     roiLandmarkerRef.current = null;
@@ -1534,6 +1560,10 @@ export default function FaceID120Scanner({
     setAttentionReport(null);
     setFlatSpoofWarning(false);
     setNeuralSamplesCount(0);
+    setAutoZoomHud({ phase: 'SEARCHING', zoom: 1, lockPct: 0, reasonCode: 'NO_FACE' });
+    if (autoZoomStageRef.current) {
+      autoZoomStageRef.current.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
+    }
     setCapturedCount(0);
     setPhase('scanning');
     setGuidanceText(copy.placeFaceCircle);
@@ -1597,6 +1627,7 @@ export default function FaceID120Scanner({
     }
 
     let cancelled = false;
+    let activeAutoZoomGate: EnrollmentAutoZoomGate | null = null;
     resetScannerStateRef.current();
 
     const startEngineAndCamera = async () => {
@@ -1743,6 +1774,15 @@ export default function FaceID120Scanner({
         let lastRustScreenSpoof = false;
         const rustParallaxTracker = new RustParallax3DTracker(32);
         const rustRppgMonitor = new RustRppgHeartbeatMonitor();
+        const enrollmentAutoZoom = new EnrollmentAutoZoomGate();
+        activeAutoZoomGate = enrollmentAutoZoom;
+        const lastOpticalZoomRef = { current: 1 };
+        let lastVisualRafMs = 0;
+        let lastDetectedFaceCount = 0;
+        let lastAutoZoomReport: EnrollmentAutoZoomReport | null = null;
+        let lastZoomHudCommitAt = 0;
+        let lastZoomHudKey = '';
+        let announcedAutoZoomSatisfied = false;
         let announcedSweepPhase = false;
         let lastRegRoiBox: { x: number; y: number; width: number; height: number } | null = null;
         let lastGuidanceCache = '';
@@ -1787,7 +1827,10 @@ export default function FaceID120Scanner({
 
         let lastDetectWallMs = 0;
         const tickLoop = () => {
-          if (cancelled || completedRef.current) return;
+          if (cancelled || completedRef.current) {
+            enrollmentAutoZoom.dispose();
+            return;
+          }
           const vid = videoRef.current;
           const lm = landmarkerRef.current;
           if (!vid || !lm || vid.readyState < 2 || vid.videoWidth === 0 || vid.videoHeight === 0) {
@@ -1796,8 +1839,62 @@ export default function FaceID120Scanner({
           }
 
           const now = performance.now();
+          const visualDtMs =
+            lastVisualRafMs > 0 ? Math.min(100, Math.max(4, now - lastVisualRafMs)) : 16.67;
+          lastVisualRafMs = now;
+
+          // 60FPS Rust WASM Auto-Zoom Stage Controller (zooms smoothly up to 3.2x until satisfied,
+          // locking video + 478-pt TrueDepth 3D mesh together with zero layout reflow)
+          lastAutoZoomReport = enrollmentAutoZoom.step({
+            hasFace: Boolean(lastRegRoiBox),
+            faceBox: lastRegRoiBox,
+            faceCount: lastDetectedFaceCount,
+            spoofDetected: lastRustScreenSpoof,
+            sharpness: lastSharpnessAt > 0 ? lastSharpnessVal : null,
+            dtMs: visualDtMs,
+            targetFaceH: ENROLLMENT_TARGET_FACE_H,
+            maxZoom: ENROLLMENT_MAX_ZOOM,
+          });
+          const stageEl = autoZoomStageRef.current;
+          if (stageEl) {
+            const xf = computeCircularStageAutoZoomTransform({
+              videoW: vid.videoWidth,
+              videoH: vid.videoHeight,
+              apertureSizePx: stageEl.clientWidth || 236,
+              zoom: lastAutoZoomReport.zoomState.zoom,
+              panCx: lastAutoZoomReport.zoomState.panCx,
+              panCy: lastAutoZoomReport.zoomState.panCy,
+              mirrored: true,
+            });
+            stageEl.style.transform = xf.cssTransform;
+          }
+          if (lastAutoZoomReport.zoomState.isZoomActive) {
+            tryApplyHardwareOpticalZoom(
+              streamRef.current,
+              lastAutoZoomReport.zoomState.zoom,
+              lastOpticalZoomRef,
+            );
+          }
+          const nextLockPct = Math.round(lastAutoZoomReport.lockProgress01 * 100);
+          const nextZoomHudKey = `${lastAutoZoomReport.phase}:${lastAutoZoomReport.displayZoom.toFixed(1)}:${Math.round(nextLockPct / 4)}:${lastAutoZoomReport.reasonCode}`;
+          if (
+            nextZoomHudKey !== lastZoomHudKey &&
+            (now - lastZoomHudCommitAt >= 85 ||
+              lastAutoZoomReport.phase === 'SATISFIED_SCANNING' ||
+              lastAutoZoomReport.phase === 'SEARCHING')
+          ) {
+            lastZoomHudKey = nextZoomHudKey;
+            lastZoomHudCommitAt = now;
+            setAutoZoomHud({
+              phase: lastAutoZoomReport.phase,
+              zoom: lastAutoZoomReport.displayZoom,
+              lockPct: nextLockPct,
+              reasonCode: lastAutoZoomReport.reasonCode,
+            });
+          }
+
           // Cap landmark detection to ~20Hz (50ms) and skip duplicate decoded video frames
-          // so the 60FPS browser compositor & webcam preview stay silky smooth with zero lag.
+          // so the 60FPS browser compositor & Auto-Zoom viewfinder stay silky smooth with zero lag.
           if (
             now - lastDetectWallMs < 48 ||
             (vid.currentTime === lastVideoTimeRef.current && now - lastDetectWallMs < 110)
@@ -1808,35 +1905,74 @@ export default function FaceID120Scanner({
           lastVideoTimeRef.current = vid.currentTime;
           lastDetectWallMs = now;
 
-          // Downscale video to compact 320px long-side canvas before MediaPipe inference (~4x faster)
+          // 2-Stage Full-Resolution Sensor ROI Detection:
+          // When Rust Auto-Zoom is engaged, crop the magnified raw sensor ROI onto detectCanvas (384px)
+          // so distant 478-pt 3D depth, iris, and head-pose landmarks stay razor-sharp!
           const rawW = vid.videoWidth || 1280;
           const rawH = vid.videoHeight || 720;
-          const longSide = Math.max(rawW, rawH);
-          const detScale = longSide > 320 ? 320 / longSide : 1;
-          const detW = Math.max(120, Math.round(rawW * detScale));
-          const detH = Math.max(90, Math.round(rawH * detScale));
+          const activeDetectRoi: EnrollmentRoiRect | null = lastAutoZoomReport?.detectionRoi ?? null;
+          const srcW = activeDetectRoi ? Math.max(32, Math.round(activeDetectRoi.w * rawW)) : rawW;
+          const srcH = activeDetectRoi ? Math.max(32, Math.round(activeDetectRoi.h * rawH)) : rawH;
+          const targetLongSide = activeDetectRoi ? 384 : 320;
+          const longSide = Math.max(srcW, srcH);
+          const detScale = longSide > targetLongSide ? targetLongSide / longSide : 1;
+          const detW = Math.max(120, Math.round(srcW * detScale));
+          const detH = Math.max(90, Math.round(srcH * detScale));
           if (detectCanvas.width !== detW || detectCanvas.height !== detH) {
             detectCanvas.width = detW;
             detectCanvas.height = detH;
           }
           const dCtx = detectCanvas.getContext('2d', { alpha: false });
+          let usedRoi: EnrollmentRoiRect | null = null;
           if (dCtx) {
-            dCtx.drawImage(vid, 0, 0, detW, detH);
+            if (activeDetectRoi) {
+              dCtx.drawImage(
+                vid,
+                activeDetectRoi.x * rawW,
+                activeDetectRoi.y * rawH,
+                activeDetectRoi.w * rawW,
+                activeDetectRoi.h * rawH,
+                0,
+                0,
+                detW,
+                detH,
+              );
+              usedRoi = activeDetectRoi;
+            } else {
+              dCtx.drawImage(vid, 0, 0, detW, detH);
+            }
           }
 
           const detectTs = getNextMonotonicVideoDetectTs(now);
           let result;
           try {
             result = lm.detectForVideo(dCtx ? detectCanvas : vid, detectTs);
+            // If zoomed ROI momentarily lost the face (sudden lean/exit), re-acquire full-frame immediately
+            if (usedRoi && (!result?.faceLandmarks || result.faceLandmarks.length === 0) && dCtx) {
+              const fullScale = Math.max(rawW, rawH) > 320 ? 320 / Math.max(rawW, rawH) : 1;
+              const fw = Math.max(120, Math.round(rawW * fullScale));
+              const fh = Math.max(90, Math.round(rawH * fullScale));
+              if (detectCanvas.width !== fw || detectCanvas.height !== fh) {
+                detectCanvas.width = fw;
+                detectCanvas.height = fh;
+              }
+              dCtx.drawImage(vid, 0, 0, fw, fh);
+              result = lm.detectForVideo(detectCanvas, getNextMonotonicVideoDetectTs(performance.now()));
+              usedRoi = null;
+            }
           } catch {
             rafRef.current = requestAnimationFrame(tickLoop);
             return;
           }
 
-          const rawFaces = result?.faceLandmarks ?? [];
+          const rawFaces = (result?.faceLandmarks ?? []).map((face) =>
+            mapEnrollmentRoiLandmarksToFull(face, usedRoi),
+          );
           const rawBlendshapes = result?.faceBlendshapes?.[0]?.categories ?? null;
           const rawMatrix4x4 = result?.facialTransformationMatrixes?.[0]?.data ?? null;
           const selection = selectPrimaryFace(rawFaces);
+          lastDetectedFaceCount =
+            rawFaces.length > 1 ? Math.max(1, selection.effectiveFaceCount) : rawFaces.length;
           const activeLang = langRef.current;
           const activeCopy = FACE_ID_120_UI_COPY[activeLang] ?? FACE_ID_120_UI_COPY.th;
 
@@ -1848,6 +1984,7 @@ export default function FaceID120Scanner({
               mCtx?.clearRect(0, 0, meshCanvas.width, meshCanvas.height);
             }
             lastRegRoiBox = null;
+            lastDetectedFaceCount = 0;
             prevLandmarksRef.current = null;
             if (!lastNoFaceUiSet) {
               lastNoFaceUiSet = true;
@@ -1946,7 +2083,9 @@ export default function FaceID120Scanner({
           const normPose = computeNormalizedMirroredHeadPoseDeg(landmarks3D, aspectRatio, normBox);
           const faceCx = selection.primaryCenter?.x ?? landmarks3D[1].x;
           const faceCy = selection.primaryCenter?.y ?? landmarks3D[1].y;
-          const inCircleGuide = Math.hypot(faceCx - 0.5, faceCy - 0.48) <= 0.38;
+          const inCircleGuide = lastAutoZoomReport
+            ? lastAutoZoomReport.inZoomedCircleGuide
+            : Math.hypot(faceCx - 0.5, faceCy - 0.48) <= 0.38;
 
           // Lock natural center baseline during initial FRAMING lock
           if (
@@ -2028,20 +2167,31 @@ export default function FaceID120Scanner({
           const displayBucket = classifyDisplayBucket(yawDeg, pitchDeg);
           setActiveBucket((prev) => (prev === displayBucket ? prev : displayBucket));
 
-          // Save crispest frontal snapshot while looking straight
+          // Save crispest auto-zoomed frontal snapshot while looking straight (only after Auto-Zoom lock satisfies)
           if (
-            !hasSnapshotFrameRef.current ||
-            (displayBucket === 'center' &&
-              Math.abs(yawDeg) <= 8 &&
-              Math.abs(pitchDeg) <= 9 &&
-              currentSharpness > bestFrontalScoreRef.current)
+            (!lastAutoZoomReport || lastAutoZoomReport.canStartScan) &&
+            (!hasSnapshotFrameRef.current ||
+              (displayBucket === 'center' &&
+                Math.abs(yawDeg) <= 8 &&
+                Math.abs(pitchDeg) <= 9 &&
+                currentSharpness > bestFrontalScoreRef.current))
           ) {
             bestFrontalScoreRef.current = displayBucket === 'center' ? currentSharpness : 0;
             const sctx = snapCanvas.getContext('2d');
             if (sctx && vid.videoWidth > 0 && vid.videoHeight > 0) {
-              const side = Math.min(vid.videoWidth, vid.videoHeight);
-              const sx = Math.max(0, (vid.videoWidth - side) / 2);
-              const sy = Math.max(0, (vid.videoHeight - side) / 2);
+              const vw = vid.videoWidth;
+              const vh = vid.videoHeight;
+              let side = Math.min(vw, vh);
+              let sx = Math.max(0, (vw - side) / 2);
+              let sy = Math.max(0, (vh - side) / 2);
+              if (lastRegRoiBox && lastRegRoiBox.width > 0.04 && lastRegRoiBox.height > 0.04) {
+                const cxPx = (lastRegRoiBox.x + lastRegRoiBox.width * 0.5) * vw;
+                const cyPx = (lastRegRoiBox.y + lastRegRoiBox.height * 0.48) * vh;
+                const boxSidePx = Math.max(lastRegRoiBox.width * vw, lastRegRoiBox.height * vh) * 1.65;
+                side = Math.max(120, Math.min(vw, vh, boxSidePx));
+                sx = Math.max(0, Math.min(vw - side, cxPx - side * 0.5));
+                sy = Math.max(0, Math.min(vh - side, cyPx - side * 0.5));
+              }
               sctx.save();
               sctx.translate(480, 0);
               sctx.scale(-1, 1);
@@ -2065,6 +2215,75 @@ export default function FaceID120Scanner({
             }
             rafRef.current = requestAnimationFrame(tickLoop);
             return;
+          }
+
+          // Auto-Zoom Satisfaction Gate:
+          // Keep auto-zooming & refining focus UNTIL the program is satisfied with magnified face scale,
+          // aperture centering, zoom stability, and sharpness — ONLY THEN launch the powerful 360-deg scan!
+          if (lastAutoZoomReport && !lastAutoZoomReport.canStartScan) {
+            const lockPct = Math.round(lastAutoZoomReport.lockProgress01 * 100);
+            const zoomLabel = `${lastAutoZoomReport.displayZoom.toFixed(1)}x`;
+            let zoomGuidance = '';
+            let zoomSubCue = '';
+            if (lastAutoZoomReport.reasonCode === 'MULTI_FACE') {
+              zoomGuidance =
+                activeLang === 'en'
+                  ? 'Multiple faces detected — keep one person in frame'
+                  : activeLang === 'cn'
+                    ? '检测到多张人脸 — 请仅由一位受检者面向镜头'
+                    : 'พบมากกว่า 1 คนในกรอบ — กรุณาให้ผู้ลงทะเบียนอยู่หน้ากล้องคนเดียว';
+              zoomSubCue =
+                activeLang === 'en'
+                  ? 'Auto-Zoom is waiting for a single clear face before scanning'
+                  : activeLang === 'cn'
+                    ? '自动变焦正在等待单人清晰入框后再启动扫描'
+                    : 'ระบบซูมอัตโนมัติกำลังรอให้เหลือใบหน้าผู้ลงทะเบียนคนเดียวก่อนเริ่มสแกน';
+            } else if (lastAutoZoomReport.phase === 'LOCKING') {
+              zoomGuidance =
+                activeLang === 'en'
+                  ? `Auto-Zoom Locking Sharp Focus (${lockPct}%)`
+                  : activeLang === 'cn'
+                    ? `自动变焦锁定清晰度中 (${lockPct}%)`
+                    : `ซูมระยะชัดเข้าที่แล้ว กำลังล็อกก่อนเริ่มสแกน (${lockPct}%)`;
+              zoomSubCue =
+                activeLang === 'en'
+                  ? `Hold still for a split second • Zoom ${zoomLabel} • Starting 3D scan...`
+                  : activeLang === 'cn'
+                    ? `请保持静止片刻 • 变焦 ${zoomLabel} • 即将开始 3D 扫描...`
+                    : `กรุณามองตรงนิ่งๆ สักครู่ • ซูม ${zoomLabel} • กำลังเริ่มสแกน 3 มิติ...`;
+            } else {
+              zoomGuidance =
+                activeLang === 'en'
+                  ? `Auto-Zooming to Optimal Face Frame (${zoomLabel})`
+                  : activeLang === 'cn'
+                    ? `正在自动变焦调整最佳人像距离 (${zoomLabel})`
+                    : `กำลังซูมอัตโนมัติปรับระยะใบหน้าให้คมชัด (${zoomLabel})`;
+              zoomSubCue =
+                activeLang === 'en'
+                  ? `Hold steady while Auto-Zoom frames your face (${lockPct}%)`
+                  : activeLang === 'cn'
+                    ? `请正视镜头，系统自动变焦满意后将立即开始强力扫描 (${lockPct}%)`
+                    : `มองตรงนิ่งๆ ระบบจะซูมจนได้ระยะที่คมชัดที่สุดแล้วเริ่มสแกนอัตโนมัติ (${lockPct}%)`;
+            }
+            if (lastWrongDirCache !== null) {
+              lastWrongDirCache = null;
+              setWrongDirCue(null);
+            }
+            if (lastGuidanceCache !== zoomGuidance) {
+              lastGuidanceCache = zoomGuidance;
+              setGuidanceText(zoomGuidance);
+            }
+            if (lastSubCueCache !== zoomSubCue) {
+              lastSubCueCache = zoomSubCue;
+              setSubCueText(zoomSubCue);
+            }
+            rafRef.current = requestAnimationFrame(tickLoop);
+            return;
+          }
+
+          if (lastAutoZoomReport?.canStartScan && !announcedAutoZoomSatisfied) {
+            announcedAutoZoomSatisfied = true;
+            playAppleFaceIdSectorTick(0, voiceEnabledRef.current);
           }
 
           const centerNeuralCount = bucketCountsRef.current.center ?? 0;
@@ -2358,6 +2577,8 @@ export default function FaceID120Scanner({
     return () => {
       cancelled = true;
       unmountedRef.current = true;
+      activeAutoZoomGate?.dispose();
+      activeAutoZoomGate = null;
       stopHardwareRef.current();
     };
   }, [active, retryNonce]);
@@ -2568,28 +2789,80 @@ export default function FaceID120Scanner({
             })()}
         </svg>
 
-        {/* Circular Live Webcam Feed + Real-Time 478-pt TrueDepth 3D Mesh Canvas */}
+        {/* Circular Live Webcam Feed + Real-Time 478-pt TrueDepth 3D Mesh Canvas (Rust WASM Auto-Zoom Stage) */}
         <div
           className={`relative h-[236px] w-[236px] overflow-hidden rounded-full border-2 bg-slate-950 transition-colors duration-200 ${
             flatSpoofWarning
               ? 'border-rose-500 shadow-[0_0_32px_rgba(255,69,58,0.4)]'
               : phase === 'completed'
                 ? 'border-emerald-400 shadow-[0_0_40px_rgba(48,209,88,0.45)]'
-                : 'border-white/20 shadow-[0_0_30px_rgba(56,189,248,0.18)]'
+                : phase === 'scanning' && (autoZoomHud.phase === 'ZOOMING' || autoZoomHud.phase === 'LOCKING')
+                  ? 'border-sky-400 shadow-[0_0_36px_rgba(56,189,248,0.48)]'
+                  : phase === 'scanning' && autoZoomHud.phase === 'SATISFIED_SCANNING'
+                    ? 'border-emerald-400/75 shadow-[0_0_32px_rgba(16,185,129,0.32)]'
+                    : 'border-white/20 shadow-[0_0_30px_rgba(56,189,248,0.18)]'
           }`}
         >
-          <video
-            ref={videoRef}
-            muted
-            playsInline
-            className="h-full w-full -scale-x-100 object-cover object-center"
-          />
+          <div
+            ref={autoZoomStageRef}
+            data-testid="faceid120-auto-zoom-stage"
+            className="absolute inset-0 will-change-transform origin-top-left"
+            style={{ transform: 'translate3d(0px, 0px, 0) scale(1)' }}
+          >
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              className="h-full w-full -scale-x-100 object-cover object-center"
+            />
 
-          {/* Live 60FPS 3D TrueDepth Topology Mesh & Depth-Dot Matrix */}
-          <canvas
-            ref={meshCanvasRef}
-            className="pointer-events-none absolute inset-0 h-full w-full z-10"
-          />
+            {/* Live 60FPS 3D TrueDepth Topology Mesh & Depth-Dot Matrix */}
+            <canvas
+              ref={meshCanvasRef}
+              className="pointer-events-none absolute inset-0 h-full w-full z-10"
+            />
+          </div>
+
+          {/* Live Auto-Zoom Magnification Badge inside Circular Aperture */}
+          {phase === 'scanning' && cameraReady && autoZoomHud.zoom >= 1.12 && (
+            <div
+              data-testid="faceid120-circle-zoom-badge"
+              className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1 rounded-full border border-emerald-400/65 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-black text-emerald-200 shadow-lg backdrop-blur-md"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>
+                {lang === 'en'
+                  ? `Zoom ${autoZoomHud.zoom.toFixed(1)}x`
+                  : lang === 'cn'
+                    ? `变焦 ${autoZoomHud.zoom.toFixed(1)}x`
+                    : `ซูม ${autoZoomHud.zoom.toFixed(1)}x`}
+              </span>
+            </div>
+          )}
+
+          {/* Auto-Zoom Satisfaction Lock Bar while zooming before scan starts */}
+          {phase === 'scanning' &&
+            cameraReady &&
+            (autoZoomHud.phase === 'ZOOMING' || autoZoomHud.phase === 'LOCKING') && (
+              <div
+                data-testid="faceid120-auto-zoom-lock-bar"
+                className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[162px] rounded-full border border-sky-400/65 bg-slate-950/85 px-2.5 py-1 text-center shadow-lg backdrop-blur-md"
+              >
+                <div className="text-[10px] font-black text-sky-200 tabular-nums">
+                  {lang === 'en'
+                    ? `Auto-Zoom ${autoZoomHud.lockPct}%`
+                    : lang === 'cn'
+                      ? `自动变焦 ${autoZoomHud.lockPct}%`
+                      : `ปรับระยะชัด ${autoZoomHud.lockPct}%`}
+                </div>
+                <div className="mt-0.5 h-1 w-full overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-100"
+                    style={{ width: `${Math.max(8, Math.min(100, autoZoomHud.lockPct))}%` }}
+                  />
+                </div>
+              </div>
+            )}
 
           {/* Subtle Framing Reticle while aligning */}
           {phase === 'scanning' && appleSweepPhase === 'FRAMING' && (
@@ -2669,6 +2942,37 @@ export default function FaceID120Scanner({
             <span>Attention:</span>
             <span className={attentionReport?.attentionVerified ? 'text-emerald-300 font-black' : 'text-amber-300'}>
               {attentionReport?.attentionVerified ? 'มองกล้อง' : 'มองเข้ากล้อง'}
+            </span>
+          </span>
+          <span
+            data-testid="faceid120-auto-zoom-pill"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-extrabold tabular-nums ${
+              autoZoomHud.phase === 'SATISFIED_SCANNING'
+                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                : autoZoomHud.phase === 'ZOOMING' || autoZoomHud.phase === 'LOCKING'
+                  ? 'border-sky-400/55 bg-sky-500/15 text-sky-200'
+                  : 'border-white/15 bg-white/5 text-slate-300'
+            }`}
+          >
+            <span>Auto-Zoom:</span>
+            <span>
+              {autoZoomHud.phase === 'SATISFIED_SCANNING'
+                ? lang === 'en'
+                  ? `Locked ${autoZoomHud.zoom.toFixed(1)}x`
+                  : lang === 'cn'
+                    ? `已锁定 ${autoZoomHud.zoom.toFixed(1)}x`
+                    : `ล็อกคมชัด ${autoZoomHud.zoom.toFixed(1)}x`
+                : autoZoomHud.phase === 'ZOOMING' || autoZoomHud.phase === 'LOCKING'
+                  ? lang === 'en'
+                    ? `${autoZoomHud.zoom.toFixed(1)}x (${autoZoomHud.lockPct}%)`
+                    : lang === 'cn'
+                      ? `${autoZoomHud.zoom.toFixed(1)}x (${autoZoomHud.lockPct}%)`
+                      : `กำลังซูม ${autoZoomHud.zoom.toFixed(1)}x (${autoZoomHud.lockPct}%)`
+                  : lang === 'en'
+                    ? 'Ready'
+                    : lang === 'cn'
+                      ? '待机'
+                      : 'พร้อมซูม'}
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 font-bold text-slate-300 tabular-nums">
