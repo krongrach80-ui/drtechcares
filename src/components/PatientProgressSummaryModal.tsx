@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Brain,
   Calendar,
@@ -12,16 +12,37 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import type { ClinicalLang } from '@drtechcares/clinical-i18n';
 import { DrTechCareMascot } from './DrTechCareMascot';
 import {
   buildTtsProxyUrl,
   pickSpeechVoice,
   sanitizeSpeechText,
 } from './VoiceCoachBanner';
+import {
+  TouchlessGestureBadge,
+  TouchlessGestureProgressFill,
+  TouchlessHandStatusBanner,
+  useTouchlessHandActionSession,
+  type TouchlessHandActionSessionHandle,
+} from './TouchlessHandActionBar';
+import {
+  assignRandomHandGestures,
+  getTouchlessGestureCopy,
+  type TouchlessHandGesture,
+} from '../lib/touchlessHandActionController';
 import type {
   PatientProgressSummaryReport,
   ProgressVerdictTone,
 } from '../utils/unifiedRehabMinigameSummary';
+
+export type SummaryModalHandActionId = 'read_aloud' | 'print_summary' | 'close_modal';
+
+export interface SummaryModalHandActionBridge {
+  readAloud: () => void;
+  printSummary: () => void;
+  closeModal: () => void;
+}
 
 export interface PatientProgressSummaryModalProps {
   open?: boolean;
@@ -29,6 +50,19 @@ export interface PatientProgressSummaryModalProps {
   report: PatientProgressSummaryReport;
   onClose?: () => void;
   closeLabelTh?: string;
+  /** Enable touchless randomized hand-raise triggers for all modal buttons (used on Kiosk). */
+  enableHandGestures?: boolean;
+  /** Optional already-warm hand-action session shared from Kiosk Completed Screen for 0ms camera handoff. */
+  externalHandSession?: TouchlessHandActionSessionHandle | null;
+  /** Layer key matching `externalHandSession.activeLayerKey` (default `'summary_modal'`). */
+  handLayerKey?: string;
+  /** Optional externally randomized gesture map for the modal's buttons. */
+  handGestureAssignments?: Partial<Record<SummaryModalHandActionId, TouchlessHandGesture>>;
+  /** Optional callback to reshuffle externally owned gesture assignments. */
+  onReshuffleHandGestures?: () => void;
+  /** Optional ref populated with live action callbacks so a shared parent session can invoke them directly. */
+  actionBridgeRef?: React.MutableRefObject<SummaryModalHandActionBridge | null>;
+  lang?: ClinicalLang;
 }
 
 interface HeroToneTheme {
@@ -125,10 +159,45 @@ export function PatientProgressSummaryModal({
   report,
   onClose,
   closeLabelTh = 'ปิดหน้าต่าง',
+  enableHandGestures = false,
+  externalHandSession = null,
+  handLayerKey = 'summary_modal',
+  handGestureAssignments,
+  onReshuffleHandGestures,
+  actionBridgeRef,
+  lang = 'th',
 }: PatientProgressSummaryModalProps) {
   const uid = useId().replace(/:/g, '');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const availableActionIds = useMemo<SummaryModalHandActionId[]>(
+    () => (onClose ? ['read_aloud', 'print_summary', 'close_modal'] : ['read_aloud', 'print_summary']),
+    [onClose],
+  );
+  const [internalGestures, setInternalGestures] = useState<
+    Partial<Record<SummaryModalHandActionId, TouchlessHandGesture>>
+  >(() => assignRandomHandGestures(availableActionIds));
+
+  // Freshly randomize button gestures every time the modal opens in standalone touchless mode
+  const prevOpenRef = useRef(open);
+  useEffect(() => {
+    if (open && !prevOpenRef.current && enableHandGestures && !handGestureAssignments) {
+      setInternalGestures(assignRandomHandGestures(availableActionIds));
+    }
+    prevOpenRef.current = open;
+  }, [open, enableHandGestures, handGestureAssignments, availableActionIds]);
+
+  const effectiveGestures = handGestureAssignments ?? internalGestures;
+  const activeHandGesturesEnabled = Boolean(enableHandGestures && variant === 'modal' && open);
+  const allowedModalGestures = useMemo<TouchlessHandGesture[]>(() => {
+    const out: TouchlessHandGesture[] = [];
+    for (const id of availableActionIds) {
+      const g = effectiveGestures[id];
+      if (g && !out.includes(g)) out.push(g);
+    }
+    return out;
+  }, [availableActionIds, effectiveGestures]);
 
   const stopVoice = useCallback(() => {
     if (audioRef.current) {
@@ -156,7 +225,7 @@ export function PatientProgressSummaryModal({
     };
   }, [stopVoice]);
 
-  const handleToggleReadAloud = () => {
+  const handleToggleReadAloud = useCallback(() => {
     if (isSpeaking) {
       stopVoice();
       return;
@@ -202,13 +271,81 @@ export function PatientProgressSummaryModal({
       }
     }
     fallbackWebSpeech();
-  };
+  }, [isSpeaking, report.voiceSummaryTh, stopVoice]);
 
-  const handlePrint = () => {
+  const handlePrint = useCallback(() => {
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       window.print();
     }
-  };
+  }, []);
+
+  const handleCloseModal = useCallback(() => {
+    stopVoice();
+    onClose?.();
+  }, [onClose, stopVoice]);
+
+  // Expose live modal actions to shared parent hand-action controller (zero camera restart lag!)
+  useEffect(() => {
+    if (!actionBridgeRef) return;
+    if (!open) {
+      actionBridgeRef.current = null;
+      return;
+    }
+    actionBridgeRef.current = {
+      readAloud: handleToggleReadAloud,
+      printSummary: handlePrint,
+      closeModal: handleCloseModal,
+    };
+    return () => {
+      actionBridgeRef.current = null;
+    };
+  }, [actionBridgeRef, open, handleToggleReadAloud, handlePrint, handleCloseModal]);
+
+  const handleStandaloneTrigger = useCallback(
+    (gesture: TouchlessHandGesture) => {
+      if (effectiveGestures.close_modal === gesture && onClose) {
+        handleCloseModal();
+      } else if (effectiveGestures.print_summary === gesture) {
+        handlePrint();
+      } else if (effectiveGestures.read_aloud === gesture) {
+        handleToggleReadAloud();
+      }
+    },
+    [effectiveGestures, handleCloseModal, handlePrint, handleToggleReadAloud, onClose],
+  );
+
+  // Only start an internal camera session when touchless mode is enabled WITHOUT an already-warm parent session
+  const internalHandSession = useTouchlessHandActionSession({
+    enabled: Boolean(activeHandGesturesEnabled && !externalHandSession),
+    activeLayerKey: handLayerKey,
+    allowedGestures: allowedModalGestures,
+    onTriggerGesture: handleStandaloneTrigger,
+  });
+
+  const activeHandSession = activeHandGesturesEnabled
+    ? (externalHandSession ?? internalHandSession)
+    : null;
+
+  const handleReshuffleModalGestures = useCallback(() => {
+    if (onReshuffleHandGestures) {
+      onReshuffleHandGestures();
+    } else {
+      setInternalGestures(assignRandomHandGestures(availableActionIds));
+    }
+  }, [availableActionIds, onReshuffleHandGestures]);
+
+  const readAloudGesture = effectiveGestures.read_aloud;
+  const printGesture = effectiveGestures.print_summary;
+  const closeGesture = effectiveGestures.close_modal;
+
+  const isGestureHighlighted = (gesture: TouchlessHandGesture | undefined): boolean =>
+    Boolean(
+      gesture &&
+        activeHandSession &&
+        activeHandSession.activeLayerKey === handLayerKey &&
+        !activeHandSession.waitingForHandLower &&
+        activeHandSession.detectedGesture === gesture,
+    );
 
   if (variant === 'modal' && !open) return null;
 
@@ -401,24 +538,46 @@ export function PatientProgressSummaryModal({
           <button
             type="button"
             data-testid="summary-read-aloud-btn"
+            data-hand-gesture={activeHandSession && readAloudGesture ? readAloudGesture : undefined}
             onClick={handleToggleReadAloud}
             title={isSpeaking ? 'หยุดเสียงอ่านสรุป' : 'ฟังเสียงสรุปผลการฝึก'}
-            className={`inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-extrabold cursor-pointer transition-all shadow-sm ${
+            className={`relative overflow-hidden inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-extrabold cursor-pointer transition-all shadow-sm ${
               isSpeaking
                 ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                 : 'bg-[#1F4E79] text-white hover:bg-[#163A5C]'
+            } ${
+              isGestureHighlighted(readAloudGesture) && readAloudGesture
+                ? getTouchlessGestureCopy(readAloudGesture, lang).activeRingClass
+                : ''
             }`}
           >
-            {isSpeaking ? <VolumeX className="h-5 w-5 shrink-0" /> : <Volume2 className="h-5 w-5 shrink-0" />}
-            <span>{isSpeaking ? 'หยุดฟัง' : 'ฟังเสียงสรุป'}</span>
+            {activeHandSession && readAloudGesture && (
+              <TouchlessGestureProgressFill
+                gesture={readAloudGesture}
+                layerKey={handLayerKey}
+                session={activeHandSession}
+                onDark
+              />
+            )}
+            <span className="relative z-10 inline-flex items-center gap-2">
+              {isSpeaking ? <VolumeX className="h-5 w-5 shrink-0" /> : <Volume2 className="h-5 w-5 shrink-0" />}
+              <span>{isSpeaking ? 'หยุดฟัง' : 'ฟังเสียงสรุป'}</span>
+              {activeHandSession && readAloudGesture && (
+                <TouchlessGestureBadge
+                  gesture={readAloudGesture}
+                  layerKey={handLayerKey}
+                  session={activeHandSession}
+                  lang={lang}
+                  onDark
+                  compact
+                />
+              )}
+            </span>
           </button>
           {variant === 'modal' && onClose && (
             <button
               type="button"
-              onClick={() => {
-                stopVoice();
-                onClose();
-              }}
+              onClick={handleCloseModal}
               aria-label="ปิดหน้าต่างสรุปผล"
               className="rounded-2xl p-2 text-slate-500 hover:bg-emerald-100/80 hover:text-slate-800 cursor-pointer transition-colors"
             >
@@ -801,33 +960,86 @@ export function PatientProgressSummaryModal({
         </div>
       </div>
 
-      {/* 6. Full-Width 2-Column Tactile Footer Buttons */}
-      <div
-        className={`shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t border-slate-100 bg-white grid gap-3 sm:gap-4 ${
-          onClose ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={handlePrint}
-          className="btn-tactile w-full inline-flex items-center justify-center gap-2.5 rounded-2xl border-2 border-slate-300 bg-white px-6 py-3.5 text-base sm:text-lg font-extrabold text-slate-800 hover:bg-slate-50 cursor-pointer transition-colors"
-        >
-          <Printer className="h-5 w-5 text-slate-600 shrink-0" />
-          <span>พิมพ์ใบสรุป</span>
-        </button>
-        {onClose && (
+      {/* 6. Full-Width 2-Column Touchless Hand-Raise / Tactile Footer Buttons */}
+      <div className="shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t border-slate-100 bg-white space-y-3">
+        {activeHandSession && (
+          <TouchlessHandStatusBanner
+            session={activeHandSession}
+            lang={lang}
+            compact
+            onReshuffle={handleReshuffleModalGestures}
+            testId="summary-modal-hand-status-banner"
+          />
+        )}
+        <div className={`grid gap-3 sm:gap-4 ${onClose ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
           <button
             type="button"
-            data-testid="summary-modal-close-btn"
-            onClick={() => {
-              stopVoice();
-              onClose();
-            }}
-            className="btn-tactile w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1A8A6A] hover:bg-[#147056] px-7 py-3.5 text-base sm:text-lg font-black text-white shadow-sm cursor-pointer transition-colors"
+            data-testid="summary-modal-print-btn"
+            data-hand-gesture={activeHandSession && printGesture ? printGesture : undefined}
+            onClick={handlePrint}
+            className={`relative overflow-hidden btn-tactile w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border-2 border-slate-300 bg-white px-5 py-3.5 text-base sm:text-lg font-extrabold text-slate-800 hover:bg-slate-50 cursor-pointer transition-all ${
+              isGestureHighlighted(printGesture) && printGesture
+                ? getTouchlessGestureCopy(printGesture, lang).activeRingClass
+                : ''
+            }`}
           >
-            <span>{closeLabelTh}</span>
+            {activeHandSession && printGesture && (
+              <TouchlessGestureProgressFill
+                gesture={printGesture}
+                layerKey={handLayerKey}
+                session={activeHandSession}
+              />
+            )}
+            <span className="relative z-10 inline-flex flex-wrap items-center justify-center gap-2.5">
+              <Printer className="h-5 w-5 text-slate-600 shrink-0" />
+              <span>พิมพ์ใบสรุป</span>
+              {activeHandSession && printGesture && (
+                <TouchlessGestureBadge
+                  gesture={printGesture}
+                  layerKey={handLayerKey}
+                  session={activeHandSession}
+                  lang={lang}
+                  compact
+                />
+              )}
+            </span>
           </button>
-        )}
+          {onClose && (
+            <button
+              type="button"
+              data-testid="summary-modal-close-btn"
+              data-hand-gesture={activeHandSession && closeGesture ? closeGesture : undefined}
+              onClick={handleCloseModal}
+              className={`relative overflow-hidden btn-tactile w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl bg-[#1A8A6A] hover:bg-[#147056] px-6 py-3.5 text-base sm:text-lg font-black text-white shadow-sm cursor-pointer transition-all ${
+                isGestureHighlighted(closeGesture) && closeGesture
+                  ? getTouchlessGestureCopy(closeGesture, lang).activeRingClass
+                  : ''
+              }`}
+            >
+              {activeHandSession && closeGesture && (
+                <TouchlessGestureProgressFill
+                  gesture={closeGesture}
+                  layerKey={handLayerKey}
+                  session={activeHandSession}
+                  onDark
+                />
+              )}
+              <span className="relative z-10 inline-flex flex-wrap items-center justify-center gap-2.5">
+                <span>{closeLabelTh}</span>
+                {activeHandSession && closeGesture && (
+                  <TouchlessGestureBadge
+                    gesture={closeGesture}
+                    layerKey={handLayerKey}
+                    session={activeHandSession}
+                    lang={lang}
+                    onDark
+                    compact
+                  />
+                )}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -88,6 +88,11 @@ const PatientProgressSummaryModal = React.lazy(() =>
     default: m.PatientProgressSummaryModal,
   })),
 );
+const KioskCompletedTodayScreen = React.lazy(() =>
+  import('./components/KioskCompletedTodayScreen').then((m) => ({
+    default: m.KioskCompletedTodayScreen,
+  })),
+);
 
 type AppRoute = '/' | '/login' | '/admin' | '/pt' | '/patient';
 type KioskViewMode = 'standby' | 'login' | 'training' | 'rehab' | 'classic';
@@ -1154,212 +1159,39 @@ export function App() {
         })
       ) {
         return (
-          <div
-            key="kiosk-completed-today"
-            className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-[#EAF8F5] via-[#EFF6FF] to-[#F8FAFC] flex flex-col"
-          >
-            <div className="shrink-0 bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-sm border-b border-white/20">
-              <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
-                <span className="px-3.5 py-1 rounded-full bg-emerald-400/25 border border-emerald-200/40 text-white text-sm sm:text-base">
-                  {kc.completedHeaderBadge}
-                </span>
-                <span className="text-base sm:text-xl">
-                  {kc.patientLabel} {authenticatedPatient.patient.fullName} (HN: {authenticatedPatient.patient.hn})
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                {renderKioskLangSwitcher((next) =>
-                  getKioskOverviewVoiceNarration(next, {
-                    status: 'completed_today',
-                    fullName: authenticatedPatient.patient.fullName,
-                  }),
-                )}
-                <button
-                  type="button"
-                  onClick={handleExitToLogin}
-                  className="rounded-2xl border-2 border-white/35 bg-white/15 px-4 py-2 text-base sm:text-lg font-extrabold text-white hover:bg-white/25 cursor-pointer"
-                >
-                  {kc.backToLogin}
-                </button>
-              </div>
-            </div>
-            <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 md:p-8 overflow-hidden">
-              <div className="relative w-[95vw] max-w-5xl max-h-full overflow-y-auto rounded-[40px] bg-white border-[4px] border-emerald-400 shadow-2xl p-7 sm:p-11 md:p-14 text-center animate-popup-spring">
-                <GameCelebrationBurst triggerKey={`done-${todaySchedule.todayIso}`} variant="victory" />
-                <div className="flex flex-col items-center justify-center gap-3 mb-5">
-                  <DrTechCareMascot pose="celebrating" size="lg" className="scale-110 sm:scale-125" />
-                  <GameStarRating earned={3} total={3} size="lg" />
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2.5 mb-4">
-                  <span className="inline-block px-5 py-2 rounded-full bg-sky-50 border-2 border-sky-200 text-[#0F4C81] text-base sm:text-xl font-black">
-                    {kc.completedDailyLimitBadge(todaySchedule.todayIso)}
-                  </span>
-                  <span className="game-badge-shimmer relative overflow-hidden inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-gradient-to-r from-amber-50 to-emerald-50 border-2 border-amber-300 text-amber-800 text-base sm:text-xl font-black">
-                    ภารกิจสำเร็จครบถ้วน +{Math.max(100, todayExercises.length * 50)} XP
-                  </span>
-                </div>
-                <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-[#0F4C81] leading-tight">
-                  {kc.completedHeading(authenticatedPatient.patient.fullName)}
-                </h1>
-                <p className="text-xl sm:text-2xl md:text-3xl text-slate-700 mt-4 leading-relaxed font-bold">
-                  {kc.completedDescPart1}{' '}
-                  <span className="font-black text-[#0284C7]">{kc.completedDescLimit}</span>{' '}
-                  {kc.completedDescPart2}
-                  <br />
-                  <span className="font-extrabold text-emerald-700 inline-block mt-2">
-                    {kc.completedNextAppt(todaySchedule.nextAppointmentAfterToday)}
-                  </span>
-                </p>
-
-                {kioskUnifiedProgress && kioskUnifiedProgress.overall.totalActivities > 0 && (
-                  <div
-                    data-testid="kiosk-completed-unified-summary"
-                    className={`mt-6 rounded-3xl border-[3px] p-5 sm:p-6 text-left space-y-3 ${
-                      kioskUnifiedProgress.overall.verdict.tone === 'emerald'
-                        ? 'border-emerald-300 bg-emerald-50/85'
-                        : kioskUnifiedProgress.overall.verdict.tone === 'amber'
-                          ? 'border-amber-300 bg-amber-50/85'
-                          : 'border-sky-300 bg-sky-50/85'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center rounded-full px-4 py-1 text-base sm:text-lg font-black text-white ${
-                          kioskUnifiedProgress.overall.verdict.tone === 'emerald'
-                            ? 'bg-emerald-600'
-                            : kioskUnifiedProgress.overall.verdict.tone === 'amber'
-                              ? 'bg-amber-600'
-                              : 'bg-[#0F4C81]'
-                        }`}
-                      >
-                        {kioskUnifiedProgress.overall.verdict.badgeTh}
-                      </span>
-                      {kioskUnifiedProgress.overall.combinedScorePct !== null && (
-                        <span className="text-base sm:text-xl font-black text-slate-900">
-                          คะแนนรวมซิงก์ {kioskUnifiedProgress.overall.combinedScorePct.toFixed(1)}%
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xl sm:text-2xl font-black text-slate-900">
-                      {kioskUnifiedProgress.overall.verdict.headlineTh}
-                    </p>
-                    <p className="text-base sm:text-lg font-bold text-slate-700">
-                      {kioskUnifiedProgress.overall.verdict.detailTh}
-                    </p>
-                    <p className="text-base sm:text-lg font-extrabold text-[#0F4C81]">
-                      {kioskUnifiedProgress.overall.verdict.adviceTh}
-                    </p>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
-                      <div className="rounded-2xl bg-white/95 border-2 border-emerald-200 px-4 py-3 text-base sm:text-lg">
-                        <div className="font-black text-[#0F4C81]">
-                          กายภาพบำบัด ({kioskUnifiedProgress.rehab.verdict.badgeTh})
-                        </div>
-                        <div className="font-bold text-slate-800 mt-1">
-                          {kioskUnifiedProgress.rehab.totalVisits > 0
-                            ? `ระดับ ${kioskUnifiedProgress.rehab.latestScore0To6}/6 • ROM ${kioskUnifiedProgress.rehab.latestRomDeg?.toFixed(1)}° (${kioskUnifiedProgress.rehab.latestTargetPct?.toFixed(0)}%)`
-                            : 'รอข้อมูลฝึกกายภาพ'}
-                        </div>
-                      </div>
-                      <div className="rounded-2xl bg-white/95 border-2 border-indigo-200 px-4 py-3 text-base sm:text-lg">
-                        <div className="font-black text-indigo-800">
-                          มินิเกมฝึกสมอง ({kioskUnifiedProgress.minigame.verdict.badgeTh})
-                        </div>
-                        <div className="font-bold text-slate-800 mt-1">
-                          {kioskUnifiedProgress.minigame.latestSession
-                            ? `คะแนน ${kioskUnifiedProgress.minigame.latestSession.correct}/${kioskUnifiedProgress.minigame.latestSession.total} (${kioskUnifiedProgress.minigame.latestSession.accuracyPct}%)`
-                            : 'ยังไม่ได้เล่นมินิเกม'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {todayExercises.length > 0 && (
-                  <div className="mt-6 space-y-3 text-left max-h-72 overflow-y-auto pr-1 animate-stagger-children">
-                    {todayExercises.map((item, idx) => (
-                      <div
-                        key={item.id}
-                        className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/75 px-5 py-4 flex items-center justify-between gap-3 game-card-surface"
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <span className="shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white text-lg font-black flex items-center justify-center shadow-xs">
-                            {idx + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-lg sm:text-xl font-black text-slate-900 truncate">
-                              {lang === 'en' ? item.nameEn : item.nameTh}
-                            </p>
-                            <p className="text-sm sm:text-base text-slate-500 font-semibold truncate">
-                              {lang === 'en' ? item.nameTh : item.nameEn}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-emerald-300 px-4 py-1.5 text-sm sm:text-base font-black text-emerald-700">
-                          <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                          <span>{kc.doneTodayTag}</span>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-8 space-y-4">
-                  <button
-                    type="button"
-                    data-testid="kiosk-start-another-round-today-btn"
-                    onClick={handleRetestPosture}
-                    className="btn-primary-sheen btn-game-3d-emerald w-full py-6 sm:py-7 px-8 rounded-3xl bg-gradient-to-r from-[#0D9488] via-[#10B981] to-[#0284C7] hover:opacity-95 text-white font-black text-2xl sm:text-3xl cursor-pointer transition inline-flex items-center justify-center gap-3"
-                  >
-                    <RotateCcw className="h-7 w-7 shrink-0" />
-                    <span>
-                      {lang === 'en'
-                        ? 'Start Another Rehab Round Today'
-                        : lang === 'cn'
-                          ? '今天继续下一轮康复训练'
-                          : 'เริ่มฝึกกายภาพรอบถัดไปในวันนี้ทันที'}
-                    </span>
-                  </button>
-                  {kioskPatientSummaryReport && (
-                    <button
-                      type="button"
-                      data-testid="kiosk-open-progress-summary-btn"
-                      onClick={() => setShowPatientSummaryModal(true)}
-                      className="btn-tactile w-full py-5 sm:py-6 px-8 rounded-3xl border-[3px] border-emerald-500 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-black text-xl sm:text-2xl cursor-pointer transition inline-flex items-center justify-center gap-3"
-                    >
-                      <Calendar className="h-7 w-7 text-emerald-700" />
-                      <span>ดูสรุปผลการฝึกและกราฟเทียบครั้งก่อน</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleExitToLogin}
-                    className="btn-tactile w-full py-5 sm:py-6 px-8 rounded-3xl border-[3px] border-slate-300 bg-white hover:bg-slate-50 text-[#0F4C81] font-black text-xl sm:text-2xl cursor-pointer transition"
-                  >
-                    {kc.backToLogin}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {kioskPatientSummaryReport && (
-              <PatientProgressSummaryModal
-                open={showPatientSummaryModal}
-                report={kioskPatientSummaryReport}
-                onClose={() => setShowPatientSummaryModal(false)}
-              />
-            )}
-
-            <button
-              type="button"
-              onClick={handleRetestPosture}
-              data-testid="completed-today-retest-btn"
-              className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-teal-900/90 hover:bg-teal-800 text-emerald-100 border-2 border-emerald-400/50 shadow-xl text-base sm:text-lg font-extrabold transition-all active:scale-95 whitespace-nowrap cursor-pointer"
-              title="เริ่มฝึกกายภาพรอบถัดไปในวันนี้"
-            >
-              <RotateCcw className="w-5 h-5 shrink-0" />
-              <span>{getRetestPostureButtonLabel(lang)}</span>
-            </button>
-          </div>
+          <KioskCompletedTodayScreen
+            lang={lang}
+            completedHeaderBadge={kc.completedHeaderBadge}
+            patientLabel={kc.patientLabel}
+            patientFullName={authenticatedPatient.patient.fullName}
+            patientHn={authenticatedPatient.patient.hn}
+            backToLoginLabel={kc.backToLogin}
+            completedDailyLimitBadge={kc.completedDailyLimitBadge(todaySchedule.todayIso)}
+            completedHeading={kc.completedHeading(authenticatedPatient.patient.fullName)}
+            completedDescPart1={kc.completedDescPart1}
+            completedDescLimit={kc.completedDescLimit}
+            completedDescPart2={kc.completedDescPart2}
+            completedNextAppt={kc.completedNextAppt(todaySchedule.nextAppointmentAfterToday)}
+            doneTodayTag={kc.doneTodayTag}
+            retestButtonLabel={getRetestPostureButtonLabel(lang)}
+            todayIso={todaySchedule.todayIso}
+            todayExercises={todayExercises}
+            kioskUnifiedProgress={kioskUnifiedProgress}
+            kioskPatientSummaryReport={kioskPatientSummaryReport}
+            showPatientSummaryModal={showPatientSummaryModal}
+            onOpenSummaryModal={() => setShowPatientSummaryModal(true)}
+            onCloseSummaryModal={() => setShowPatientSummaryModal(false)}
+            onStartAnotherRound={handleRetestPosture}
+            onExitToLogin={handleExitToLogin}
+            renderLangSwitcher={() =>
+              renderKioskLangSwitcher((next) =>
+                getKioskOverviewVoiceNarration(next, {
+                  status: 'completed_today',
+                  fullName: authenticatedPatient.patient.fullName,
+                }),
+              )
+            }
+          />
         );
       }
 
@@ -1676,6 +1508,8 @@ export function App() {
                 open={showPatientSummaryModal}
                 report={kioskPatientSummaryReport}
                 onClose={() => setShowPatientSummaryModal(false)}
+                enableHandGestures
+                lang={lang}
               />
             )}
           </div>

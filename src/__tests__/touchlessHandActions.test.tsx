@@ -1,0 +1,302 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { POSE_INDEX } from '@drtechcares/pose-engine';
+import {
+  TOUCHLESS_ACTION_HOLD_MS,
+  TouchlessHandActionTracker,
+  assignRandomHandGestures,
+  getTouchlessGestureCopy,
+  resolveDetectedHandGesture,
+  type HandLandmarkPoint,
+} from '../lib/touchlessHandActionController';
+import { KioskCompletedTodayScreen } from '../components/KioskCompletedTodayScreen';
+import { PatientProgressSummaryModal } from '../components/PatientProgressSummaryModal';
+import type { PatientProgressSummaryReport } from '../utils/unifiedRehabMinigameSummary';
+
+const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
+
+function makeHand(centerX: number, wristY = 0.62): HandLandmarkPoint[] {
+  const pts: HandLandmarkPoint[] = Array.from({ length: 21 }, () => ({
+    x: centerX,
+    y: wristY - 0.08,
+  }));
+  pts[0] = { x: centerX, y: wristY };
+  pts[9] = { x: centerX, y: wristY - 0.07 };
+  pts[12] = { x: centerX, y: wristY - 0.16 };
+  return pts;
+}
+
+function makePoseWithArms(leftUp: boolean, rightUp: boolean) {
+  const pose = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.88, visibility: 0.9 }));
+  pose[POSE_INDEX.LEFT_SHOULDER] = { x: 0.62, y: 0.52, visibility: 0.95 };
+  pose[POSE_INDEX.RIGHT_SHOULDER] = { x: 0.38, y: 0.52, visibility: 0.95 };
+  pose[POSE_INDEX.LEFT_ELBOW] = { x: 0.68, y: leftUp ? 0.44 : 0.72, visibility: 0.95 };
+  pose[POSE_INDEX.RIGHT_ELBOW] = { x: 0.32, y: rightUp ? 0.44 : 0.72, visibility: 0.95 };
+  pose[POSE_INDEX.LEFT_WRIST] = { x: 0.72, y: leftUp ? 0.28 : 0.86, visibility: 0.95 };
+  pose[POSE_INDEX.RIGHT_WRIST] = { x: 0.28, y: rightUp ? 0.28 : 0.86, visibility: 0.95 };
+  pose[19] = { x: 0.73, y: leftUp ? 0.22 : 0.91, visibility: 0.95 };
+  pose[20] = { x: 0.27, y: rightUp ? 0.22 : 0.91, visibility: 0.95 };
+  pose[POSE_INDEX.LEFT_HIP] = { x: 0.6, y: 0.82, visibility: 0.9 };
+  pose[POSE_INDEX.RIGHT_HIP] = { x: 0.4, y: 0.82, visibility: 0.9 };
+  return pose;
+}
+
+function makeSampleSummaryReport(): PatientProgressSummaryReport {
+  return {
+    patientName: 'นายสุรพล สุขใจ',
+    patientHn: 'HN-963544',
+    periodTitleTh: 'สัปดาห์ที่ 1',
+    periodRangeTh: 'สัปดาห์ที่ 1 (27 พ.ย. 2569 - 3 ธ.ค. 2569)',
+    overallProgressPct: 76,
+    weeklySessionCount: 24,
+    weeklyGoalCount: 3,
+    weeklyGoalMet: true,
+    avgScore0To6: 5.7,
+    avgScoreOutOf10: 9.5,
+    scoredActivityCount: 24,
+    avgRomDeg: 180,
+    avgRomDeltaDeg: 0,
+    exerciseBars: [],
+    minigameComparison: {
+      played: true,
+      totalRounds: 1,
+      currentAccuracyPct: 40,
+      previousAccuracyPct: null,
+      deltaAccuracyPct: null,
+      currentCorrect: 4,
+      currentTotal: 10,
+      verdict: {
+        code: 'TRY_HARDER',
+        tone: 'amber',
+        badgeTh: 'พยายามเพิ่มอีกนิด',
+        headlineTh: 'เกมฝึกสมอง 40%',
+        detailTh: 'ตอบถูก 4/10 ข้อ',
+        adviceTh: 'ฝึกต่ออีกนิดจะแม่นยำขึ้น',
+      },
+    },
+    overallVerdict: {
+      code: 'TRY_HARDER',
+      tone: 'amber',
+      badgeTh: 'พยายามเพิ่มอีกนิด',
+      headlineTh: 'ท่านทำได้ไม่เลว พยายามมากขึ้นกว่านี้นะครับ',
+      detailTh: 'กายภาพทำได้ดี 6/6 แต่เกมฝึกสมองยังเพิ่มได้อีก',
+      adviceTh: 'ลองฟังคำถามให้จบก่อนยกมือตอบ',
+    },
+    recommendationTh: 'ฝึกต่อเนื่องตามตารางนัดเพื่อคงความแข็งแรงของข้อต่อและกล้ามเนื้อครับ',
+    voiceSummaryTh: 'สรุปผลการฝึกของคุณสุรพล สัปดาห์นี้ฝึกครบเป้าแล้วครับ',
+  };
+}
+
+describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress Summary Modal)', () => {
+  it('assigns strictly unique randomized hand gestures across buttons and shuffles across seeds', () => {
+    const actions = ['start_next_round', 'open_summary', 'back_to_login'] as const;
+    const seenPermutations = new Set<string>();
+
+    for (let seed = 0; seed < 18; seed += 1) {
+      let s = (seed + 1) * 9301;
+      const seededRng = () => {
+        s = (s * 49297 + 233280) % 233280;
+        return s / 233280;
+      };
+      const assigned = assignRandomHandGestures(actions, seededRng);
+      const values = [assigned.start_next_round, assigned.open_summary, assigned.back_to_login];
+      expect(new Set(values).size).toBe(3);
+      expect(values.sort()).toEqual(['both', 'left', 'right']);
+      seenPermutations.add(
+        `${assigned.start_next_round}|${assigned.open_summary}|${assigned.back_to_login}`,
+      );
+    }
+
+    expect(seenPermutations.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('classifies left hand, right hand, both hands, ignores resting lap hands, and falls back to Pose at distance', () => {
+    // Raw unmirrored front camera: x >= 0.5 is user's LEFT hand, x < 0.5 is user's RIGHT hand
+    expect(resolveDetectedHandGesture([makeHand(0.74, 0.55)], null)).toEqual({
+      gesture: 'left',
+      leftRaised: true,
+      rightRaised: false,
+    });
+    expect(resolveDetectedHandGesture([makeHand(0.24, 0.55)], null)).toEqual({
+      gesture: 'right',
+      leftRaised: false,
+      rightRaised: true,
+    });
+    expect(resolveDetectedHandGesture([makeHand(0.24, 0.52), makeHand(0.76, 0.52)], null)).toEqual({
+      gesture: 'both',
+      leftRaised: true,
+      rightRaised: true,
+    });
+
+    // Low resting hand near bottom of frame with downward fingers MUST NOT trigger accidentally
+    const restingHand: HandLandmarkPoint[] = Array.from({ length: 21 }, () => ({
+      x: 0.28,
+      y: 0.95,
+    }));
+    expect(resolveDetectedHandGesture([restingHand], null).gesture).toBe('none');
+
+    // Distant seated user (> 1.8m) with 0 HandLandmarker detections falls back smoothly to Pose wrists
+    expect(resolveDetectedHandGesture([], makePoseWithArms(false, true)).gesture).toBe('right');
+    expect(resolveDetectedHandGesture([], makePoseWithArms(true, true)).gesture).toBe('both');
+    expect(resolveDetectedHandGesture([], makePoseWithArms(false, false)).gesture).toBe('none');
+  });
+
+  it('smoothly holds across brief frame flickers, confirms at holdMs, and requires hand lower before next trigger', () => {
+    const tracker = new TouchlessHandActionTracker({
+      holdMs: TOUCHLESS_ACTION_HOLD_MS,
+      glitchGraceMs: 280,
+      neutralReleaseMs: 160,
+    });
+    const allowed = ['left', 'right', 'both'] as const;
+
+    // Hold right hand for 500ms -> partial smooth progress, not triggered yet
+    let now = 1000;
+    let out = tracker.step({ detectedGesture: 'right', allowedGestures: allowed, nowMs: now, dtMs: 50 });
+    for (let i = 0; i < 9; i += 1) {
+      now += 50;
+      out = tracker.step({ detectedGesture: 'right', allowedGestures: allowed, nowMs: now, dtMs: 50 });
+    }
+    expect(out.activeGesture).toBe('right');
+    expect(out.triggeredGesture).toBeNull();
+    expect(out.progress.right).toBeGreaterThan(0.4);
+    expect(out.progress.left).toBe(0);
+
+    // Brief 150ms single-frame detection dropout (< 280ms grace) MUST NOT lose progress
+    now += 150;
+    out = tracker.step({ detectedGesture: 'none', allowedGestures: allowed, nowMs: now, dtMs: 150 });
+    expect(out.activeGesture).toBe('right');
+    expect(out.progress.right).toBeGreaterThan(0.4);
+
+    // Resume holding right hand for another 400ms -> reaches 900ms and triggers cleanly!
+    let triggered: string | null = null;
+    for (let i = 0; i < 10; i += 1) {
+      now += 50;
+      out = tracker.step({ detectedGesture: 'right', allowedGestures: allowed, nowMs: now, dtMs: 50 });
+      if (out.triggeredGesture) {
+        triggered = out.triggeredGesture;
+        break;
+      }
+    }
+    expect(triggered).toBe('right');
+    expect(out.waitingForHandLower).toBe(true);
+
+    // Keeping right hand raised right after trigger MUST NOT fire again immediately
+    now += 100;
+    const stillHeld = tracker.step({
+      detectedGesture: 'right',
+      allowedGestures: allowed,
+      nowMs: now,
+      dtMs: 100,
+    });
+    expect(stillHeld.triggeredGesture).toBeNull();
+    expect(stillHeld.waitingForHandLower).toBe(true);
+
+    // Lower hands briefly (>= 160ms neutral) -> unlocks cleanly for next gesture!
+    now += 100;
+    tracker.step({ detectedGesture: 'none', allowedGestures: allowed, nowMs: now, dtMs: 100 });
+    now += 100;
+    const unlocked = tracker.step({
+      detectedGesture: 'none',
+      allowedGestures: allowed,
+      nowMs: now,
+      dtMs: 100,
+    });
+    expect(unlocked.waitingForHandLower).toBe(false);
+  });
+
+  it('renders both Completed Today screen and Progress Summary modal with randomized hand-raise pills and zero Unicode emojis', () => {
+    const report = makeSampleSummaryReport();
+
+    const completedHtml = renderToStaticMarkup(
+      <KioskCompletedTodayScreen
+        lang="th"
+        completedHeaderBadge="ฝึกครบแล้ววันนี้"
+        patientLabel="ผู้ป่วย:"
+        patientFullName="นายสุรพล สุขใจ"
+        patientHn="HN-963544"
+        backToLoginLabel="← กลับหน้าสแกนใบหน้า (Kiosk Login)"
+        completedDailyLimitBadge="บันทึกผลกายภาพรอบนี้แล้ว • รองรับการฝึกหลายรอบในวันเดียวกัน (2026-12-03)"
+        completedHeading="ทำกายภาพรอบนี้เรียบร้อยแล้ว ( นายสุรพล สุขใจ )"
+        completedDescPart1="บันทึกผลการกายภาพของคุณในรอบนี้แล้ว"
+        completedDescLimit="สามารถเพิ่มคอร์สใหม่หรือเริ่มฝึกรอบถัดไปในวันนี้ได้ทันที"
+        completedDescPart2="โดยไม่ต้องรอวันถัดไป"
+        completedNextAppt="กรุณากลับมาฝึกอีกครั้งในวันนัดหมายถัดไปตามตารางนัดหมาย"
+        doneTodayTag="ทำครบแล้ววันนี้"
+        retestButtonLabel="เริ่มกายภาพรอบถัดไปวันนี้"
+        todayIso="2026-12-03"
+        todayExercises={[
+          {
+            id: 'ex-1',
+            nameTh: '[ผู้สูงอายุ] ยกแขนไปด้านหน้า',
+            nameEn: 'Elderly Care: Shoulder Forward Flexion',
+          },
+        ]}
+        kioskUnifiedProgress={null}
+        kioskPatientSummaryReport={report}
+        showPatientSummaryModal={false}
+        onOpenSummaryModal={() => {}}
+        onCloseSummaryModal={() => {}}
+        onStartAnotherRound={() => {}}
+        onExitToLogin={() => {}}
+        renderLangSwitcher={() => null}
+        initialCompletedGestures={{
+          start_next_round: 'left',
+          open_summary: 'both',
+          back_to_login: 'right',
+        }}
+      />,
+    );
+
+    expect(completedHtml).toContain('data-testid="completed-screen-hand-status-banner"');
+    expect(completedHtml).toContain('data-testid="kiosk-start-another-round-today-btn"');
+    expect(completedHtml).toContain('data-hand-gesture="left"');
+    expect(completedHtml).toContain('data-hand-gesture="both"');
+    expect(completedHtml).toContain('data-hand-gesture="right"');
+    expect(completedHtml).toContain(getTouchlessGestureCopy('left', 'th').shortLabel);
+    expect(completedHtml).toContain(getTouchlessGestureCopy('right', 'th').shortLabel);
+    expect(completedHtml).toContain(getTouchlessGestureCopy('both', 'th').shortLabel);
+    expect(EMOJI_RE.test(completedHtml)).toBe(false);
+
+    const summaryHtml = renderToStaticMarkup(
+      <PatientProgressSummaryModal
+        open
+        report={report}
+        onClose={() => {}}
+        enableHandGestures
+        handGestureAssignments={{
+          read_aloud: 'left',
+          print_summary: 'both',
+          close_modal: 'right',
+        }}
+      />,
+    );
+
+    expect(summaryHtml).toContain('data-testid="summary-modal-hand-status-banner"');
+    expect(summaryHtml).toContain('data-testid="summary-modal-close-btn"');
+    expect(summaryHtml).toContain('data-hand-gesture="right"');
+    expect(summaryHtml).toContain('data-hand-gesture="left"');
+    expect(summaryHtml).toContain('data-hand-gesture="both"');
+    expect(summaryHtml).toContain('ยกมือขวา');
+    expect(summaryHtml).toContain('ยกมือซ้าย');
+    expect(summaryHtml).toContain('ยกสองมือ');
+    expect(EMOJI_RE.test(summaryHtml)).toBe(false);
+
+    // Zero Unicode emoji audit across all new and edited touchless hand-action files
+    const root = process.cwd();
+    const files = [
+      'src/lib/touchlessHandActionController.ts',
+      'src/components/TouchlessHandActionBar.tsx',
+      'src/components/KioskCompletedTodayScreen.tsx',
+      'src/components/PatientProgressSummaryModal.tsx',
+      'src/App.tsx',
+      'src/__tests__/touchlessHandActions.test.tsx',
+    ];
+    for (const rel of files) {
+      const content = fs.readFileSync(path.join(root, rel), 'utf8');
+      expect(EMOJI_RE.test(content), `Unexpected Unicode emoji in ${rel}`).toBe(false);
+    }
+  });
+});
