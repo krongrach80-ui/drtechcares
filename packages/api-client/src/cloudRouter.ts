@@ -4447,6 +4447,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             candidateInput,
             probeRatios,
             liveBucket,
+            { yawDeg: yawDegVal, pitchDeg: pitchDegVal },
           );
           const mirroredGate = mirroredProbeNorm
             ? evaluateTripleGateNeuralCandidate(
@@ -4454,6 +4455,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
                 candidateInput,
                 flippedRatios,
                 mirroredBucket,
+                { yawDeg: -yawDegVal, pitchDeg: pitchDegVal },
               )
             : null;
           const gate =

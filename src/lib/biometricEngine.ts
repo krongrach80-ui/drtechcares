@@ -1134,18 +1134,28 @@ function tryRustSuperResolveToCanvas(
 }
 
 function renderCanonicalFaceToCanvas(
-  video: HTMLVideoElement,
+  video: HTMLVideoElement | HTMLCanvasElement,
   faceBox: { x: number; y: number; width: number; height: number } | null | undefined,
   targetCanvas: HTMLCanvasElement | null | undefined,
   landmarks: readonly { x: number; y: number; z?: number }[] | null | undefined,
   cropSize: number,
   landmarkPadScale: number,
 ): { canvas: HTMLCanvasElement; normalizedImageData: ImageData | null } | null {
-  if (typeof document === 'undefined' || !video || video.videoWidth <= 0 || video.videoHeight <= 0) {
+  const vw =
+    video && 'videoWidth' in video
+      ? video.videoWidth
+      : video && 'width' in video
+        ? video.width
+        : 0;
+  const vh =
+    video && 'videoHeight' in video
+      ? video.videoHeight
+      : video && 'height' in video
+        ? video.height
+        : 0;
+  if (typeof document === 'undefined' || !video || vw <= 0 || vh <= 0) {
     return null;
   }
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
   const canvas = targetCanvas || document.createElement('canvas');
 
   if (landmarks && landmarks.length >= 264) {
@@ -1318,7 +1328,7 @@ function renderCanonicalFaceToCanvas(
  * a single `getImageData` GPU readback instead of three separate stalls.
  */
 export function captureCanonicalFaceSnapshotWithMetrics(
-  video: HTMLVideoElement,
+  video: HTMLVideoElement | HTMLCanvasElement,
   faceBox?: { x: number; y: number; width: number; height: number } | null,
   targetCanvas?: HTMLCanvasElement | null,
   landmarks?: readonly { x: number; y: number; z?: number }[] | null,
@@ -1350,7 +1360,7 @@ export function captureCanonicalFaceSnapshotWithMetrics(
  * BlazeFace misses on the tight `1.32x` `224x224` crop — avoiding 500-900ms full-1080p WebGL stalls.
  */
 export function captureWideCanonicalFaceFallback(
-  video: HTMLVideoElement,
+  video: HTMLVideoElement | HTMLCanvasElement,
   faceBox?: { x: number; y: number; width: number; height: number } | null,
   targetCanvas?: HTMLCanvasElement | null,
   landmarks?: readonly { x: number; y: number; z?: number }[] | null,
@@ -1374,7 +1384,7 @@ export function captureWideCanonicalFaceFallback(
  * - Falls back to full scaled frame (`448px`) only when neither box nor landmarks are known yet.
  */
 export function captureCanonicalFaceSnapshot(
-  video: HTMLVideoElement,
+  video: HTMLVideoElement | HTMLCanvasElement,
   faceBox?: { x: number; y: number; width: number; height: number } | null,
   targetCanvas?: HTMLCanvasElement | null,
   landmarks?: readonly { x: number; y: number; z?: number }[] | null,

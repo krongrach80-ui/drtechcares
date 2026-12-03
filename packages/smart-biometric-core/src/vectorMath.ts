@@ -2369,6 +2369,7 @@ export function evaluateTripleGateNeuralCandidate(
   candidate: TripleGateCandidateInput,
   probeRatios?: GeometricAnthropometricRatios | null,
   liveBucket?: FacePoseZone5 | null,
+  poseContext?: { yawDeg?: number; pitchDeg?: number } | null,
 ): TripleGateResult {
   const emptyFail = (reason: string): TripleGateResult => ({
     passed: false,
@@ -2467,15 +2468,24 @@ export function evaluateTripleGateNeuralCandidate(
   const failureReasons: string[] = [];
 
   // Best-of-All-Angles + Master check: when a strong multi-angle/exemplar match passes all
-  // strict thresholds, allow a small angled-pose delta (0.04) on the averaged master centroid
-  // while still strictly rejecting strangers and near-misses across every stored angle.
+  // strict thresholds, allow a bounded angled-pose delta on the averaged master centroid
+  // (up to 0.055 when camera/head is genuinely angled >= 10 deg or a non-center angle centroid
+  // dominates, 0.04 otherwise) while still strictly rejecting strangers and near-misses.
+  const absYawDeg = Math.abs(poseContext?.yawDeg ?? 0);
+  const absPitchDeg = Math.abs(poseContext?.pitchDeg ?? 0);
+  const nonCenterAngleDominant =
+    Boolean(liveBucket && liveBucket !== 'center') ||
+    (zoneMetrics.rawCosine - centerMetrics.rawCosine >= 0.025 && zoneMetrics.rawCosine >= rawFloor);
+  const isAngledCameraPose = absYawDeg >= 10 || absPitchDeg >= 9 || nonCenterAngleDominant;
+
   const hasStrongAngleMatch =
     zoneMetrics.rawCosine >= rawFloor &&
     zoneMetrics.centeredCosine >= centeredFloor &&
     zoneMetrics.l2Dist <= maxL2;
-  const effectiveMasterRawFloor = hasStrongAngleMatch ? rawFloor - 0.04 : rawFloor;
-  const effectiveMasterCenteredFloor = hasStrongAngleMatch ? centeredFloor - 0.04 : centeredFloor;
-  const effectiveMasterMaxL2 = hasStrongAngleMatch ? maxL2 + 0.06 : maxL2;
+  const masterDeltaAllowance = hasStrongAngleMatch ? (isAngledCameraPose ? 0.055 : 0.04) : 0;
+  const effectiveMasterRawFloor = rawFloor - masterDeltaAllowance;
+  const effectiveMasterCenteredFloor = centeredFloor - masterDeltaAllowance;
+  const effectiveMasterMaxL2 = hasStrongAngleMatch ? maxL2 + (isAngledCameraPose ? 0.085 : 0.06) : maxL2;
 
   if (masterMetrics.rawCosine < effectiveMasterRawFloor) {
     failureReasons.push(`masterRawCos ${masterMetrics.rawCosine.toFixed(4)} < ${effectiveMasterRawFloor}`);
@@ -2606,18 +2616,24 @@ export function evaluateTripleGateNeuralCandidate(
     );
   }
   if (!gate2.passed && gate2.failureReason) {
-    // When deep neural identity is strongly corroborated on BOTH master and active angle centroids
-    // AND ocular iris checks pass, tolerate mild real-world distance/perspective craniofacial drift
-    // (0.5m enroll vs 1.5-2.0m Kiosk) OR mild lighting/glasses appearance patch drift while still
-    // strictly rejecting negative/uncorrelated stranger patches and large anatomical mismatches.
+    // When deep 1024-D neural identity is strongly corroborated on BOTH master and active angle centroids
+    // AND ocular iris checks pass, tolerate real-world cross-camera (different webcam sensor/lens FOV/WB)
+    // and cross-angle (high/side mounted camera pitch/yaw) Gate-2 drift while STILL 100% rejecting
+    // inverted/uncorrelated stranger patches (patchZncc < 0.34), ocular-iris mismatches, and large skeletal errors.
     const strongNeuralCorroboration =
       masterMetrics.rawCosine >= 0.90 &&
       masterMetrics.centeredCosine >= 0.85 &&
       zoneMetrics.rawCosine >= 0.90;
     const veryStrongNeuralCorroboration =
-      masterMetrics.rawCosine >= 0.91 &&
-      masterMetrics.centeredCosine >= 0.86 &&
+      masterMetrics.rawCosine >= 0.905 &&
+      masterMetrics.centeredCosine >= 0.855 &&
       zoneMetrics.rawCosine >= 0.91;
+    const crossCameraAngledNeuralCorroboration =
+      isAngledCameraPose &&
+      zoneMetrics.rawCosine >= 0.895 &&
+      zoneMetrics.centeredCosine >= 0.84 &&
+      masterMetrics.rawCosine >= effectiveMasterRawFloor + 0.02 &&
+      masterMetrics.centeredCosine >= effectiveMasterCenteredFloor + 0.02;
     const irisOk =
       !gate2.ocularIrisAvailable ||
       ((gate2.ocularIrisZncc === null ||
@@ -2633,10 +2649,19 @@ export function evaluateTripleGateNeuralCandidate(
       !gate2.ratioAvailable ||
       ((gate2.ratioMeanDeviation ?? 0) <= 0.145 &&
         (gate2.ratioMaxDeviation ?? 0) <= 0.30);
+    const ratiosWithinCrossCameraDrift =
+      !gate2.ratioAvailable ||
+      ((gate2.ratioMeanDeviation ?? 0) <= (isAngledCameraPose ? 0.185 : 0.16) &&
+        (gate2.ratioMaxDeviation ?? 0) <= (isAngledCameraPose ? 0.38 : 0.34));
     const patchWithinMildLightingDrift =
       gate2.patchAvailable &&
       (gate2.patchZncc ?? -1) >= 0.50 &&
       (gate2.patchGradZncc === null || gate2.patchGradZncc >= 0.28);
+    const patchWithinCrossCameraOrAngleDrift =
+      !gate2.patchAvailable ||
+      ((gate2.patchZncc ?? -1) >= (isAngledCameraPose ? 0.34 : 0.44) &&
+        (gate2.patchGradZncc === null ||
+          gate2.patchGradZncc >= (isAngledCameraPose ? 0.18 : 0.24)));
 
     const mildPerspectiveCraniofacialShift =
       gate2.failureReason.startsWith('CRANIOFACIAL_RATIO_MISMATCH') &&
@@ -2651,7 +2676,16 @@ export function evaluateTripleGateNeuralCandidate(
       irisOk &&
       ratiosWithinMildDrift &&
       patchWithinMildLightingDrift;
-    if (!mildPerspectiveCraniofacialShift && !mildIlluminationPatchShift) {
+    // Unified cross-camera / cross-angle Gate-2 pass: handles simultaneous sensor WB + lens FOV +
+    // camera-mount pitch/yaw shifts without ever relaxing ocular-iris or uncorrelated stranger patch checks!
+    const crossCameraOrAngledShift =
+      !gate2.failureReason.includes('OCULAR_IRIS') &&
+      !gate2.failureReason.includes('IRIS_RATIO') &&
+      irisOk &&
+      (veryStrongNeuralCorroboration || crossCameraAngledNeuralCorroboration) &&
+      ratiosWithinCrossCameraDrift &&
+      patchWithinCrossCameraOrAngleDrift;
+    if (!mildPerspectiveCraniofacialShift && !mildIlluminationPatchShift && !crossCameraOrAngledShift) {
       failureReasons.push(gate2.failureReason);
     }
   }

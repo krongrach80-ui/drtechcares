@@ -109,6 +109,18 @@ import {
   initRustBiometricsWasm,
   type RustFaceAutoZoomState,
 } from '../lib/rustBiometricsWasm';
+import {
+  KIOSK_AUTO_ZOOM_MAX_FACTOR,
+  KIOSK_AUTO_ZOOM_TARGET_FACE_H,
+  KIOSK_TELEPHOTO_ROI_MAX_LONG_SIDE_PX,
+  KioskCameraAutoFocusController,
+  KioskFarRangePyramidScanner,
+  getUprightVideoDimensions,
+  mapTileLandmarksToFullFrame,
+  mapUprightPointToRawVideo,
+  prepareUprightVideoSource,
+  type NormalizedRoiRect,
+} from '../lib/kioskLongRangeVision';
 import { AppleFaceIdGlyph } from './AppleFaceIdGlyph';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
@@ -2297,10 +2309,15 @@ export function KioskBiometricLoginView({
   const [activeCameraId, setActiveCameraId] = useState<string | null>(selectedCameraId);
   const [availableCameras, setAvailableCameras] = useState<ClinicalCameraDevice[]>([]);
   const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
+  const rotationDegRef = useRef<0 | 90 | 180 | 270>(0);
+  rotationDegRef.current = rotationDeg;
   const [mirrored, setMirrored] = useState(true);
   const [showCalibHud, setShowCalibHud] = useState(false);
   const showCalibHudRef = useRef(showCalibHud);
   showCalibHudRef.current = showCalibHud;
+  const cameraPausedRef = useRef(false);
+  const cameraErrorRef = useRef<string | null>(null);
+  cameraErrorRef.current = cameraError;
 
   useEffect(() => {
     if (!showCalibHud) {
@@ -2328,6 +2345,12 @@ export function KioskBiometricLoginView({
       const list = await listClinicalCameraDevices();
       if (active) {
         setAvailableCameras(list);
+        // Auto-recover if a webcam is plugged back in while Kiosk was paused due to missing device
+        if (list.length > 0 && cameraPausedRef.current && cameraErrorRef.current) {
+          setSelectedCameraId(list[0].deviceId || null);
+          setCameraError(null);
+          setCameraPaused(false);
+        }
       }
     };
     void syncDevices();
@@ -2351,7 +2374,20 @@ export function KioskBiometricLoginView({
     if (!nextCam?.deviceId) return;
     setActiveCameraId(nextCam.deviceId);
     setSelectedCameraId(nextCam.deviceId);
+    setCameraError(null);
+    setCameraPaused(false);
+    // Flush prior-camera embeddings, mirror cache, and liveness anchors so Camera 2 matches cleanly on Frame 1
     preferredMirrorModeRef.current = null;
+    probeWindowRef.current = [];
+    serverStreakRef.current = { patientId: null, scores: [] };
+    streakGraceRef.current = createInitialFastScanStreakState();
+    bioLivenessRef.current.reset();
+    prevLivenessAnchorsRef.current = null;
+    unmatchedClearFramesRef.current = 0;
+    setScanMatchCount(0);
+    setLiveMatchHud(null);
+    setAmbiguousCloseHint(false);
+    setScanStage('scanning');
     try {
       if (typeof window !== 'undefined') {
         window.localStorage.setItem('drtech_preferred_camera_id', nextCam.deviceId);
@@ -2670,6 +2706,13 @@ export function KioskBiometricLoginView({
   const hudBoxElRef = useRef<HTMLDivElement | null>(null);
   const autoZoomStageRef = useRef<HTMLDivElement | null>(null);
   const [autoZoomHudFactor, setAutoZoomHudFactor] = useState<number>(1);
+  const [autoFocusHud, setAutoFocusHud] = useState<{
+    mode: 'continuous' | 'single-shot' | 'software';
+    farSearch: boolean;
+    opticalZoom: number;
+  }>({ mode: 'software', farSearch: false, opticalZoom: 1 });
+  const uprightVideoCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  cameraPausedRef.current = cameraPaused;
   const faceMeshCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const clearFaceMeshCanvas = useCallback(() => {
     const canvas = faceMeshCanvasRef.current;
@@ -3624,6 +3667,9 @@ export function KioskBiometricLoginView({
     let exposureSettled = false;
     const rustAutoZoom = new RustFaceAutoZoomController();
     const confirmAutoZoom = new RustFaceAutoZoomController();
+    const farPyramidScanner = new KioskFarRangePyramidScanner();
+    const autoFocusController = new KioskCameraAutoFocusController();
+    let lastFarSearchHudFlag = false;
     let lastAutoZoomState: RustFaceAutoZoomState = {
       zoom: 1,
       panCx: 0.5,
@@ -3662,6 +3708,8 @@ export function KioskBiometricLoginView({
       cancelAnimationFrame(rafId);
       rustAutoZoom.dispose();
       confirmAutoZoom.dispose();
+      farPyramidScanner.reset();
+      autoFocusController.reset();
       if (autoZoomStageRef.current) {
         autoZoomStageRef.current.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
       }
@@ -3670,6 +3718,7 @@ export function KioskBiometricLoginView({
       }
       setAutoZoomHudFactor(1);
       setConfirmAutoZoomHudFactor(1);
+      setAutoFocusHud({ mode: 'software', farSearch: false, opticalZoom: 1 });
       if (videoFrameCallbackId !== null && videoEl) {
         const vWithCancel = videoEl as HTMLVideoElement & {
           cancelVideoFrameCallback?: (id: number) => void;
@@ -3785,16 +3834,21 @@ export function KioskBiometricLoginView({
         });
         stream = opened.stream;
         activeStreamRef.current = stream;
+        const afInitTel = autoFocusController.configureForStream(stream, performance.now());
+        setAutoFocusHud({
+          mode: afInitTel.focusModeApplied,
+          farSearch: false,
+          opticalZoom: afInitTel.opticalZoomApplied,
+        });
         if (opened.devices.length > 0) {
           setAvailableCameras(opened.devices);
         }
         if (opened.activeDeviceId) {
           setActiveCameraId(opened.activeDeviceId);
-          if (!selectedCameraId && typeof window !== 'undefined') {
+          // Persist the working camera ID whenever none was saved OR previous saved camera was missing/unplugged
+          if ((!selectedCameraId || !opened.usedRememberedDevice) && typeof window !== 'undefined') {
             try {
-              if (!window.localStorage.getItem('drtech_preferred_camera_id')) {
-                window.localStorage.setItem('drtech_preferred_camera_id', opened.activeDeviceId);
-              }
+              window.localStorage.setItem('drtech_preferred_camera_id', opened.activeDeviceId);
             } catch {
               // Ignore storage quota/privacy errors
             }
@@ -3958,8 +4012,12 @@ export function KioskBiometricLoginView({
               if (!fallbackSnapCanvasRef.current) {
                 fallbackSnapCanvasRef.current = document.createElement('canvas');
               }
+              const wideFallbackSrc =
+                rotationDegRef.current !== 0 && uprightVideoCanvasRef.current
+                  ? uprightVideoCanvasRef.current
+                  : videoRef.current;
               const wideCrop = captureWideCanonicalFaceFallback(
-                videoRef.current,
+                wideFallbackSrc,
                 params.snapRawBox,
                 fallbackSnapCanvasRef.current,
                 params.snapLandmarks,
@@ -4399,10 +4457,13 @@ export function KioskBiometricLoginView({
                 const shouldTryMirrorLocal =
                   enrolledPatientsRef.current.length > 0 &&
                   (serverIsOfflineOrStale || pendingOutboxKeys.size > 0);
+                // After switching cameras (`!preferredMirrorModeRef.current`), allow mirror retry down to 52%
+                // so horizontally inverted external USB webcams auto-lock orientation on the very first pass.
+                const mirrorRetryFloorPct = preferredMirrorModeRef.current ? 65 : 52;
                 if (
                   !verifyRes.matched &&
                   !mirrorProbedForCurrentFace &&
-                  ((verifyRes.reasonCode === 'BELOW_THRESHOLD' && diagTop1 >= 65) ||
+                  ((verifyRes.reasonCode === 'BELOW_THRESHOLD' && diagTop1 >= mirrorRetryFloorPct) ||
                     shouldTryMirrorLocal)
                 ) {
                   mirrorProbedForCurrentFace = true;
@@ -5747,7 +5808,7 @@ export function KioskBiometricLoginView({
               const visualDtMs = lastVisualRafAt > 0 ? Math.min(100, Math.max(4, now - lastVisualRafAt)) : 16.67;
               lastVisualRafAt = now;
 
-              // 60FPS Rust WASM v8.0 Auto-Zoom Stage Controller (smoothly zooms distant faces up to 3.0x)
+              // 60FPS Rust WASM v8.0 Auto-Zoom Stage Controller (smoothly zooms distant faces up to 3.8x)
               lastAutoZoomState = rustAutoZoom.step({
                 hasFace: Boolean(lastRawFaceBoxForZoom),
                 faceCx: lastRawFaceBoxForZoom
@@ -5759,13 +5820,16 @@ export function KioskBiometricLoginView({
                 faceW: lastRawFaceBoxForZoom?.width ?? 0,
                 faceH: lastRawFaceBoxForZoom?.height ?? 0,
                 dtMs: visualDtMs,
-                targetFaceH: 0.36,
-                maxZoom: 3.0,
+                targetFaceH: KIOSK_AUTO_ZOOM_TARGET_FACE_H,
+                maxZoom: KIOSK_AUTO_ZOOM_MAX_FACTOR,
               });
               const zoomStageEl = autoZoomStageRef.current;
               if (zoomStageEl && videoRef.current) {
-                const vwZ = videoRef.current.videoWidth;
-                const vhZ = videoRef.current.videoHeight;
+                const { width: vwZ, height: vhZ } = getUprightVideoDimensions(
+                  videoRef.current.videoWidth,
+                  videoRef.current.videoHeight,
+                  rotationDegRef.current,
+                );
                 const cwZ = videoRef.current.clientWidth;
                 const chZ = videoRef.current.clientHeight;
                 const z = lastAutoZoomState.zoom;
@@ -5978,15 +6042,26 @@ export function KioskBiometricLoginView({
               isInferringRef.current = true;
 
               const snapVideoEl = videoRef.current;
-              const rawVw = snapVideoEl.videoWidth || 1280;
-              const rawVh = snapVideoEl.videoHeight || 720;
+              const curRotationDeg = rotationDegRef.current;
+              if (curRotationDeg !== 0 && !uprightVideoCanvasRef.current) {
+                uprightVideoCanvasRef.current = document.createElement('canvas');
+              }
+              const uprightFrame = prepareUprightVideoSource(
+                snapVideoEl,
+                curRotationDeg,
+                uprightVideoCanvasRef.current,
+              );
+              const uprightSource = uprightFrame.source;
+              const rawVw = uprightFrame.width;
+              const rawVh = uprightFrame.height;
 
-              // Downscale uniformly along the long side (max 320px) preserving exact aspect ratio
-              // across both landscape (320x180) and portrait kiosks (180x320) with zero distortion.
+              // Downscale uniformly along the long side (320px full-frame fast pass, upgraded to 448px
+              // telephoto ROI when Rust Auto-Zoom is active so distant faces stay razor-sharp).
+              const useZoomedRoiPass = Boolean(lastAutoZoomState.isZoomActive && lastRawFaceBoxForZoom);
               const { width: detectInputW, height: detectInputH } = computeAspectPreservingDetectSize(
                 rawVw,
                 rawVh,
-                KIOSK_DETECT_MAX_LONG_SIDE_PX,
+                useZoomedRoiPass ? KIOSK_TELEPHOTO_ROI_MAX_LONG_SIDE_PX : KIOSK_DETECT_MAX_LONG_SIDE_PX,
               );
               if (!detectCanvasRef.current) {
                 detectCanvasRef.current = document.createElement('canvas');
@@ -5997,19 +6072,19 @@ export function KioskBiometricLoginView({
                 dCanvas.height = detectInputH;
               }
               const dCtx = dCanvas.getContext('2d', { alpha: false });
-              const detectInput: HTMLVideoElement | HTMLCanvasElement = dCtx ? dCanvas : snapVideoEl;
+              const detectInput: HTMLVideoElement | HTMLCanvasElement = dCtx ? dCanvas : uprightSource;
               // 2-Stage Rust Auto-Zoom ROI Detection: when person is far away, feed the zoomed
               // full-resolution sensor ROI into MediaPipe so 478-pt landmarks stay razor-sharp!
-              let activeDetectRoi: { x: number; y: number; w: number; h: number } | null = null;
+              let activeDetectRoi: NormalizedRoiRect | null = null;
               if (dCtx) {
-                if (lastAutoZoomState.isZoomActive && lastRawFaceBoxForZoom) {
+                if (useZoomedRoiPass) {
                   const padW = Math.min(1, lastAutoZoomState.roiW * 1.18);
                   const padH = Math.min(1, lastAutoZoomState.roiH * 1.18);
                   const rx = Math.max(0, Math.min(1 - padW, lastAutoZoomState.panCx - padW * 0.5));
                   const ry = Math.max(0, Math.min(1 - padH, lastAutoZoomState.panCy - padH * 0.5));
                   activeDetectRoi = { x: rx, y: ry, w: padW, h: padH };
                   dCtx.drawImage(
-                    snapVideoEl,
+                    uprightSource,
                     rx * rawVw,
                     ry * rawVh,
                     padW * rawVw,
@@ -6020,7 +6095,7 @@ export function KioskBiometricLoginView({
                     detectInputH,
                   );
                 } else {
-                  dCtx.drawImage(snapVideoEl, 0, 0, detectInputW, detectInputH);
+                  dCtx.drawImage(uprightSource, 0, 0, detectInputW, detectInputH);
                 }
               }
 
@@ -6034,31 +6109,82 @@ export function KioskBiometricLoginView({
                   lastDetectTs = detectTs;
                   const detectStartMs = performance.now();
                   let res = landmarker.detectForVideo(detectInput, detectTs);
-                  let usedRoi = activeDetectRoi;
+                  let usedRoi: NormalizedRoiRect | null = activeDetectRoi;
+                  let matchedFarTileIndex: number | null = null;
                   // If zoomed ROI lost the face (sudden step/exit), immediately re-acquire on full frame
                   if (usedRoi && (!res.faceLandmarks || res.faceLandmarks.length === 0) && dCtx) {
-                    dCtx.drawImage(snapVideoEl, 0, 0, detectInputW, detectInputH);
+                    const fullSz = computeAspectPreservingDetectSize(
+                      rawVw,
+                      rawVh,
+                      KIOSK_DETECT_MAX_LONG_SIDE_PX,
+                    );
+                    if (dCanvas.width !== fullSz.width || dCanvas.height !== fullSz.height) {
+                      dCanvas.width = fullSz.width;
+                      dCanvas.height = fullSz.height;
+                    }
+                    dCtx.drawImage(uprightSource, 0, 0, fullSz.width, fullSz.height);
                     const fullTs = getNextMonotonicVideoDetectTs(performance.now());
                     lastDetectTs = fullTs;
                     res = landmarker.detectForVideo(detectInput, fullTs);
                     usedRoi = null;
                   }
+
+                  // Stage 3 — Long-Range Digital Telephoto Pyramid (2.0m-4.5m):
+                  // When standard 320px full-frame sees 0 faces (distant person < 28px wide), sweep
+                  // full-sensor 2.0x-3.0x telephoto tiles at 448px so distant faces trigger Auto-Zoom immediately!
+                  if ((!res.faceLandmarks || res.faceLandmarks.length === 0) && dCtx) {
+                    const { tile, tileIndex } = farPyramidScanner.nextSearchTileOnFullFrameMiss();
+                    const tileSz = computeAspectPreservingDetectSize(
+                      Math.max(32, Math.round(tile.w * rawVw)),
+                      Math.max(32, Math.round(tile.h * rawVh)),
+                      KIOSK_TELEPHOTO_ROI_MAX_LONG_SIDE_PX,
+                    );
+                    if (dCanvas.width !== tileSz.width || dCanvas.height !== tileSz.height) {
+                      dCanvas.width = tileSz.width;
+                      dCanvas.height = tileSz.height;
+                    }
+                    dCtx.drawImage(
+                      uprightSource,
+                      tile.x * rawVw,
+                      tile.y * rawVh,
+                      tile.w * rawVw,
+                      tile.h * rawVh,
+                      0,
+                      0,
+                      tileSz.width,
+                      tileSz.height,
+                    );
+                    const tileTs = getNextMonotonicVideoDetectTs(performance.now());
+                    lastDetectTs = tileTs;
+                    const tileRes = landmarker.detectForVideo(detectInput, tileTs);
+                    if (tileRes.faceLandmarks && tileRes.faceLandmarks.length > 0) {
+                      res = tileRes;
+                      usedRoi = tile;
+                      matchedFarTileIndex = tileIndex;
+                    }
+                  }
                   const detectMs = performance.now() - detectStartMs;
 
-                  const mappedFaces = usedRoi
-                    ? (res.faceLandmarks ?? []).map((face) =>
-                        face.map((pt) => ({
-                          ...pt,
-                          x: usedRoi!.x + pt.x * usedRoi!.w,
-                          y: usedRoi!.y + pt.y * usedRoi!.h,
-                          z: (pt.z ?? 0) * usedRoi!.w,
-                        })),
-                      )
-                    : (res.faceLandmarks ?? []);
+                  const mappedFaces = (res.faceLandmarks ?? []).map((face) =>
+                    mapTileLandmarksToFullFrame(face, usedRoi),
+                  );
                   const selection = selectPrimaryFace(mappedFaces);
                   const activeBlendshapes = res.faceBlendshapes?.[0]?.categories;
                   const faceCount = selection.effectiveFaceCount;
                   const landmarks = selection.primaryFace ? [...selection.primaryFace] : [];
+                  if (faceCount >= 1) {
+                    farPyramidScanner.markFaceFound(matchedFarTileIndex);
+                  }
+                  const nextFarSearchFlag = farPyramidScanner.isFarSearchActive();
+                  if (nextFarSearchFlag !== lastFarSearchHudFlag) {
+                    lastFarSearchHudFlag = nextFarSearchFlag;
+                    const afTelNow = autoFocusController.getTelemetry();
+                    setAutoFocusHud({
+                      mode: afTelNow.focusModeApplied,
+                      farSearch: nextFarSearchFlag,
+                      opticalZoom: afTelNow.opticalZoomApplied,
+                    });
+                  }
 
                   const rawLiveness = evaluateLivenessAndPose(landmarks, prevLandmarks, faceCount, wasEyeClosed);
                   if (faceCount === 1 && landmarks.length >= 300) {
@@ -6154,6 +6280,26 @@ export function KioskBiometricLoginView({
 
                   const rawBoxForBio = computeBoundingBoxFromLandmarks(landmarks);
                   lastRawFaceBoxForZoom = rawBoxForBio;
+                  if (rawBoxForBio && activeStreamRef.current) {
+                    const uprightCx = rawBoxForBio.x + rawBoxForBio.width * 0.5;
+                    const uprightCy = rawBoxForBio.y + rawBoxForBio.height * 0.5;
+                    const rawMeterPt = mapUprightPointToRawVideo(uprightCx, uprightCy, curRotationDeg);
+                    const afUpdated = autoFocusController.updateForTrackedFace({
+                      stream: activeStreamRef.current,
+                      rawFaceCx: rawMeterPt.x,
+                      rawFaceCy: rawMeterPt.y,
+                      desiredZoom: lastAutoZoomState.zoom,
+                      nowMs: now,
+                    });
+                    if (afUpdated) {
+                      const afTelNow = autoFocusController.getTelemetry();
+                      setAutoFocusHud({
+                        mode: afTelNow.focusModeApplied,
+                        farSearch: false,
+                        opticalZoom: afTelNow.opticalZoomApplied,
+                      });
+                    }
+                  }
                   if (!exposureSettled) {
                     const elapsedSinceFirstFrame = Math.max(0, now - firstFrameWallMs);
                     if (elapsedSinceFirstFrame >= 120 || elapsedSinceFirstFrame >= KIOSK_MAX_EXPOSURE_SETTLE_MS) {
@@ -6276,10 +6422,10 @@ export function KioskBiometricLoginView({
                     }
                   }
 
-                  // Update 60FPS tracking box target immediately
+                  // Update 60FPS tracking box target immediately (in upright display dimensions)
                   if (rawBoxForBio && videoRef.current) {
-                    const vw = videoRef.current.videoWidth || rawVw;
-                    const vh = videoRef.current.videoHeight || rawVh;
+                    const vw = rawVw;
+                    const vh = rawVh;
                     const cw = videoRef.current.clientWidth || vw;
                     const ch = videoRef.current.clientHeight || vh;
                     const scale = Math.max(cw / vw, ch / vh);
@@ -6316,17 +6462,17 @@ export function KioskBiometricLoginView({
                     }
                   }
 
-                  // Forgiving fast-scan face readiness (with extended far-range bounds when Rust Auto-Zoom is engaged)
+                  // Forgiving fast-scan face readiness (extended far-range 4m bounds & multi-angle camera mounts)
                   const faceBoxWidth = rawBoxForBio?.width ?? 0;
                   const faceBoxHeight = rawBoxForBio?.height ?? 0;
-                  const minFaceBoxW = lastAutoZoomState.farDistanceMode ? 0.038 : 0.06;
-                  const minFaceBoxH = lastAutoZoomState.farDistanceMode ? 0.052 : 0.08;
+                  const minFaceBoxW = lastAutoZoomState.farDistanceMode ? 0.026 : 0.055;
+                  const minFaceBoxH = lastAutoZoomState.farDistanceMode ? 0.036 : 0.075;
                   const faceReadyForFastScan =
                     !isFrameSpoof &&
                     faceBoxWidth >= minFaceBoxW &&
                     faceBoxHeight >= minFaceBoxH &&
-                    Math.abs(liveness.yawDeg) <= 28 &&
-                    Math.abs(liveness.pitchDeg) <= 24;
+                    Math.abs(liveness.yawDeg) <= 36 &&
+                    Math.abs(liveness.pitchDeg) <= 32;
 
                   if (!faceReadyForFastScan) {
                     unreadyFrameStreak += 1;
@@ -6384,12 +6530,27 @@ export function KioskBiometricLoginView({
                       matchSnapCanvasRef.current = document.createElement('canvas');
                     }
                     const snapBundle = captureCanonicalFaceSnapshotWithMetrics(
-                      videoRef.current,
+                      uprightSource,
                       rawBoxForBio,
                       matchSnapCanvasRef.current,
                       landmarks,
                     );
                     if (snapBundle) {
+                      if (rawBoxForBio && activeStreamRef.current && snapBundle.sharpness < 14) {
+                        const rawMeterPt = mapUprightPointToRawVideo(
+                          rawBoxForBio.x + rawBoxForBio.width * 0.5,
+                          rawBoxForBio.y + rawBoxForBio.height * 0.5,
+                          curRotationDeg,
+                        );
+                        autoFocusController.updateForTrackedFace({
+                          stream: activeStreamRef.current,
+                          rawFaceCx: rawMeterPt.x,
+                          rawFaceCy: rawMeterPt.y,
+                          desiredZoom: lastAutoZoomState.zoom,
+                          sharpness: snapBundle.sharpness,
+                          nowMs: now,
+                        });
+                      }
                       lastEmbedCheckAt = now;
                       const snapLandmarks = landmarks.map((p) => ({ x: p.x, y: p.y, z: p.z }));
                       // Fire-and-forget guarded by asyncMatchInFlight so MediaPipe tracking + overlay stay silky smooth!
@@ -6840,7 +7001,11 @@ export function KioskBiometricLoginView({
                   )}
                   <button
                     type="button"
-                    onClick={() => setRotationDeg((prev) => (((prev + 90) % 360) as 0 | 90 | 180 | 270))}
+                    onClick={() => {
+                      preferredMirrorModeRef.current = null;
+                      probeWindowRef.current = [];
+                      setRotationDeg((prev) => (((prev + 90) % 360) as 0 | 90 | 180 | 270));
+                    }}
                     className="px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white border-2 border-sky-200 text-[#0F4C81] text-sm sm:text-base font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
                     title="หมุนภาพกล้อง"
                   >
@@ -6875,12 +7040,32 @@ export function KioskBiometricLoginView({
                     <Sparkles className={`w-4 h-4 sm:w-5 sm:h-5 ${showCalibHud ? 'text-white' : 'text-[#0284C7]'}`} />
                     <span>Calib</span>
                   </button>
-                  {autoZoomHudFactor >= 1.15 && (
+                  {autoZoomHudFactor >= 1.15 ? (
                     <div
                       data-testid="kiosk-auto-zoom-badge"
                       className="px-3.5 py-2 rounded-xl bg-emerald-600/95 border-2 border-emerald-300 text-white text-sm sm:text-base font-black flex items-center gap-1.5 shadow-sm"
                     >
-                      <span>ซูมอัตโนมัติ {autoZoomHudFactor.toFixed(1)}x</span>
+                      <span className="h-2 w-2 rounded-full bg-emerald-200 animate-pulse" />
+                      <span>
+                        {autoFocusHud.mode !== 'software' ? 'โฟกัสอัตโนมัติ • ' : ''}
+                        ซูมอัตโนมัติ {autoZoomHudFactor.toFixed(1)}x
+                      </span>
+                    </div>
+                  ) : autoFocusHud.farSearch ? (
+                    <div
+                      data-testid="kiosk-far-search-badge"
+                      className="px-3.5 py-2 rounded-xl bg-sky-600/95 border-2 border-sky-300 text-white text-sm sm:text-base font-black flex items-center gap-1.5 shadow-sm"
+                    >
+                      <span className="h-2 w-2 rounded-full bg-sky-200 animate-pulse" />
+                      <span>ค้นหาใบหน้าระยะไกล • Auto-Zoom</span>
+                    </div>
+                  ) : (
+                    <div
+                      data-testid="kiosk-auto-focus-badge"
+                      className="px-3 py-2 rounded-xl bg-white/95 border-2 border-emerald-200 text-emerald-800 text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-sm"
+                    >
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      <span>Auto-Focus &amp; Zoom พร้อม</span>
                     </div>
                   )}
                 </div>
