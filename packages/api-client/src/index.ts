@@ -3273,9 +3273,12 @@ export {
 } from './ttsProxy';
 
 export {
+  EdgeRustTopKVectorIndex,
   getEdgeRustWasmStatus,
   initEdgeRustWasmFromBytes,
   initEdgeRustWasmFromModule,
+  isEdgeRustTopKIndexSupported,
+  type EdgeTopKSearchHit,
 } from './edgeWasmAccelerator';
 
 export { createCloudRouter };

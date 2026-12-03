@@ -157,8 +157,17 @@ interface DrTechFaceWasmExports {
   cosine_sim_q8_wasm?(aPtr: number, bPtr: number, packedLen: number): number;
   pspi_pain_score_wasm?(bs12Ptr: number, outPtr: number): void;
   vector_index_create?(dim: number): number;
+  vector_index_clear?(handle: number): void;
   vector_index_add_f32?(handle: number, externalId: number, vecPtr: number, dim: number): number;
   vector_index_search_f32?(handle: number, probePtr: number, dim: number, outPtr: number): void;
+  vector_index_search_topk_f32?(
+    handle: number,
+    probePtr: number,
+    dim: number,
+    topK: number,
+    outIdsPtr: number,
+    outScoresPtr: number,
+  ): number;
   vector_index_len?(handle: number): number;
   vector_index_free?(handle: number): void;
   forecast_recovery_rom_wasm?(
@@ -1650,6 +1659,7 @@ export function wasmEvaluatePspiPain(
 export class RustHospitalVectorIndex {
   private handle = 0;
   private readonly idTable: string[] = [];
+  private readonly idToSlot = new Map<string, number>();
 
   constructor(private readonly dim = 1024) {}
 
@@ -1670,20 +1680,71 @@ export class RustHospitalVectorIndex {
     return rt.exports.vector_index_len(this.handle);
   }
 
+  clear(): void {
+    const rt = runtime;
+    if (rt && this.handle !== 0 && typeof rt.exports.vector_index_clear === 'function') {
+      rt.exports.vector_index_clear(this.handle);
+    }
+    this.idTable.length = 0;
+    this.idToSlot.clear();
+  }
+
   add(externalId: string, vector: readonly number[]): boolean {
     const rt = this.ensureHandle();
     const fn = rt?.exports.vector_index_add_f32;
     if (!rt || typeof fn !== 'function' || this.handle === 0 || vector.length !== this.dim) {
       return false;
     }
-    const slotId = this.idTable.length;
+    let slotId = this.idToSlot.get(externalId);
+    const isNewId = slotId === undefined;
+    if (slotId === undefined) {
+      slotId = this.idTable.length;
+    }
     new Float32Array(rt.exports.memory.buffer, rt.vecAPtr, this.dim).set(vector);
     const ok = fn(this.handle, slotId, rt.vecAPtr, this.dim);
     if (ok === 1) {
-      this.idTable.push(externalId);
+      if (isNewId) {
+        this.idToSlot.set(externalId, slotId);
+        this.idTable.push(externalId);
+      }
       return true;
     }
     return false;
+  }
+
+  searchTopK(
+    probe: readonly number[],
+    topK = 12,
+  ): Array<{ matchedId: string; cosine: number }> {
+    const rt = runtime;
+    const fn = rt?.exports.vector_index_search_topk_f32;
+    if (!rt || typeof fn !== 'function' || this.handle === 0 || probe.length !== this.dim) {
+      return [];
+    }
+    const k = Math.max(1, Math.min(64, Math.floor(topK)));
+    const idsPtr = rt.exports.alloc_u8(k * 4);
+    const scoresPtr = rt.exports.alloc_f32(k);
+    try {
+      new Float32Array(rt.exports.memory.buffer, rt.vecAPtr, this.dim).set(probe);
+      const found = fn(this.handle, rt.vecAPtr, this.dim, k, idsPtr, scoresPtr);
+      if (found <= 0) return [];
+      const idsView = new Uint32Array(rt.exports.memory.buffer, idsPtr, found);
+      const scoresView = new Float32Array(rt.exports.memory.buffer, scoresPtr, found);
+      const results: Array<{ matchedId: string; cosine: number }> = [];
+      for (let i = 0; i < found; i += 1) {
+        const idx = idsView[i];
+        if (idx < this.idTable.length) {
+          results.push({
+            matchedId: this.idTable[idx],
+            cosine: Number(scoresView[i].toFixed(4)),
+          });
+        }
+      }
+      return results;
+    } finally {
+      rt.exports.free_u8(idsPtr, k * 4);
+      rt.exports.free_f32(scoresPtr, k);
+    }
   }
 
   search(probe: readonly number[]): HospitalVectorSearchResult | null {
@@ -1711,6 +1772,7 @@ export class RustHospitalVectorIndex {
       this.handle = 0;
     }
     this.idTable.length = 0;
+    this.idToSlot.clear();
   }
 }
 

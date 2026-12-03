@@ -137,9 +137,9 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     expect(loaded).toBe(true);
   });
 
-  it('loads compiled Rust SIMD128 WASM v1000 and accelerates TrueDepth 3D Procrustes & Attention', () => {
+  it('loads compiled Rust SIMD128 WASM v1100 and accelerates TrueDepth 3D Procrustes & Attention', () => {
     expect(isRustBiometricsWasmReady()).toBe(true);
-    expect(getRustBiometricsEngineVersion()).toBe(1000);
+    expect(getRustBiometricsEngineVersion()).toBe(1100);
 
     const realFace = buildSynthetic478Face(1.0);
     const idMat = [
@@ -624,7 +624,7 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     );
     const edgeOk = await initEdgeRustWasmFromBytes(wasmBytes);
     expect(edgeOk).toBe(true);
-    expect(getEdgeRustWasmStatus()).toEqual({ ready: true, version: 1000 });
+    expect(getEdgeRustWasmStatus()).toEqual({ ready: true, version: 1100 });
   });
 
   it('runs v8.0 Rust Auto-Zoom Controller for distant faces & Catmull-Rom + USM Super-Resolution', () => {
