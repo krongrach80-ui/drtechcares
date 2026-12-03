@@ -81,6 +81,10 @@ export interface PatientClinicalAssessmentRecord {
   measurement_method?: AssessmentMeasurementMethod;
   completed_reps?: number | null;
   accuracy_percent?: number | null;
+  /** Per-repetition achieved ROM angles (deg) captured during live Kiosk physical therapy. */
+  rep_angles_deg?: number[];
+  /** Continuous fine-grained 0.0-10.0 score computed from actual per-rep averaged ROM vs target. */
+  detailed_score_out_of_10?: number | null;
   session_id?: string | null;
   source_session_id?: string | null;
   created_at?: string;

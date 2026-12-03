@@ -1,5 +1,11 @@
 import type { DrTechCaresApiClient, RehabSessionRecord } from '@drtechcares/api-client';
 import { CLINICAL_EXERCISES, parseExerciseCodeAndSide } from '@drtechcares/pose-engine';
+import {
+  extractRepAnglesFromSession,
+  parseRepAnglesFromBreakdownText,
+  resolveExerciseFullTargetRomDeg,
+  summarizeCompletedRepRomMetrics,
+} from '../utils/rehabRepRomMetrics';
 import { wasmAuditChainHashHex } from './rustBiometricsWasm';
 import {
   clampMahidolScore,
@@ -296,6 +302,19 @@ function normalizeSupabaseRow(row: Record<string, unknown>): PatientClinicalAsse
         ? row.session_id.trim()
         : null;
 
+  const clinicalHandoverNote = String(row.clinical_handover_note ?? '');
+  const parsedRepAngles = parseRepAnglesFromBreakdownText(clinicalHandoverNote);
+  const measuredRomDeg = Number(Number(row.measured_rom_deg ?? 0).toFixed(1));
+  const targetRomDeg = Number(Number(row.target_rom_deg ?? 120).toFixed(1));
+  const detailedScoreOutOf10 =
+    parsedRepAngles.length > 0 && targetRomDeg > 0
+      ? summarizeCompletedRepRomMetrics({
+          repAnglesDeg: parsedRepAngles,
+          targetRomDeg,
+          targetReps: Math.max(parsedRepAngles.length, Number(row.completed_reps ?? parsedRepAngles.length) || 1),
+        }).detailedScoreOutOf10
+      : null;
+
   return {
     id: String(row.id ?? `assess-${Date.now()}`),
     patient_id: String(row.patient_id ?? ''),
@@ -310,14 +329,14 @@ function normalizeSupabaseRow(row: Record<string, unknown>): PatientClinicalAsse
     exercise_name_th: String(row.exercise_name_th ?? ''),
     target_side: targetSide,
     initial_score_0_to_6: clampMahidolScore(rawScore),
-    measured_rom_deg: Number(Number(row.measured_rom_deg ?? 0).toFixed(1)),
-    target_rom_deg: Number(Number(row.target_rom_deg ?? 120).toFixed(1)),
+    measured_rom_deg: measuredRomDeg,
+    target_rom_deg: targetRomDeg,
     pain_vas_0_to_10:
       row.pain_vas_0_to_10 === null || row.pain_vas_0_to_10 === undefined
         ? null
         : Number(row.pain_vas_0_to_10),
     chief_complaint: String(row.chief_complaint ?? ''),
-    clinical_handover_note: String(row.clinical_handover_note ?? ''),
+    clinical_handover_note: clinicalHandoverNote,
     next_session_goal: String(row.next_session_goal ?? ''),
     source_channel: sourceChannel,
     measurement_method: measurementMethod,
@@ -329,6 +348,12 @@ function normalizeSupabaseRow(row: Record<string, unknown>): PatientClinicalAsse
       typeof row.accuracy_percent === 'number' && Number.isFinite(row.accuracy_percent)
         ? Math.round(row.accuracy_percent)
         : null,
+    ...(parsedRepAngles.length > 0
+      ? {
+          rep_angles_deg: parsedRepAngles,
+          detailed_score_out_of_10: detailedScoreOutOf10,
+        }
+      : {}),
     session_id: typeof row.session_id === 'string' ? row.session_id : resolvedSourceSessionId,
     source_session_id: resolvedSourceSessionId,
     created_at: row.created_at ? String(row.created_at) : undefined,
@@ -353,10 +378,13 @@ export function convertRehabSessionToAssessment(
   session: RehabSessionRecord,
   patient: DemoSeedPatientInfo,
 ): PatientClinicalAssessmentRecord | null {
+  const repAngles = extractRepAnglesFromSession(session);
+  const hasSessionRom =
+    typeof session.maxRomDeg === 'number' && Number.isFinite(session.maxRomDeg) && session.maxRomDeg > 0;
   if (
     session.activityType !== 'physio_exercise' ||
     session.exerciseId === 'CLINIC_CHECKIN' ||
-    !(typeof session.maxRomDeg === 'number' && Number.isFinite(session.maxRomDeg) && session.maxRomDeg > 0)
+    (!hasSessionRom && repAngles.length === 0)
   ) {
     return null;
   }
@@ -366,12 +394,37 @@ export function convertRehabSessionToAssessment(
     (e) => e.code === parsed.baseCode || e.id === session.exerciseId,
   );
   const exCode = (catalog?.code || parsed.baseCode || session.exerciseId).toUpperCase();
-  const targetRom = Number((catalog?.detection.targetMinDeg ?? 120).toFixed(1));
-  const romRounded = Number(session.maxRomDeg.toFixed(1));
+  const fullTargetRom = resolveExerciseFullTargetRomDeg(session.exerciseId);
+  const targetRom =
+    repAngles.length > 0
+      ? fullTargetRom
+      : Number((catalog?.detection.targetRomDeg ?? catalog?.detection.targetMinDeg ?? 120).toFixed(1));
+
+  const repSummary =
+    repAngles.length > 0
+      ? summarizeCompletedRepRomMetrics({
+          repAnglesDeg: repAngles,
+          targetRomDeg: targetRom,
+          targetReps: Math.max(repAngles.length, session.completedReps || 1),
+        })
+      : null;
+
+  // When per-rep angles exist (e.g. Rep 1 = 160, Rep 2 = 180 -> 170.0), use the true per-rep average ROM
+  const romRounded = repSummary ? repSummary.avgRomDeg : Number((session.maxRomDeg ?? 0).toFixed(1));
+  const detailedScore10 = repSummary
+    ? repSummary.detailedScoreOutOf10
+    : Number((Math.max(0, Math.min(1, romRounded / Math.max(1, targetRom))) * 10).toFixed(1));
   const score =
     typeof session.motorScoreAtSession === 'number' && Number.isFinite(session.motorScoreAtSession)
       ? clampMahidolScore(session.motorScoreAtSession)
-      : deriveScore0To6FromRomRatio(romRounded, targetRom);
+      : repSummary
+        ? repSummary.mahidolScore0To6
+        : deriveScore0To6FromRomRatio(romRounded, targetRom);
+  const resolvedAccuracyPct = repSummary
+    ? repSummary.accuracyPercent
+    : typeof session.accuracyPercent === 'number' && Number.isFinite(session.accuracyPercent)
+      ? Math.round(session.accuracyPercent)
+      : Math.round(Math.max(0, Math.min(100, (romRounded / Math.max(1, targetRom)) * 100)));
   const side: AssessmentTargetSide =
     parsed.side === 'LEFT' ? 'LEFT' : parsed.side === 'BOTH' ? 'BOTH' : 'RIGHT';
 
@@ -392,16 +445,18 @@ export function convertRehabSessionToAssessment(
     measured_rom_deg: romRounded,
     target_rom_deg: targetRom,
     pain_vas_0_to_10: null,
-    chief_complaint: `ฝึกท่า ${catalog?.name.th || session.exerciseName || exCode} ผ่านตู้ Kiosk (${session.completedReps} ครั้ง / ความแม่นยำ ${Math.round(session.accuracyPercent ?? 100)}%)`,
+    chief_complaint: `ฝึกท่า ${catalog?.name.th || session.exerciseName || exCode} ผ่านตู้ Kiosk (${session.completedReps} ครั้ง / เฉลี่ย ${romRounded.toFixed(1)}° / คะแนน ${detailedScore10.toFixed(1)}/10)`,
     clinical_handover_note:
       session.aiFeedback ||
-      `วัดมุมข้อต่อสูงสุดจริงได้ ${romRounded.toFixed(1)}° เทียบเป้าหมาย ${targetRom.toFixed(1)}°`,
+      repSummary?.repBreakdownTextTh ||
+      `วัดมุมข้อต่อเฉลี่ยจริงได้ ${romRounded.toFixed(1)}° เทียบเป้าหมาย ${targetRom.toFixed(1)}°`,
     next_session_goal: `ติดตามพัฒนาการท่า ${catalog?.name.th || session.exerciseName || exCode} ต่อเนื่อง`,
     source_channel: 'KIOSK_SESSION_AUTO_SYNC',
     measurement_method: 'KIOSK_SESSION_AUTO_SYNC',
-    completed_reps: session.completedReps ?? null,
-    accuracy_percent:
-      typeof session.accuracyPercent === 'number' ? Math.round(session.accuracyPercent) : null,
+    completed_reps: session.completedReps ?? (repAngles.length > 0 ? repAngles.length : null),
+    accuracy_percent: resolvedAccuracyPct,
+    ...(repAngles.length > 0 ? { rep_angles_deg: repAngles } : {}),
+    detailed_score_out_of_10: detailedScore10,
     session_id: session.id,
     created_at: session.createdAt,
   };

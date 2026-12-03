@@ -12,6 +12,7 @@
 //! 12. (v6.0) Zero-Lag Velocity-Adaptive Phase-Lead & 60-120FPS Sub-Frame Extrapolator (`realtime_pose_*_wasm`)
 //! 13. (v7.0) Single-Call Unified Rehab Frame Pipeline, Minigame Hand-Choice Solver & 2D Cover-Crop Projector
 //! 14. (v8.0) Rust SIMD128 Rehab Owner Continuity, Shadow-Recovery CLAHE, HSV Torso Lock & Anti-False-Lockout Fusion Engine
+//! 15. (v8.2) Precision 3D Orthonormal Torso-Frame Clinical Goniometer (0-90-180 deg) & Per-Rep Statistical Scorer
 
 use std::f64::consts::PI;
 use std::slice;
@@ -3162,6 +3163,628 @@ pub unsafe extern "C" fn rehab_owner_guard_free(handle: usize) {
     }
 }
 
+// ============================================================================
+// 15. (v8.2) Precision 3D Orthonormal Torso-Frame Clinical Goniometer (0-90-180 deg)
+//            & Per-Rep Robust Statistical Scorer
+// ============================================================================
+
+/// Solves ultra-precise anatomical shoulder elevation angles (0.0 .. 180.0 deg) in a
+/// true aspect-corrected orthonormal torso coordinate frame `(e_out, e_down)` built directly
+/// from the patient's spine (`mid_shoulder -> mid_hip`) and shoulder axis:
+///
+/// - **Exact 0 deg**: arm resting down along torso (`v_down > 0, v_out = 0`).
+/// - **Exact 90 deg (half-body / shoulder height)**: horizontal lateral abduction OR horizontal
+///   forward flexion (`v_down = 0`) with zero webcam aspect distortion or monocular Z-drift.
+/// - **Exact 180 deg (full overhead)**: straight vertical overhead including natural medial
+///   wrist convergence / hands touching above the head (signed `atan2` prevents `acos` folding
+///   180 deg backward to ~169 deg!).
+/// - **Elbow cheat guard**: blends 55% humerus + 45% full-arm when elbow >= 132 deg; uses pure
+///   humerus angle when elbow is bent (< 132 deg) so forearm curls never inflate shoulder ROM.
+///
+/// Returns 12 packed `f32` outputs:
+/// - `[0]`  `left_abduction_deg` (0..180)
+/// - `[1]`  `right_abduction_deg` (0..180)
+/// - `[2]`  `left_flexion_deg` (0..180)
+/// - `[3]`  `right_flexion_deg` (0..180)
+/// - `[4]`  `left_elbow_deg` (0..180)
+/// - `[5]`  `right_elbow_deg` (0..180)
+/// - `[6]`  `trunk_tilt_signed_deg` (-90..+90)
+/// - `[7]`  `left_lateral_ratio` (signed outward ratio / shoulder span)
+/// - `[8]`  `right_lateral_ratio` (signed outward ratio / shoulder span)
+/// - `[9]`  `left_valid` (1.0 or 0.0)
+/// - `[10]` `right_valid` (1.0 or 0.0)
+/// - `[11]` `bilateral_symmetry_pct` (0..100)
+pub fn solve_precision_arm_goniometer_core(
+    pose33_flat: &[f32],
+    world33_flat: &[f32],
+    video_aspect: f32,
+    plane_mode: u32,
+    baseline_upper_arm_len: f32,
+) -> [f32; 12] {
+    if pose33_flat.len() < 25 * 4 {
+        return [0.0; 12];
+    }
+
+    let aspect = clamp_f64(video_aspect as f64, 0.45, 2.50);
+    let upper_min_vis = 0.02_f64;
+    let has_world = world33_flat.len() >= 25 * 4;
+
+    let (nose, nose_v) = lm4(pose33_flat, 0);
+    let (l_sh, l_sh_v) = lm4(pose33_flat, 11);
+    let (r_sh, r_sh_v) = lm4(pose33_flat, 12);
+    let (l_hip, l_hip_v) = lm4(pose33_flat, 23);
+    let (r_hip, r_hip_v) = lm4(pose33_flat, 24);
+
+    let to_metric = |p: [f64; 3]| -> [f64; 2] { [p[0] * aspect, p[1]] };
+    let l_sh_m = to_metric(l_sh);
+    let r_sh_m = to_metric(r_sh);
+    let both_sh_vis = l_sh_v >= 0.25 && r_sh_v >= 0.25;
+
+    let sh_span_x = if both_sh_vis {
+        (l_sh[0] - r_sh[0]).abs().max(0.08)
+    } else {
+        0.20
+    };
+    let sh_span_m = if both_sh_vis {
+        ((l_sh_m[0] - r_sh_m[0]).hypot(l_sh_m[1] - r_sh_m[1])).max(0.08)
+    } else {
+        0.20 * aspect
+    };
+
+    // 1. Build aspect-corrected orthonormal downward spine axis `e_down`
+    let mid_sh_m = [
+        (l_sh_m[0] + r_sh_m[0]) * 0.5,
+        (l_sh_m[1] + r_sh_m[1]) * 0.5,
+    ];
+    let mid_hip_y = (l_hip[1] + r_hip[1]) * 0.5;
+    let mid_sh_y = (l_sh[1] + r_sh[1]) * 0.5;
+    let hips_valid = both_sh_vis
+        && l_hip_v >= 0.20
+        && r_hip_v >= 0.20
+        && mid_hip_y <= 0.96
+        && (mid_hip_y - mid_sh_y) >= 0.14;
+
+    let e_down: [f64; 2] = if hips_valid {
+        let l_hip_m = to_metric(l_hip);
+        let r_hip_m = to_metric(r_hip);
+        let dx = (l_hip_m[0] + r_hip_m[0]) * 0.5 - mid_sh_m[0];
+        let dy = (l_hip_m[1] + r_hip_m[1]) * 0.5 - mid_sh_m[1];
+        let n = dx.hypot(dy).max(1e-6);
+        [dx / n, dy / n]
+    } else if both_sh_vis {
+        // Seated close-up with hips cropped: gently combine perpendicular-to-shoulders with image gravity
+        let sdx = l_sh_m[0] - r_sh_m[0];
+        let sdy = l_sh_m[1] - r_sh_m[1];
+        let sn = sdx.hypot(sdy).max(1e-6);
+        let mut px = -sdy / sn;
+        let mut py = sdx / sn;
+        if py < 0.0 {
+            px = -px;
+            py = -py;
+        }
+        let gx = px * 0.25;
+        let gy = py * 0.25 + 0.75;
+        let gn = gx.hypot(gy).max(1e-6);
+        [gx / gn, gy / gn]
+    } else {
+        [0.0, 1.0]
+    };
+
+    let trunk_tilt_signed_deg = ((-e_down[0]).atan2(e_down[1].max(1e-5)) * (180.0 / PI))
+        .clamp(-90.0, 90.0);
+
+    // 3D world torso vertical axis when worldLandmarks carry genuine symmetric metric coordinates
+    let world_down: [f64; 3] = if has_world && hips_valid {
+        let (wl_sh, _) = lm4(world33_flat, 11);
+        let (wr_sh, _) = lm4(world33_flat, 12);
+        let (wl_hip, _) = lm4(world33_flat, 23);
+        let (wr_hip, _) = lm4(world33_flat, 24);
+        let metric_symmetric_shoulders = wl_sh[0].abs() < 0.45
+            && wr_sh[0].abs() < 0.45
+            && (wl_sh[1] - wr_sh[1]).abs() < 0.20;
+        let dx = (wl_hip[0] + wr_hip[0]) * 0.5 - (wl_sh[0] + wr_sh[0]) * 0.5;
+        let dy = (wl_hip[1] + wr_hip[1]) * 0.5 - (wl_sh[1] + wr_sh[1]) * 0.5;
+        let dz = (wl_hip[2] + wr_hip[2]) * 0.5 - (wl_sh[2] + wr_sh[2]) * 0.5;
+        let n = (dx * dx + dy * dy + dz * dz).sqrt();
+        if metric_symmetric_shoulders && n >= 0.15 && dy > 0.10 {
+            [dx / n, dy / n, dz / n]
+        } else {
+            [0.0, 1.0, 0.0]
+        }
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+
+    let torso_span_y = if hips_valid {
+        (mid_hip_y - mid_sh_y).abs()
+    } else {
+        0.0
+    };
+    let wrist_up_ref = if hips_valid {
+        (torso_span_y * 1.02).max(sh_span_x * 1.88)
+    } else {
+        sh_span_x * 2.72
+    };
+    let upper_arm_ref = if baseline_upper_arm_len.is_finite() && baseline_upper_arm_len > 0.06 {
+        baseline_upper_arm_len as f64
+    } else {
+        (wrist_up_ref * 0.54).max(0.08)
+    };
+
+    // Orthonormal outward lateral axis per side (strictly orthogonal to `e_down`)
+    let outward_axis = |is_left: bool| -> [f64; 2] {
+        let perp = [-e_down[1], e_down[0]];
+        if both_sh_vis {
+            let active = if is_left { l_sh_m } else { r_sh_m };
+            let opp = if is_left { r_sh_m } else { l_sh_m };
+            let dot = (active[0] - opp[0]) * perp[0] + (active[1] - opp[1]) * perp[1];
+            if dot >= 0.0 {
+                perp
+            } else {
+                [-perp[0], -perp[1]]
+            }
+        } else if is_left {
+            if perp[0] >= 0.0 { perp } else { [-perp[0], -perp[1]] }
+        } else if perp[0] <= 0.0 {
+            perp
+        } else {
+            [-perp[0], -perp[1]]
+        }
+    };
+
+    // Solve one side: returns (abduction_deg, flexion_deg, elbow_deg, lateral_ratio, valid)
+    let solve_side = |is_left: bool| -> (f64, f64, f64, f64, bool) {
+        let (sh_i, el_i, wr_i) = if is_left { (11, 13, 15) } else { (12, 14, 16) };
+        let (sh, sh_v) = lm4(pose33_flat, sh_i);
+        let (el, el_v) = lm4(pose33_flat, el_i);
+        let (wr, wr_v) = lm4(pose33_flat, wr_i);
+        if sh_v < upper_min_vis || (!sh[0].is_finite() || !sh[1].is_finite()) {
+            return (0.0, 0.0, 180.0, 0.0, false);
+        }
+        let el_ok = el_v >= upper_min_vis && el[0].is_finite() && el[1].is_finite();
+        let wr_ok = wr_v >= upper_min_vis && wr[0].is_finite() && wr[1].is_finite();
+        if !el_ok && !wr_ok {
+            return (0.0, 0.0, 180.0, 0.0, false);
+        }
+
+        let sh_m = to_metric(sh);
+        let e_out = outward_axis(is_left);
+
+        // Exact 3D interior elbow angle (world preferred when bones valid, else aspect-scaled 3D)
+        let mut elbow_deg = 180.0_f64;
+        if el_ok && wr_ok && sh_v >= 0.30 && el_v >= 0.30 && wr_v >= 0.30 {
+            let mut used_world_elbow = false;
+            if has_world {
+                let (w_sh, _) = lm4(world33_flat, sh_i);
+                let (w_el, _) = lm4(world33_flat, el_i);
+                let (w_wr, _) = lm4(world33_flat, wr_i);
+                let u_len = ((w_sh[0] - w_el[0]).powi(2)
+                    + (w_sh[1] - w_el[1]).powi(2)
+                    + (w_sh[2] - w_el[2]).powi(2))
+                .sqrt();
+                let f_len = ((w_wr[0] - w_el[0]).powi(2)
+                    + (w_wr[1] - w_el[1]).powi(2)
+                    + (w_wr[2] - w_el[2]).powi(2))
+                .sqrt();
+                if u_len >= 0.08 && f_len >= 0.08 {
+                    elbow_deg = clamp_f64(angle_3d_deg(w_sh, w_el, w_wr), 0.0, 180.0);
+                    used_world_elbow = true;
+                }
+            }
+            if !used_world_elbow {
+                elbow_deg = clamp_f64(
+                    angle_3d_deg(
+                        [sh[0] * aspect, sh[1], sh[2] * aspect],
+                        [el[0] * aspect, el[1], el[2] * aspect],
+                        [wr[0] * aspect, wr[1], wr[2] * aspect],
+                    ),
+                    0.0,
+                    180.0,
+                );
+            }
+        }
+        let elbow_straight = elbow_deg >= 132.0;
+
+        // --- A. Signed Coronal Abduction Angle (exact 0 / 90 / 180 with overhead medial convergence) ---
+        let measure_coronal_seg = |pt: [f64; 3]| -> Option<(f64, f64, f64)> {
+            let pm = to_metric(pt);
+            let vx = pm[0] - sh_m[0];
+            let vy = pm[1] - sh_m[1];
+            let vlen = vx.hypot(vy);
+            if vlen < 0.015 {
+                return None;
+            }
+            let v_down = vx * e_down[0] + vy * e_down[1];
+            let v_out = vx * e_out[0] + vy * e_out[1];
+            let unsigned_deg = (v_out.abs().atan2(v_down)) * (180.0 / PI);
+            let signed_deg = if v_out >= 0.0 {
+                unsigned_deg
+            } else if v_down < 0.0 && unsigned_deg >= 138.0 {
+                // Hands converging / touching straight overhead (e.g. +10 deg inward past 180)
+                // NEVER fold backward to ~169 deg; smoothly clamp at true 180.0 deg!
+                clamp_f64(180.0 + (180.0 - unsigned_deg), 138.0, 180.0)
+            } else if v_down < 0.0 && unsigned_deg >= 90.0 {
+                unsigned_deg
+            } else {
+                // Below shoulder crossing slightly inward across waist/lap -> stays low near rest
+                clamp_f64(unsigned_deg * 0.35, 0.0, 35.0)
+            };
+            Some((clamp_f64(signed_deg, 0.0, 180.0), v_out / sh_span_m, v_down))
+        };
+
+        let cor_el = if el_ok { measure_coronal_seg(el) } else { None };
+        let cor_wr = if wr_ok { measure_coronal_seg(wr) } else { None };
+
+        let mut abduction_deg = match (cor_el, cor_wr) {
+            (Some((ed, _, _)), Some((wd, _, _))) => {
+                if elbow_straight {
+                    0.55 * ed + 0.45 * wd
+                } else {
+                    ed
+                }
+            }
+            (Some((ed, _, _)), None) => ed,
+            (None, Some((wd, _, _))) => wd,
+            (None, None) => 0.0,
+        };
+
+        // Natural anatomical overhead reach:
+        // 1. When hands reach straight overhead or touch medially above the head (wr >= 176 deg)
+        //    with a straight arm (elbow >= 145 deg) and elbows near vertical (>= 164 deg, natural
+        //    deltoid/head clearance), map cleanly to true full 180.0 deg.
+        // 2. When the combined arm is already >= 172 deg high above the head, smoothly close residual
+        //    shoulder-capsule offset without ever inflating true 150-170 deg wide-V poses.
+        let wrist_high_above_head = wr_ok
+            && ((nose_v >= 0.25 && wr[1] < nose[1] - sh_span_x * 0.20)
+                || (wr[1] < sh[1] - sh_span_x * 0.95));
+        if elbow_deg >= 145.0 && wrist_high_above_head {
+            if let (Some((ed, _, _)), Some((wd, wr_lat, _))) = (cor_el, cor_wr) {
+                if wd >= 176.0 && ed >= 164.0 && wr_lat <= 0.18 {
+                    let overhead_closure = clamp_f64((ed - 164.0) / 8.0, 0.0, 1.0);
+                    abduction_deg = abduction_deg.max(176.0 + 4.0 * overhead_closure);
+                }
+            }
+        }
+        if elbow_straight && wrist_high_above_head && abduction_deg >= 172.0 {
+            let bonus = clamp_f64((abduction_deg - 172.0) / 5.0, 0.0, 1.0) * 8.0;
+            abduction_deg = clamp_f64(abduction_deg + bonus, 0.0, 180.0);
+        }
+
+        let lateral_ratio = match (cor_wr, cor_el) {
+            (Some((_, lr, _)), _) => lr,
+            (None, Some((_, lr, _))) => lr,
+            _ => 0.0,
+        };
+
+        // --- B. Sagittal Forward Flexion Angle (exact 0 / 90 horizontal forward / 180 overhead) ---
+        let measure_flexion_seg = |pt: [f64; 3], pt_idx: usize, is_wrist: bool| -> Option<f64> {
+            let dx = (pt[0] - sh[0]) * aspect;
+            let dy = pt[1] - sh[1];
+            let dz_sensor = (pt[2] - sh[2]) * aspect;
+            let ref_len = if is_wrist { wrist_up_ref } else { wrist_up_ref * 0.54 };
+            let len_2d = dx.hypot(dy);
+            let dz_sphere = (ref_len * ref_len - dx * dx - dy * dy).max(0.0).sqrt();
+
+            let is_plane_restricted = plane_mode == 0 || plane_mode == 1;
+            let sagittal_weight = if is_plane_restricted || dx.abs() <= sh_span_x * 0.45 {
+                1.0
+            } else {
+                clamp_f64(1.0 - (dx.abs() - sh_span_x * 0.45) / (sh_span_x * 0.45), 0.0, 1.0)
+            };
+
+            let proj_el = if el_ok {
+                ((el[0] - sh[0]).hypot(el[1] - sh[1]) / upper_arm_ref.max(0.08)).clamp(0.0, 1.0)
+            } else {
+                (len_2d / ref_len.max(0.08)).clamp(0.0, 1.0)
+            };
+            let bone_foreshorten = if plane_mode != 1 && dy <= sh_span_x * 0.45 {
+                clamp_f64((sh_span_x * 0.45 - dy) / (sh_span_x * 0.25), 0.0, 1.0)
+                    * clamp_f64((0.82 - proj_el) / 0.35, 0.0, 1.0)
+            } else {
+                0.0
+            };
+            let foreshortened_forward = if plane_mode != 1 && dy <= sh_span_x * 0.38 {
+                bone_foreshorten.max(
+                    clamp_f64((sh_span_x * 0.38 - dy) / (sh_span_x * 0.25), 0.0, 1.0)
+                        * clamp_f64((ref_len * 0.68 - len_2d) / (ref_len * 0.26), 0.0, 1.0),
+                )
+            } else {
+                0.0
+            };
+            let down_forward_weight = if plane_mode == 1 {
+                0.0
+            } else if dy > 0.0 {
+                clamp_f64(dz_sensor.abs() / 0.14, 0.0, 1.0).max(foreshortened_forward)
+            } else {
+                1.0
+            };
+            // Taper sphere depth completion near vertical overhead so straight-up arms hit 175-180 deg
+            let overhead_taper = if dy < 0.0 {
+                clamp_f64((0.92 - dy.abs() / ref_len.max(0.05)) / 0.18, 0.0, 1.0)
+            } else {
+                1.0
+            };
+            let abs_dz = dz_sensor
+                .abs()
+                .max(dz_sphere * sagittal_weight * down_forward_weight * overhead_taper);
+            let horiz_xz = dx.hypot(abs_dz);
+            let mag_3d = (dx * dx + dy * dy + abs_dz * abs_dz).sqrt();
+            let angle_2d_ik = if mag_3d >= 0.02 {
+                Some(horiz_xz.atan2(dy) * (180.0 / PI))
+            } else {
+                None
+            };
+
+            if has_world {
+                let (w_sh, _) = lm4(world33_flat, sh_i);
+                let (w_pt, _) = lm4(world33_flat, pt_idx);
+                if w_sh[0].is_finite()
+                    && w_sh[1].is_finite()
+                    && w_pt[0].is_finite()
+                    && w_pt[1].is_finite()
+                {
+                    let wdx = w_pt[0] - w_sh[0];
+                    let wdy = w_pt[1] - w_sh[1];
+                    let wdz = w_pt[2] - w_sh[2];
+                    let wlen = (wdx * wdx + wdy * wdy + wdz * wdz).sqrt();
+                    if wlen >= 0.08 {
+                        let w_down_comp = wdx * world_down[0] + wdy * world_down[1] + wdz * world_down[2];
+                        let w_horiz = (wlen * wlen - w_down_comp * w_down_comp).max(0.0).sqrt();
+                        let mut world_deg = w_horiz.atan2(w_down_comp) * (180.0 / PI);
+
+                        // Remove monocular forward-Z bias ONLY when the arm is genuinely vertical overhead
+                        if w_down_comp < 0.0
+                            && wrist_high_above_head
+                            && elbow_straight
+                            && wdz.abs() <= (-w_down_comp) * 0.28
+                            && abduction_deg >= 174.0
+                        {
+                            world_deg = world_deg.max(abduction_deg);
+                        }
+
+                        if let Some(a2d) = angle_2d_ik {
+                            let strongly_foreshortened = plane_mode != 1
+                                && a2d >= 65.0
+                                && dy <= sh_span_x * 0.45
+                                && dx.abs() <= sh_span_x * 0.85
+                                && len_2d <= ref_len * 0.68;
+                            if strongly_foreshortened && world_deg < a2d - 18.0 {
+                                return Some(0.15 * world_deg + 0.85 * a2d);
+                            }
+                        }
+                        return Some(world_deg);
+                    }
+                }
+            }
+            angle_2d_ik
+        };
+
+        let flx_el = if el_ok { measure_flexion_seg(el, el_i, false) } else { None };
+        let flx_wr = if wr_ok { measure_flexion_seg(wr, wr_i, true) } else { None };
+        let mut flexion_deg = match (flx_el, flx_wr) {
+            (Some(ed), Some(wd)) => {
+                if elbow_straight {
+                    0.65 * ed + 0.35 * wd
+                } else {
+                    ed
+                }
+            }
+            (Some(ed), None) => ed,
+            (None, Some(wd)) => wd,
+            (None, None) => 0.0,
+        };
+        if elbow_straight && wrist_high_above_head && flexion_deg >= 173.0 {
+            let bonus = clamp_f64((flexion_deg - 173.0) / 4.5, 0.0, 1.0) * 7.0;
+            flexion_deg = clamp_f64(flexion_deg + bonus, 0.0, 180.0);
+        }
+
+        (
+            clamp_f64(abduction_deg, 0.0, 180.0),
+            clamp_f64(flexion_deg, 0.0, 180.0),
+            clamp_f64(elbow_deg, 0.0, 180.0),
+            lateral_ratio,
+            true,
+        )
+    };
+
+    let (l_abd, l_flx, l_el, l_lat, l_ok) = solve_side(true);
+    let (r_abd, r_flx, r_el, r_lat, r_ok) = solve_side(false);
+
+    let (l_active, r_active) = if plane_mode == 1 {
+        (l_abd, r_abd)
+    } else {
+        (l_flx, r_flx)
+    };
+    let symmetry_pct = if l_ok && r_ok {
+        let peak = l_active.max(r_active);
+        if peak >= 15.0 {
+            clamp_f64(100.0 * (1.0 - (l_active - r_active).abs() / peak), 0.0, 100.0)
+        } else {
+            100.0
+        }
+    } else {
+        0.0
+    };
+
+    let r1 = |v: f64| -> f32 { ((v * 10.0).round() / 10.0) as f32 };
+    let r3 = |v: f64| -> f32 { ((v * 1000.0).round() / 1000.0) as f32 };
+
+    [
+        r1(l_abd),
+        r1(r_abd),
+        r1(l_flx),
+        r1(r_flx),
+        r1(l_el),
+        r1(r_el),
+        r1(trunk_tilt_signed_deg),
+        r3(l_lat),
+        r3(r_lat),
+        if l_ok { 1.0 } else { 0.0 },
+        if r_ok { 1.0 } else { 0.0 },
+        r1(symmetry_pct),
+    ]
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn solve_precision_arm_goniometer_wasm(
+    pose_ptr: *const f32,
+    pose_f32_len: usize,
+    world_ptr: *const f32,
+    world_f32_len: usize,
+    video_aspect: f32,
+    plane_mode: u32,
+    baseline_upper_arm_len: f32,
+    out_ptr: *mut f32,
+) {
+    if pose_ptr.is_null() || out_ptr.is_null() || pose_f32_len < 25 * 4 {
+        return;
+    }
+    let pose = slice::from_raw_parts(pose_ptr, pose_f32_len);
+    let world: &[f32] = if !world_ptr.is_null() && world_f32_len >= 25 * 4 {
+        slice::from_raw_parts(world_ptr, world_f32_len)
+    } else {
+        &[]
+    };
+    let res = solve_precision_arm_goniometer_core(
+        pose,
+        world,
+        video_aspect,
+        plane_mode,
+        baseline_upper_arm_len,
+    );
+    slice::from_raw_parts_mut(out_ptr, 12).copy_from_slice(&res);
+}
+
+/// Computes the robust steady-hold peak angle (deg) for ONE counted rep in Rust `f64`,
+/// dropping single-frame landmark spikes when >= 6 samples exist and averaging the top 30% plateau.
+pub fn compute_single_rep_rom_core(samples: &[f32], fallback_rom: f32) -> f32 {
+    let mut clean: Vec<f64> = samples
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| clamp_f64(v as f64, 0.0, 180.0))
+        .collect();
+    if clean.is_empty() {
+        return if fallback_rom.is_finite() && fallback_rom > 0.0 {
+            ((clamp_f64(fallback_rom as f64, 0.0, 180.0) * 10.0).round() / 10.0) as f32
+        } else {
+            0.0
+        };
+    }
+    clean.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mean = if clean.len() == 1 {
+        clean[0]
+    } else if clean.len() < 6 {
+        let start = (clean.len() * 4) / 10;
+        let sl = &clean[start..];
+        sl.iter().sum::<f64>() / (sl.len() as f64)
+    } else {
+        let trimmed = &clean[..clean.len() - 1];
+        let plateau_len = ((trimmed.len() as f64) * 0.30).ceil().max(2.0) as usize;
+        let start = trimmed.len().saturating_sub(plateau_len);
+        let plateau = &trimmed[start..];
+        plateau.iter().sum::<f64>() / (plateau.len() as f64)
+    };
+    ((clamp_f64(mean, 0.0, 180.0) * 10.0).round() / 10.0) as f32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn compute_single_rep_rom_wasm(
+    samples_ptr: *const f32,
+    sample_count: usize,
+    fallback_rom: f32,
+) -> f32 {
+    let samples: &[f32] = if !samples_ptr.is_null() && sample_count > 0 {
+        slice::from_raw_parts(samples_ptr, sample_count)
+    } else {
+        &[]
+    };
+    compute_single_rep_rom_core(samples, fallback_rom)
+}
+
+/// Evaluates an array of per-rep achieved ROM angles (e.g. `[160.0, 180.0]`) in Rust `f64`
+/// and returns 7 packed `f32` clinical scoring metrics:
+/// `[0] avg_rom_deg`, `[1] max_rom_deg`, `[2] min_rom_deg`, `[3] rom_achievement_pct`,
+/// `[4] detailed_score_out_of_10`, `[5] accuracy_pct`, `[6] mahidol_score_0_to_6`.
+pub fn score_rep_angles_batch_core(
+    rep_angles: &[f32],
+    target_rom_deg: f32,
+    target_reps: u32,
+) -> [f32; 7] {
+    let safe_target_rom = if target_rom_deg.is_finite() && target_rom_deg >= 10.0 {
+        clamp_f64(target_rom_deg as f64, 10.0, 220.0)
+    } else {
+        180.0
+    };
+    let safe_target_reps = target_reps.max(1) as f64;
+    let valid: Vec<f64> = rep_angles
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| clamp_f64(v as f64, 0.0, 220.0))
+        .collect();
+    if valid.is_empty() {
+        return [0.0; 7];
+    }
+    let n = valid.len() as f64;
+    let avg = (valid.iter().sum::<f64>() / n * 10.0).round() / 10.0;
+    let max_v = (valid.iter().cloned().fold(0.0_f64, f64::max) * 10.0).round() / 10.0;
+    let min_v = (valid.iter().cloned().fold(f64::INFINITY, f64::min) * 10.0).round() / 10.0;
+    let rom_ratio = clamp_f64(avg / safe_target_rom, 0.0, 1.0);
+    let rom_pct = (rom_ratio * 1000.0).round() / 10.0;
+    let rep_ratio = clamp_f64(n / safe_target_reps, 0.0, 1.0);
+    let score_10 = if rep_ratio >= 1.0 {
+        (rom_ratio * 100.0).round() / 10.0
+    } else {
+        ((rom_ratio * 0.8 + rep_ratio * 0.2) * 100.0).round() / 10.0
+    };
+    let acc_pct = clamp_f64((score_10 * 10.0).round(), 0.0, 100.0);
+    let mahidol = if score_10 <= 0.5 {
+        0.0
+    } else if score_10 >= 9.5 {
+        6.0
+    } else if score_10 >= 8.0 {
+        5.0
+    } else if score_10 >= 6.5 {
+        4.0
+    } else if score_10 >= 4.5 {
+        3.0
+    } else if score_10 >= 2.5 {
+        2.0
+    } else {
+        1.0
+    };
+    [
+        avg as f32,
+        max_v as f32,
+        min_v as f32,
+        rom_pct as f32,
+        score_10 as f32,
+        acc_pct as f32,
+        mahidol as f32,
+    ]
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn score_rep_angles_batch_wasm(
+    reps_ptr: *const f32,
+    rep_count: usize,
+    target_rom_deg: f32,
+    target_reps: u32,
+    out_ptr: *mut f32,
+) {
+    if out_ptr.is_null() {
+        return;
+    }
+    let reps: &[f32] = if !reps_ptr.is_null() && rep_count > 0 {
+        slice::from_raw_parts(reps_ptr, rep_count)
+    } else {
+        &[]
+    };
+    let res = score_rep_angles_batch_core(reps, target_rom_deg, target_reps);
+    slice::from_raw_parts_mut(out_ptr, 7).copy_from_slice(&res);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3652,5 +4275,86 @@ mod tests {
         let vr2 = impostor_engine.step(&p_owner_recover, 2800.0);
         assert_eq!(vr2[0], 0.0, "owner auto-recovers at 3.1m on check 2");
         assert_eq!(vr2[1], 1.0);
+    }
+
+    #[test]
+    fn precision_goniometer_reads_exact_0_90_halfbody_160_and_180_with_hands_touching_overhead() {
+        let build_pose = |aspect: f32, l_angle_deg: f64, r_angle_deg: f64, medial_converge_deg: f64| -> Vec<f32> {
+            let mut flat = vec![0.0_f32; 33 * 4];
+            let set = |buf: &mut [f32], idx: usize, x: f64, y: f64, z: f64| {
+                buf[idx * 4] = x as f32;
+                buf[idx * 4 + 1] = y as f32;
+                buf[idx * 4 + 2] = z as f32;
+                buf[idx * 4 + 3] = 0.98;
+            };
+            // Upright seated torso (portrait aspect e.g. 0.5625 or landscape 1.778)
+            set(&mut flat, 0, 0.50, 0.27, 0.0);
+            set(&mut flat, 11, 0.63, 0.42, 0.0); // left shoulder (x > 0.5)
+            set(&mut flat, 12, 0.37, 0.42, 0.0); // right shoulder (x < 0.5)
+            set(&mut flat, 23, 0.61, 0.72, 0.0);
+            set(&mut flat, 24, 0.39, 0.72, 0.0);
+
+            let place_arm = |buf: &mut [f32], sh_x: f64, sign: f64, deg: f64, el_i: usize, wr_i: usize| {
+                let rad = (deg + medial_converge_deg) * (PI / 180.0);
+                // metric dx = sign * sin(rad) * L, dy = cos(rad) * L (0 deg = down, 90 = horizontal, 180 = straight up)
+                let l_u = 0.14;
+                let l_f = 0.28;
+                let el_x = sh_x + (sign * rad.sin() * l_u) / (aspect as f64);
+                let el_y = 0.42 + rad.cos() * l_u;
+                let wr_x = sh_x + (sign * rad.sin() * l_f) / (aspect as f64);
+                let wr_y = 0.42 + rad.cos() * l_f;
+                set(buf, el_i, el_x, el_y, 0.0);
+                set(buf, wr_i, wr_x, wr_y, 0.0);
+            };
+            place_arm(&mut flat, 0.63, 1.0, l_angle_deg, 13, 15);
+            place_arm(&mut flat, 0.37, -1.0, r_angle_deg, 14, 16);
+            flat
+        };
+
+        // 1. Portrait Kiosk (9:16 = 0.5625) — exact 0 deg rest
+        let rest = build_pose(0.5625, 0.0, 0.0, 0.0);
+        let r0 = solve_precision_arm_goniometer_core(&rest, &[], 0.5625, 1, 0.0);
+        assert!(r0[0] <= 2.0 && r0[1] <= 2.0, "0 deg rest must read ~0: {:?}", &r0[0..2]);
+
+        // 2. Exact 90 deg HALF-BODY horizontal (both portrait 9:16 and landscape 16:9!)
+        for aspect in [0.5625_f32, 1.7778_f32] {
+            let half = build_pose(aspect, 90.0, 90.0, 0.0);
+            let r90 = solve_precision_arm_goniometer_core(&half, &[], aspect, 1, 0.0);
+            assert!(
+                (r90[0] - 90.0).abs() <= 1.5 && (r90[1] - 90.0).abs() <= 1.5,
+                "90 deg half-body at aspect {} must read 90.0 deg: {:?}",
+                aspect,
+                &r90[0..2]
+            );
+        }
+
+        // 3. Exact 160 deg high raise (must read ~160, NOT 180!)
+        let high160 = build_pose(0.5625, 160.0, 160.0, 0.0);
+        let r160 = solve_precision_arm_goniometer_core(&high160, &[], 0.5625, 1, 0.0);
+        assert!(
+            (r160[0] - 160.0).abs() <= 2.0 && (r160[1] - 160.0).abs() <= 2.0,
+            "160 deg raise must read ~160: {:?}",
+            &r160[0..2]
+        );
+
+        // 4. Exact user photo geometry: arms straight overhead with hands converging 11 deg medially above head!
+        //    Old acos folded this back to 169 deg; Rust signed goniometer MUST report 180.0 deg!
+        let overhead_touch = build_pose(0.5625, 180.0, 180.0, 11.0);
+        let r180 = solve_precision_arm_goniometer_core(&overhead_touch, &[], 0.5625, 1, 0.0);
+        assert!(
+            r180[0] >= 179.0 && r180[1] >= 179.0,
+            "overhead hands-touching MUST read 180.0 deg (never 169): {:?}",
+            &r180[0..2]
+        );
+        assert!(r180[11] >= 98.0, "bilateral symmetry ~100%: {}", r180[11]);
+
+        // 5. Rust per-rep statistical scorer: Rep 1 = 160, Rep 2 = 180 -> avg 170.0 deg, score 9.4/10
+        let rep1 = compute_single_rep_rom_core(&[158.0, 159.5, 160.0, 160.0, 160.2, 159.9, 180.0], 0.0);
+        assert!((rep1 - 160.0).abs() <= 0.5, "trimmed rep1 ~160: {}", rep1);
+        let batch = score_rep_angles_batch_core(&[160.0, 180.0], 180.0, 2);
+        assert_eq!(batch[0], 170.0, "avg rom 170.0");
+        assert_eq!(batch[1], 180.0, "max rom 180.0");
+        assert_eq!(batch[4], 9.4, "detailed score 9.4/10");
+        assert_eq!(batch[5], 94.0, "accuracy 94%");
     }
 }

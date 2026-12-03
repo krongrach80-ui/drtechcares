@@ -898,13 +898,15 @@ export function synthesizeDemoPayload({
 
   if (preset === 'SET_FINISHED') {
     const patientName = activePatient.name || 'ผู้ป่วย';
+    const realFinishedRom = clampedRom > 0 ? clampedRom : targetRom;
+    const realFinishedPct = clampedRom > 0 ? romPct : 100;
     return {
       kiosk_state: 'SET_FINISHED',
       patient: activePatient,
       telemetry_analysis: {
-        current_rom_deg: targetRom,
+        current_rom_deg: realFinishedRom,
         target_rom_deg: targetRom,
-        rom_completion_pct: 100,
+        rom_completion_pct: realFinishedPct,
         is_form_valid: true,
         compensation_detected: ['NONE'],
         pain_alert: false,
@@ -925,13 +927,15 @@ export function synthesizeDemoPayload({
   }
 
   if (preset === 'REP_COMPLETED') {
+    const realRepRom = clampedRom > 0 ? clampedRom : Number((targetRom * 0.96).toFixed(1));
+    const realRepPct = clampedRom > 0 ? romPct : 96;
     return {
       kiosk_state: 'REP_COMPLETED',
       patient: activePatient,
       telemetry_analysis: {
-        current_rom_deg: Math.max(clampedRom, targetRom * 0.96),
+        current_rom_deg: realRepRom,
         target_rom_deg: targetRom,
-        rom_completion_pct: Math.max(romPct, 96),
+        rom_completion_pct: realRepPct,
         is_form_valid: true,
         compensation_detected: ['NONE'],
         pain_alert: false,
@@ -1681,11 +1685,12 @@ export function useKioskSocket(
   const completeCurrentExercise = useCallback(() => {
     setAutoCycleDemo(false);
     setDemoTrunkTiltDeg(1.2);
-    setDemoRomDeg(selectedExercise.target_rom_deg);
+    // Preserve actual measured live ROM instead of overwriting to fake 180 deg target
+    setDemoRomDeg((prev) => (prev > 0 ? prev : 0));
     setDemoValidReps(selectedExercise.target_reps);
     setDemoHoldRemainingSec(0);
     setDemoPresetState('SET_FINISHED');
-  }, [selectedExercise.target_rom_deg, selectedExercise.target_reps]);
+  }, [selectedExercise.target_reps]);
 
   const demoPayload = synthesizeDemoPayload({
     preset: demoPreset,

@@ -467,8 +467,24 @@ export function PatientProgressSummaryModal({
 
   const peakRomDeg =
     report.exerciseBars.length > 0
-      ? Math.max(...report.exerciseBars.map((b) => b.currentRomDeg))
+      ? Math.max(
+          ...report.exerciseBars.map((b) =>
+            typeof b.maxRepRomDeg === 'number' && Number.isFinite(b.maxRepRomDeg)
+              ? Math.max(b.currentRomDeg, b.maxRepRomDeg)
+              : b.currentRomDeg,
+          ),
+        )
       : report.avgRomDeg;
+
+  const repDetailedBars = report.exerciseBars.filter(
+    (b) => Array.isArray(b.repAnglesDeg) && b.repAnglesDeg.length > 0,
+  );
+  const avgAcrossRepBarsDeg =
+    repDetailedBars.length > 0
+      ? Math.round(
+          (repDetailedBars.reduce((sum, b) => sum + b.currentRomDeg, 0) / repDetailedBars.length) * 10,
+        ) / 10
+      : null;
 
   const romTrendShortText =
     report.avgRomDeltaDeg !== null
@@ -726,13 +742,23 @@ export function PatientProgressSummaryModal({
               </span>
               <span className="text-base sm:text-lg font-extrabold text-slate-700">ยกแขนได้สูงสุด</span>
             </div>
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-              <span className="text-3xl sm:text-4xl font-black text-[#146C53] tabular-nums leading-tight">
-                {peakRomDeg !== null ? `${peakRomDeg.toFixed(1)}°` : '-'}
-              </span>
-              <span className="text-sm sm:text-base font-bold text-slate-600">
-                {romTrendShortText}
-              </span>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                <span className="text-3xl sm:text-4xl font-black text-[#146C53] tabular-nums leading-tight">
+                  {peakRomDeg !== null ? `${peakRomDeg.toFixed(1)}°` : '-'}
+                </span>
+                <span className="text-sm sm:text-base font-bold text-slate-600">
+                  {romTrendShortText}
+                </span>
+              </div>
+              {avgAcrossRepBarsDeg !== null && (
+                <div
+                  data-testid="summary-per-rep-avg-rom-sublabel"
+                  className="text-xs sm:text-sm font-extrabold text-teal-700"
+                >
+                  เฉลี่ยรายครั้งที่ทำได้จริง {avgAcrossRepBarsDeg.toFixed(1)}°
+                </div>
+              )}
             </div>
           </div>
 
@@ -939,6 +965,48 @@ export function PatientProgressSummaryModal({
                 })}
               </svg>
             </div>
+
+            {repDetailedBars.length > 0 && (
+              <div
+                data-testid="summary-per-rep-rom-breakdown"
+                className="rounded-2xl border border-emerald-200/80 bg-emerald-50/55 px-4 py-3.5 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black text-emerald-900">
+                  <span>รายละเอียดองศาจริงรายครั้ง (คำนวณคะแนนเฉลี่ยจากแต่ละครั้งที่ทำได้)</span>
+                  <span className="text-emerald-700">ซิงก์จากกล้องกายภาพจริง</span>
+                </div>
+                <div className="space-y-2">
+                  {repDetailedBars.map((bar) => (
+                    <div
+                      key={`rep-detail-${bar.exerciseCode}`}
+                      className="rounded-xl bg-white/95 border border-emerald-100 px-3.5 py-2.5 flex flex-col gap-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-black text-slate-900">
+                          {bar.shortLabelTh.startsWith('ท่า') ? bar.shortLabelTh : `ท่า${bar.shortLabelTh}`}
+                        </span>
+                        <span className="text-xs sm:text-sm font-black text-emerald-700 tabular-nums">
+                          เฉลี่ย {bar.currentRomDeg.toFixed(1)}° / เป้า {Math.round(bar.targetRomDeg)}°
+                          {typeof bar.detailedScoreOutOf10 === 'number'
+                            ? ` • ${bar.detailedScoreOutOf10.toFixed(1)} / 10 คะแนน`
+                            : ''}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(bar.repAnglesDeg ?? []).map((deg, rIdx) => (
+                          <span
+                            key={`${bar.exerciseCode}-rep-${rIdx + 1}`}
+                            className="inline-flex items-center rounded-lg border border-teal-200 bg-teal-50/80 px-2.5 py-0.5 text-xs font-extrabold text-teal-900 tabular-nums"
+                          >
+                            ครั้งที่ {rIdx + 1}: {deg.toFixed(1)}°
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

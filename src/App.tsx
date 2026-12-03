@@ -20,6 +20,7 @@ import {
   buildPatientProgressSummaryReport,
   buildUnifiedRehabMinigameSummary,
 } from './utils/unifiedRehabMinigameSummary';
+import { summarizeCompletedRepRomMetrics } from './utils/rehabRepRomMetrics';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
   buildTtsProxyUrl,
@@ -963,6 +964,10 @@ export function App() {
       ex: ExercisePrescriptionOption,
       metrics?: {
         peakRomDeg?: number;
+        avgRomDeg?: number;
+        repAnglesDeg?: number[];
+        accuracyPercent?: number;
+        detailedScoreOutOf10?: number;
         completedReps?: number;
         sourceSessionId?: string;
       },
@@ -977,14 +982,41 @@ export function App() {
       if (allDoneNow) {
         markDailyRehabDone();
       }
-      const peakRom =
-        metrics?.peakRomDeg && metrics.peakRomDeg > 0
-          ? Number(metrics.peakRomDeg.toFixed(1))
-          : ex.target_rom_deg;
+      const repAngles = Array.isArray(metrics?.repAnglesDeg)
+        ? metrics!.repAnglesDeg.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0)
+        : [];
+      const repSummary = summarizeCompletedRepRomMetrics({
+        repAnglesDeg: repAngles,
+        targetRomDeg: ex.target_rom_deg,
+        targetReps: ex.target_reps,
+      });
+      // Use real per-rep averaged ROM (e.g. Rep1 160 + Rep2 180 -> 170.0 deg) instead of fake 180 deg fallback
+      const recordedRomDeg =
+        repSummary.completedReps > 0
+          ? repSummary.avgRomDeg
+          : typeof metrics?.avgRomDeg === 'number' && metrics.avgRomDeg > 0
+            ? Number(metrics.avgRomDeg.toFixed(1))
+            : typeof metrics?.peakRomDeg === 'number' && metrics.peakRomDeg > 0
+              ? Number(metrics.peakRomDeg.toFixed(1))
+              : 0;
       const completedReps =
-        typeof metrics?.completedReps === 'number' && metrics.completedReps > 0
-          ? metrics.completedReps
-          : ex.target_reps;
+        repSummary.completedReps > 0
+          ? Math.max(repSummary.completedReps, metrics?.completedReps ?? 0)
+          : typeof metrics?.completedReps === 'number' && metrics.completedReps > 0
+            ? metrics.completedReps
+            : ex.target_reps;
+      const realAccuracyPct =
+        repSummary.completedReps > 0
+          ? repSummary.accuracyPercent
+          : typeof metrics?.accuracyPercent === 'number' && Number.isFinite(metrics.accuracyPercent)
+            ? Math.round(Math.max(0, Math.min(100, metrics.accuracyPercent)))
+            : recordedRomDeg > 0 && ex.target_rom_deg > 0
+              ? Math.round(Math.max(0, Math.min(100, (recordedRomDeg / ex.target_rom_deg) * 100)))
+              : 0;
+      const realReplay = repSummary.kinematicsReplay;
+      const realFeedback =
+        repSummary.repBreakdownTextTh ||
+        `ฝึกท่า ${ex.name_th} (${completedReps} ครั้ง • องศาเฉลี่ย ${recordedRomDeg.toFixed(1)}° / เป้า ${ex.target_rom_deg}° • ความแม่นยำ ${realAccuracyPct}%)`;
       try {
         const savedSession = await apiClient.recordRehabSession({
           patientId: authenticatedPatient.patient.id,
@@ -999,14 +1031,14 @@ export function App() {
                 : 'BOTH',
           completedSets: ex.target_sets ?? 1,
           completedReps,
-          accuracyPercent: 100,
-          maxRomDeg: peakRom,
+          accuracyPercent: realAccuracyPct,
+          maxRomDeg: recordedRomDeg,
           targetReps: ex.target_reps,
           targetRomDeg: ex.target_rom_deg,
           sourceSessionId: metrics?.sourceSessionId,
           painStopTriggered: false,
-          aiFeedback: `Completed prescribed ${ex.name_th} (${completedReps} reps)`,
-          kinematicsReplay: [],
+          aiFeedback: realFeedback,
+          kinematicsReplay: realReplay,
           scheduledDate: overviewScheduleState.todaySchedule.todayIso,
           markDailyCompleted: allDoneNow,
         });
@@ -1032,11 +1064,11 @@ export function App() {
                 : 'BOTH',
           completedSets: ex.target_sets ?? 1,
           completedReps,
-          accuracyPercent: 100,
-          maxRomDeg: peakRom,
+          accuracyPercent: realAccuracyPct,
+          maxRomDeg: recordedRomDeg,
           painStopTriggered: false,
-          aiFeedback: `Completed prescribed ${ex.name_th} (${completedReps} reps)`,
-          kinematicsReplay: [],
+          aiFeedback: realFeedback,
+          kinematicsReplay: realReplay,
           createdAt: new Date().toISOString(),
         };
         setLiveKioskSessions((prev) => [localFallback, ...prev]);

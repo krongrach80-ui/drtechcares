@@ -5,6 +5,7 @@ import {
   hasUsableHand21Landmarks,
   type Hand21Biomechanics,
 } from './handFingerTracker';
+import { wasmSolvePrecisionArmGoniometer } from './rustPoseWasm';
 import type { PoseLandmark } from './types';
 
 export type ElderlyJointMode =
@@ -217,8 +218,12 @@ function dist2D(a: PoseLandmark, b: PoseLandmark): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** Computes signed/unsigned 2D torso angle relative to vertical axis. */
-function computeSignedSpineAngleDeg(landmarks: readonly PoseLandmark[]): number {
+/** Computes signed 2D torso angle relative to vertical axis in aspect-corrected metric coordinates. */
+function computeSignedSpineAngleDeg(
+  landmarks: readonly PoseLandmark[],
+  aspectScale = 1.22,
+): number {
+  const safeAspect = clamp(aspectScale, 0.45, 2.5);
   const lSh = landmarks[POSE_INDEX.LEFT_SHOULDER];
   const rSh = landmarks[POSE_INDEX.RIGHT_SHOULDER];
   const lHip = landmarks[POSE_INDEX.LEFT_HIP];
@@ -231,15 +236,16 @@ function computeSignedSpineAngleDeg(landmarks: readonly PoseLandmark[]): number 
     (lHip.visibility ?? 0) >= 0.2 &&
     (rHip.visibility ?? 0) >= 0.2
   ) {
-    const midShX = (lSh.x + rSh.x) / 2;
+    const midShX = ((lSh.x + rSh.x) / 2) * safeAspect;
     const midShY = (lSh.y + rSh.y) / 2;
-    const midHipX = (lHip.x + rHip.x) / 2;
+    const midHipX = ((lHip.x + rHip.x) / 2) * safeAspect;
     const midHipY = (lHip.y + rHip.y) / 2;
     return (Math.atan2(midShX - midHipX, Math.max(0.05, midHipY - midShY)) * 180) / Math.PI;
   }
   if (lSh && rSh && (lSh.visibility ?? 0) >= 0.35 && (rSh.visibility ?? 0) >= 0.35) {
     return (
-      ((Math.atan2(rSh.y - lSh.y, Math.max(0.11, Math.abs(lSh.x - rSh.x))) * 180) / Math.PI) *
+      ((Math.atan2(rSh.y - lSh.y, Math.max(0.11, Math.abs(lSh.x - rSh.x) * safeAspect)) * 180) /
+        Math.PI) *
       0.55
     );
   }
@@ -476,8 +482,19 @@ export function solveElderlyClinicalJointBiomechanics(
     jointMode,
   } = input;
   const baseline = input.baseline ?? computeDefaultAnatomyBaseline(landmarks);
-  const aspectScale = clamp(input.videoAspect ?? 1.22, 0.55, 2.4);
+  const aspectScale = clamp(input.videoAspect ?? 1.22, 0.45, 2.5);
   const UPPER_MIN_VIS = 0.02;
+
+  // High-precision Rust WASM f64 0-90-180 deg clinical arm goniometer (zero-copy per frame)
+  const goniometerPlane: 'flexion' | 'abduction' | 'any' =
+    expectedPlane === 'flexion' || expectedPlane === 'abduction' ? expectedPlane : 'any';
+  const rustGoniometer = wasmSolvePrecisionArmGoniometer(
+    landmarks,
+    worldLandmarks,
+    aspectScale,
+    goniometerPlane,
+    baseline.upperArmLen,
+  );
 
   const lSh = landmarks[POSE_INDEX.LEFT_SHOULDER];
   const rSh = landmarks[POSE_INDEX.RIGHT_SHOULDER];
@@ -492,7 +509,9 @@ export function solveElderlyClinicalJointBiomechanics(
   const countMinRomDeg = resolveRehabCountMinRomDeg(targetRomGoal);
   const rotCountMinRomDeg = resolveRehabCountMinRomDeg(targetRomGoal, { isRotation: true });
 
-  const liveSpineDeg = computeSignedSpineAngleDeg(landmarks);
+  const liveSpineDeg = rustGoniometer
+    ? rustGoniometer.trunkTiltSignedDeg
+    : computeSignedSpineAngleDeg(landmarks, aspectScale);
   const trunkTiltDeg = Math.abs(liveSpineDeg);
   const spineDeviationDeg = Math.abs(liveSpineDeg - baseline.restingSpineAngleDeg);
 
@@ -720,6 +739,23 @@ export function solveElderlyClinicalJointBiomechanics(
       angleDeg = wristMeasure.angleDeg;
     }
 
+    const rustSideValid = rustGoniometer
+      ? side === 'left'
+        ? rustGoniometer.leftValid
+        : rustGoniometer.rightValid
+      : false;
+    if (rustGoniometer && rustSideValid) {
+      const rustFlexDeg =
+        side === 'left' ? rustGoniometer.leftFlexionDeg : rustGoniometer.rightFlexionDeg;
+      const rustElbowDeg =
+        side === 'left' ? rustGoniometer.leftElbowDeg : rustGoniometer.rightElbowDeg;
+      return {
+        angleDeg: Number(clamp(rustFlexDeg, 0, 180).toFixed(1)),
+        xyzVector: elbowMeasure?.xyzVector ?? wristMeasure?.xyzVector ?? null,
+        elbowAngleDeg: elbowAngleDeg ?? rustElbowDeg,
+      };
+    }
+
     return {
       angleDeg: angleDeg !== null ? Number(clamp(angleDeg, 0, 180).toFixed(1)) : null,
       xyzVector: elbowMeasure?.xyzVector ?? wristMeasure?.xyzVector ?? null,
@@ -737,40 +773,138 @@ export function solveElderlyClinicalJointBiomechanics(
     lateralDxRatio: number;
   } => {
     const res = computeForwardFlexionWithForeshortening(side);
+    const rustSideValid = rustGoniometer
+      ? side === 'left'
+        ? rustGoniometer.leftValid
+        : rustGoniometer.rightValid
+      : false;
+    if (rustGoniometer && rustSideValid) {
+      const rustAbdDeg =
+        side === 'left' ? rustGoniometer.leftAbductionDeg : rustGoniometer.rightAbductionDeg;
+      const rustFlexDeg =
+        side === 'left' ? rustGoniometer.leftFlexionDeg : rustGoniometer.rightFlexionDeg;
+      const rustElbowDeg =
+        side === 'left' ? rustGoniometer.leftElbowDeg : rustGoniometer.rightElbowDeg;
+      const rustLatRatio = Math.abs(
+        side === 'left' ? rustGoniometer.leftLateralRatio : rustGoniometer.rightLateralRatio,
+      );
+      return {
+        angleDeg: Number(clamp(rustAbdDeg, 0, 180).toFixed(1)),
+        forward3dDeg: Number(clamp(rustFlexDeg, 0, 180).toFixed(1)),
+        xyzVector: res.xyzVector,
+        elbowAngleDeg: res.elbowAngleDeg ?? rustElbowDeg,
+        lateralDxRatio: rustLatRatio,
+      };
+    }
+
+    // Pure TypeScript fallback matching Rust v8.2 orthonormal torso-frame signed coronal goniometer
+    // (exact 0 deg rest, exact 90 deg half-body horizontal, exact 180 deg overhead even when hands touch)
     const shIdx = side === 'left' ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER;
     const wrIdx = side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST;
     const elIdx = side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW;
     const sh = landmarks[shIdx];
     const el = landmarks[elIdx];
     const wr = landmarks[wrIdx];
-    const distal =
-      el && (el.visibility ?? 0) >= UPPER_MIN_VIS
-        ? el
-        : wr && (wr.visibility ?? 0) >= UPPER_MIN_VIS
-          ? wr
-          : undefined;
-    if (!sh || !distal) {
+    const elOk = Boolean(el && (el.visibility ?? 0) >= UPPER_MIN_VIS);
+    const wrOk = Boolean(wr && (wr.visibility ?? 0) >= UPPER_MIN_VIS);
+    if (!sh || (sh.visibility ?? 0) < UPPER_MIN_VIS || (!elOk && !wrOk)) {
       return { ...res, forward3dDeg: res.angleDeg, lateralDxRatio: 0 };
     }
-    const lateralRef = wr && (wr.visibility ?? 0) >= UPPER_MIN_VIS ? wr : distal;
-    const lateralDxRatio = Math.abs(lateralRef.x - sh.x) / Math.max(0.08, shoulderSpanX);
-    const spineRad = (liveSpineDeg * Math.PI) / 180;
-    const spineDownX = -Math.sin(spineRad);
-    const spineDownY = Math.cos(spineRad);
-    const vx = (distal.x - sh.x) * aspectScale;
-    const vy = distal.y - sh.y;
-    const vn = Math.hypot(vx, vy);
-    const coronalDeg =
-      vn >= 0.02
-        ? (Math.acos(clamp((vx * spineDownX + vy * spineDownY) / vn, -1, 1)) * 180) / Math.PI
-        : 0;
-    const blended = res.angleDeg !== null ? 0.65 * coronalDeg + 0.35 * res.angleDeg : coronalDeg;
+
+    const bothShVis = Boolean(lSh && rSh && (lSh.visibility ?? 0) >= 0.25 && (rSh.visibility ?? 0) >= 0.25);
+    const shSpanMetric = bothShVis && lSh && rSh
+      ? Math.max(0.08, Math.hypot((lSh.x - rSh.x) * aspectScale, lSh.y - rSh.y))
+      : Math.max(0.08, shoulderSpanX * aspectScale);
+
+    // Build orthonormal downward torso axis e_down in metric space
+    let eDownX = 0;
+    let eDownY = 1;
+    const lHip = landmarks[POSE_INDEX.LEFT_HIP];
+    const rHip = landmarks[POSE_INDEX.RIGHT_HIP];
+    if (hipsVisible && lSh && rSh && lHip && rHip) {
+      const dx = (((lHip.x + rHip.x) / 2) - ((lSh.x + rSh.x) / 2)) * aspectScale;
+      const dy = (lHip.y + rHip.y) / 2 - (lSh.y + rSh.y) / 2;
+      const n = Math.max(1e-6, Math.hypot(dx, dy));
+      eDownX = dx / n;
+      eDownY = dy / n;
+    } else {
+      const spineRad = (liveSpineDeg * Math.PI) / 180;
+      eDownX = -Math.sin(spineRad);
+      eDownY = Math.cos(spineRad);
+    }
+
+    // Outward lateral unit axis e_out strictly orthogonal to e_down
+    let eOutX = -eDownY;
+    let eOutY = eDownX;
+    if (bothShVis && lSh && rSh) {
+      const activeShPt = side === 'left' ? lSh : rSh;
+      const oppShPt = side === 'left' ? rSh : lSh;
+      const dot = ((activeShPt.x - oppShPt.x) * aspectScale) * eOutX + (activeShPt.y - oppShPt.y) * eOutY;
+      if (dot < 0) {
+        eOutX = -eOutX;
+        eOutY = -eOutY;
+      }
+    } else if ((side === 'left' && eOutX < 0) || (side === 'right' && eOutX > 0)) {
+      eOutX = -eOutX;
+      eOutY = -eOutY;
+    }
+
+    const measureCoronalSeg = (pt: PoseLandmark): { deg: number; latRatio: number } | null => {
+      const vx = (pt.x - sh.x) * aspectScale;
+      const vy = pt.y - sh.y;
+      if (Math.hypot(vx, vy) < 0.015) return null;
+      const vDown = vx * eDownX + vy * eDownY;
+      const vOut = vx * eOutX + vy * eOutY;
+      const unsignedDeg = (Math.atan2(Math.abs(vOut), vDown) * 180) / Math.PI;
+      let signedDeg: number;
+      if (vOut >= 0) {
+        signedDeg = unsignedDeg;
+      } else if (vDown < 0 && unsignedDeg >= 138) {
+        signedDeg = clamp(180 + (180 - unsignedDeg), 138, 180);
+      } else if (vDown < 0 && unsignedDeg >= 90) {
+        signedDeg = unsignedDeg;
+      } else {
+        signedDeg = clamp(unsignedDeg * 0.35, 0, 35);
+      }
+      return { deg: clamp(signedDeg, 0, 180), latRatio: vOut / shSpanMetric };
+    };
+
+    const corEl = elOk && el ? measureCoronalSeg(el) : null;
+    const corWr = wrOk && wr ? measureCoronalSeg(wr) : null;
+    const elbowStraight = res.elbowAngleDeg === null || res.elbowAngleDeg >= 132;
+    let abductionDeg = 0;
+    if (corEl && corWr) {
+      abductionDeg = elbowStraight ? 0.55 * corEl.deg + 0.45 * corWr.deg : corEl.deg;
+    } else if (corEl) {
+      abductionDeg = corEl.deg;
+    } else if (corWr) {
+      abductionDeg = corWr.deg;
+    }
+
+    const wristHighAboveHead = Boolean(
+      wrOk &&
+        wr &&
+        ((nose && (nose.visibility ?? 0) >= 0.25 && wr.y < nose.y - shoulderSpanX * 0.2) ||
+          wr.y < sh.y - shoulderSpanX * 0.95),
+    );
+    if ((res.elbowAngleDeg === null || res.elbowAngleDeg >= 145) && wristHighAboveHead && corEl && corWr) {
+      if (corWr.deg >= 176 && corEl.deg >= 164 && corWr.latRatio <= 0.18) {
+        const overheadClosure = clamp((corEl.deg - 164) / 8, 0, 1);
+        abductionDeg = Math.max(abductionDeg, 176 + 4 * overheadClosure);
+      }
+    }
+    if (elbowStraight && wristHighAboveHead && abductionDeg >= 172) {
+      const bonus = clamp((abductionDeg - 172) / 5, 0, 1) * 8;
+      abductionDeg = clamp(abductionDeg + bonus, 0, 180);
+    }
+
+    const lateralRef = corWr ?? corEl;
     return {
-      angleDeg: Number(clamp(blended, 0, 180).toFixed(1)),
+      angleDeg: Number(clamp(abductionDeg, 0, 180).toFixed(1)),
       forward3dDeg: res.angleDeg,
       xyzVector: res.xyzVector,
       elbowAngleDeg: res.elbowAngleDeg,
-      lateralDxRatio,
+      lateralDxRatio: lateralRef ? Math.abs(lateralRef.latRatio) : 0,
     };
   };
 
@@ -1612,6 +1746,7 @@ export function solveElderlyClinicalJointBiomechanics(
         sideRomDeg: number,
         sideEffElevDeg: number,
         sideLatRatio?: number,
+        sideForward3dDeg?: number,
       ): { wrong: boolean; bannerTh: string | null } => {
         const sIdx = side === 'left' ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER;
         const eIdx = side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW;
@@ -1652,6 +1787,7 @@ export function solveElderlyClinicalJointBiomechanics(
             : (sideLatRatio ?? 0);
           const absLatRatio = sideLatRatio ?? Math.abs(outwardLatRatio);
           const notPureOverhead = !distal || distal.y >= sPt.y - shoulderSpanX * 0.45;
+          const worldCheckElevDeg = sideForward3dDeg ?? sideEffElevDeg;
           // Above ~125 deg overhead abduction, hands naturally converge inward near the head;
           // also tolerate natural 25-30 deg scapular-plane abduction without false red-line lockouts.
           const image2dForwardForAbduction =
@@ -1660,7 +1796,7 @@ export function solveElderlyClinicalJointBiomechanics(
             notPureOverhead;
           const worldForwardForAbduction =
             hasValidWEl &&
-            sideEffElevDeg <= 130 &&
+            worldCheckElevDeg <= 135 &&
             wForward >= 0.28 &&
             wForward > Math.max(0.06, wOutLat) * 1.65 &&
             wForward > Math.max(0, wUp) * 0.65;
@@ -1713,6 +1849,7 @@ export function solveElderlyClinicalJointBiomechanics(
         rawPrimaryRomDeg,
         effectivePlaneElevDeg,
         primaryLatRatio,
+        forwardElevDeg,
       );
       if (primaryPlaneCheck.wrong) {
         wrongPlaneRaised = true;
@@ -1731,6 +1868,7 @@ export function solveElderlyClinicalJointBiomechanics(
           oppositeRomDeg,
           Math.max(oppositeRomDeg, oppForwardElevDeg),
           oppLatRatio,
+          oppForwardElevDeg,
         );
         if (oppPlaneCheck.wrong) {
           wrongPlaneRaised = true;

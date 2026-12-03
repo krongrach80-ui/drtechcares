@@ -194,6 +194,28 @@ interface DrTechPoseWasmExports {
     outVerdictPtr: number,
   ): void;
   rehab_owner_guard_free?(handle: number): void;
+  solve_precision_arm_goniometer_wasm?(
+    posePtr: number,
+    poseF32Len: number,
+    worldPtr: number,
+    worldF32Len: number,
+    videoAspect: number,
+    planeMode: number,
+    baselineUpperArmLen: number,
+    outPtr: number,
+  ): void;
+  compute_single_rep_rom_wasm?(
+    samplesPtr: number,
+    sampleCount: number,
+    fallbackRom: number,
+  ): number;
+  score_rep_angles_batch_wasm?(
+    repsPtr: number,
+    repCount: number,
+    targetRomDeg: number,
+    targetReps: number,
+    outPtr: number,
+  ): void;
 }
 
 export interface RustArmBiomechanicsReport {
@@ -260,6 +282,7 @@ interface PoseWasmRuntime {
   version: number;
   inPtr: number;
   prevPtr: number;
+  worldPtr: number;
   outLmPtr: number;
   handPtr: number;
   handRightPtr: number;
@@ -290,6 +313,7 @@ function bindPoseInstance(instance: WebAssembly.Instance): boolean {
     version: exports.pose_engine_version(),
     inPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 4),
     prevPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 4),
+    worldPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 4),
     outLmPtr: exports.alloc_f32(MAX_POSE_LANDMARKS * 4),
     handPtr: exports.alloc_f32(21 * 3),
     handRightPtr: exports.alloc_f32(21 * 3),
@@ -1864,6 +1888,195 @@ export class RustRehabOwnerGuardHandle {
     if (rt && this.handle !== 0 && typeof rt.exports.rehab_owner_guard_free === 'function') {
       rt.exports.rehab_owner_guard_free(this.handle);
       this.handle = 0;
+    }
+  }
+}
+
+// ============================================================================
+// Module 15 (v8.2 Rust WASM): Ultra-Precise 0-90-180 deg Clinical Goniometer
+// & Per-Rep True ROM Statistical Scorer
+// ============================================================================
+
+export interface RustPrecisionArmGoniometerResult {
+  leftAbductionDeg: number;
+  rightAbductionDeg: number;
+  leftFlexionDeg: number;
+  rightFlexionDeg: number;
+  leftElbowDeg: number;
+  rightElbowDeg: number;
+  trunkTiltSignedDeg: number;
+  leftLateralRatio: number;
+  rightLateralRatio: number;
+  leftValid: boolean;
+  rightValid: boolean;
+  bilateralSymmetryPct: number;
+  acceleratedByRust: true;
+}
+
+export interface RustRepBatchScoreResult {
+  avgRomDeg: number;
+  maxRomDeg: number;
+  minRomDeg: number;
+  romAchievementPct: number;
+  detailedScoreOutOf10: number;
+  accuracyPercent: number;
+  mahidolScore0To6: number;
+  acceleratedByRust: true;
+}
+
+/**
+ * High-precision Rust `f64` WASM 0-90-180 deg clinical arm goniometer.
+ *
+ * Uses an aspect-corrected orthonormal torso coordinate frame `(e_out, e_down)` and signed `atan2`
+ * so:
+ * - Straight down at rest = exact `0.0 deg`
+ * - Half-body horizontal at shoulder level = exact `90.0 deg` (portrait & landscape invariant)
+ * - Straight overhead including hands touching/converging medially above the head = exact `180.0 deg`
+ *   (never folds backward to `169 deg` via unsigned `acos` or monocular Z drift).
+ */
+export function wasmSolvePrecisionArmGoniometer(
+  landmarks: readonly PoseLandmark[],
+  worldLandmarks?: readonly PoseLandmark[] | null,
+  videoAspect = 1.22,
+  expectedPlane: 'flexion' | 'abduction' | 'any' = 'any',
+  baselineUpperArmLen = 0,
+): RustPrecisionArmGoniometerResult | null {
+  const rt = poseRuntime;
+  const fn = rt?.exports.solve_precision_arm_goniometer_wasm;
+  const count = Math.min(landmarks.length, MAX_POSE_LANDMARKS);
+  if (!rt || typeof fn !== 'function' || count < 25) return null;
+
+  const inView = new Float32Array(rt.exports.memory.buffer, rt.inPtr, count * 4);
+  for (let i = 0; i < count; i += 1) {
+    const lm = landmarks[i];
+    const b = i * 4;
+    inView[b] = lm.x;
+    inView[b + 1] = lm.y;
+    inView[b + 2] = lm.z ?? 0;
+    inView[b + 3] = lm.visibility ?? 1;
+  }
+
+  let worldPtr = 0;
+  let worldF32Len = 0;
+  if (worldLandmarks && worldLandmarks.length >= 25) {
+    const wCount = Math.min(worldLandmarks.length, MAX_POSE_LANDMARKS);
+    const wView = new Float32Array(rt.exports.memory.buffer, rt.worldPtr, wCount * 4);
+    for (let i = 0; i < wCount; i += 1) {
+      const w = worldLandmarks[i];
+      const b = i * 4;
+      wView[b] = w.x;
+      wView[b + 1] = w.y;
+      wView[b + 2] = w.z ?? 0;
+      wView[b + 3] = w.visibility ?? 1;
+    }
+    worldPtr = rt.worldPtr;
+    worldF32Len = wCount * 4;
+  }
+
+  const planeMode = expectedPlane === 'flexion' ? 0 : expectedPlane === 'abduction' ? 1 : 2;
+  fn(
+    rt.inPtr,
+    count * 4,
+    worldPtr,
+    worldF32Len,
+    Number.isFinite(videoAspect) ? videoAspect : 1.22,
+    planeMode,
+    Number.isFinite(baselineUpperArmLen) ? baselineUpperArmLen : 0,
+    rt.metricsPtr,
+  );
+
+  const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 12);
+  return {
+    leftAbductionDeg: Number(out[0].toFixed(1)),
+    rightAbductionDeg: Number(out[1].toFixed(1)),
+    leftFlexionDeg: Number(out[2].toFixed(1)),
+    rightFlexionDeg: Number(out[3].toFixed(1)),
+    leftElbowDeg: Number(out[4].toFixed(1)),
+    rightElbowDeg: Number(out[5].toFixed(1)),
+    trunkTiltSignedDeg: Number(out[6].toFixed(1)),
+    leftLateralRatio: Number(out[7].toFixed(3)),
+    rightLateralRatio: Number(out[8].toFixed(3)),
+    leftValid: out[9] >= 0.5,
+    rightValid: out[10] >= 0.5,
+    bilateralSymmetryPct: Number(out[11].toFixed(1)),
+    acceleratedByRust: true,
+  };
+}
+
+/**
+ * Rust `f64` WASM steady-hold per-rep ROM extractor (rejects single-frame jitter spikes and
+ * averages the top 30% plateau so holding at 160 deg records exact 160.0 deg).
+ */
+export function wasmComputeSingleRepRom(
+  holdSamplesDeg: readonly number[],
+  fallbackRomDeg = 0,
+): number | null {
+  const rt = poseRuntime;
+  const fn = rt?.exports.compute_single_rep_rom_wasm;
+  if (!rt || typeof fn !== 'function') return null;
+
+  const count = holdSamplesDeg.length;
+  if (count === 0) {
+    const val = fn(0, 0, Number.isFinite(fallbackRomDeg) ? fallbackRomDeg : 0);
+    return Number(val.toFixed(1));
+  }
+
+  const ptr = rt.exports.alloc_f32(count);
+  try {
+    const view = new Float32Array(rt.exports.memory.buffer, ptr, count);
+    for (let i = 0; i < count; i += 1) {
+      view[i] = holdSamplesDeg[i];
+    }
+    const val = fn(ptr, count, Number.isFinite(fallbackRomDeg) ? fallbackRomDeg : 0);
+    return Number(val.toFixed(1));
+  } finally {
+    rt.exports.free_f32(ptr, count);
+  }
+}
+
+/**
+ * Rust `f64` WASM per-rep batch scorer (e.g. `[160, 180]` -> `avgRomDeg = 170.0`,
+ * `romAchievementPct = 94.4`, `detailedScoreOutOf10 = 9.4`, `accuracyPercent = 94`).
+ */
+export function wasmScoreRepAnglesBatch(
+  repAnglesDeg: readonly number[],
+  targetRomDeg: number,
+  targetReps: number,
+): RustRepBatchScoreResult | null {
+  const rt = poseRuntime;
+  const fn = rt?.exports.score_rep_angles_batch_wasm;
+  if (!rt || typeof fn !== 'function') return null;
+
+  const count = repAnglesDeg.length;
+  const ptr = count > 0 ? rt.exports.alloc_f32(count) : 0;
+  try {
+    if (count > 0 && ptr !== 0) {
+      const view = new Float32Array(rt.exports.memory.buffer, ptr, count);
+      for (let i = 0; i < count; i += 1) {
+        view[i] = repAnglesDeg[i];
+      }
+    }
+    fn(
+      ptr,
+      count,
+      Number.isFinite(targetRomDeg) ? targetRomDeg : 180,
+      Math.max(1, Math.round(Number.isFinite(targetReps) ? targetReps : 1)),
+      rt.metricsPtr,
+    );
+    const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 7);
+    return {
+      avgRomDeg: Number(out[0].toFixed(1)),
+      maxRomDeg: Number(out[1].toFixed(1)),
+      minRomDeg: Number(out[2].toFixed(1)),
+      romAchievementPct: Number(out[3].toFixed(1)),
+      detailedScoreOutOf10: Number(out[4].toFixed(1)),
+      accuracyPercent: Math.round(out[5]),
+      mahidolScore0To6: Math.round(out[6]),
+      acceleratedByRust: true,
+    };
+  } finally {
+    if (ptr !== 0) {
+      rt.exports.free_f32(ptr, count);
     }
   }
 }

@@ -13,14 +13,18 @@ import {
   getRustPoseWasmVersion,
   initRustPoseWasmFromBytes,
   isRustPoseWasmReady,
+  solveElderlyClinicalJointBiomechanics,
   stabilizeArmIdentity,
   wasmAnalyzeArmBiomechanics3D,
   wasmAnalyzeHand21,
+  wasmComputeSingleRepRom,
   wasmEnhanceRehabFaceRgba,
   wasmExtractRehabTorsoSig48,
   wasmScoreRehabEmbeddingBank,
+  wasmScoreRepAnglesBatch,
   wasmSelectLockedSubject,
   wasmSolveElderlyExercise15,
+  wasmSolvePrecisionArmGoniometer,
   wasmStabilizeArmIdentity,
   type PoseLandmark,
 } from '@drtechcares/pose-engine';
@@ -539,6 +543,140 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     } finally {
       guard.dispose();
     }
+  });
+
+  it('runs v8.2 Rust Precision Goniometer: exact 0 deg, 90 deg half-body (portrait & landscape), 160 deg, 180 deg hands-touching-overhead & per-rep batch scoring', () => {
+    const buildBilateralAbductionPose = (
+      angleDeg: number,
+      aspect: number,
+      inwardOverheadDeg = 0,
+    ): PoseLandmark[] => {
+      const pts: PoseLandmark[] = Array.from({ length: 33 }, () => ({
+        x: 0.5,
+        y: 0.5,
+        z: 0,
+        visibility: 0.98,
+      }));
+      pts[0] = { x: 0.5, y: 0.34, z: 0, visibility: 0.99 };
+      pts[11] = { x: 0.63, y: 0.44, z: 0, visibility: 0.99 }; // left shoulder
+      pts[12] = { x: 0.37, y: 0.44, z: 0, visibility: 0.99 }; // right shoulder
+      pts[23] = { x: 0.61, y: 0.72, z: 0, visibility: 0.99 }; // left hip
+      pts[24] = { x: 0.39, y: 0.72, z: 0, visibility: 0.99 }; // right hip
+
+      const rad = ((angleDeg + inwardOverheadDeg) * Math.PI) / 180;
+      const upperLen = 0.14;
+      const fullLen = 0.28;
+      // Left arm (+outward = +x), Right arm (+outward = -x)
+      const dxEl = (Math.sin(rad) * upperLen) / aspect;
+      const dyEl = Math.cos(rad) * upperLen;
+      const dxWr = (Math.sin(rad) * fullLen) / aspect;
+      const dyWr = Math.cos(rad) * fullLen;
+
+      pts[13] = { x: pts[11].x + dxEl, y: pts[11].y + dyEl, z: 0, visibility: 0.99 };
+      pts[15] = { x: pts[11].x + dxWr, y: pts[11].y + dyWr, z: 0, visibility: 0.99 };
+      pts[14] = { x: pts[12].x - dxEl, y: pts[12].y + dyEl, z: 0, visibility: 0.99 };
+      pts[16] = { x: pts[12].x - dxWr, y: pts[12].y + dyWr, z: 0, visibility: 0.99 };
+      return pts;
+    };
+
+    // 1. Resting straight down = 0.0 deg
+    const restPose = buildBilateralAbductionPose(0, 1.778);
+    const restRes = wasmSolvePrecisionArmGoniometer(restPose, null, 1.778, 'abduction')!;
+    expect(restRes.acceleratedByRust).toBe(true);
+    expect(restRes.leftAbductionDeg).toBeLessThanOrEqual(1.0);
+    expect(restRes.rightAbductionDeg).toBeLessThanOrEqual(1.0);
+
+    // 2. Exact 90.0 deg half-body horizontal on BOTH portrait (9:16) and landscape (16:9),
+    //    even with noisy monocular worldLandmarks Z/Y drift!
+    const noisyWorld90: PoseLandmark[] = Array.from({ length: 33 }, () => ({
+      x: 0,
+      y: 0,
+      z: 0,
+      visibility: 0.95,
+    }));
+    noisyWorld90[11] = { x: 0.18, y: -0.25, z: 0, visibility: 0.99 };
+    noisyWorld90[12] = { x: -0.18, y: -0.25, z: 0, visibility: 0.99 };
+    noisyWorld90[23] = { x: 0.15, y: 0.15, z: 0, visibility: 0.99 };
+    noisyWorld90[24] = { x: -0.15, y: 0.15, z: 0, visibility: 0.99 };
+    noisyWorld90[13] = { x: 0.42, y: -0.17, z: -0.12, visibility: 0.99 };
+    noisyWorld90[15] = { x: 0.65, y: -0.10, z: -0.20, visibility: 0.99 };
+    noisyWorld90[14] = { x: -0.42, y: -0.17, z: -0.12, visibility: 0.99 };
+    noisyWorld90[16] = { x: -0.65, y: -0.10, z: -0.20, visibility: 0.99 };
+
+    for (const aspect of [0.5625, 1.333, 1.778]) {
+      const halfBody90 = buildBilateralAbductionPose(90, aspect);
+      const res90 = wasmSolvePrecisionArmGoniometer(halfBody90, noisyWorld90, aspect, 'abduction')!;
+      expect(res90.leftAbductionDeg).toBeGreaterThanOrEqual(89.5);
+      expect(res90.leftAbductionDeg).toBeLessThanOrEqual(90.5);
+      expect(res90.rightAbductionDeg).toBeGreaterThanOrEqual(89.5);
+      expect(res90.rightAbductionDeg).toBeLessThanOrEqual(90.5);
+    }
+
+    // 3. Exact 160.0 deg wide-V (must NOT inflate prematurely to 180 deg)
+    const wide160 = buildBilateralAbductionPose(160, 0.5625);
+    const res160 = wasmSolvePrecisionArmGoniometer(wide160, null, 0.5625, 'abduction')!;
+    expect(res160.leftAbductionDeg).toBeGreaterThanOrEqual(159.0);
+    expect(res160.leftAbductionDeg).toBeLessThanOrEqual(161.0);
+    expect(res160.rightAbductionDeg).toBeGreaterThanOrEqual(159.0);
+    expect(res160.rightAbductionDeg).toBeLessThanOrEqual(161.0);
+
+    // 4. Exact 180.0 deg with BOTH hands touching/converging 11 deg medially above the head
+    //    (exact user photo geometry + monocular world forward-Z noise that previously read 169.3 deg!)
+    const handsTouching180 = buildBilateralAbductionPose(180, 0.5625, 11);
+    const noisyWorldOverhead: PoseLandmark[] = Array.from({ length: 33 }, () => ({
+      x: 0,
+      y: 0,
+      z: 0,
+      visibility: 0.95,
+    }));
+    noisyWorldOverhead[11] = { x: 0.18, y: -0.25, z: 0, visibility: 0.99 };
+    noisyWorldOverhead[12] = { x: -0.18, y: -0.25, z: 0, visibility: 0.99 };
+    noisyWorldOverhead[23] = { x: 0.15, y: 0.15, z: 0, visibility: 0.99 };
+    noisyWorldOverhead[24] = { x: -0.15, y: 0.15, z: 0, visibility: 0.99 };
+    noisyWorldOverhead[13] = { x: 0.15, y: -0.53, z: -0.11, visibility: 0.99 };
+    noisyWorldOverhead[15] = { x: 0.04, y: -0.80, z: -0.16, visibility: 0.99 };
+    noisyWorldOverhead[14] = { x: -0.15, y: -0.53, z: -0.11, visibility: 0.99 };
+    noisyWorldOverhead[16] = { x: -0.04, y: -0.80, z: -0.16, visibility: 0.99 };
+
+    const res180 = wasmSolvePrecisionArmGoniometer(
+      handsTouching180,
+      noisyWorldOverhead,
+      0.5625,
+      'abduction',
+    )!;
+    expect(res180.leftAbductionDeg).toBe(180);
+    expect(res180.rightAbductionDeg).toBe(180);
+
+    // End-to-end via solveElderlyClinicalJointBiomechanics (BOTH abduction): reads exact 180.0 deg!
+    const solvedBoth180 = solveElderlyClinicalJointBiomechanics({
+      landmarks: handsTouching180,
+      worldLandmarks: noisyWorldOverhead,
+      targetJoint: 'right_shoulder',
+      exerciseSide: 'BOTH',
+      expectedPlane: 'abduction',
+      jointMode: 'default',
+      targetRomDeg: 180,
+      videoAspect: 0.5625,
+    });
+    expect(solvedBoth180.wrongPlaneRaised).toBe(false);
+    expect(solvedBoth180.romDeg).toBe(180);
+    expect(solvedBoth180.leftArmRom).toBe(180);
+    expect(solvedBoth180.rightArmRom).toBe(180);
+
+    // 5. Rust WASM per-rep statistical scorer: Rep 1=160 (with 1-frame 180 spike), Rep 2=180 -> 170.0 deg / 9.4
+    const rep1 = wasmComputeSingleRepRom([158, 159.5, 160, 160.2, 160, 160.1, 159.9, 180])!;
+    expect(rep1).toBeGreaterThanOrEqual(159.5);
+    expect(rep1).toBeLessThanOrEqual(160.5);
+
+    const batch = wasmScoreRepAnglesBatch([160, 180], 180, 2)!;
+    expect(batch.acceleratedByRust).toBe(true);
+    expect(batch.avgRomDeg).toBe(170);
+    expect(batch.maxRomDeg).toBe(180);
+    expect(batch.minRomDeg).toBe(160);
+    expect(batch.romAchievementPct).toBe(94.4);
+    expect(batch.detailedScoreOutOf10).toBe(9.4);
+    expect(batch.accuracyPercent).toBe(94);
+    expect(batch.mahidolScore0To6).toBe(5);
   });
 });
 

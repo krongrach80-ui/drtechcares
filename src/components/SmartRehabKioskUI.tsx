@@ -72,6 +72,10 @@ import {
 } from './GameJuiceEffects';
 import { playGameSfx } from '../lib/gameUiSfx';
 import {
+  computeSingleRepAchievedRomDeg,
+  summarizeCompletedRepRomMetrics,
+} from '../utils/rehabRepRomMetrics';
+import {
   HAND_OUT_OF_FRAME_BADGE_TH,
   SKELETON_JOINT_MIN_SCORE,
   applyKinematicSkeletonLock,
@@ -199,6 +203,10 @@ interface SmartRehabKioskUIProps {
     exercise: ExercisePrescriptionOption,
     metrics?: {
       peakRomDeg?: number;
+      avgRomDeg?: number;
+      repAnglesDeg?: number[];
+      accuracyPercent?: number;
+      detailedScoreOutOf10?: number;
       completedReps?: number;
       sourceSessionId?: string;
     },
@@ -3110,23 +3118,72 @@ export function SmartRehabKioskUI({
   triggerBalanceEmergencyRef.current = handleEmergencyStopClick;
 
   const sessionPeakRomRef = useRef<number>(0);
+  const currentRepHoldSamplesRef = useRef<number[]>([]);
+  const completedRepAnglesRef = useRef<number[]>([]);
+  const [completedRepAnglesDeg, setCompletedRepAnglesDeg] = useState<number[]>([]);
 
   useEffect(() => {
     sessionPeakRomRef.current = 0;
+    currentRepHoldSamplesRef.current = [];
+    completedRepAnglesRef.current = [];
+    setCompletedRepAnglesDeg([]);
   }, [selectedExercise.exercise_id]);
 
+  // Only accumulate live session peak from genuine active movement frames (never synthetic SET_FINISHED/REP_COMPLETED 180 overrides)
   if (
     canExerciseByOwnerGuard &&
+    !isRepCelebration &&
     Number.isFinite(telemetry_analysis.current_rom_deg) &&
     telemetry_analysis.current_rom_deg > sessionPeakRomRef.current
   ) {
     sessionPeakRomRef.current = telemetry_analysis.current_rom_deg;
   }
 
+  const resolveCompletedExerciseMetrics = (completedRepsCount: number) => {
+    const repAngles = completedRepAnglesRef.current;
+    const summary = summarizeCompletedRepRomMetrics({
+      repAnglesDeg: repAngles,
+      targetRomDeg: effectiveTargetRomRef.current,
+      targetReps: selectedExercise.target_reps,
+    });
+    if (summary.completedReps > 0) {
+      return {
+        avgRomDeg: summary.avgRomDeg,
+        peakRomDeg: summary.maxRomDeg,
+        repAnglesDeg: summary.repAnglesDeg,
+        accuracyPercent: summary.accuracyPercent,
+        detailedScoreOutOf10: summary.detailedScoreOutOf10,
+        completedReps: Math.max(completedRepsCount, summary.completedReps),
+      };
+    }
+    // No per-rep samples recorded (e.g. staff manual finish before rep 1): use real measured peak if any, never fake 180
+    const measuredRealRom = Number(
+      Math.max(
+        sessionPeakRomRef.current,
+        peakRomInSetRef.current,
+        !isRepCelebration ? telemetry_analysis.current_rom_deg || 0 : 0,
+      ).toFixed(1),
+    );
+    const safeGoal = Math.max(1, effectiveTargetRomRef.current);
+    const derivedAcc =
+      measuredRealRom > 0 ? Math.round(Math.min(100, (measuredRealRom / safeGoal) * 100)) : 0;
+    const derivedScore10 = Number(((derivedAcc / 100) * 10).toFixed(1));
+    return {
+      avgRomDeg: measuredRealRom,
+      peakRomDeg: measuredRealRom,
+      repAnglesDeg: measuredRealRom > 0 ? [measuredRealRom] : [],
+      accuracyPercent: derivedAcc,
+      detailedScoreOutOf10: derivedScore10,
+      completedReps: completedRepsCount,
+    };
+  };
+
   const syncCompletedExerciseHistory = (
     completedRepsCount: number,
-    peakRomDeg: number,
+    recordedRomDeg: number,
     sourceSessionId: string,
+    accuracyScorePct: number,
+    repAnglesDeg: readonly number[] = [],
   ) => {
     const pid = patient?.id ?? patientProp?.id;
     if (isPoseTestMode || !pid || !canExerciseByOwnerGuard) return;
@@ -3137,11 +3194,11 @@ export function SmartRehabKioskUI({
     const targetSide = parsed.side === 'LEFT' ? 'LEFT' : parsed.side === 'BOTH' ? 'BOTH' : 'RIGHT';
     const patientHn = patient?.hn ?? patientProp?.hn ?? '';
     const autoResult = calculateMahidolScoreFromCourse({
-      achievedRomDeg: peakRomDeg,
-      targetRomDeg: selectedExercise.target_rom_deg,
+      achievedRomDeg: recordedRomDeg,
+      targetRomDeg: effectiveTargetRomRef.current,
       completedReps: completedRepsCount,
       targetReps: selectedExercise.target_reps,
-      accuracyScore: 100,
+      accuracyScore: accuracyScorePct,
       sourceSessionId,
       exerciseCode: parsed.baseCode,
       exerciseNameTh: selectedExercise.name_th,
@@ -3161,6 +3218,14 @@ export function SmartRehabKioskUI({
       },
       facilityName: 'ตู้ Kiosk กายภาพอัจฉริยะ Dr.Tech.Care',
     });
+    if (repAnglesDeg.length > 0) {
+      const repSummary = summarizeCompletedRepRomMetrics({
+        repAnglesDeg,
+        targetRomDeg: effectiveTargetRomRef.current,
+        targetReps: selectedExercise.target_reps,
+      });
+      payload.clinical_handover_note = `${repSummary.repBreakdownTextTh} | ${payload.clinical_handover_note}`;
+    }
     void upsertCourseAutoAssessment(payload);
   };
 
@@ -3176,23 +3241,33 @@ export function SmartRehabKioskUI({
 
   const markCurrentExerciseCompleted = () => {
     if (!canExerciseByOwnerGuard) return;
+    const realMetrics = resolveCompletedExerciseMetrics(
+      Math.max(rep_counter.valid_reps, completedRepAnglesRef.current.length || selectedExercise.target_reps),
+    );
     completeCurrentExercise();
     if (!completedIds.includes(selectedExercise.exercise_id)) {
-      const peakRomDeg = Number(
-        Math.max(sessionPeakRomRef.current, telemetry_analysis.current_rom_deg || 0).toFixed(1),
-      );
-      const sourceSessionId = buildCompletedCourseSessionId(selectedExercise.target_reps);
+      const sourceSessionId = buildCompletedCourseSessionId(realMetrics.completedReps);
       setCompletedIds((prev) =>
         prev.includes(selectedExercise.exercise_id)
           ? prev
           : [...prev, selectedExercise.exercise_id],
       );
       onExerciseCompletedRef.current?.(selectedExercise, {
-        peakRomDeg,
-        completedReps: selectedExercise.target_reps,
+        peakRomDeg: realMetrics.peakRomDeg,
+        avgRomDeg: realMetrics.avgRomDeg,
+        repAnglesDeg: realMetrics.repAnglesDeg,
+        accuracyPercent: realMetrics.accuracyPercent,
+        detailedScoreOutOf10: realMetrics.detailedScoreOutOf10,
+        completedReps: realMetrics.completedReps,
         sourceSessionId,
       });
-      syncCompletedExerciseHistory(selectedExercise.target_reps, peakRomDeg, sourceSessionId);
+      syncCompletedExerciseHistory(
+        realMetrics.completedReps,
+        realMetrics.avgRomDeg,
+        sourceSessionId,
+        realMetrics.accuracyPercent,
+        realMetrics.repAnglesDeg,
+      );
     }
   };
 
@@ -3225,19 +3300,27 @@ export function SmartRehabKioskUI({
     if (!canExerciseByOwnerGuard) return;
     if (rep_counter.valid_reps < selectedExercise.target_reps) return;
     if (completedIds.includes(selectedExercise.exercise_id)) return;
-    const peakRomDeg = Number(
-      Math.max(sessionPeakRomRef.current, telemetry_analysis.current_rom_deg || 0).toFixed(1),
-    );
-    const sourceSessionId = buildCompletedCourseSessionId(rep_counter.valid_reps);
+    const realMetrics = resolveCompletedExerciseMetrics(rep_counter.valid_reps);
+    const sourceSessionId = buildCompletedCourseSessionId(realMetrics.completedReps);
     setCompletedIds((prev) =>
       prev.includes(selectedExercise.exercise_id) ? prev : [...prev, selectedExercise.exercise_id],
     );
     onExerciseCompletedRef.current?.(selectedExercise, {
-      peakRomDeg,
-      completedReps: rep_counter.valid_reps,
+      peakRomDeg: realMetrics.peakRomDeg,
+      avgRomDeg: realMetrics.avgRomDeg,
+      repAnglesDeg: realMetrics.repAnglesDeg,
+      accuracyPercent: realMetrics.accuracyPercent,
+      detailedScoreOutOf10: realMetrics.detailedScoreOutOf10,
+      completedReps: realMetrics.completedReps,
       sourceSessionId,
     });
-    syncCompletedExerciseHistory(rep_counter.valid_reps, peakRomDeg, sourceSessionId);
+    syncCompletedExerciseHistory(
+      realMetrics.completedReps,
+      realMetrics.avgRomDeg,
+      sourceSessionId,
+      realMetrics.accuracyPercent,
+      realMetrics.repAnglesDeg,
+    );
   }, [canExerciseByOwnerGuard, rep_counter.valid_reps, selectedExercise, completedIds]);
 
   // Auto-advance to the next uncompleted exercise after completing one set (disabled in staff Pose Test sandbox)
@@ -3763,6 +3846,11 @@ export function SmartRehabKioskUI({
           cooldownStartedAtRef.current = 0;
           repCelebrateUntilRef.current = 0;
           repSuccessToastRef.current = null;
+          sessionPeakRomRef.current = 0;
+          peakRomInSetRef.current = 0;
+          currentRepHoldSamplesRef.current = [];
+          completedRepAnglesRef.current = [];
+          setCompletedRepAnglesDeg([]);
           setHoldElapsedUiSec(0);
           setIsWaitLowerArmUi(false);
           setRepSuccessToastTh(null);
@@ -4979,16 +5067,63 @@ export function SmartRehabKioskUI({
                 : `${repStep.nextState.holdElapsedSec.toFixed(1)}s`;
             }
 
+            const liveSmoothedRom = smoothedRom ?? 0;
+            if (!ownerGuardLockedNow && targetRomDeg !== null && liveSmoothedRom > 0) {
+              if (liveSmoothedRom > sessionPeakRomRef.current) {
+                sessionPeakRomRef.current = Number(liveSmoothedRom.toFixed(1));
+              }
+              if (liveSmoothedRom > peakRomInSetRef.current) {
+                peakRomInSetRef.current = Number(liveSmoothedRom.toFixed(1));
+              }
+            }
+
+            // Collect real smoothed ROM samples exclusively during this rep's active hold window
+            if (
+              !ownerGuardLockedNow &&
+              targetRomDeg !== null &&
+              liveSmoothedRom > 0 &&
+              (repStep.nextState.holdElapsedSec > 0 || repStep.statusKind === 'HOLD_PHASE' || repStep.justCompletedRep)
+            ) {
+              const samples = currentRepHoldSamplesRef.current;
+              if (samples.length < 180) {
+                samples.push(Number(liveSmoothedRom.toFixed(1)));
+              }
+            } else if (
+              repStep.nextState.phase === 'PHASE_1_HOLDING' &&
+              repStep.nextState.holdElapsedSec === 0 &&
+              liveSmoothedRom < 30
+            ) {
+              currentRepHoldSamplesRef.current = [];
+            }
+
             if (repStep.justCompletedRep) {
+              const repAchievedDeg = computeSingleRepAchievedRomDeg(
+                currentRepHoldSamplesRef.current,
+                targetRomDeg !== null && liveSmoothedRom > 0 ? liveSmoothedRom : null,
+              );
+              currentRepHoldSamplesRef.current = [];
+              if (repAchievedDeg > 0 && completedRepAnglesRef.current.length < curEx.target_reps) {
+                completedRepAnglesRef.current = [...completedRepAnglesRef.current, repAchievedDeg];
+                setCompletedRepAnglesDeg(completedRepAnglesRef.current);
+              }
+              const runningSummary = summarizeCompletedRepRomMetrics({
+                repAnglesDeg: completedRepAnglesRef.current,
+                targetRomDeg: effectiveTargetRomRef.current,
+                targetReps: curEx.target_reps,
+              });
               lastEmittedHold = repStep.holdRemainingSec;
               lastHoldEmitAt = now;
               setDemoHoldRemainingSec(repStep.holdRemainingSec);
               setHoldElapsedUiSec(Number(repStep.nextState.holdElapsedSec.toFixed(1)));
               setIsWaitLowerArmUi(isWaitingLower);
               setDemoValidReps(repStep.nextState.completedReps);
-              const scoredMsg =
+              const baseScoredMsg =
                 repStep.bannerTh ??
                 formatRepScoredBannerTh(repStep.nextState.completedReps, curEx.target_reps);
+              const scoredMsg =
+                repAchievedDeg > 0
+                  ? `${baseScoredMsg} • ครั้งนี้ ${repAchievedDeg.toFixed(1)}° (เฉลี่ย ${runningSummary.avgRomDeg.toFixed(1)}°)`
+                  : baseScoredMsg;
               if (repSuccessToastRef.current !== scoredMsg) {
                 repSuccessToastRef.current = scoredMsg;
                 setRepSuccessToastTh(scoredMsg);
@@ -5440,7 +5575,21 @@ export function SmartRehabKioskUI({
   const [repBurstKey, setRepBurstKey] = useState(0);
   const prevValidRepsRef = useRef<number>(rep_counter.valid_reps);
   const prevEmergencyRef = useRef<boolean>(isEmergency);
-  if (activeRom > peakRomInSetRef.current) {
+  const liveCompletedRepSummary = useMemo(
+    () =>
+      summarizeCompletedRepRomMetrics({
+        repAnglesDeg: completedRepAnglesDeg,
+        targetRomDeg: effectiveTargetRomDeg,
+        targetReps: selectedExercise.target_reps,
+      }),
+    [completedRepAnglesDeg, effectiveTargetRomDeg, selectedExercise.target_reps],
+  );
+  const displayedAchievedRomDeg =
+    liveCompletedRepSummary.completedReps > 0
+      ? liveCompletedRepSummary.avgRomDeg
+      : Number(Math.max(peakRomInSetRef.current, sessionPeakRomRef.current, !isRepCelebration ? activeRom : 0).toFixed(1));
+
+  if (!isRepCelebration && activeRom > peakRomInSetRef.current) {
     peakRomInSetRef.current = activeRom;
   }
   useEffect(() => {
@@ -5451,13 +5600,21 @@ export function SmartRehabKioskUI({
       if (rep_counter.valid_reps >= selectedExercise.target_reps) {
         playGameSfx('victory', { muted: voiceMuted });
         setVictoryModalOpen(true);
-        const achievedRom = Math.max(peakRomInSetRef.current, activeRom, effectiveTargetRomDeg);
+        const repMetricsNow = summarizeCompletedRepRomMetrics({
+          repAnglesDeg: completedRepAnglesRef.current,
+          targetRomDeg: effectiveTargetRomRef.current,
+          targetReps: selectedExercise.target_reps,
+        });
+        const achievedRom =
+          repMetricsNow.completedReps > 0
+            ? repMetricsNow.avgRomDeg
+            : Math.max(peakRomInSetRef.current, sessionPeakRomRef.current, !isRepCelebration ? activeRom : 0);
         triggerCaregiverAlert({
           kind: 'SESSION_COMPLETE',
           titleTh: 'ฝึกกายภาพสำเร็จครบเซต!',
-          bodyTh: `คุณ${ownerDisplayName} ทำท่า ${selectedExercise.name_th} ครบ ${rep_counter.valid_reps}/${selectedExercise.target_reps} ครั้ง มุมสูงสุด ${Math.round(achievedRom)}° (เป้า ${Math.round(effectiveTargetRomDeg)}°)`,
+          bodyTh: `คุณ${ownerDisplayName} ทำท่า ${selectedExercise.name_th} ครบ ${rep_counter.valid_reps}/${selectedExercise.target_reps} ครั้ง เฉลี่ย ${achievedRom.toFixed(1)}° (เป้า ${Math.round(effectiveTargetRomDeg)}° • คะแนน ${repMetricsNow.detailedScoreOutOf10.toFixed(1)}/10)`,
           patientName: ownerDisplayName,
-          metricBadgeTh: `${Math.round(achievedRom)}° • ครบเซต`,
+          metricBadgeTh: `${achievedRom.toFixed(1)}° • ครบเซต`,
         });
       } else if (rep_counter.valid_reps >= 2) {
         playGameSfx('combo', { comboCount: rep_counter.valid_reps, muted: voiceMuted });
@@ -5471,6 +5628,7 @@ export function SmartRehabKioskUI({
     selectedExercise.name_th,
     voiceMuted,
     activeRom,
+    isRepCelebration,
     effectiveTargetRomDeg,
     ownerDisplayName,
   ]);
@@ -6532,11 +6690,7 @@ export function SmartRehabKioskUI({
                 type="button"
                 data-testid="kiosk-victory-line-btn"
                 onClick={() => {
-                  const previewRom = Math.max(
-                    peakRomInSetRef.current,
-                    activeRom,
-                    Math.round(effectiveTargetRomDeg * 1.04),
-                  );
+                  const previewRom = displayedAchievedRomDeg;
                   const previewReps =
                     rep_counter.valid_reps > 0 ? rep_counter.valid_reps : selectedExercise.target_reps;
                   setToolsPopoverOpen(false);
@@ -6544,9 +6698,9 @@ export function SmartRehabKioskUI({
                   triggerCaregiverAlert({
                     kind: 'SESSION_COMPLETE',
                     titleTh: 'รายงานผลกายภาพถึงญาติ (LINE Care)',
-                    bodyTh: `คุณ${ownerDisplayName} ฝึกท่า ${selectedExercise.name_th} สำเร็จ ${previewReps}/${selectedExercise.target_reps} ครั้ง มุมสูงสุด ${Math.round(previewRom)}° (เป้า ${Math.round(effectiveTargetRomDeg)}°)`,
+                    bodyTh: `คุณ${ownerDisplayName} ฝึกท่า ${selectedExercise.name_th} สำเร็จ ${previewReps}/${selectedExercise.target_reps} ครั้ง องศาเฉลี่ย ${previewRom.toFixed(1)}° (เป้า ${Math.round(effectiveTargetRomDeg)}°)`,
                     patientName: ownerDisplayName,
-                    metricBadgeTh: `${Math.round(previewRom)}° • ส่งแล้ว`,
+                    metricBadgeTh: `${previewRom.toFixed(1)}° • ส่งแล้ว`,
                   });
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
@@ -6740,11 +6894,7 @@ export function SmartRehabKioskUI({
           rep_counter.valid_reps > 0 ? rep_counter.valid_reps : selectedExercise.target_reps
         }
         targetReps={selectedExercise.target_reps}
-        peakRomDeg={Math.max(
-          peakRomInSetRef.current,
-          activeRom,
-          Math.round(effectiveTargetRomDeg * 1.04),
-        )}
+        peakRomDeg={displayedAchievedRomDeg}
         targetRomDeg={effectiveTargetRomDeg}
         hasNextExercise={Boolean(
           isPoseTestMode
@@ -6767,23 +6917,22 @@ export function SmartRehabKioskUI({
         onRepeatExercise={() => {
           setVictoryModalOpen(false);
           peakRomInSetRef.current = 0;
+          completedRepAnglesRef.current = [];
+          currentRepHoldSamplesRef.current = [];
+          setCompletedRepAnglesDeg([]);
           resetPoseTestProgress(selectedExercise.hold_sec);
           resetDemoSession();
         }}
         onSendCaregiverAlert={() => {
-          const achievedRom = Math.max(
-            peakRomInSetRef.current,
-            activeRom,
-            Math.round(effectiveTargetRomDeg * 1.04),
-          );
+          const achievedRom = displayedAchievedRomDeg;
           const repsNow =
             rep_counter.valid_reps > 0 ? rep_counter.valid_reps : selectedExercise.target_reps;
           triggerCaregiverAlert({
             kind: 'SESSION_COMPLETE',
             titleTh: 'ส่งสรุปผลการฝึกถึงญาติแล้ว (LINE Care)',
-            bodyTh: `คุณ${ownerDisplayName} ทำท่า ${selectedExercise.name_th} ครบ ${repsNow}/${selectedExercise.target_reps} ครั้ง มุมสูงสุด ${Math.round(achievedRom)}° ดีขึ้นต่อเนื่อง!`,
+            bodyTh: `คุณ${ownerDisplayName} ทำท่า ${selectedExercise.name_th} ครบ ${repsNow}/${selectedExercise.target_reps} ครั้ง องศาเฉลี่ย ${achievedRom.toFixed(1)}° ดีขึ้นต่อเนื่อง!`,
             patientName: ownerDisplayName,
-            metricBadgeTh: `${Math.round(achievedRom)}° • ส่งแล้ว`,
+            metricBadgeTh: `${achievedRom.toFixed(1)}° • ส่งแล้ว`,
           });
         }}
         onClose={() => setVictoryModalOpen(false)}

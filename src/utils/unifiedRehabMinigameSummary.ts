@@ -7,6 +7,10 @@ import type {
 } from '../types/clinicalAssessment';
 import type { RehabStockIndexSummary } from './rehabStockScoreEngine';
 import { formatThaiClinicalDate, formatThaiFullDateOnly, formatThaiShortDate } from './clinicalChartAnalytics';
+import {
+  parseRepAnglesFromBreakdownText,
+  summarizeCompletedRepRomMetrics,
+} from './rehabRepRomMetrics';
 
 export type ProgressVerdictCode =
   | 'IMPROVED'
@@ -985,6 +989,12 @@ export interface ExerciseComparisonBarItem {
   deltaDeg: number | null;
   achievedPct: number;
   status: 'IMPROVED' | 'STABLE' | 'TRY_HARDER' | 'FIRST';
+  /** Per-rep achieved ROM angles (deg) from the latest Kiosk session (e.g. [160, 180]). */
+  repAnglesDeg?: number[];
+  /** Highest single rep ROM achieved in the latest session (e.g. 180 deg when avg is 170 deg). */
+  maxRepRomDeg?: number | null;
+  /** Fine-grained 0.0-10.0 score computed from actual per-rep averaged ROM vs target. */
+  detailedScoreOutOf10?: number | null;
 }
 
 export interface PatientProgressSummaryReport {
@@ -1044,16 +1054,43 @@ export function shortenThaiExerciseLabel(rawNameTh: string, fallbackCode?: strin
 }
 
 /**
- * Averages any number of physio assessments (0-6 scale) and minigame rounds (0-100% accuracy)
- * strictly onto a unified 0.0 - 10.0 scale regardless of how many times the patient exercised.
+ * Averages any number of physio assessments and minigame rounds strictly onto a unified
+ * 0.0 - 10.0 scale regardless of how many times the patient exercised:
+ * - Prefers fine-grained continuous `detailed_score_out_of_10` / per-rep averaged ROM when
+ *   captured from live Kiosk telemetry (e.g. Rep 1 160 deg + Rep 2 180 deg -> avg 170/180 = 9.4/10).
+ * - Falls back cleanly to `(initial_score_0_to_6 / 6) * 10` for manual/legacy clinical records.
  */
 export function computeAverageScoreOutOf10(params: {
-  assessments: readonly Pick<PatientClinicalAssessmentRecord, 'initial_score_0_to_6'>[];
+  assessments: readonly (Pick<PatientClinicalAssessmentRecord, 'initial_score_0_to_6'> &
+    Partial<
+      Pick<
+        PatientClinicalAssessmentRecord,
+        'detailed_score_out_of_10' | 'rep_angles_deg' | 'target_rom_deg' | 'completed_reps'
+      >
+    >)[];
   minigameSessions?: readonly Pick<NormalizedMinigameSession, 'accuracyPct'>[];
 }): { avgScoreOutOf10: number | null; scoredActivityCount: number } {
   const scoresOutOf10: number[] = [];
   for (const rec of params.assessments) {
-    if (typeof rec.initial_score_0_to_6 === 'number' && Number.isFinite(rec.initial_score_0_to_6)) {
+    if (
+      typeof rec.detailed_score_out_of_10 === 'number' &&
+      Number.isFinite(rec.detailed_score_out_of_10) &&
+      rec.detailed_score_out_of_10 >= 0
+    ) {
+      scoresOutOf10.push(clamp(rec.detailed_score_out_of_10, 0, 10));
+    } else if (
+      Array.isArray(rec.rep_angles_deg) &&
+      rec.rep_angles_deg.length > 0 &&
+      typeof rec.target_rom_deg === 'number' &&
+      rec.target_rom_deg > 0
+    ) {
+      const repSum = summarizeCompletedRepRomMetrics({
+        repAnglesDeg: rec.rep_angles_deg,
+        targetRomDeg: rec.target_rom_deg,
+        targetReps: Math.max(rec.rep_angles_deg.length, rec.completed_reps ?? rec.rep_angles_deg.length),
+      });
+      scoresOutOf10.push(clamp(repSum.detailedScoreOutOf10, 0, 10));
+    } else if (typeof rec.initial_score_0_to_6 === 'number' && Number.isFinite(rec.initial_score_0_to_6)) {
       scoresOutOf10.push(clamp((rec.initial_score_0_to_6 / 6) * 10, 0, 10));
     }
   }
@@ -1126,9 +1163,40 @@ export function buildPatientProgressSummaryReport(params: {
   for (const [code, list] of byExercise.entries()) {
     const latest = list[list.length - 1];
     const previous = list.length >= 2 ? list[list.length - 2] : null;
-    const currentRomDeg = round1(latest.measured_rom_deg);
-    const previousRomDeg = previous ? round1(previous.measured_rom_deg) : null;
     const targetRomDeg = round1(latest.target_rom_deg || 120);
+
+    const latestRepAngles =
+      Array.isArray(latest.rep_angles_deg) && latest.rep_angles_deg.length > 0
+        ? latest.rep_angles_deg
+        : parseRepAnglesFromBreakdownText(latest.clinical_handover_note);
+    const latestRepSummary =
+      latestRepAngles.length > 0
+        ? summarizeCompletedRepRomMetrics({
+            repAnglesDeg: latestRepAngles,
+            targetRomDeg,
+            targetReps: Math.max(latestRepAngles.length, latest.completed_reps ?? latestRepAngles.length),
+          })
+        : null;
+    const prevRepAngles = previous
+      ? Array.isArray(previous.rep_angles_deg) && previous.rep_angles_deg.length > 0
+        ? previous.rep_angles_deg
+        : parseRepAnglesFromBreakdownText(previous.clinical_handover_note)
+      : [];
+    const prevRepSummary =
+      previous && prevRepAngles.length > 0
+        ? summarizeCompletedRepRomMetrics({
+            repAnglesDeg: prevRepAngles,
+            targetRomDeg: round1(previous.target_rom_deg || targetRomDeg),
+            targetReps: Math.max(prevRepAngles.length, previous.completed_reps ?? prevRepAngles.length),
+          })
+        : null;
+
+    const currentRomDeg = latestRepSummary ? latestRepSummary.avgRomDeg : round1(latest.measured_rom_deg);
+    const previousRomDeg = previous
+      ? prevRepSummary
+        ? prevRepSummary.avgRomDeg
+        : round1(previous.measured_rom_deg)
+      : null;
     const deltaDeg = previousRomDeg !== null ? round1(currentRomDeg - previousRomDeg) : null;
     const achievedPct = round1(
       targetRomDeg > 0 ? (currentRomDeg / targetRomDeg) * 100 : 0,
@@ -1161,6 +1229,15 @@ export function buildPatientProgressSummaryReport(params: {
       deltaDeg,
       achievedPct,
       status,
+      ...(latestRepAngles.length > 0
+        ? {
+            repAnglesDeg: latestRepAngles,
+            maxRepRomDeg: latestRepSummary?.maxRomDeg ?? null,
+            detailedScoreOutOf10: latestRepSummary?.detailedScoreOutOf10 ?? latest.detailed_score_out_of_10 ?? null,
+          }
+        : latest.detailed_score_out_of_10 !== undefined && latest.detailed_score_out_of_10 !== null
+          ? { detailedScoreOutOf10: latest.detailed_score_out_of_10 }
+          : {}),
     });
   }
 
