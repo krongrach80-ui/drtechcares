@@ -117,6 +117,8 @@ export const LEGACY_EXERCISE_ID_MAP: Readonly<Record<string, string>> = {
  * - Category 2 (3): คอและบ่า (สธ. ผู้สูงอายุ — 3 ท่าหลัก)
  * Every posture supports side selection (`LEFT` / `RIGHT` / `BOTH`) within a single card.
  */
+export const DEFAULT_REHAB_HOLD_SEC = 1.5;
+
 export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
   // =========================================================================
   // หมวด 1: แขน ไหล่ ศอก และมือ (กายภาพบำบัดผู้สูงอายุ — 12 ท่าหลัก)
@@ -132,9 +134,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：肩前屈上举（伸手取物/穿衣）',
     },
     instruction: {
-      th: 'ยกแขนตรงไปด้านหน้าเท่าที่ไหว (ไม่ฝืน) เพื่อฝึกเอื้อมหยิบของหรือสอดแขนเสื้อ ค้างไว้ 3 วินาที',
-      en: 'Raise arm smoothly forward within safe pain-free range for reaching/sleeving and hold 3s',
-      cn: '舒适范围内缓慢向前抬起手臂练习取物与穿衣，保持3秒',
+      th: 'ยกแขนตรงไปด้านหน้าเท่าที่ไหว (ไม่ฝืน) เพื่อฝึกเอื้อมหยิบของหรือสอดแขนเสื้อ ค้างไว้ 1.5 วินาที',
+      en: 'Raise arm smoothly forward within safe pain-free range for reaching/sleeving and hold 1.5s',
+      cn: '舒适范围内缓慢向前抬起手臂练习取物与穿衣，保持1.5秒',
     },
     detection: {
       mode: 'angle_rep_hold',
@@ -144,7 +146,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 180,
       targetRomDeg: 180,
       startRestMaxDeg: 30,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       requireStraightElbow: false,
@@ -162,9 +164,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：肩外展上举（预防肩周僵硬）',
     },
     instruction: {
-      th: 'กางแขนออกด้านข้างช้าๆ โดยไม่ยักไหล่ช่วย ค้างไว้ 3 วินาที แล้วลดลง',
-      en: 'Abduct arm outward gently without hiking shoulder, hold 3s, then lower calmly',
-      cn: '缓慢向体侧外展手臂，保持肩膀放松不耸肩，维持3秒后放下',
+      th: 'กางแขนออกด้านข้างช้าๆ โดยไม่ยักไหล่ช่วย ค้างไว้ 1.5 วินาที แล้วลดลง',
+      en: 'Abduct arm outward gently without hiking shoulder, hold 1.5s, then lower calmly',
+      cn: '缓慢向体侧外展手臂，保持肩膀放松不耸肩，维持1.5秒后放下',
     },
     detection: {
       mode: 'angle_rep_hold',
@@ -174,7 +176,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 180,
       targetRomDeg: 180,
       startRestMaxDeg: 30,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       requireStraightElbow: false,
@@ -192,9 +194,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：横越胸前触碰对侧肩',
     },
     instruction: {
-      th: 'ยกมืออ้อมหน้าอกไปแตะหัวไหล่ฝั่งตรงข้ามช้าๆ ค้างไว้ 3 วินาทีแล้วคลายออก',
-      en: 'Bring hand smoothly across chest to touch opposite shoulder, hold 3s, then release',
-      cn: '缓慢横越胸前轻触对侧肩膀，保持3秒后放松收回',
+      th: 'ยกมืออ้อมหน้าอกไปแตะหัวไหล่ฝั่งตรงข้ามช้าๆ ค้างไว้ 1.5 วินาทีแล้วคลายออก',
+      en: 'Bring hand smoothly across chest to touch opposite shoulder, hold 1.5s, then release',
+      cn: '缓慢横越胸前轻触对侧肩膀，保持1.5秒后放松收回',
     },
     detection: {
       mode: 'angle_rep_hold',
@@ -204,7 +206,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 180,
       targetRomDeg: 180,
       startRestMaxDeg: 25,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       requireStraightElbow: false,
@@ -222,9 +224,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：肩关节内外旋（日常穿衣与扣纽扣）',
     },
     instruction: {
-      th: 'แนบข้อศอกชิดลำตัว หมุนปลายแขนออกด้านข้างช้าๆ ค้างไว้ 3 วินาที',
-      en: 'Keep elbow tucked by waist and rotate forearm outward gently, hold 3s',
-      cn: '肘部贴紧腰侧，缓慢向外旋转前臂并保持3秒',
+      th: 'แนบข้อศอกชิดลำตัว หมุนปลายแขนออกด้านข้างช้าๆ ค้างไว้ 1.5 วินาที',
+      en: 'Keep elbow tucked by waist and rotate forearm outward gently, hold 1.5s',
+      cn: '肘部贴紧腰侧，缓慢向外旋转前臂并保持1.5秒',
     },
     detection: {
       mode: 'angle_rep_hold',
@@ -234,7 +236,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 80,
       targetRomDeg: 65,
       startRestMaxDeg: 15,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       expectedPlane: 'rotation',
@@ -251,9 +253,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：胸前伸直前推（增强肩关节稳定）',
     },
     instruction: {
-      th: 'เหยียดแขนระดับอกแล้วดันสะบักไปด้านหน้าเบาๆ ค้างไว้ 3 วินาที',
-      en: 'Extend arm forward at chest level and push shoulder blade smoothly forward, hold 3s',
-      cn: '手臂平胸伸直并轻柔前推肩胛骨，维持3秒以稳定肩臼',
+      th: 'เหยียดแขนระดับอกแล้วดันสะบักไปด้านหน้าเบาๆ ค้างไว้ 1.5 วินาที',
+      en: 'Extend arm forward at chest level and push shoulder blade smoothly forward, hold 1.5s',
+      cn: '手臂平胸伸直并轻柔前推肩胛骨，维持1.5秒以稳定肩臼',
     },
     detection: {
       mode: 'angle_rep_hold',
@@ -263,7 +265,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 180,
       targetRomDeg: 180,
       startRestMaxDeg: 25,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       requireStraightElbow: true,
@@ -282,9 +284,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：肘关节屈伸（进食与穿衣训练）',
     },
     instruction: {
-      th: 'งอข้อศอกพับมือเข้าหาไหล่/ปากช้าๆ ค้างไว้ 3 วินาที แล้วเหยียดตรง',
-      en: 'Flex elbow smoothly toward shoulder/mouth, hold 3s, then fully extend arm straight',
-      cn: '缓慢屈曲手肘靠近肩部保持3秒，再充分伸直放松肌肉',
+      th: 'งอข้อศอกพับมือเข้าหาไหล่/ปากช้าๆ ค้างไว้ 1.5 วินาที แล้วเหยียดตรง',
+      en: 'Flex elbow smoothly toward shoulder/mouth, hold 1.5s, then fully extend arm straight',
+      cn: '缓慢屈曲手肘靠近肩部保持1.5秒，再充分伸直放松肌肉',
     },
     detection: {
       mode: 'angle_rep_hold',
@@ -294,7 +296,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 180,
       targetRomDeg: 180,
       startRestMaxDeg: 40,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 8,
     },
@@ -310,9 +312,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：上举触头顶（梳头与日常洗护）',
     },
     instruction: {
-      th: 'ยกมือขึ้นแตะศีรษะช้าๆ โดยไม่ก้มคอหาแขน ค้างไว้ 3 วินาที',
-      en: 'Lift hand gently to touch head without bending neck forward, hold 3s',
-      cn: '缓慢举手轻触头顶，颈部保持正直不前倾，维持3秒',
+      th: 'ยกมือขึ้นแตะศีรษะช้าๆ โดยไม่ก้มคอหาแขน ค้างไว้ 1.5 วินาที',
+      en: 'Lift hand gently to touch head without bending neck forward, hold 1.5s',
+      cn: '缓慢举手轻触头顶，颈部保持正直不前倾，维持1.5秒',
     },
     detection: {
       mode: 'angle_rep_hold',
@@ -322,7 +324,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 180,
       targetRomDeg: 180,
       startRestMaxDeg: 35,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       requireStraightElbow: false,
@@ -340,9 +342,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：前臂旋前旋后（握勺与开门训练）',
     },
     instruction: {
-      th: 'ตั้งศอกข้างลำตัว พลิกหงายฝ่ามือขึ้นค้างไว้ 3 วินาที แล้วพลิกคว่ำลง',
-      en: 'Tuck elbow at waist, rotate palm face up cleanly for 3s, then turn palm face down',
-      cn: '肘贴腰侧，掌心向上翻转保持3秒后再缓慢向下翻转',
+      th: 'ตั้งศอกข้างลำตัว พลิกหงายฝ่ามือขึ้นค้างไว้ 1.5 วินาที แล้วพลิกคว่ำลง',
+      en: 'Tuck elbow at waist, rotate palm face up cleanly for 1.5s, then turn palm face down',
+      cn: '肘贴腰侧，掌心向上翻转保持1.5秒后再缓慢向下翻转',
     },
     detection: {
       mode: 'wrist_finger',
@@ -352,7 +354,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 90,
       targetRomDeg: 80,
       startRestMaxDeg: 18,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 8,
       expectedPlane: 'forearm_turn',
@@ -369,9 +371,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：腕背伸与五指张合灵活训练',
     },
     instruction: {
-      th: 'กระดกข้อมือขึ้นพร้อมกางนิ้วมือทั้ง 5 นิ้วให้สุด ค้างไว้ 3 วินาที แล้วกำมือเบาๆ',
-      en: 'Extend wrist upward spreading all 5 fingers wide for 3s, then softly make a fist',
-      cn: '腕部上抬背伸同时用力张开五指保持3秒，再轻柔握拳',
+      th: 'กระดกข้อมือขึ้นพร้อมกางนิ้วมือทั้ง 5 นิ้วให้สุด ค้างไว้ 1.5 วินาที แล้วกำมือเบาๆ',
+      en: 'Extend wrist upward spreading all 5 fingers wide for 1.5s, then softly make a fist',
+      cn: '腕部上抬背伸同时用力张开五指保持1.5秒，再轻柔握拳',
     },
     detection: {
       mode: 'wrist_finger',
@@ -381,7 +383,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 85,
       targetRomDeg: 70,
       startRestMaxDeg: 15,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 8,
       expectedPlane: 'wrist_finger',
@@ -398,9 +400,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：拇指对指精细抓捏（系纽扣与抓握）',
     },
     instruction: {
-      th: 'แตะปลายนิ้วโป้งเข้ากับปลายนิ้วชี้-กลาง-นาง-ก้อยเรียงตามลำดับ ค้างไว้ 3 วินาทีแล้วกางออก',
-      en: 'Touch thumb tip sequentially to index-middle-ring-pinky fingertips, hold 3s, then open cleanly',
-      cn: '拇指尖依次对捏食指、中指、无名指与小指尖保持3秒后再张开',
+      th: 'แตะปลายนิ้วโป้งเข้ากับปลายนิ้วชี้-กลาง-นาง-ก้อยเรียงตามลำดับ ค้างไว้ 1.5 วินาทีแล้วกางออก',
+      en: 'Touch thumb tip sequentially to index-middle-ring-pinky fingertips, hold 1.5s, then open cleanly',
+      cn: '拇指尖依次对捏食指、中指、无名指与小指尖保持1.5秒后再张开',
     },
     detection: {
       mode: 'wrist_finger',
@@ -410,7 +412,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 75,
       targetRomDeg: 60,
       startRestMaxDeg: 14,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 8,
       expectedPlane: 'thumb_pinch',
@@ -427,9 +429,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：双手交叉上举过头（双侧肩臂伸展）',
     },
     instruction: {
-      th: 'ประสานนิ้วมือทั้งสองข้างแล้วค่อยๆ ชูแขนขึ้นเหนือศีรษะพร้อมกันช้าๆ ค้างไว้ 3 วินาที',
-      en: 'Clasp both hands together and raise arms gently overhead in unison, hold 3s',
-      cn: '双手十指交叉，缓慢平稳向上高举过头顶保持3秒',
+      th: 'ประสานนิ้วมือทั้งสองข้างแล้วค่อยๆ ชูแขนขึ้นเหนือศีรษะพร้อมกันช้าๆ ค้างไว้ 1.5 วินาที',
+      en: 'Clasp both hands together and raise arms gently overhead in unison, hold 1.5s',
+      cn: '双手十指交叉，缓慢平稳向上高举过头顶保持1.5秒',
     },
     detection: {
       mode: 'bilateral_raise',
@@ -439,7 +441,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 180,
       targetRomDeg: 180,
       startRestMaxDeg: 35,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       requireStraightElbow: false,
@@ -457,9 +459,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '老年康复训练：双手交叉向前伸肘推展（缓解上肢僵硬）',
     },
     instruction: {
-      th: 'ประสานมือระดับอกแล้วดันเหยียดข้อศอกออกไปด้านหน้าตรงๆ ค้างไว้ 3 วินาที',
-      en: 'Clasp hands at chest height and extend elbows straight forward, hold 3s',
-      cn: '双手胸前交叉握紧，向前伸直双肘推展保持3秒',
+      th: 'ประสานมือระดับอกแล้วดันเหยียดข้อศอกออกไปด้านหน้าตรงๆ ค้างไว้ 1.5 วินาที',
+      en: 'Clasp hands at chest height and extend elbows straight forward, hold 1.5s',
+      cn: '双手胸前交叉握紧，向前伸直双肘推展保持1.5秒',
     },
     detection: {
       mode: 'bilateral_raise',
@@ -469,7 +471,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 180,
       targetRomDeg: 180,
       startRestMaxDeg: 95,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       requireStraightElbow: false,
@@ -491,9 +493,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '卫生部老年保健：颈肩缓慢侧倾拉伸',
     },
     instruction: {
-      th: 'ค่อยๆ เอียงศีรษะไปด้านข้างช้าๆ เพื่อคลายกล้ามเนื้อบ่าและป้องกันคอตก ค้างไว้ 3 วินาที',
-      en: 'Tilt head smoothly toward shoulder to relax neck & trapezius muscles, hold 3s',
-      cn: '头部缓慢侧倾放松颈肩肌群，保持3秒',
+      th: 'ค่อยๆ เอียงศีรษะไปด้านข้างช้าๆ เพื่อคลายกล้ามเนื้อบ่าและป้องกันคอตก ค้างไว้ 1.5 วินาที',
+      en: 'Tilt head smoothly toward shoulder to relax neck & trapezius muscles, hold 1.5s',
+      cn: '头部缓慢侧倾放松颈肩肌群，保持1.5秒',
     },
     detection: {
       mode: 'neck_tilt',
@@ -503,7 +505,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 45,
       targetRomDeg: 35,
       startRestMaxDeg: 8,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 5,
     },
@@ -519,9 +521,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '卫生部老年保健：缓慢左右转头颈部灵活训练',
     },
     instruction: {
-      th: 'หันศีรษะมองด้านข้างช้าๆ ค้าง 3 วินาที เพื่อบริหารข้อต่อคอและลดอาการตึงคอ',
-      en: 'Turn head smoothly sideways holding 3s to improve cervical ROM and reduce stiffness',
-      cn: '头部缓慢向侧方转动保持3秒，舒缓颈部僵硬并提升转头灵活度',
+      th: 'หันศีรษะมองด้านข้างช้าๆ ค้าง 1.5 วินาที เพื่อบริหารข้อต่อคอและลดอาการตึงคอ',
+      en: 'Turn head smoothly sideways holding 1.5s to improve cervical ROM and reduce stiffness',
+      cn: '头部缓慢向侧方转动保持1.5秒，舒缓颈部僵硬并提升转头灵活度',
     },
     detection: {
       mode: 'neck_tilt',
@@ -531,7 +533,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 65,
       targetRomDeg: 50,
       startRestMaxDeg: 12,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 6,
       expectedPlane: 'neck_turn',
@@ -548,9 +550,9 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       cn: '卫生部老年保健：耸肩与绕肩放松训练',
     },
     instruction: {
-      th: 'ยกหัวไหล่ขึ้นช้าๆ ค้าง 3 วินาที แล้วหมุนไหล่ลงผ่อนคลาย',
-      en: 'Shrug shoulders gently up for 3s then roll back down smoothly to relax upper trapezius',
-      cn: '双肩缓慢上耸保持3秒，再向后下沉环绕放松肩颈',
+      th: 'ยกหัวไหล่ขึ้นช้าๆ ค้าง 1.5 วินาที แล้วหมุนไหล่ลงผ่อนคลาย',
+      en: 'Shrug shoulders gently up for 1.5s then roll back down smoothly to relax upper trapezius',
+      cn: '双肩缓慢上耸保持1.5秒，再向后下沉环绕放松肩颈',
     },
     detection: {
       mode: 'shrug_roll',
@@ -560,7 +562,7 @@ export const CLINICAL_EXERCISES: readonly ExerciseConfig[] = [
       targetMaxDeg: 60,
       targetRomDeg: 45,
       startRestMaxDeg: 12,
-      holdSec: 3,
+      holdSec: 1.5,
       defaultSets: 2,
       defaultReps: 8,
       expectedPlane: 'shrug_roll',

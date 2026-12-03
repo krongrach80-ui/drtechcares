@@ -1051,7 +1051,7 @@ export function resolveExercisePostureSpec(
 
   const palette = colorMap[side];
   const rawRom = Math.max(15, Math.round(exercise.target_rom_deg || 120));
-  const rawHold = Number(exercise.hold_sec || 3);
+  const rawHold = Number((exercise.hold_sec || 1.5).toFixed(1));
 
   return {
     kind,
@@ -1133,7 +1133,7 @@ export interface PostureCycleState {
 export function computePostureCycleState(
   phase: PosturePreviewPhase,
   elapsedMs: number,
-  holdSec = 3,
+  holdSec = 1.5,
 ): PostureCycleState {
   if (phase === 'prepare') return { progress: 0, stage: 'prepare' };
   if (phase === 'move') return { progress: 0.62, stage: 'move' };
@@ -1333,7 +1333,7 @@ export function ExercisePostureSvg({
   const mutedLimb = '#CBD5E1';
   const activeIsLeft = spec.side === 'left';
   const targetRom = Math.min(172, Math.max(20, Math.round(exercise.target_rom_deg || 128)));
-  const holdSec = Math.max(1, Number(exercise.hold_sec || 3));
+  const holdSec = Math.max(0.5, Number((exercise.hold_sec || 1.5).toFixed(1)));
 
   const [cycle, setCycle] = useState<PostureCycleState>(() =>
     computePostureCycleState(phase, 0, holdSec),

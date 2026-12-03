@@ -2694,7 +2694,7 @@ function buildExerciseSummary(
       instructionTh: adjusted.instructionTh,
       instructionEn: adjusted.instructionEn,
       targetJoint: JOINT_GROUP_LABELS[found.detection.jointGroup] ?? found.detection.jointGroup,
-      holdSec: found.detection.holdSec ?? 3,
+      holdSec: Math.min(1.5, Math.max(0.5, found.detection.holdSec ?? 1.5)),
       activityType:
         exerciseId.includes('card') || exerciseId.includes('minigame') ? 'minigame' : 'physio_exercise',
     };
@@ -2718,7 +2718,7 @@ function buildExerciseSummary(
     nameTh: isMinigame ? 'มินิเกมฝึกสมอง (การ์ดกายภาพ)' : exerciseId || 'ท่ากายภาพบำบัดตามนัด',
     nameEn: isMinigame ? 'Physical Therapy Card Mini-Game' : exerciseId || 'Prescribed Rehab Exercise',
     targetJoint: isMinigame ? 'สมองและระบบประสาทสั่งการ (Cognitive & Hand)' : 'ร่างกายส่วนที่ฟื้นฟู (Targeted Rehab)',
-    holdSec: 3,
+    holdSec: 1.5,
     activityType: isMinigame ? 'minigame' : 'physio_exercise',
   };
 }
@@ -3186,7 +3186,7 @@ export function resolveTodayPatientSchedule(input: {
         activityType: meta.activityType,
         sets: item.sets,
         reps: item.reps,
-        holdSec: item.holdSec ?? meta.holdSec,
+        holdSec: Math.min(1.5, Math.max(0.5, item.holdSec ?? meta.holdSec)),
         status: completedToday ? 'COMPLETED' : 'ACTIVE',
       };
     });
@@ -3215,7 +3215,7 @@ export function resolveTodayPatientSchedule(input: {
           activityType: routine.activityType ?? 'minigame',
           sets: 1,
           reps: 10,
-          holdSec: 3,
+          holdSec: 1.5,
           status: completedToday ? 'COMPLETED' : 'ACTIVE',
         },
       ],

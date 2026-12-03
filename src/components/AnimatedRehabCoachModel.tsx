@@ -31,11 +31,12 @@ function easeInOutCubic(t: number): number {
 
 export function computeCoachTimelineFrame(
   rawElapsedSec: number,
-  displayHoldSec = 3,
+  displayHoldSec = 1.5,
 ): CoachTimelineFrame {
   const safeMod =
     ((rawElapsedSec % COACH_CYCLE_DURATION_SEC) + COACH_CYCLE_DURATION_SEC) %
     COACH_CYCLE_DURATION_SEC;
+  const safeDisplayHold = Math.max(0.5, Number(displayHoldSec.toFixed(1)));
 
   if (safeMod < COACH_PREPARE_END_SEC) {
     const p = safeMod / COACH_PREPARE_END_SEC;
@@ -46,7 +47,7 @@ export function computeCoachTimelineFrame(
       motionProgress: 0,
       phaseProgress: p,
       phaseLabelTh: '1. เตรียมท่า',
-      countdownSec: Math.max(1, Math.round(displayHoldSec)),
+      countdownSec: safeDisplayHold,
     };
   }
 
@@ -59,13 +60,13 @@ export function computeCoachTimelineFrame(
       motionProgress: easeInOutCubic(p),
       phaseProgress: p,
       phaseLabelTh: '2. ขยับขึ้น',
-      countdownSec: Math.max(1, Math.round(displayHoldSec)),
+      countdownSec: safeDisplayHold,
     };
   }
 
   if (safeMod < COACH_HOLD_END_SEC) {
     const p = (safeMod - COACH_MOVE_END_SEC) / (COACH_HOLD_END_SEC - COACH_MOVE_END_SEC);
-    const visualCountdown = Math.max(1, Math.ceil((1 - p) * Math.max(1, Math.round(displayHoldSec))));
+    const visualCountdown = Number(Math.max(0.1, (1 - p) * safeDisplayHold).toFixed(1));
     return {
       cycleElapsedSec: safeMod,
       phase: 'hold',
@@ -826,7 +827,7 @@ function AnimatedRehabCoachModelInner({
   const isManual = typeof manualProgress === 'number' && Number.isFinite(manualProgress);
   const internalElapsed = useSyncedCoachClock(!isManual && cycleElapsedSec === undefined);
   const effectiveElapsed = cycleElapsedSec ?? internalElapsed;
-  const targetHoldSec = Math.max(1, Math.round(exercise.hold_sec || 3));
+  const targetHoldSec = Math.max(0.5, Number((exercise.hold_sec || 1.5).toFixed(1)));
   const targetRom = Math.max(20, Math.round(exercise.target_rom_deg || 110));
   const baseFrame = computeCoachTimelineFrame(effectiveElapsed, targetHoldSec);
   const clampedManual = isManual ? Math.max(0, Math.min(1, manualProgress)) : baseFrame.motionProgress;
@@ -1782,7 +1783,7 @@ export function Zone2PipCoachOverlay({
   onToggleVisible,
 }: Zone2PipCoachOverlayProps) {
   const elapsedSec = useSyncedCoachClock(visible);
-  const frame = computeCoachTimelineFrame(elapsedSec, Math.max(1, Math.round(exercise.hold_sec || 3)));
+  const frame = computeCoachTimelineFrame(elapsedSec, Math.max(0.5, Number((exercise.hold_sec || 1.5).toFixed(1))));
   const limbCue = resolveElderlyLimbCueTh(exercise, targetSide);
 
   if (!visible) {
@@ -1941,17 +1942,15 @@ export function Zone4CoachStageAndSteps({
 
         <div className="w-full grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-white/18 border border-white/35 px-2.5 py-2 flex flex-col items-center justify-center">
-            <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">
-              {targetRomDeg >= 90 ? 'เริ่มนับ / เป้ามุม' : 'เป้ามุม'}
-            </span>
+            <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">เป้ามุม</span>
             <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-white">
-              {targetRomDeg >= 90 ? `90°+ / ${targetRomDeg}°` : `${targetRomDeg}°`}
+              {targetRomDeg}°
             </span>
           </div>
           <div className="rounded-xl bg-white/18 border border-white/35 px-2.5 py-2 flex flex-col items-center justify-center">
             <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">ค้างท่า</span>
             <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-white">
-              {Math.round(holdTargetSec)} วิ
+              {Number(holdTargetSec.toFixed(1))} วิ
             </span>
           </div>
         </div>
@@ -1978,7 +1977,7 @@ export function ExpandedCoachModal({
 }: ExpandedCoachModalProps) {
   const elapsedSec = useSyncedCoachClock(open);
   if (!open) return null;
-  const frame = computeCoachTimelineFrame(elapsedSec, Math.max(1, Math.round(exercise.hold_sec || 3)));
+  const frame = computeCoachTimelineFrame(elapsedSec, Math.max(0.5, Number((exercise.hold_sec || 1.5).toFixed(1))));
   const cleanPhaseLabel = frame.phaseLabelTh.replace(/^\d+\.\s*/, '');
 
   return (

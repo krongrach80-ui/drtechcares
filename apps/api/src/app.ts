@@ -243,7 +243,7 @@ const courseUpdateSchema = z.object({
           side: z.enum(['left', 'right']),
           sets: z.number().int().min(1).max(10),
           reps: z.number().int().min(1).max(50),
-          holdSec: z.number().int().min(0).max(60),
+          holdSec: z.number().min(0).max(60),
           targetMinDeg: z.number().min(0).max(180),
           targetMaxDeg: z.number().min(0).max(180),
           allowedStarterSide: z.enum(['left', 'right', 'both']),

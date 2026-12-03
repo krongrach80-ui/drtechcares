@@ -43,7 +43,7 @@ export function buildExercisePoseDemoSpec(
     maxRomDeg >= 165 ? 120 : Math.min(maxRomDeg - 5, Math.max(20, rawMin));
   const targetMinDeg = Math.min(targetPresetDeg, rawMin);
   const startRestMaxDeg = Math.max(5, Math.round(det?.startRestMaxDeg || Math.round(maxRomDeg * 0.15)));
-  const holdSec = Math.max(1, Math.round(det?.holdSec || 3));
+  const holdSec = Math.max(0.5, Number((det?.holdSec || 1.5).toFixed(1)));
   const targetReps = Math.max(4, Math.round(det?.defaultReps || 10));
 
   const meta = parseExerciseDisplayMeta(exercise, lang);

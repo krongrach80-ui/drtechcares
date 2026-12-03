@@ -3075,7 +3075,7 @@ export function SmartRehabKioskUI({
     framingHintTh: liveFramingHintTh,
     repSuccessToastTh,
     holdRemainingSec: rep_counter.hold_remaining_sec,
-    holdTargetSec: Math.max(3, selectedExercise.hold_sec || 3),
+    holdTargetSec: Math.min(1.5, Math.max(0.5, selectedExercise.hold_sec || 1.5)),
     currentRomDeg: telemetry_analysis.current_rom_deg,
     targetRomDeg: effectiveTargetRomDeg,
     validReps: rep_counter.valid_reps,
@@ -4624,7 +4624,7 @@ export function SmartRehabKioskUI({
           const checkPlane = isFormRuleActive(activeRules, 'plane');
           const checkTrunk = isFormRuleActive(activeRules, 'trunk');
           const checkIdentity = isFormRuleActive(activeRules, 'identity');
-          const holdTargetSec = Math.max(3, curEx.hold_sec || 3);
+          const holdTargetSec = Math.min(1.5, Math.max(0.5, curEx.hold_sec || 1.5));
           const { w: canvasW, h: canvasH } = canvasSizeRef.current;
           const multiPersonConfirmed =
             checkIdentity &&
@@ -5375,7 +5375,7 @@ export function SmartRehabKioskUI({
         ? 'ซ้าย (Left)'
         : 'ขวา (Right)';
   const activeRom = Math.max(0, telemetry_analysis.current_rom_deg);
-  const holdTargetSec = Math.max(3, selectedExercise.hold_sec || 3);
+  const holdTargetSec = Math.min(1.5, Math.max(0.5, selectedExercise.hold_sec || 1.5));
   const liveHoldElapsed = isWaitLowerArmUi
     ? holdTargetSec
     : holdElapsedUiSec > 0
@@ -6110,7 +6110,7 @@ export function SmartRehabKioskUI({
                     : isWaitLowerArmUi || holdPct >= 100
                       ? 'ครบเวลา! +1 ครั้ง ค่อยๆ เอาลง'
                       : isHoldPhase
-                        ? `ค้างท่าไว้ ${holdTargetSec.toFixed(0)} วินาที!`
+                        ? `ค้างท่าไว้ ${Number(holdTargetSec.toFixed(1))} วินาที!`
                         : unifiedCoachingBanner.titleTh || `${elderlyLimbCue.headlineTh} ให้ถึง ${effectiveTargetRomDeg}°`}
                 </p>
                 {unifiedCoachingBanner.suggestedRomDeg ? (

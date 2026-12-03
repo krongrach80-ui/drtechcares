@@ -307,7 +307,7 @@ describe('synthesizeDemoPayload (Smart Rehabilitation Kiosk Simulator)', () => {
     });
     expect(patientPayload.patient).toEqual({ id: 'HN-61716', name: 'Pdasdwa' });
     expect(patientPayload.tts_voice_th).toContain('Pdasdwa');
-    expect(patientPayload.tts_voice_th).toContain('ครบ 3 วินาทีแล้ว');
+    expect(patientPayload.tts_voice_th).toContain('ครบ 1.5 วินาทีแล้ว');
     expect(patientPayload.tts_voice_th).toContain('ค่อยๆ เอาแขนลงช้าๆ ครับ');
 
     const repCompletedPayload = synthesizeDemoPayload({
@@ -322,7 +322,7 @@ describe('synthesizeDemoPayload (Smart Rehabilitation Kiosk Simulator)', () => {
     });
     expect(repCompletedPayload.kiosk_state).toBe('REP_COMPLETED');
     expect(repCompletedPayload.tts_voice_th).toBe(
-      'ครบ 3 วินาทีแล้ว ดีมากครับ ครบ 4 ครั้ง ค่อยๆ เอาแขนลงช้าๆ ครับ',
+      'ครบ 1.5 วินาทีแล้ว ดีมากครับ ครบ 4 ครั้ง ค่อยๆ เอาแขนลงช้าๆ ครับ',
     );
   });
 
@@ -3811,16 +3811,16 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     }
   });
 
-  it('enforces 3-second hold across all 15 exercises and counts 10 continuous seated/fatigued reps without permanent red-line lockout', () => {
-    // 1. All 15 master exercises enforce >= 3-second hold
+  it('enforces 1.5-second hold across all 15 exercises and counts 10 continuous seated/fatigued reps without permanent red-line lockout', () => {
+    // 1. All 15 master exercises enforce exact 1.5-second hold
     for (const ex of CLINICAL_EXERCISES) {
-      expect(ex.detection.holdSec, `${ex.code} holdSec must be >= 3s`).toBeGreaterThanOrEqual(3);
+      expect(ex.detection.holdSec, `${ex.code} holdSec must be 1.5s`).toBe(1.5);
     }
 
-    // Even legacy schedules with holdSec: 2 are upgraded to >= 3s on Kiosk prescriptions
+    // Legacy schedules with holdSec: 3 or 2 are normalized to 1.5s on Kiosk prescriptions
     const mappedLegacyHold = mapTodayExercisesToPrescriptions([
       {
-        id: 'legacy-hold-2',
+        id: 'legacy-hold-3',
         exerciseId: 'ELDERLY_ELB_FLEX_EXT',
         exerciseCode: 'ELDERLY_ELB_FLEX_EXT',
         side: 'RIGHT',
@@ -3828,13 +3828,13 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
         nameEn: 'Elbow Flexion',
         targetJoint: 'elbow',
         activityType: 'physio_exercise',
-        holdSec: 2,
+        holdSec: 3,
         sets: 2,
         reps: 10,
         status: 'ACTIVE',
       },
     ]);
-    expect(mappedLegacyHold[0].hold_sec).toBeGreaterThanOrEqual(3);
+    expect(mappedLegacyHold[0].hold_sec).toBe(1.5);
 
     // 2. High overhead abduction (~140 deg where hands converge inward) MUST NOT false-flag wrongPlaneRaised red!
     const highOverheadAbduction = createNeutralLandmarks({
@@ -4416,9 +4416,9 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
         runFrame(prep.pose, prep.handRight, 0.1);
       }
 
-      // Hold realistic posture for 3.2s -> MUST bank +1 rep with zero false wrong-plane/wrong-side!
+      // Hold realistic posture for 1.5s (max 18 ticks x 0.1s) -> MUST bank +1 rep with zero false wrong-plane/wrong-side!
       let banked = false;
-      for (let i = 0; i < 34; i += 1) {
+      for (let i = 0; i < 18; i += 1) {
         const { measured, step } = runFrame(sc.holdPose, sc.holdHandRight, 0.1);
         expect(measured.wrongPlaneRaised, `${code} must not falsely flag wrongPlaneRaised`).toBe(false);
         expect(measured.wrongSideRaised, `${code} must not falsely flag wrongSideRaised`).toBe(false);
@@ -4427,7 +4427,7 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
           break;
         }
       }
-      expect(banked, `${code} MUST complete a 3.0s hold rep from realistic human pose`).toBe(true);
+      expect(banked, `${code} MUST complete a 1.5s hold rep from realistic human pose`).toBe(true);
       expect(repState.completedReps, `${code} completedReps should be 1`).toBe(1);
       expect(repState.phase).toBe('PHASE_2_WAIT_LOWER_TO_SCORE');
 
@@ -4498,6 +4498,8 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     );
     expect(hudHtml).toContain('data-testid="kiosk-min-count-rom-badge"');
     expect(hudHtml).toContain('เริ่มนับ 90° ขึ้นไป');
+    expect(hudHtml).toContain('/ 1.5s');
+    expect(hudHtml).toContain('1.5 วิ');
   });
 });
 

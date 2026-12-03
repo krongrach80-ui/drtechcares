@@ -412,7 +412,7 @@ export const EXERCISE_OPTIONS: ExercisePrescriptionOption[] = [
     target_joint: 'right_shoulder',
     expected_plane: 'flexion',
     target_rom_deg: 180,
-    hold_sec: 3,
+    hold_sec: 1.5,
     target_reps: 10,
   },
   {
@@ -426,7 +426,7 @@ export const EXERCISE_OPTIONS: ExercisePrescriptionOption[] = [
     target_joint: 'right_shoulder',
     expected_plane: 'abduction',
     target_rom_deg: 180,
-    hold_sec: 3,
+    hold_sec: 1.5,
     target_reps: 10,
   },
   {
@@ -440,7 +440,7 @@ export const EXERCISE_OPTIONS: ExercisePrescriptionOption[] = [
     target_joint: 'right_shoulder',
     expected_plane: 'bilateral',
     target_rom_deg: 180,
-    hold_sec: 3,
+    hold_sec: 1.5,
     target_reps: 10,
   },
 ];
@@ -537,7 +537,7 @@ export function buildAll15ClinicalExercisePrescriptions(
       instructionEn: ex.instruction.en,
       targetJoint: ex.detection.jointGroup,
       activityType: 'physio_exercise' as const,
-      holdSec: Math.max(3, ex.detection.holdSec ?? 3),
+      holdSec: Math.min(1.5, Math.max(0.5, ex.detection.holdSec ?? 1.5)),
       sets: 1,
       reps: 10,
       status: 'ACTIVE' as const,
@@ -708,7 +708,7 @@ export function mapTodayExercisesToPrescriptions(
           target_joint,
         }),
       target_rom_deg,
-      hold_sec: Math.max(3, item.holdSec || (found?.detection.holdSec ?? 3)),
+      hold_sec: Math.min(1.5, Math.max(0.5, item.holdSec || (found?.detection.holdSec ?? 1.5))),
       target_reps: item.reps || (found?.detection.defaultReps ?? 10),
       target_sets: item.sets || 1,
     };

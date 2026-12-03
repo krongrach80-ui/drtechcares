@@ -2081,7 +2081,7 @@ export function evaluateActiveWristsLowered(params: {
 export function stepElderlyHoldAndRepStateMachine(
   input: ElderlyHoldRepStepInput,
 ): ElderlyHoldRepStepResult {
-  const safeTargetHold = Math.max(0.5, input.targetHoldSec || 3.0);
+  const safeTargetHold = Math.max(0.5, input.targetHoldSec || 1.5);
   const safeTargetRom = Math.max(15, input.targetRomDeg || 110);
   const dt = Math.max(0, Math.min(0.25, input.dtSec));
   const rom = input.activeRomDeg;
