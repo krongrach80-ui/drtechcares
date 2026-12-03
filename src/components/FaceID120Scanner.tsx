@@ -50,6 +50,8 @@ import {
   captureAndExtractOcularIris256,
   captureCanonicalFaceSnapshotWithMetrics,
   captureWideCanonicalFaceFallback,
+  computeDistanceInvariantCraniofacialRatios12,
+  createCrossDistanceVariantCanvas,
   extractCanonicalFaceDescriptor,
   normalizeVector,
   warmupBiometricEngine,
@@ -72,6 +74,7 @@ import {
   RustRppgHeartbeatMonitor,
   analyzeLiveVideoFaceAntiSpoofWasm,
   initRustBiometricsWasm,
+  type CrossDistanceSynthMode,
 } from '../lib/rustBiometricsWasm';
 import {
   ENROLLMENT_MAX_ZOOM,
@@ -442,6 +445,7 @@ interface CapturedSample {
   bucket: Bucket5Key;
   embedding: number[];
   geometricRatios?: GeometricAnthropometricRatios;
+  crossDistanceTag?: CrossDistanceSynthMode;
 }
 
 export interface CaptureGateContext {
@@ -938,6 +942,8 @@ export default function FaceID120Scanner({
   const hasSnapshotFrameRef = useRef(false);
   const bestFrontalDataUrlRef = useRef<string>('');
   const bestFrontalScoreRef = useRef<number>(-1);
+  const bestFrontalCanonicalCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bestFrontalCanonicalSharpnessRef = useRef<number>(-1);
   const angleCanvasesRef = useRef<Partial<Record<Bucket5Key, HTMLCanvasElement>>>({});
   const stepThumbnailsRef = useRef<Record<Bucket5Key, string | null>>({
     center: null,
@@ -1380,6 +1386,42 @@ export default function FaceID120Scanner({
         const samples = [...samplesRef.current];
         if (unmountedRef.current) return null;
 
+        // Rust WASM v10.0 Pillar 28 — Multi-Distance Synthetic Enrollment Augmentation:
+        // From the sharpest canonical frontal capture, synthesize accurate Far (~2.8m), Close (~0.55m),
+        // and Mid (~1.3m) optical/perspective variants so ANY patient enrolled close OR far
+        // automatically carries multi-distance 1024-D neural exemplars in Supabase (zero schema change!).
+        const frontalSourceCanvas = bestFrontalCanonicalCanvasRef.current;
+        if (frontalSourceCanvas && frontalSourceCanvas.width >= 64 && frontalSourceCanvas.height >= 64) {
+          const synthScratch = document.createElement('canvas');
+          const baseSharp = Math.max(20, bestFrontalCanonicalSharpnessRef.current);
+          const modes: CrossDistanceSynthMode[] = ['far', 'close', 'mid'];
+          for (const mode of modes) {
+            if (unmountedRef.current) return null;
+            try {
+              const variant = createCrossDistanceVariantCanvas(
+                frontalSourceCanvas,
+                mode,
+                synthScratch,
+              );
+              if (!variant) continue;
+              const variantDesc = await extractCanonicalFaceDescriptor(variant.canvas);
+              if (unmountedRef.current) return null;
+              if (variantDesc.embedding && variantDesc.embedding.length >= 128) {
+                samples.push({
+                  yawDeg: 0,
+                  pitchDeg: 0,
+                  sharpness: Math.max(15, Math.round(variant.sharpness || baseSharp * 0.85)),
+                  bucket: 'center',
+                  embedding: variantDesc.embedding,
+                  crossDistanceTag: mode,
+                });
+              }
+            } catch {
+              // Non-fatal: retain all real multi-angle neural samples cleanly
+            }
+          }
+        }
+
         const profile = buildBiometricProfileFromSamples(samples, {
           hn,
           fullName: patientName,
@@ -1575,6 +1617,8 @@ export default function FaceID120Scanner({
     lastVideoTimeRef.current = -1;
     bestFrontalDataUrlRef.current = '';
     bestFrontalScoreRef.current = -1;
+    bestFrontalCanonicalCanvasRef.current = null;
+    bestFrontalCanonicalSharpnessRef.current = -1;
     angleCanvasesRef.current = {};
     bestAngleScoresRef.current = {
       center: -Infinity,
@@ -2416,10 +2460,38 @@ export default function FaceID120Scanner({
               lastSharpnessVal = snapSharpness;
               const rawSnapGeom = extractGeometricAnthropometricRatios(landmarks3D);
               const snapPatch384 = snapBundle.patch384;
-              const snapRatios12 = computeCraniofacialRatios12(
-                landmarks3D,
-                (vid.videoWidth || 1280) / (vid.videoHeight || 720),
-              );
+              const snapAspect = (vid.videoWidth || 1280) / (vid.videoHeight || 720);
+              const snapRatios12 =
+                computeDistanceInvariantCraniofacialRatios12(
+                  landmarks3D,
+                  snapAspect,
+                  snapBundle.faceHeightRatio ?? 0.25,
+                ) ?? computeCraniofacialRatios12(landmarks3D, snapAspect);
+              // Retain a copy of the sharpest frontal 224x224 canonical crop for Rust WASM v10.0
+              // multi-distance ('far' + 'close' + 'mid') exemplar augmentation during finalization.
+              if (
+                dispatchedBucket === 'center' &&
+                Math.abs(snapYaw) <= 10 &&
+                Math.abs(snapPitch) <= 11 &&
+                (bestFrontalCanonicalCanvasRef.current === null ||
+                  snapSharpness > bestFrontalCanonicalSharpnessRef.current)
+              ) {
+                const cloneCvs =
+                  bestFrontalCanonicalCanvasRef.current || document.createElement('canvas');
+                if (
+                  cloneCvs.width !== snapBundle.canvas.width ||
+                  cloneCvs.height !== snapBundle.canvas.height
+                ) {
+                  cloneCvs.width = snapBundle.canvas.width;
+                  cloneCvs.height = snapBundle.canvas.height;
+                }
+                const cloneCtx = cloneCvs.getContext('2d', { alpha: false });
+                if (cloneCtx) {
+                  cloneCtx.drawImage(snapBundle.canvas, 0, 0);
+                  bestFrontalCanonicalCanvasRef.current = cloneCvs;
+                  bestFrontalCanonicalSharpnessRef.current = snapSharpness;
+                }
+              }
               // Extract dual-iris only on crisp frontal center frames (avoids 2x GPU readbacks per turned frame)
               const snapOcularIris =
                 dispatchedBucket === 'center'

@@ -3963,6 +3963,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         geometricRatios?: GeometricAnthropometricRatios;
         excludedPatientIds?: string[];
         forceRefresh?: boolean;
+        crossDistanceProbe?: boolean;
         livenessEvidence?: {
           biologicalVerified?: boolean;
           blinkCount?: number;
@@ -3982,6 +3983,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           geometricRatios?: GeometricAnthropometricRatios;
           excludedPatientIds?: string[];
           forceRefresh?: boolean;
+          crossDistanceProbe?: boolean;
         };
       }>(request);
       if (!body || !isValidBiometricVector(body.probeVector)) {
@@ -4360,6 +4362,10 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         const maxCohortScore = computeMaxImposterCohortScore(probeNorm);
         const yawDegVal = body.yawDeg ?? body.livenessEvidence?.yawDeg ?? 0;
         const pitchDegVal = body.pitchDeg ?? body.livenessEvidence?.pitchDeg ?? 0;
+        const faceHeightRatioVal = body.livenessEvidence?.faceHeightRatio;
+        const isCrossDistanceProbe = Boolean(
+          body.crossDistanceProbe || body.livenessEvidence?.crossDistanceProbe,
+        );
         const liveBucket = classifyLivePoseZone(yawDegVal, pitchDegVal);
 
         const rawMirrored = body.mirroredProbeVector ?? body.livenessEvidence?.mirroredProbeVector;
@@ -4447,7 +4453,12 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             candidateInput,
             probeRatios,
             liveBucket,
-            { yawDeg: yawDegVal, pitchDeg: pitchDegVal },
+            {
+              yawDeg: yawDegVal,
+              pitchDeg: pitchDegVal,
+              faceHeightRatio: faceHeightRatioVal,
+              crossDistanceProbe: isCrossDistanceProbe,
+            },
           );
           const mirroredGate = mirroredProbeNorm
             ? evaluateTripleGateNeuralCandidate(
@@ -4455,7 +4466,12 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
                 candidateInput,
                 flippedRatios,
                 mirroredBucket,
-                { yawDeg: -yawDegVal, pitchDeg: pitchDegVal },
+                {
+                  yawDeg: -yawDegVal,
+                  pitchDeg: pitchDegVal,
+                  faceHeightRatio: faceHeightRatioVal,
+                  crossDistanceProbe: isCrossDistanceProbe,
+                },
               )
             : null;
           const gate =

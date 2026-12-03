@@ -1374,6 +1374,7 @@ export class DrTechCaresApiClient {
       frameVectors?: readonly (readonly number[])[];
       frameTimestamps?: readonly number[];
       forceRefresh?: boolean;
+      crossDistanceProbe?: boolean;
     },
   ): Promise<KioskFaceVerifyResponse> {
     if (
@@ -1431,6 +1432,7 @@ export class DrTechCaresApiClient {
                 pitchDeg: livenessEvidence.pitchDeg,
                 rollDeg: livenessEvidence.rollDeg,
                 engine: livenessEvidence.engine,
+                ...(livenessEvidence.crossDistanceProbe ? { crossDistanceProbe: true } : {}),
                 ...(livenessEvidence.geometricRatios
                   ? { geometricRatios: livenessEvidence.geometricRatios }
                   : {}),

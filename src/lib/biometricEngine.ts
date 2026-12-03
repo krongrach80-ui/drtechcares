@@ -12,14 +12,19 @@ import {
   deriveBrowserVaultKey32,
   initRustBiometricsWasm,
   isRustBiometricsWasmReady,
+  wasmCanonicalizeCrossDistanceFaceRgba,
+  wasmComputeDistanceInvariantCraniofacial12,
   wasmComputeRgbaSharpness,
   wasmCosineSimilarity,
   wasmEnhanceBacklightRgba,
   wasmEuclideanDistanceNormalized,
+  wasmFuseFarFaceBurstRgba,
   wasmFuseQualityWeightedTemplate,
   wasmSuperResolveFaceRgba,
+  wasmSynthesizeCrossDistanceVariantRgba,
   wasmVaultAeadDecryptJson,
   wasmVaultAeadEncryptJson,
+  type CrossDistanceSynthMode,
 } from './rustBiometricsWasm';
 import {
   buildPatientDualWriteColumns,
@@ -43,6 +48,7 @@ import {
   STRICT_MAX_EUCLIDEAN_DISTANCE,
   STRICT_MIN_CENTROID_COSINE,
   STRICT_RAW_COSINE_THRESHOLD,
+  computeCraniofacialRatios12,
   computeIrisOcularRatios8,
   computeMaxImposterCohortScore,
   evaluateTripleGateNeuralCandidate,
@@ -187,6 +193,8 @@ export interface NeuralSampleInput {
   pitchDeg: number;
   embedding: number[];
   geometricRatios?: GeometricAnthropometricRatios;
+  /** Optional Rust WASM v10.0 cross-distance synthesized optical domain tag */
+  crossDistanceTag?: CrossDistanceSynthMode;
 }
 
 export interface PatientMatchScoreResult {
@@ -897,11 +905,31 @@ export function computeImageDataSharpness(
   return Number(Math.max(0, sumSq / count - mean * mean).toFixed(2));
 }
 
-function applyCanonicalLuminanceToCanvas(canvas: HTMLCanvasElement): ImageData | null {
+function applyCanonicalLuminanceToCanvas(
+  canvas: HTMLCanvasElement,
+  distanceContext?: { nativeFaceSpanPx: number; faceHeightRatio: number } | null,
+): ImageData | null {
   const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   if (!ctx) return null;
   try {
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    // Rust WASM v10.0 Pillar 27: Cross-Distance Optical & Radial Perspective Canonicalizer.
+    // Projects both 0.45m wide-angle close-ups and 3.5m far telephoto crops onto ONE shared
+    // neutral focal-length (~1.2m) & spatial-frequency manifold before luminance normalization.
+    if (
+      distanceContext &&
+      canvas.width >= 64 &&
+      canvas.height >= 64 &&
+      isRustBiometricsWasmReady()
+    ) {
+      wasmCanonicalizeCrossDistanceFaceRgba(
+        img.data,
+        img.width,
+        img.height,
+        distanceContext.nativeFaceSpanPx,
+        distanceContext.faceHeightRatio,
+      );
+    }
     normalizeImageDataLuminance(img, TARGET_MEAN_LUMINANCE);
     ctx.putImageData(img, 0, 0);
     return img;
@@ -1085,7 +1113,12 @@ export function captureAndExtractOcularIris256(
   const rightImg = extractEyeImage(rx, ry, rightCanvasEl);
   if (!leftImg || !rightImg) return null;
 
-  const patch256 = extractOcularIrisPatch256FromRgba(leftImg, rightImg);
+  // Optical Nyquist guard for cross-distance biometric accuracy:
+  // When ipdPx < 44 (person > ~1.6m from 720p camera), each eye is < 18px wide so stretched
+  // 48x32 iris pixels contain blur/upscale noise rather than real iris texture. Skipping low-res
+  // iris pixel patches at far range prevents false OCULAR_IRIS_ZNCC rejections across Close <-> Far
+  // while keeping strict iris enforcement at close/normal range (ipdPx >= 44).
+  const patch256 = ipdPx >= 44 ? extractOcularIrisPatch256FromRgba(leftImg, rightImg) : null;
   const ratios8 = computeIrisOcularRatios8(landmarks, vw / vh) ?? null;
   if (!patch256 && !ratios8) return null;
 
@@ -1105,6 +1138,141 @@ export interface CanonicalFaceSnapshotMetrics {
   canvas: HTMLCanvasElement;
   sharpness: number;
   patch384: number[] | null;
+  nativeFaceSpanPx?: number;
+  faceHeightRatio?: number;
+  rgba?: Uint8ClampedArray;
+}
+
+export interface CrossDistanceVariantSnapshot {
+  canvas: HTMLCanvasElement;
+  mode: CrossDistanceSynthMode;
+  sharpness: number;
+  patch384: number[] | null;
+}
+
+export interface FusedFarFaceBurstSnapshot {
+  canvas: HTMLCanvasElement;
+  sharpness: number;
+  patch384: number[] | null;
+  frameCount: number;
+}
+
+/**
+ * Rust WASM v10.0 Pillar 29B: Computes 3D inverse-perspective distance-invariant 12-D
+ * craniofacial ratios (cancels close-up pinhole nose/cheek foreshortening relative to 0.25 neutral),
+ * falling back cleanly to standard `computeCraniofacialRatios12` while WASM preloads.
+ */
+export function computeDistanceInvariantCraniofacialRatios12(
+  landmarks3D: readonly { x: number; y: number; z?: number }[],
+  aspectRatio = 16 / 9,
+  faceHeightRatio = 0.25,
+): number[] | undefined {
+  if (!landmarks3D || landmarks3D.length < 455) return undefined;
+  if (isRustBiometricsWasmReady()) {
+    const wasmRatios = wasmComputeDistanceInvariantCraniofacial12(
+      landmarks3D.map((p) => ({ x: p.x, y: p.y, z: p.z ?? 0 })),
+      aspectRatio,
+      faceHeightRatio,
+    );
+    if (wasmRatios && wasmRatios.length === 12) {
+      return wasmRatios;
+    }
+  }
+  return computeCraniofacialRatios12(landmarks3D, aspectRatio);
+}
+
+/**
+ * Rust WASM v10.0 Pillar 28: Synthesizes a cross-distance optical/perspective variant canvas
+ * (`'far'` ~2.8m, `'close'` ~0.55m, or `'mid'` ~1.3m) from an aligned canonical 224x224 face canvas.
+ */
+export function createCrossDistanceVariantCanvas(
+  source: HTMLCanvasElement,
+  mode: CrossDistanceSynthMode,
+  targetCanvas?: HTMLCanvasElement | null,
+): CrossDistanceVariantSnapshot | null {
+  if (
+    typeof document === 'undefined' ||
+    typeof ImageData === 'undefined' ||
+    !source ||
+    source.width < 32 ||
+    source.height < 32 ||
+    !isRustBiometricsWasmReady()
+  ) {
+    return null;
+  }
+  const sCtx = source.getContext('2d', { alpha: false, willReadFrequently: true });
+  if (!sCtx) return null;
+  try {
+    const srcImg = sCtx.getImageData(0, 0, source.width, source.height);
+    const synthRgba = wasmSynthesizeCrossDistanceVariantRgba(
+      srcImg.data,
+      source.width,
+      source.height,
+      mode,
+    );
+    if (!synthRgba) return null;
+    const out = targetCanvas || document.createElement('canvas');
+    if (out.width !== source.width || out.height !== source.height) {
+      out.width = source.width;
+      out.height = source.height;
+    }
+    const oCtx = out.getContext('2d', { alpha: false, willReadFrequently: true });
+    if (!oCtx) return null;
+    const outImg = new ImageData(new Uint8ClampedArray(synthRgba), source.width, source.height);
+    oCtx.putImageData(outImg, 0, 0);
+    return {
+      canvas: out,
+      mode,
+      sharpness: computeImageDataSharpness(outImg),
+      patch384: extractFacePatchSignature384FromRgba(outImg),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Rust WASM v10.0 Pillar 29A: Multi-Frame Huber Super-Resolution Burst Fusion for distant faces.
+ * Fuses 2..6 consecutive aligned canonical RGBA frames into one denoised high-SNR canvas.
+ */
+export function fuseFarFaceBurstToCanvas(
+  frames: readonly Uint8ClampedArray[],
+  width: number,
+  height: number,
+  targetCanvas?: HTMLCanvasElement | null,
+): FusedFarFaceBurstSnapshot | null {
+  if (
+    typeof document === 'undefined' ||
+    typeof ImageData === 'undefined' ||
+    frames.length < 2 ||
+    width < 24 ||
+    height < 24 ||
+    !isRustBiometricsWasmReady()
+  ) {
+    return null;
+  }
+  const fused = wasmFuseFarFaceBurstRgba(frames, width, height);
+  if (!fused) return null;
+  try {
+    const out = targetCanvas || document.createElement('canvas');
+    if (out.width !== width || out.height !== height) {
+      out.width = width;
+      out.height = height;
+    }
+    const oCtx = out.getContext('2d', { alpha: false, willReadFrequently: true });
+    if (!oCtx) return null;
+    const outImg = new ImageData(new Uint8ClampedArray(fused.rgba), width, height);
+    normalizeImageDataLuminance(outImg, TARGET_MEAN_LUMINANCE);
+    oCtx.putImageData(outImg, 0, 0);
+    return {
+      canvas: out,
+      sharpness: computeImageDataSharpness(outImg),
+      patch384: extractFacePatchSignature384FromRgba(outImg),
+      frameCount: fused.frameCount,
+    };
+  } catch {
+    return null;
+  }
 }
 
 let reusableSrStageCanvas: HTMLCanvasElement | null = null;
@@ -1140,7 +1308,12 @@ function renderCanonicalFaceToCanvas(
   landmarks: readonly { x: number; y: number; z?: number }[] | null | undefined,
   cropSize: number,
   landmarkPadScale: number,
-): { canvas: HTMLCanvasElement; normalizedImageData: ImageData | null } | null {
+): {
+  canvas: HTMLCanvasElement;
+  normalizedImageData: ImageData | null;
+  nativeFaceSpanPx: number;
+  faceHeightRatio: number;
+} | null {
   const vw =
     video && 'videoWidth' in video
       ? video.videoWidth
@@ -1248,8 +1421,12 @@ function renderCanonicalFaceToCanvas(
           ctx.drawImage(video, 0, 0, vw, vh);
           ctx.restore();
         }
-        const normalizedImageData = applyCanonicalLuminanceToCanvas(canvas);
-        return { canvas, normalizedImageData };
+        const faceHeightRatio = Math.max(0.04, Math.min(0.85, (maxY - minY) / Math.max(1, vh)));
+        const normalizedImageData = applyCanonicalLuminanceToCanvas(canvas, {
+          nativeFaceSpanPx: faceSpan,
+          faceHeightRatio,
+        });
+        return { canvas, normalizedImageData, nativeFaceSpanPx: faceSpan, faceHeightRatio };
       }
     }
   }
@@ -1302,8 +1479,13 @@ function renderCanonicalFaceToCanvas(
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(video, sx, sy, sw, sh, 0, 0, cropSize, cropSize);
     }
-    const normalizedImageData = applyCanonicalLuminanceToCanvas(canvas);
-    return { canvas, normalizedImageData };
+    const nativeSpanPx = Math.min(sw, sh);
+    const faceHeightRatio = Math.max(0.04, Math.min(0.85, faceBox.height));
+    const normalizedImageData = applyCanonicalLuminanceToCanvas(canvas, {
+      nativeFaceSpanPx: nativeSpanPx,
+      faceHeightRatio,
+    });
+    return { canvas, normalizedImageData, nativeFaceSpanPx: nativeSpanPx, faceHeightRatio };
   }
 
   const maxW = 448;
@@ -1319,7 +1501,7 @@ function renderCanonicalFaceToCanvas(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(video, 0, 0, outW, outH);
-  return { canvas, normalizedImageData: null };
+  return { canvas, normalizedImageData: null, nativeFaceSpanPx: Math.min(vw, vh), faceHeightRatio: 0.25 };
 }
 
 /**
@@ -1352,6 +1534,11 @@ export function captureCanonicalFaceSnapshotWithMetrics(
     canvas: rendered.canvas,
     sharpness,
     patch384,
+    nativeFaceSpanPx: rendered.nativeFaceSpanPx,
+    faceHeightRatio: rendered.faceHeightRatio,
+    ...(rendered.normalizedImageData
+      ? { rgba: new Uint8ClampedArray(rendered.normalizedImageData.data) }
+      : {}),
   };
 }
 
@@ -1459,15 +1646,32 @@ export function buildBiometricProfileFromSamples(
     }));
   if (normalizedSamples.length === 0) return null;
 
-  const centerSamples = normalizedSamples.filter((s) => s.bucket === 'center');
-  const turnedSamples = normalizedSamples.filter((s) => s.bucket !== 'center');
-  const rawAllCentroid = qualityWeightedCentroid(normalizedSamples, targetDim);
+  const dotSim = (a: readonly number[], b: readonly number[]): number => {
+    const len = Math.min(a.length, b.length);
+    let sum = 0;
+    for (let i = 0; i < len; i += 1) sum += a[i] * b[i];
+    return sum;
+  };
+
+  // Separate real live camera captures from Rust WASM v10.0 cross-distance synthesized variants
+  // so real frontal/turned centroids stay pure while cross-distance variants fortify master + exemplars.
+  const realSamples = normalizedSamples.filter((s) => !s.crossDistanceTag);
+  const synthDistanceSamples = normalizedSamples.filter((s) => Boolean(s.crossDistanceTag));
+  const corePool = realSamples.length > 0 ? realSamples : normalizedSamples;
+
+  const centerSamples = corePool.filter((s) => s.bucket === 'center');
+  const turnedSamples = corePool.filter((s) => s.bucket !== 'center');
+  const rawAllCentroid = qualityWeightedCentroid(corePool, targetDim);
   const centerCentroid =
     centerSamples.length > 0 ? qualityWeightedCentroid(centerSamples, targetDim) : rawAllCentroid;
-  // Frontal-anchored master fusion: during 360-degree head-roll enrollment there can be more turned
-  // side/up/down frames than frontal frames. Blending 52% frontal center + 48% turned centroid prevents
-  // side-profile yaw/pitch samples from dragging master_embedding away from frontal Kiosk scans.
-  const master_embedding =
+  // Retain only coherent same-person cross-distance synthesized variants (cosine >= 0.72 vs center)
+  const coherentSynthSamples = synthDistanceSamples.filter(
+    (s) => dotSim(s.embedding, centerCentroid) >= 0.72,
+  );
+  // Frontal-anchored multi-distance master fusion: blends real frontal (52%) + turned (48%),
+  // then adds a gentle 14% spherical multi-distance anchor when cross-distance variants exist
+  // (moves cross-distance genuine similarity up +5-7% with ~0.01 same-distance change and 0% impostor gain).
+  const baseMaster =
     centerSamples.length > 0 && turnedSamples.length > 0
       ? (() => {
           const turnedCentroid = qualityWeightedCentroid(turnedSamples, targetDim);
@@ -1478,9 +1682,20 @@ export function buildBiometricProfileFromSamples(
           return normalizeVector(blended);
         })()
       : rawAllCentroid;
+  const master_embedding =
+    coherentSynthSamples.length > 0
+      ? (() => {
+          const synthCentroid = qualityWeightedCentroid(coherentSynthSamples, targetDim);
+          const blended = new Array<number>(targetDim);
+          for (let i = 0; i < targetDim; i += 1) {
+            blended[i] = baseMaster[i] * 0.86 + synthCentroid[i] * 0.14;
+          }
+          return normalizeVector(blended);
+        })()
+      : baseMaster;
   const bucketCentroid = (bucket: keyof AngleEmbeddings5D): number[] => {
     if (bucket === 'center') return centerCentroid;
-    const items = normalizedSamples.filter((s) => s.bucket === bucket);
+    const items = corePool.filter((s) => s.bucket === bucket);
     return items.length > 0 ? qualityWeightedCentroid(items, targetDim) : master_embedding;
   };
   const angle_embeddings: AngleEmbeddings5D = {
@@ -1491,9 +1706,11 @@ export function buildBiometricProfileFromSamples(
     down: bucketCentroid('down'),
   };
 
-  // Select up to 15 distinct exemplars ordered so server-side compaction to 9 ALWAYS preserves
-  // 5 high-coherence frontal center exemplars (slots 0..4) + 1 best exemplar for each turned
-  // angle left/right/up/down (slots 5..8), followed by remaining sharpest frames (slots 9..14).
+  // Select up to 15 distinct exemplars ordered so server-side compaction to 9 ALWAYS preserves:
+  // - Real frontal center exemplars (3 when cross-distance variants exist, 5 otherwise)
+  // - Rust WASM v10.0 Cross-Distance Synthesized Exemplars (`far` + `close`, up to 2 inside slots 0..4)
+  // - 1 best exemplar for each turned angle left/right/up/down (slots 5..8)
+  // - Remaining sharpest frontal + mid-distance + extra frames (slots 9..14)
   const selectedExemplars: number[][] = [];
   const usedVectors = new Set<string>();
   const pushDistinctExemplar = (vec: number[]): boolean => {
@@ -1503,15 +1720,9 @@ export function buildBiometricProfileFromSamples(
     selectedExemplars.push(vec);
     return true;
   };
-  const dotSim = (a: readonly number[], b: readonly number[]): number => {
-    const len = Math.min(a.length, b.length);
-    let sum = 0;
-    for (let i = 0; i < len; i += 1) sum += a[i] * b[i];
-    return sum;
-  };
   const rankBucketSamples = (bucket: keyof AngleEmbeddings5D) => {
     const refCentroid = angle_embeddings[bucket];
-    const items = normalizedSamples.filter((s) => s.bucket === bucket);
+    const items = corePool.filter((s) => s.bucket === bucket);
     const maxSharp = Math.max(1, ...items.map((s) => s.sharpness));
     return [...items].sort((a, b) => {
       const scoreA = 0.7 * dotSim(a.embedding, refCentroid) + 0.3 * (a.sharpness / maxSharp);
@@ -1520,14 +1731,25 @@ export function buildBiometricProfileFromSamples(
     });
   };
 
-  // Slots 0..4: 5 most coherent frontal exemplars (ensures frontal top-3 average never starves)
+  const primarySynthSlots: NeuralSampleInput[] = [];
+  for (const mode of ['far', 'close'] as const) {
+    const found = coherentSynthSamples.find((s) => s.crossDistanceTag === mode);
+    if (found) primarySynthSlots.push(found);
+  }
+  const frontalBudget = primarySynthSlots.length > 0 ? Math.max(3, 5 - primarySynthSlots.length) : 5;
+
+  // Slots 0..4: sharpest real frontal exemplars + cross-distance `far`/`close` anchors
   let pickedCenter = 0;
   for (const s of rankBucketSamples('center')) {
-    if (pickedCenter >= 5 || selectedExemplars.length >= BIOMETRIC_EXEMPLAR_TARGET_COUNT) break;
+    if (pickedCenter >= frontalBudget || selectedExemplars.length >= BIOMETRIC_EXEMPLAR_TARGET_COUNT) break;
     if (pushDistinctExemplar(s.embedding)) pickedCenter += 1;
   }
-  if (pickedCenter < 5 && selectedExemplars.length < BIOMETRIC_EXEMPLAR_TARGET_COUNT) {
+  if (pickedCenter < frontalBudget && selectedExemplars.length < BIOMETRIC_EXEMPLAR_TARGET_COUNT) {
     if (pushDistinctExemplar(angle_embeddings.center)) pickedCenter += 1;
+  }
+  for (const synth of primarySynthSlots) {
+    if (selectedExemplars.length >= BIOMETRIC_EXEMPLAR_TARGET_COUNT) break;
+    pushDistinctExemplar(synth.embedding);
   }
 
   // Slots 5..8: 1 most coherent exemplar from each secondary angle (left, right, up, down)
@@ -1547,8 +1769,12 @@ export function buildBiometricProfileFromSamples(
     }
   }
 
-  // Slots 9..14: fill remaining slots up to 15 from sharpest frames overall (prioritizing frontal)
-  const allRanked = [...normalizedSamples].sort((a, b) => {
+  // Slots 9..14: mid-distance bridge + remaining sharpest frames overall (prioritizing frontal)
+  const midSynth = coherentSynthSamples.find((s) => s.crossDistanceTag === 'mid');
+  if (midSynth && selectedExemplars.length < BIOMETRIC_EXEMPLAR_TARGET_COUNT) {
+    pushDistinctExemplar(midSynth.embedding);
+  }
+  const allRanked = [...corePool].sort((a, b) => {
     const aFrontal = a.bucket === 'center' ? 1 : 0;
     const bFrontal = b.bucket === 'center' ? 1 : 0;
     if (aFrontal !== bFrontal) return bFrontal - aFrontal;

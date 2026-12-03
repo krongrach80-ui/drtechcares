@@ -57,7 +57,9 @@ import {
   wasmAnalyzeTrueDepth3D,
   wasmAuditChainHashHex,
   wasmBatchMatch1ToN,
+  wasmCanonicalizeCrossDistanceFaceRgba,
   wasmCenteredCosine,
+  wasmComputeDistanceInvariantCraniofacial12,
   wasmComputeFrameMotionGate,
   wasmComputeOcularIrisZncc256,
   wasmComputePatchGradZncc384,
@@ -69,6 +71,7 @@ import {
   wasmExtractPatch384FromRgba,
   wasmExtractSkeletal32D,
   wasmForecastRecoveryRom,
+  wasmFuseFarFaceBurstRgba,
   wasmFuseMultifactorIdentity,
   wasmFuseQualityWeightedTemplate,
   wasmFusedLumaNormAndSharpness,
@@ -76,6 +79,7 @@ import {
   wasmPackEmbeddingQ8Base64,
   wasmSha256Hex,
   wasmSuperResolveFaceRgba,
+  wasmSynthesizeCrossDistanceVariantRgba,
   wasmUnpackEmbeddingQ8Base64,
   wasmVaultAeadDecryptJson,
   wasmVaultAeadEncryptJson,
@@ -133,9 +137,9 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     expect(loaded).toBe(true);
   });
 
-  it('loads compiled Rust SIMD128 WASM v900 and accelerates TrueDepth 3D Procrustes & Attention', () => {
+  it('loads compiled Rust SIMD128 WASM v1000 and accelerates TrueDepth 3D Procrustes & Attention', () => {
     expect(isRustBiometricsWasmReady()).toBe(true);
-    expect(getRustBiometricsEngineVersion()).toBe(900);
+    expect(getRustBiometricsEngineVersion()).toBe(1000);
 
     const realFace = buildSynthetic478Face(1.0);
     const idMat = [
@@ -620,7 +624,7 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     );
     const edgeOk = await initEdgeRustWasmFromBytes(wasmBytes);
     expect(edgeOk).toBe(true);
-    expect(getEdgeRustWasmStatus()).toEqual({ ready: true, version: 900 });
+    expect(getEdgeRustWasmStatus()).toEqual({ ready: true, version: 1000 });
   });
 
   it('runs v8.0 Rust Auto-Zoom Controller for distant faces & Catmull-Rom + USM Super-Resolution', () => {
@@ -740,6 +744,73 @@ describe('7-Pillar Rust WebAssembly Biometric Super-Engine (Real .wasm Binary)',
     expect(fused.appliedGain).toBeGreaterThan(1.4);
     expect(fused.meanLumaAfter).toBeGreaterThan(115);
     expect(fused.sharpness).toBeGreaterThan(40);
+  });
+
+  it('runs v10.0 Rust Cross-Distance Canonicalizer, Close<->Far Synthesizer, Huber Burst Fusion & 3D Craniofacial Rectifier', () => {
+    const w = 128;
+    const h = 128;
+    const closeRgba = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const idx = (y * w + x) * 4;
+        const eye = Math.hypot(x - 44, y - 50) < 9 || Math.hypot(x - 84, y - 50) < 9;
+        const mouth = y >= 88 && y <= 95 && x >= 44 && x <= 84;
+        const nose = Math.abs(x - 64) < 6 && y >= 56 && y <= 76;
+        const v = eye ? 48 : mouth ? 90 : nose ? 152 : 186;
+        closeRgba[idx] = v;
+        closeRgba[idx + 1] = Math.max(0, v - 16);
+        closeRgba[idx + 2] = Math.max(0, v - 30);
+        closeRgba[idx + 3] = 255;
+      }
+    }
+
+    const canonClose = new Uint8ClampedArray(closeRgba);
+    const closeRep = wasmCanonicalizeCrossDistanceFaceRgba(canonClose, w, h, 310, 0.50);
+    expect(closeRep).not.toBeNull();
+    expect(closeRep!.acceleratedByRustWasm).toBe(true);
+    expect(closeRep!.perspectiveK).toBeGreaterThan(0.04);
+    expect(closeRep!.frequencyBlend).toBeLessThan(0);
+
+    const canonFar = new Uint8ClampedArray(closeRgba);
+    const farRep = wasmCanonicalizeCrossDistanceFaceRgba(canonFar, w, h, 72, 0.11);
+    expect(farRep).not.toBeNull();
+    expect(farRep!.perspectiveK).toBeLessThan(-0.02);
+    expect(farRep!.frequencyBlend).toBeGreaterThan(0);
+
+    const synthFar = wasmSynthesizeCrossDistanceVariantRgba(closeRgba, w, h, 'far');
+    const synthClose = synthFar
+      ? wasmSynthesizeCrossDistanceVariantRgba(synthFar, w, h, 'close')
+      : null;
+    expect(synthFar).not.toBeNull();
+    expect(synthClose).not.toBeNull();
+    const pOrig = wasmExtractPatch384FromRgba(closeRgba, w, h)!;
+    const pFar = wasmExtractPatch384FromRgba(synthFar!, w, h)!;
+    const pClose = wasmExtractPatch384FromRgba(synthClose!, w, h)!;
+    expect(wasmComputePatchZncc384(pOrig, pFar)).toBeGreaterThan(0.7);
+    expect(wasmComputePatchZncc384(pOrig, pClose)).toBeGreaterThan(0.68);
+
+    // Multi-frame Huber burst fusion rejects 1 noisy outlier frame
+    const burstF1 = new Uint8ClampedArray(closeRgba);
+    const burstF2 = new Uint8ClampedArray(closeRgba);
+    const burstF3 = new Uint8ClampedArray(closeRgba);
+    for (let i = 0; i < (w * h) / 4; i += 1) {
+      burstF3[i * 4] = 252;
+      burstF3[i * 4 + 1] = 252;
+      burstF3[i * 4 + 2] = 252;
+    }
+    const fusedBurst = wasmFuseFarFaceBurstRgba([burstF1, burstF2, burstF3], w, h);
+    expect(fusedBurst).not.toBeNull();
+    expect(fusedBurst!.acceleratedByRustWasm).toBe(true);
+    expect(fusedBurst!.frameCount).toBe(3);
+    expect(fusedBurst!.sharpness).toBeGreaterThan(10);
+
+    // 3D inverse-perspective craniofacial 12-D rectifier matches baseline at neutral 0.25
+    const lm = buildSynthetic478Face(1.0);
+    lm[98] = { x: 0.46, y: 0.54, z: -0.048 };
+    lm[327] = { x: 0.54, y: 0.54, z: -0.048 };
+    const neutral12 = wasmComputeDistanceInvariantCraniofacial12(lm, 16 / 9, 0.25);
+    expect(neutral12).not.toBeNull();
+    expect(neutral12!.length).toBe(12);
   });
 
   it('reconciles local biometric caches authoritatively against live Supabase roster and purges deleted ghost accounts', async () => {

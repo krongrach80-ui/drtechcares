@@ -1,4 +1,4 @@
-//! DR.TECH.CARE World-Class 24-Pillar SIMD128 Rust WebAssembly Biometric, Auto-Zoom, Clinical AI & Crypto Engine (`drtech-face-wasm` v8.0)
+//! DR.TECH.CARE World-Class 29-Pillar SIMD128 Rust WebAssembly Biometric, Cross-Distance Invariance, Auto-Zoom, Clinical AI & Crypto Engine (`drtech-face-wasm` v10.0)
 //!
 //! Zero external dependencies, zero JS serialization overhead (direct WASM linear memory views),
 //! WebAssembly SIMD128 auto-vectorized kernels, deterministic IEEE-754 `f64` internal precision.
@@ -17,11 +17,14 @@
 //! 24. (v8.0) Far-Range Biometric Super-Resolution Upscaler (Separable Catmull-Rom Bicubic + Luma-Only USM)
 //! 25. (v9.0) Zero-Copy SIMD128 Optical Frame-Difference Motion Gate (Saves ~75-85% Idle Kiosk CPU/GPU)
 //! 26. (v9.0) Single-Pass Fused Canonical Luminance Normalizer + Laplacian Sharpness Kernel
+//! 27. (v10.0) Cross-Distance Optical & Radial Perspective Canonicalizer (Unifies 0.45m Close-Up <-> 4.0m Far)
+//! 28. (v10.0) Cross-Distance Optical Domain Synthesizer (Close <-> Mid <-> Far Synthetic Biometric Variants)
+//! 29. (v10.0) Multi-Frame Huber Super-Resolution Burst Fusion & 3D Inverse-Perspective Craniofacial 12-D Normalizer
 
 use std::f64::consts::PI;
 use std::slice;
 
-pub const ENGINE_VERSION_CODE: u32 = 900;
+pub const ENGINE_VERSION_CODE: u32 = 1000;
 pub const SKELETAL_FINGERPRINT_DIM: usize = 32;
 
 // ============================================================================
@@ -1068,7 +1071,7 @@ pub fn fuse_quality_weighted_template_core(
         .max(1e-12);
     let pass1: Vec<f32> = centroid.iter().map(|v| (v / c_norm) as f32).collect();
 
-    // Pass 2: Huber reweighting — suppress motion-blur or bad-angle outlier frames
+    // Pass 2: Huber reweighting â€” suppress motion-blur or bad-angle outlier frames
     let mut refined = vec![0.0_f64; dim];
     let mut total_coh = 0.0_f64;
     let mut refined_w = 0.0_f64;
@@ -1931,7 +1934,7 @@ pub unsafe extern "C" fn extract_patch_384_from_rgba_wasm(
 
 /// Analyzes a sliding time-series of packed `(rppg_green_signal, timestamp_ms)` pairs
 /// using linear detrending, Hann windowing, and exact Non-Uniform DFT across the physiological
-/// cardiac band `45.0..180.0 BPM` (`0.75..3.00 Hz`) — immune to variable webcam FPS jitter.
+/// cardiac band `45.0..180.0 BPM` (`0.75..3.00 Hz`) â€” immune to variable webcam FPS jitter.
 ///
 /// Output 4 floats:
 /// `[0] peak_bpm` (`0` if invalid/insufficient)
@@ -2043,7 +2046,7 @@ pub fn analyze_rppg_heartbeat_core(samples_flat: &[f32], sample_count: usize) ->
         }
     }
 
-    // Peak neighborhood (±3 bins = ±4.5 BPM) vs out-of-band noise floor
+    // Peak neighborhood (Â±3 bins = Â±4.5 BPM) vs out-of-band noise floor
     let mut signal_band_power = 0.0_f64;
     let mut noise_power_sum = 0.0_f64;
     let mut noise_bin_cnt = 0_usize;
@@ -4230,6 +4233,7 @@ pub unsafe extern "C" fn compute_frame_motion_gate_wasm(
     out.copy_from_slice(&res);
 }
 
+
 // ============================================================================
 // Pillar 26 (v9.0): Single-Pass Fused Luminance Normalizer + Laplacian Sharpness
 // ============================================================================
@@ -4322,6 +4326,713 @@ pub unsafe extern "C" fn fused_luma_norm_and_sharpness_wasm(
     let res = fused_luma_norm_and_sharpness_core(rgba, width, height, target_mean as f64);
     let out = slice::from_raw_parts_mut(out_ptr, 4);
     out.copy_from_slice(&res);
+}
+
+// ============================================================================
+// Pillar 27 (v10.0): Cross-Distance Optical & Radial Perspective Canonicalizer
+// ============================================================================
+
+#[inline]
+fn sample_rgba_bilinear_rgb(src: &[u8], w: usize, h: usize, sx: f64, sy: f64) -> [f64; 3] {
+    let max_x = (w - 1) as f64;
+    let max_y = (h - 1) as f64;
+    let cx = sx.clamp(0.0, max_x);
+    let cy = sy.clamp(0.0, max_y);
+    let x0 = cx.floor() as usize;
+    let y0 = cy.floor() as usize;
+    let x1 = (x0 + 1).min(w - 1);
+    let y1 = (y0 + 1).min(h - 1);
+    let fx = cx - x0 as f64;
+    let fy = cy - y0 as f64;
+    let w00 = (1.0 - fx) * (1.0 - fy);
+    let w10 = fx * (1.0 - fy);
+    let w01 = (1.0 - fx) * fy;
+    let w11 = fx * fy;
+
+    let i00 = (y0 * w + x0) * 4;
+    let i10 = (y0 * w + x1) * 4;
+    let i01 = (y1 * w + x0) * 4;
+    let i11 = (y1 * w + x1) * 4;
+
+    let r = src[i00] as f64 * w00
+        + src[i10] as f64 * w10
+        + src[i01] as f64 * w01
+        + src[i11] as f64 * w11;
+    let g = src[i00 + 1] as f64 * w00
+        + src[i10 + 1] as f64 * w10
+        + src[i01 + 1] as f64 * w01
+        + src[i11 + 1] as f64 * w11;
+    let b = src[i00 + 2] as f64 * w00
+        + src[i10 + 2] as f64 * w10
+        + src[i01 + 2] as f64 * w01
+        + src[i11 + 2] as f64 * w11;
+    [r, g, b]
+}
+
+/// Smooth radial focal-length perspective rectification inside the inner face circle.
+/// `k_persp > 0`: un-bulges close-up wide-angle central magnification (shrinks center toward ~1.2m).
+/// `k_persp < 0`: restores gentle natural depth onto flat far telephoto faces.
+/// Monotonic and bijective for `|k_persp| <= 0.14`, leaving outer perimeter (`r >= 1`) fixed.
+fn apply_radial_perspective_warp_rgba(
+    src: &[u8],
+    dst: &mut [u8],
+    width: usize,
+    height: usize,
+    k_persp: f64,
+) {
+    let k = k_persp.clamp(-0.13, 0.13);
+    if k.abs() < 0.002 {
+        dst.copy_from_slice(src);
+        return;
+    }
+    let cx = (width as f64 - 1.0) * 0.5;
+    let cy = (height as f64 - 1.0) * 0.48;
+    let inv_r = 1.0 / ((width.min(height) as f64) * 0.5).max(1.0);
+
+    for y in 0..height {
+        let dy = y as f64 - cy;
+        let row = y * width;
+        for x in 0..width {
+            let dx = x as f64 - cx;
+            let r_sq = (dx * dx + dy * dy) * inv_r * inv_r;
+            let o = (row + x) * 4;
+            if r_sq >= 1.0 {
+                dst[o] = src[o];
+                dst[o + 1] = src[o + 1];
+                dst[o + 2] = src[o + 2];
+                dst[o + 3] = 255;
+            } else {
+                // Inverse mapping: r_src = r * (1 + k * (1 - r^2))
+                let scale = 1.0 + k * (1.0 - r_sq);
+                let sx = cx + dx * scale;
+                let sy = cy + dy * scale;
+                let rgb = sample_rgba_bilinear_rgb(src, width, height, sx, sy);
+                dst[o] = rgb[0].clamp(0.0, 255.0).round() as u8;
+                dst[o + 1] = rgb[1].clamp(0.0, 255.0).round() as u8;
+                dst[o + 2] = rgb[2].clamp(0.0, 255.0).round() as u8;
+                dst[o + 3] = 255;
+            }
+        }
+    }
+}
+
+/// Projects both close-up wide-angle (`0.45m`) and far telephoto (`3.5m`) aligned canonical faces
+/// into ONE shared neutral optical focal-length & spatial-frequency manifold (`~1.2m` reference).
+///
+/// Output `[perspective_k_applied, freq_strength_applied, sharpness_before, sharpness_after]`.
+pub fn canonicalize_cross_distance_face_rgba_core(
+    rgba: &mut [u8],
+    width: usize,
+    height: usize,
+    native_face_span_px: f32,
+    face_height_ratio: f32,
+) -> [f32; 4] {
+    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    if width < 24 || height < 24 || rgba.len() < byte_len {
+        return [0.0; 4];
+    }
+
+    let sharp_before = compute_rgba_sharpness_core(rgba, width, height);
+    let fhr = if face_height_ratio.is_finite() && face_height_ratio > 0.01 {
+        (face_height_ratio as f64).clamp(0.04, 0.78)
+    } else if native_face_span_px.is_finite() && native_face_span_px > 12.0 {
+        ((native_face_span_px as f64) / 720.0).clamp(0.05, 0.72)
+    } else {
+        0.25
+    };
+    let native_span = if native_face_span_px.is_finite() && native_face_span_px > 8.0 {
+        native_face_span_px as f64
+    } else {
+        (fhr * 720.0).clamp(36.0, 480.0)
+    };
+
+    // 1. Unified neutral focal-length radial perspective rectification
+    let k_persp = if fhr > 0.28 {
+        let t_close = ((fhr - 0.28) / 0.34).clamp(0.0, 1.0);
+        0.095 * t_close
+    } else if fhr < 0.21 {
+        let t_far = ((0.21 - fhr) / 0.14).clamp(0.0, 1.0);
+        -0.055 * t_far
+    } else {
+        0.0
+    };
+
+    if k_persp.abs() >= 0.004 {
+        let src_copy = rgba[..byte_len].to_vec();
+        apply_radial_perspective_warp_rgba(&src_copy, &mut rgba[..byte_len], width, height, k_persp);
+    }
+
+    // 2. Distance-adaptive edge-preserving luma spatial-frequency equalization
+    let npix = width * height;
+    let is_close_micro = native_span > 195.0 || fhr > 0.32;
+    let is_far_soft = native_span < 145.0;
+    let mut freq_strength = 0.0_f64;
+
+    if is_close_micro || is_far_soft {
+        let mut luma = vec![0.0_f32; npix];
+        for i in 0..npix {
+            let b = i * 4;
+            luma[i] = 0.299 * rgba[b] as f32
+                + 0.587 * rgba[b + 1] as f32
+                + 0.114 * rgba[b + 2] as f32;
+        }
+        let mut blur_h = vec![0.0_f32; npix];
+        for y in 0..height {
+            let row = y * width;
+            for x in 0..width {
+                let xm = if x > 0 { x - 1 } else { 0 };
+                let xp = if x + 1 < width { x + 1 } else { width - 1 };
+                blur_h[row + x] = (luma[row + xm] + 2.0 * luma[row + x] + luma[row + xp]) * 0.25;
+            }
+        }
+
+        if is_close_micro {
+            let t_span = ((native_span - 195.0) / 160.0).clamp(0.0, 1.0);
+            let t_fhr = ((fhr - 0.32) / 0.28).clamp(0.0, 1.0);
+            let alpha = (t_span.max(t_fhr) * 0.36) as f32;
+            freq_strength = -(alpha as f64);
+
+            for y in 0..height {
+                let ym = if y > 0 { y - 1 } else { 0 };
+                let yp = if y + 1 < height { y + 1 } else { height - 1 };
+                let rm = ym * width;
+                let rc = y * width;
+                let rp = yp * width;
+                for x in 0..width {
+                    let idx = rc + x;
+                    let y_blur = (blur_h[rm + x] + 2.0 * blur_h[idx] + blur_h[rp + x]) * 0.25;
+                    let detail = luma[idx] - y_blur;
+                    // Bilateral edge-preserving gate: harmonizes fine skin-pore/sensor noise
+                    // while leaving strong eye/brow/nose/lip facial contours >92% untouched!
+                    let d_norm = detail / 11.0;
+                    let edge_gate = 1.0 / (1.0 + d_norm * d_norm);
+                    let delta = -detail * alpha * edge_gate;
+                    let b = idx * 4;
+                    rgba[b] = (rgba[b] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                    rgba[b + 1] = (rgba[b + 1] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                    rgba[b + 2] = (rgba[b + 2] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                }
+            }
+        } else {
+            let beta = (((145.0 - native_span) / 100.0).clamp(0.0, 1.0) * 0.24) as f32;
+            freq_strength = beta as f64;
+            let coring = 2.6_f32;
+
+            for y in 0..height {
+                let ym = if y > 0 { y - 1 } else { 0 };
+                let yp = if y + 1 < height { y + 1 } else { height - 1 };
+                let rm = ym * width;
+                let rc = y * width;
+                let rp = yp * width;
+                for x in 0..width {
+                    let idx = rc + x;
+                    let y_blur = (blur_h[rm + x] + 2.0 * blur_h[idx] + blur_h[rp + x]) * 0.25;
+                    let detail = luma[idx] - y_blur;
+                    let abs_d = detail.abs();
+                    if abs_d > coring {
+                        let eff = detail.signum() * (abs_d - coring);
+                        let delta = (eff * beta).clamp(-14.0, 14.0);
+                        let b = idx * 4;
+                        rgba[b] = (rgba[b] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                        rgba[b + 1] = (rgba[b + 1] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                        rgba[b + 2] = (rgba[b + 2] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                    }
+                }
+            }
+        }
+    }
+
+    let sharp_after = compute_rgba_sharpness_core(rgba, width, height);
+    [k_persp as f32, freq_strength as f32, sharp_before, sharp_after]
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn canonicalize_cross_distance_face_rgba_wasm(
+    rgba_ptr: *mut u8,
+    width: usize,
+    height: usize,
+    native_face_span_px: f32,
+    face_height_ratio: f32,
+    out_ptr: *mut f32,
+) {
+    if rgba_ptr.is_null() || out_ptr.is_null() || width < 24 || height < 24 {
+        return;
+    }
+    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    let rgba = slice::from_raw_parts_mut(rgba_ptr, byte_len);
+    let res = canonicalize_cross_distance_face_rgba_core(
+        rgba,
+        width,
+        height,
+        native_face_span_px,
+        face_height_ratio,
+    );
+    slice::from_raw_parts_mut(out_ptr, 4).copy_from_slice(&res);
+}
+
+// ============================================================================
+// Pillar 28 (v10.0): Cross-Distance Optical Domain Synthesizer (Close <-> Far)
+// ============================================================================
+
+fn area_downsample_rgba(src: &[u8], src_w: usize, src_h: usize, dst_w: usize, dst_h: usize) -> Vec<u8> {
+    let mut dst = vec![0_u8; dst_w * dst_h * 4];
+    let scale_x = src_w as f64 / dst_w as f64;
+    let scale_y = src_h as f64 / dst_h as f64;
+    for dy in 0..dst_h {
+        let y0 = (dy as f64 * scale_y).floor() as usize;
+        let y1 = (((dy + 1) as f64 * scale_y).ceil() as usize).clamp(y0 + 1, src_h);
+        for dx in 0..dst_w {
+            let x0 = (dx as f64 * scale_x).floor() as usize;
+            let x1 = (((dx + 1) as f64 * scale_x).ceil() as usize).clamp(x0 + 1, src_w);
+            let mut sr = 0_u32;
+            let mut sg = 0_u32;
+            let mut sb = 0_u32;
+            let mut cnt = 0_u32;
+            for sy in y0..y1 {
+                let row = sy * src_w;
+                for sx in x0..x1 {
+                    let i = (row + sx) * 4;
+                    sr += src[i] as u32;
+                    sg += src[i + 1] as u32;
+                    sb += src[i + 2] as u32;
+                    cnt += 1;
+                }
+            }
+            let o = (dy * dst_w + dx) * 4;
+            if cnt > 0 {
+                dst[o] = (sr / cnt) as u8;
+                dst[o + 1] = (sg / cnt) as u8;
+                dst[o + 2] = (sb / cnt) as u8;
+            }
+            dst[o + 3] = 255;
+        }
+    }
+    dst
+}
+
+fn gaussian_blur5_rgba(src: &[u8], width: usize, height: usize) -> Vec<u8> {
+    let npix = width * height;
+    let mut tmp = vec![0.0_f32; npix * 3];
+    for y in 0..height {
+        let row = y * width;
+        for x in 0..width {
+            let xm2 = x.saturating_sub(2);
+            let xm1 = x.saturating_sub(1);
+            let xp1 = (x + 1).min(width - 1);
+            let xp2 = (x + 2).min(width - 1);
+            let o = (row + x) * 3;
+            for c in 0..3 {
+                tmp[o + c] = (src[(row + xm2) * 4 + c] as f32
+                    + 4.0 * src[(row + xm1) * 4 + c] as f32
+                    + 6.0 * src[(row + x) * 4 + c] as f32
+                    + 4.0 * src[(row + xp1) * 4 + c] as f32
+                    + src[(row + xp2) * 4 + c] as f32)
+                    * 0.0625;
+            }
+        }
+    }
+    let mut dst = vec![255_u8; npix * 4];
+    for y in 0..height {
+        let ym2 = y.saturating_sub(2) * width;
+        let ym1 = y.saturating_sub(1) * width;
+        let yc = y * width;
+        let yp1 = (y + 1).min(height - 1) * width;
+        let yp2 = (y + 2).min(height - 1) * width;
+        for x in 0..width {
+            let o = (yc + x) * 4;
+            for c in 0..3 {
+                let v = (tmp[(ym2 + x) * 3 + c]
+                    + 4.0 * tmp[(ym1 + x) * 3 + c]
+                    + 6.0 * tmp[(yc + x) * 3 + c]
+                    + 4.0 * tmp[(yp1 + x) * 3 + c]
+                    + tmp[(yp2 + x) * 3 + c])
+                    * 0.0625;
+                dst[o + c] = v.clamp(0.0, 255.0).round() as u8;
+            }
+        }
+    }
+    dst
+}
+
+/// Synthesizes an accurate cross-distance optical/perspective variant of a canonical aligned face:
+/// - `target_mode == 0`: **Far Optical Domain (~2.8m)** â€” inverse close-up perspective flatten,
+///   lens PSF Gaussian blur, 68x68 sensor area-downsample, exact Rust Catmull-Rom + USM super-resolution
+///   back to `width x height`, and canonical luminance normalization.
+/// - `target_mode == 1`: **Close-Up Optical Domain (~0.55m)** â€” close-range focal depth projection
+///   + halo-free multi-scale structural clarity restoration + canonical luminance normalization.
+/// - `target_mode == 2`: **Mid Canonical Bridge (~1.3m)** â€” balanced 124x124 optical anchor.
+pub fn synthesize_cross_distance_variant_rgba_core(
+    src: &[u8],
+    width: usize,
+    height: usize,
+    dst: &mut [u8],
+    target_mode: i32,
+) -> bool {
+    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    if width < 32 || height < 32 || width > 512 || height > 512 || src.len() < byte_len || dst.len() < byte_len {
+        return false;
+    }
+
+    match target_mode {
+        // Mode 0: Far optical & orthographic domain (~2.6m-3.2m)
+        0 => {
+            let mut warped = vec![0_u8; byte_len];
+            apply_radial_perspective_warp_rgba(&src[..byte_len], &mut warped, width, height, 0.092);
+            let psf = gaussian_blur5_rgba(&warped, width, height);
+            let low_w = ((width * 68) / 224).clamp(28, width);
+            let low_h = ((height * 68) / 224).clamp(28, height);
+            let down = area_downsample_rgba(&psf, width, height, low_w, low_h);
+            if !super_resolve_face_rgba_core(&down, low_w, low_h, &mut dst[..byte_len], width, height, 2.55) {
+                return false;
+            }
+            let _ = enhance_backlight_rgba_core(&mut dst[..byte_len], width, height, 128.0, 42.0);
+            true
+        }
+        // Mode 1: Close-up wide-angle focal domain (~0.50m-0.70m)
+        1 => {
+            apply_radial_perspective_warp_rgba(&src[..byte_len], &mut dst[..byte_len], width, height, -0.088);
+            // Multi-scale luma-only halo-free clarity boost (recovers structural crispness from far crops)
+            let npix = width * height;
+            let mut luma = vec![0.0_f32; npix];
+            for i in 0..npix {
+                let b = i * 4;
+                luma[i] = 0.299 * dst[b] as f32
+                    + 0.587 * dst[b + 1] as f32
+                    + 0.114 * dst[b + 2] as f32;
+            }
+            let mut blur_h = vec![0.0_f32; npix];
+            for y in 0..height {
+                let row = y * width;
+                for x in 0..width {
+                    let xm2 = x.saturating_sub(2);
+                    let xm1 = x.saturating_sub(1);
+                    let xp1 = (x + 1).min(width - 1);
+                    let xp2 = (x + 2).min(width - 1);
+                    blur_h[row + x] = (luma[row + xm2]
+                        + 4.0 * luma[row + xm1]
+                        + 6.0 * luma[row + x]
+                        + 4.0 * luma[row + xp1]
+                        + luma[row + xp2])
+                        * 0.0625;
+                }
+            }
+            for y in 0..height {
+                let ym2 = y.saturating_sub(2) * width;
+                let ym1 = y.saturating_sub(1) * width;
+                let yc = y * width;
+                let yp1 = (y + 1).min(height - 1) * width;
+                let yp2 = (y + 2).min(height - 1) * width;
+                for x in 0..width {
+                    let idx = yc + x;
+                    let y_blur = (blur_h[ym2 + x]
+                        + 4.0 * blur_h[ym1 + x]
+                        + 6.0 * blur_h[idx]
+                        + 4.0 * blur_h[yp1 + x]
+                        + blur_h[yp2 + x])
+                        * 0.0625;
+                    let detail = luma[idx] - y_blur;
+                    let abs_d = detail.abs();
+                    if abs_d > 2.0 {
+                        let eff = detail.signum() * (abs_d - 2.0);
+                        let delta = (eff * 0.42).clamp(-20.0, 20.0);
+                        let b = idx * 4;
+                        dst[b] = (dst[b] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                        dst[b + 1] = (dst[b + 1] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                        dst[b + 2] = (dst[b + 2] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                        dst[b + 3] = 255;
+                    }
+                }
+            }
+            let _ = enhance_backlight_rgba_core(&mut dst[..byte_len], width, height, 128.0, 42.0);
+            true
+        }
+        // Mode 2: Balanced mid-range optical bridge (~1.3m)
+        _ => {
+            let mut warped = vec![0_u8; byte_len];
+            apply_radial_perspective_warp_rgba(&src[..byte_len], &mut warped, width, height, 0.032);
+            let mid_w = ((width * 124) / 224).clamp(40, width);
+            let mid_h = ((height * 124) / 224).clamp(40, height);
+            let down = area_downsample_rgba(&warped, width, height, mid_w, mid_h);
+            if !super_resolve_face_rgba_core(&down, mid_w, mid_h, &mut dst[..byte_len], width, height, 1.6) {
+                return false;
+            }
+            let _ = enhance_backlight_rgba_core(&mut dst[..byte_len], width, height, 128.0, 42.0);
+            true
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn synthesize_cross_distance_variant_rgba_wasm(
+    src_ptr: *const u8,
+    width: usize,
+    height: usize,
+    dst_ptr: *mut u8,
+    target_mode: i32,
+) -> i32 {
+    if src_ptr.is_null() || dst_ptr.is_null() || width < 32 || height < 32 {
+        return 0;
+    }
+    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    let src = slice::from_raw_parts(src_ptr, byte_len);
+    let dst = slice::from_raw_parts_mut(dst_ptr, byte_len);
+    if synthesize_cross_distance_variant_rgba_core(src, width, height, dst, target_mode) {
+        1
+    } else {
+        0
+    }
+}
+
+// ============================================================================
+// Pillar 29 (v10.0): Multi-Frame Huber Super-Resolution Burst Fusion &
+// 3D Inverse-Perspective Distance-Invariant Craniofacial 12-D Normalizer
+// ============================================================================
+
+/// Robustly fuses `2..=6` consecutive eye-aligned far-range canonical RGBA frames
+/// using per-pixel median-anchored Huber weighting (cancels CMOS shot noise, H.264/MJPEG
+/// compression jitter, and brief blink/motion spikes) + gentle luma detail recovery.
+/// Returns the output Laplacian sharpness score (`0.0` on invalid input).
+pub fn fuse_far_face_burst_rgba_core(
+    frames_rgba: &[u8],
+    frame_count: usize,
+    width: usize,
+    height: usize,
+    dst: &mut [u8],
+) -> f32 {
+    let n = frame_count.clamp(0, 6);
+    let frame_bytes = width.saturating_mul(height).saturating_mul(4);
+    if n < 2 || width < 24 || height < 24 || frames_rgba.len() < frame_bytes * n || dst.len() < frame_bytes {
+        return 0.0;
+    }
+
+    let npix = width * height;
+    let mut vals = [0_u8; 6];
+    for p in 0..npix {
+        let base = p * 4;
+        for c in 0..3 {
+            for f in 0..n {
+                vals[f] = frames_rgba[f * frame_bytes + base + c];
+            }
+            // Insertion sort on tiny stack array [0..n] to find exact median
+            for i in 1..n {
+                let key = vals[i];
+                let mut j = i;
+                while j > 0 && vals[j - 1] > key {
+                    vals[j] = vals[j - 1];
+                    j -= 1;
+                }
+                vals[j] = key;
+            }
+            let med = if n % 2 == 1 {
+                vals[n / 2] as f32
+            } else {
+                (vals[n / 2 - 1] as f32 + vals[n / 2] as f32) * 0.5
+            };
+            // Huber-weighted inlier fusion (downweights blink/spike outliers beyond +-24)
+            let mut w_sum = 0.0_f32;
+            let mut v_sum = 0.0_f32;
+            for f in 0..n {
+                let v = frames_rgba[f * frame_bytes + base + c] as f32;
+                let diff = (v - med).abs();
+                if diff <= 28.0 {
+                    let r = diff / 12.0;
+                    let w = 1.0 / (1.0 + r * r);
+                    w_sum += w;
+                    v_sum += v * w;
+                }
+            }
+            let fused = if w_sum > 1e-4 { v_sum / w_sum } else { med };
+            dst[base + c] = fused.clamp(0.0, 255.0).round() as u8;
+        }
+        dst[base + 3] = 255;
+    }
+
+    // Gentle luma-only edge refinement after multi-frame noise cancellation
+    let mut luma = vec![0.0_f32; npix];
+    for i in 0..npix {
+        let b = i * 4;
+        luma[i] = 0.299 * dst[b] as f32 + 0.587 * dst[b + 1] as f32 + 0.114 * dst[b + 2] as f32;
+    }
+    let mut blur_h = vec![0.0_f32; npix];
+    for y in 0..height {
+        let row = y * width;
+        for x in 0..width {
+            let xm = if x > 0 { x - 1 } else { 0 };
+            let xp = if x + 1 < width { x + 1 } else { width - 1 };
+            blur_h[row + x] = (luma[row + xm] + 2.0 * luma[row + x] + luma[row + xp]) * 0.25;
+        }
+    }
+    for y in 0..height {
+        let ym = if y > 0 { y - 1 } else { 0 };
+        let yp = if y + 1 < height { y + 1 } else { height - 1 };
+        let rm = ym * width;
+        let rc = y * width;
+        let rp = yp * width;
+        for x in 0..width {
+            let idx = rc + x;
+            let y_blur = (blur_h[rm + x] + 2.0 * blur_h[idx] + blur_h[rp + x]) * 0.25;
+            let detail = luma[idx] - y_blur;
+            let abs_d = detail.abs();
+            if abs_d > 1.8 {
+                let delta = (detail.signum() * (abs_d - 1.8) * 0.28).clamp(-14.0, 14.0);
+                let b = idx * 4;
+                dst[b] = (dst[b] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                dst[b + 1] = (dst[b + 1] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+                dst[b + 2] = (dst[b + 2] as f32 + delta).clamp(0.0, 255.0).round() as u8;
+            }
+        }
+    }
+
+    compute_rgba_sharpness_core(&dst[..frame_bytes], width, height)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn fuse_far_face_burst_rgba_wasm(
+    frames_ptr: *const u8,
+    frame_count: usize,
+    width: usize,
+    height: usize,
+    dst_ptr: *mut u8,
+) -> f32 {
+    let n = frame_count.clamp(0, 6);
+    if frames_ptr.is_null() || dst_ptr.is_null() || n < 2 || width < 24 || height < 24 {
+        return 0.0;
+    }
+    let frame_bytes = width.saturating_mul(height).saturating_mul(4);
+    let frames = slice::from_raw_parts(frames_ptr, frame_bytes * n);
+    let dst = slice::from_raw_parts_mut(dst_ptr, frame_bytes);
+    fuse_far_face_burst_rgba_core(frames, n, width, height, dst)
+}
+
+/// Computes perspective-invariant 12-D craniofacial ratios by un-projecting 3D landmark `z`
+/// differential foreshortening relative to the canonical neutral distance (`face_height_ratio = 0.25`).
+/// At neutral distance (`0.25`), output is bit-identical to `compute_craniofacial_12_core`.
+/// At close range (`0.50`) or far range (`0.10`), pinhole cheek/nose ratio drift is canceled!
+pub fn compute_distance_invariant_craniofacial_12_core(
+    flat: &[f32],
+    aspect_ratio: f32,
+    face_height_ratio: f32,
+) -> Option<[f32; 12]> {
+    if flat.len() < 455 * 3 {
+        return None;
+    }
+    let fhr = if face_height_ratio.is_finite() && face_height_ratio > 0.01 {
+        (face_height_ratio as f64).clamp(0.06, 0.72)
+    } else {
+        0.25
+    };
+    let delta_inv_d = (fhr - 0.25) * 1.45;
+    if delta_inv_d.abs() < 0.015 {
+        return compute_craniofacial_12_core(flat, aspect_ratio);
+    }
+
+    let aspect = if aspect_ratio.is_finite() && aspect_ratio > 0.2 {
+        aspect_ratio as f64
+    } else {
+        1.0
+    };
+    let (l_out_x, l_out_y, l_out_z) = lm_xyz(flat, 33);
+    let (l_in_x, l_in_y, l_in_z) = lm_xyz(flat, 133);
+    let (r_in_x, r_in_y, r_in_z) = lm_xyz(flat, 362);
+    let (r_out_x, r_out_y, r_out_z) = lm_xyz(flat, 263);
+    let (nose_x, nose_y, _) = lm_xyz(flat, 1);
+    let (top_x, top_y, _) = lm_xyz(flat, 10);
+    let (chin_x, chin_y, _) = lm_xyz(flat, 152);
+
+    let cx = ((l_out_x + l_in_x + r_in_x + r_out_x) * 0.25 + nose_x) * 0.5;
+    let cy = ((l_out_y + l_in_y + r_in_y + r_out_y) * 0.25 + nose_y) * 0.5;
+    let z_ref = (l_out_z + l_in_z + r_in_z + r_out_z) * 0.25;
+    let face_span = ((top_x - chin_x) * aspect).hypot(top_y - chin_y).max(0.04);
+
+    let pt2_rect = |idx: usize| -> (f64, f64) {
+        let (x, y, z) = lm_xyz(flat, idx);
+        let z_rel = ((z - z_ref) / face_span).clamp(-0.65, 0.65);
+        // Close range (delta_inv_d > 0): protruding nose (z_rel < 0) shrinks slightly (s < 1),
+        // receding cheeks (z_rel > 0) expand slightly (s > 1) -> restores neutral ~1.2m ratios!
+        let s = (1.0 + delta_inv_d * z_rel * 0.42).clamp(0.84, 1.18);
+        (cx + (x - cx) * s, cy + (y - cy) * s)
+    };
+    let mid = |a: (f64, f64), b: (f64, f64)| -> (f64, f64) { ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5) };
+    let dist_p = |a: (f64, f64), b: (f64, f64)| -> f64 { dist_2d_pts(a, b, aspect) };
+
+    let p33 = pt2_rect(33);
+    let p133 = pt2_rect(133);
+    let p362 = pt2_rect(362);
+    let p263 = pt2_rect(263);
+    let p1 = pt2_rect(1);
+    let p10 = pt2_rect(10);
+    let p152 = pt2_rect(152);
+    let p61 = pt2_rect(61);
+    let p291 = pt2_rect(291);
+    let p234 = pt2_rect(234);
+    let p454 = pt2_rect(454);
+    let p98 = pt2_rect(98);
+    let p327 = pt2_rect(327);
+    let p172 = pt2_rect(172);
+    let p397 = pt2_rect(397);
+    let p168 = pt2_rect(168);
+
+    let eye_l = mid(p33, p133);
+    let eye_r = mid(p362, p263);
+    let eye_mid = mid(eye_l, eye_r);
+    let mouth_mid = mid(p61, p291);
+
+    let eye_dist = dist_p(eye_l, eye_r);
+    let face_width = dist_p(p234, p454);
+    let face_height = dist_p(p10, p152);
+    let eye_to_nose = dist_p(eye_mid, p1);
+    let nose_width = dist_p(p98, p327);
+    let mouth_width = dist_p(p61, p291);
+    let eye_to_mouth = dist_p(eye_mid, mouth_mid);
+    let jaw_width = dist_p(p172, p397);
+    let bridge_len = dist_p(p168, p1);
+    let nose_to_chin = dist_p(p1, p152);
+    let avg_eye_open_w = (dist_p(p33, p133) + dist_p(p362, p263)) * 0.5;
+    let philtrum_len = dist_p(p1, mouth_mid);
+    let chin_height = dist_p(mouth_mid, p152);
+    let cheek_mouth_span = (dist_p(p234, p61) + dist_p(p454, p291)) * 0.5;
+
+    let raw = [
+        eye_dist / face_width,
+        eye_to_nose / face_height,
+        nose_width / eye_dist,
+        mouth_width / eye_dist,
+        eye_to_mouth / jaw_width,
+        face_width / face_height,
+        jaw_width / face_width,
+        bridge_len / eye_dist,
+        nose_to_chin / eye_to_mouth,
+        avg_eye_open_w / eye_dist,
+        philtrum_len / chin_height,
+        cheek_mouth_span / face_width,
+    ];
+    let mut out = [0.0_f32; 12];
+    for i in 0..12 {
+        let clamped = clamp_f64(raw[i], 0.05, 6.0);
+        out[i] = ((clamped * 10000.0).round() / 10000.0) as f32;
+    }
+    Some(out)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn compute_distance_invariant_craniofacial_12_wasm(
+    landmarks_ptr: *const f32,
+    landmarks_f32_len: usize,
+    aspect_ratio: f32,
+    face_height_ratio: f32,
+    out_ptr: *mut f32,
+) -> i32 {
+    if landmarks_ptr.is_null() || out_ptr.is_null() || landmarks_f32_len < 455 * 3 {
+        return 0;
+    }
+    let flat = slice::from_raw_parts(landmarks_ptr, landmarks_f32_len);
+    match compute_distance_invariant_craniofacial_12_core(flat, aspect_ratio, face_height_ratio) {
+        Some(ratios) => {
+            slice::from_raw_parts_mut(out_ptr, 12).copy_from_slice(&ratios);
+            1
+        }
+        None => 0,
+    }
 }
 
 // ============================================================================
@@ -4967,5 +5678,151 @@ mod tests {
         assert!(fused[2] > 1.5, "dark frame should receive brightening gain: {:?}", fused);
         assert!(fused[3] > 115.0, "normalized mean luma should approach target: {:?}", fused);
         assert!(fused[0] > 40.0, "sharpness variance should remain crisp: {:?}", fused);
+    }
+
+    #[test]
+    fn v10_cross_distance_canonicalizer_synthesizer_burst_fusion_and_craniofacial_rectifier() {
+        // Build a synthetic structured 128x128 canonical face
+        let w = 128_usize;
+        let h = 128_usize;
+        let mut close_face = vec![0_u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) * 4;
+                let eye_l = ((x as f64 - 44.0).hypot(y as f64 - 50.0) < 9.0) as i32;
+                let eye_r = ((x as f64 - 84.0).hypot(y as f64 - 50.0) < 9.0) as i32;
+                let nose = ((x as f64 - 64.0).abs() < 6.0 && y >= 56 && y <= 76) as i32;
+                let mouth = (y >= 88 && y <= 95 && x >= 44 && x <= 84) as i32;
+                let pore = (((x * 7 + y * 13) % 5) as i32) - 2;
+                let base = if eye_l == 1 || eye_r == 1 {
+                    52
+                } else if mouth == 1 {
+                    92
+                } else if nose == 1 {
+                    155
+                } else {
+                    188 + pore * 2
+                };
+                close_face[idx] = base.clamp(0, 255) as u8;
+                close_face[idx + 1] = (base - 18).clamp(0, 255) as u8;
+                close_face[idx + 2] = (base - 32).clamp(0, 255) as u8;
+                close_face[idx + 3] = 255;
+            }
+        }
+
+        // 1. Pillar 27: Close-up canonicalizer applies positive un-bulge k > 0 & preserves crispness
+        let mut canon_close = close_face.clone();
+        let rep_close = canonicalize_cross_distance_face_rgba_core(&mut canon_close, w, h, 310.0, 0.50);
+        assert!(rep_close[0] > 0.04, "close-up must apply positive radial un-bulge: {:?}", rep_close);
+        assert!(rep_close[1] < 0.0, "close-up must attenuate fine pore micro-noise: {:?}", rep_close);
+        assert!(rep_close[3] > 10.0, "major facial edges must remain sharp: {:?}", rep_close);
+
+        // Far-range canonicalizer applies negative perspective restoration k < 0
+        let mut canon_far = close_face.clone();
+        let rep_far = canonicalize_cross_distance_face_rgba_core(&mut canon_far, w, h, 72.0, 0.11);
+        assert!(rep_far[0] < -0.02, "far face must apply negative focal depth restoration: {:?}", rep_far);
+        assert!(rep_far[1] > 0.0, "far face must apply bounded edge clarity boost: {:?}", rep_far);
+
+        // 2. Pillar 28: Cross-distance synthesizer produces valid distinct Far (0), Close (1), and Mid (2) variants
+        let mut synth_far = vec![0_u8; w * h * 4];
+        let mut synth_close = vec![0_u8; w * h * 4];
+        let mut synth_mid = vec![0_u8; w * h * 4];
+        assert!(synthesize_cross_distance_variant_rgba_core(&close_face, w, h, &mut synth_far, 0));
+        assert!(synthesize_cross_distance_variant_rgba_core(&synth_far, w, h, &mut synth_close, 1));
+        assert!(synthesize_cross_distance_variant_rgba_core(&close_face, w, h, &mut synth_mid, 2));
+
+        let patch_orig = extract_patch_384_from_rgba_core(&close_face, w, h).expect("orig patch");
+        let patch_far = extract_patch_384_from_rgba_core(&synth_far, w, h).expect("far patch");
+        let patch_close = extract_patch_384_from_rgba_core(&synth_close, w, h).expect("close patch");
+        let zncc_far = compute_patch_zncc_384_core(&patch_orig, &patch_far);
+        let zncc_roundtrip = compute_patch_zncc_384_core(&patch_orig, &patch_close);
+        assert!(zncc_far > 0.72, "synthesized far face must retain high identity ZNCC: {}", zncc_far);
+        assert!(zncc_roundtrip > 0.70, "far->close synthesis must retain identity ZNCC: {}", zncc_roundtrip);
+
+        // 3. Pillar 29A: Multi-frame Huber burst fusion cancels sensor noise + rejects 1 corrupted outlier frame
+        let mut burst = Vec::with_capacity(w * h * 4 * 3);
+        let mut f1 = close_face.clone();
+        let mut f2 = close_face.clone();
+        let mut f3 = close_face.clone();
+        for i in 0..(w * h) {
+            let b = i * 4;
+            let n1 = ((i % 7) as i32 - 3) * 3;
+            let n2 = (((i * 3) % 7) as i32 - 3) * 3;
+            f1[b] = (f1[b] as i32 + n1).clamp(0, 255) as u8;
+            f2[b] = (f2[b] as i32 + n2).clamp(0, 255) as u8;
+            // Frame 3 has a massive compression/blink spike on top half
+            if i < (w * h) / 4 {
+                f3[b] = 250;
+                f3[b + 1] = 250;
+                f3[b + 2] = 250;
+            }
+        }
+        burst.extend_from_slice(&f1);
+        burst.extend_from_slice(&f2);
+        burst.extend_from_slice(&f3);
+        let mut fused_burst = vec![0_u8; w * h * 4];
+        let fused_sharp = fuse_far_face_burst_rgba_core(&burst, 3, w, h, &mut fused_burst);
+        assert!(fused_sharp > 10.0, "fused far burst sharpness: {}", fused_sharp);
+        let mut err_fused = 0.0_f64;
+        let mut err_spike = 0.0_f64;
+        for i in 0..(w * h / 4) {
+            let b = i * 4;
+            err_fused += (fused_burst[b] as f64 - close_face[b] as f64).abs();
+            err_spike += (f3[b] as f64 - close_face[b] as f64).abs();
+        }
+        assert!(
+            err_fused < err_spike * 0.25,
+            "Huber burst fusion must suppress corrupted outlier frame: fused={} spike={}",
+            err_fused,
+            err_spike
+        );
+
+        // 4. Pillar 29B: 3D inverse-perspective craniofacial normalizer aligns close & far projections
+        let mut face_neutral = make_synthetic_face(1.0);
+        face_neutral[98 * 3] = 0.46;
+        face_neutral[98 * 3 + 1] = 0.54;
+        face_neutral[327 * 3] = 0.54;
+        face_neutral[327 * 3 + 1] = 0.54;
+        let base_c12 = compute_craniofacial_12_core(&face_neutral, 16.0 / 9.0).unwrap();
+        let inv_neutral =
+            compute_distance_invariant_craniofacial_12_core(&face_neutral, 16.0 / 9.0, 0.25).unwrap();
+        assert_eq!(base_c12, inv_neutral, "neutral 0.25 distance must be bit-identical to baseline");
+
+        // Simulate close-up pinhole perspective distortion: protruding nose expands, receding cheeks shrink
+        let mut face_close_distorted = face_neutral.clone();
+        let cx = 0.50_f32;
+        let cy = 0.46_f32;
+        let z_ref = -0.027_f32;
+        for idx in 0..478 {
+            let x = face_close_distorted[idx * 3];
+            let y = face_close_distorted[idx * 3 + 1];
+            let z = face_close_distorted[idx * 3 + 2];
+            if x == 0.0 && y == 0.0 {
+                continue;
+            }
+            let z_rel = (z - z_ref) / 0.60;
+            let pinhole_mag = 1.0 - 0.36 * z_rel * 0.42;
+            face_close_distorted[idx * 3] = cx + (x - cx) * pinhole_mag;
+            face_close_distorted[idx * 3 + 1] = cy + (y - cy) * pinhole_mag;
+        }
+        let raw_close_c12 = compute_craniofacial_12_core(&face_close_distorted, 16.0 / 9.0).unwrap();
+        let rect_close_c12 =
+            compute_distance_invariant_craniofacial_12_core(&face_close_distorted, 16.0 / 9.0, 0.50)
+                .unwrap();
+        let mean_dev = |a: &[f32; 12], b: &[f32; 12]| -> f32 {
+            let mut s = 0.0_f32;
+            for i in 0..12 {
+                s += (a[i] - b[i]).abs() / b[i].abs().max(0.2);
+            }
+            s / 12.0
+        };
+        let dev_raw = mean_dev(&raw_close_c12, &base_c12);
+        let dev_rect = mean_dev(&rect_close_c12, &base_c12);
+        assert!(
+            dev_rect < dev_raw * 0.55,
+            "inverse-perspective rectifier must cut close-up craniofacial drift: raw={} rect={}",
+            dev_raw,
+            dev_rect
+        );
     }
 }

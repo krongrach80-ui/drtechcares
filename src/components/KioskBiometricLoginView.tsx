@@ -45,9 +45,12 @@ import {
   captureCanonicalFaceSnapshotWithMetrics,
   captureWideCanonicalFaceFallback,
   computeBestMultiAngleSimilarity,
+  computeDistanceInvariantCraniofacialRatios12,
   cosineSimilarityNormalized,
+  createCrossDistanceVariantCanvas,
   createMirroredCanvasSnapshot,
   extractCanonicalFaceDescriptor,
+  fuseFarFaceBurstToCanvas,
   getHumanEngineTelemetry,
   readLocalBiometricVault,
   reconcileLocalBiometricCachesWithCloud,
@@ -107,6 +110,7 @@ import {
   RustRppgHeartbeatMonitor,
   analyzeLiveVideoFaceAntiSpoofWasm,
   initRustBiometricsWasm,
+  type CrossDistanceSynthMode,
   type RustFaceAutoZoomState,
 } from '../lib/rustBiometricsWasm';
 import {
@@ -2378,6 +2382,8 @@ export function KioskBiometricLoginView({
     setCameraPaused(false);
     // Flush prior-camera embeddings, mirror cache, and liveness anchors so Camera 2 matches cleanly on Frame 1
     preferredMirrorModeRef.current = null;
+    preferredDistanceModeRef.current = null;
+    farBurstFramesRef.current = [];
     probeWindowRef.current = [];
     serverStreakRef.current = { patientId: null, scores: [] };
     streakGraceRef.current = createInitialFastScanStreakState();
@@ -2784,6 +2790,12 @@ export function KioskBiometricLoginView({
   const fallbackSnapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mirrorSnapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const preferredMirrorModeRef = useRef<'normal' | 'mirrored' | null>(null);
+  const crossDistanceSnapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const farBurstCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const farBurstFramesRef = useRef<
+    { rgba: Uint8ClampedArray; width: number; height: number; fhr: number; ts: number }[]
+  >([]);
+  const preferredDistanceModeRef = useRef<CrossDistanceSynthMode | null>(null);
   const irisLeftCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const irisRightCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const profilerRef = useRef<KioskBiometricScanProfiler>(new KioskBiometricScanProfiler());
@@ -3262,6 +3274,8 @@ export function KioskBiometricLoginView({
     setIsNotFoundVoiceSpeaking(false);
     updateReadinessHint(null);
     preferredMirrorModeRef.current = null;
+    preferredDistanceModeRef.current = null;
+    farBurstFramesRef.current = [];
     setIrisHudState({ irisLocked: false, ocularMatchPct: null, ipdPx: null, latencyMs: null });
     cancelAllKioskVoiceSpeech(modalAudioRef.current);
     setScanMatchCount(0);
@@ -3613,6 +3627,7 @@ export function KioskBiometricLoginView({
     let bioVerifiedUnmatchedStartAt = 0;
     let isLastVerifyAmbiguous = false;
     let mirrorProbedForCurrentFace = false;
+    let crossDistanceProbedForCurrentFace = false;
     let lastAlignSampleAt = 0;
     let cachedAlignCrop: ImageData | null = null;
     let cachedContextFrame: ImageData | null = null;
@@ -3985,12 +4000,24 @@ export function KioskBiometricLoginView({
             blurryFrameStreak = 0;
 
             const useMirroredFirst = preferredMirrorModeRef.current === 'mirrored';
-            const primaryInputCanvas = useMirroredFirst
+            const orientedInputCanvas = useMirroredFirst
               ? (createMirroredCanvasSnapshot(params.snapCanvas, mirrorSnapCanvasRef.current) ?? params.snapCanvas)
               : params.snapCanvas;
-            if (useMirroredFirst && primaryInputCanvas !== params.snapCanvas) {
-              mirrorSnapCanvasRef.current = primaryInputCanvas;
+            if (useMirroredFirst && orientedInputCanvas !== params.snapCanvas) {
+              mirrorSnapCanvasRef.current = orientedInputCanvas;
             }
+            const lockedDistanceMode = preferredDistanceModeRef.current;
+            const lockedDistanceVariant = lockedDistanceMode
+              ? createCrossDistanceVariantCanvas(
+                  orientedInputCanvas,
+                  lockedDistanceMode,
+                  crossDistanceSnapCanvasRef.current,
+                )
+              : null;
+            if (lockedDistanceVariant) {
+              crossDistanceSnapCanvasRef.current = lockedDistanceVariant.canvas;
+            }
+            const primaryInputCanvas = lockedDistanceVariant?.canvas ?? orientedInputCanvas;
 
             // Yield one macrotask so the browser paints the current tracking frame cleanly before TF.js WebGL runs
             await new Promise<void>((resolve) => {
@@ -4058,15 +4085,20 @@ export function KioskBiometricLoginView({
             const effectiveYawDeg = useMirroredFirst ? -canonicalYawDeg : canonicalYawDeg;
 
             const rawGeom = extractGeometricAnthropometricRatios(params.snapLandmarks);
-            const rawPatch384 = params.snapPatch384;
+            const rawPatch384 = lockedDistanceVariant?.patch384 ?? params.snapPatch384;
             const patch384 =
-              useMirroredFirst && rawPatch384
-                ? flipPatch384Horizontally(rawPatch384)
-                : rawPatch384;
-            const ratios12 = computeCraniofacialRatios12(
-              params.snapLandmarks,
-              (params.snapVideoW || 1280) / (params.snapVideoH || 720),
-            );
+              lockedDistanceVariant?.patch384
+                ? lockedDistanceVariant.patch384
+                : useMirroredFirst && rawPatch384
+                  ? flipPatch384Horizontally(rawPatch384)
+                  : rawPatch384;
+            const snapAspect = (params.snapVideoW || 1280) / (params.snapVideoH || 720);
+            const ratios12 =
+              computeDistanceInvariantCraniofacialRatios12(
+                params.snapLandmarks,
+                snapAspect,
+                params.snapFaceHeightRatio || 0.25,
+              ) ?? computeCraniofacialRatios12(params.snapLandmarks, snapAspect);
             const rawOcularPatch256 = params.snapOcularIris?.patch256 ?? null;
             const ocularPatch256 =
               useMirroredFirst && rawOcularPatch256
@@ -4276,6 +4308,7 @@ export function KioskBiometricLoginView({
               frameVectors,
               frameTimestamps,
               forceRefresh: shouldForceFreshDb,
+              ...(lockedDistanceMode ? { crossDistanceProbe: true } : {}),
               ...(activeGeometricRatios ? { geometricRatios: activeGeometricRatios } : {}),
               ...(excludedPatientIdsRef.current.length > 0
                 ? { excludedPatientIds: excludedPatientIdsRef.current }
@@ -4542,6 +4575,103 @@ export function KioskBiometricLoginView({
                     }
                   } catch {
                     // Optional mirror probe failed transiently — retain primary verifyRes cleanly
+                  }
+                }
+
+                // Rust WASM v10.0 Pillar 28 — One-Shot Cross-Distance Optical Domain Fallback:
+                // Handles symmetric Close <-> Far verification even for accounts enrolled before
+                // multi-distance augmentation (e.g., enrolled far & walking close, or enrolled close & standing far).
+                const diagTop1AfterMirror = verifyRes.diagnostics?.top1ScorePercent ?? diagTop1;
+                if (
+                  !verifyRes.matched &&
+                  !crossDistanceProbedForCurrentFace &&
+                  !lockedDistanceMode &&
+                  verifyRes.reasonCode === 'BELOW_THRESHOLD' &&
+                  diagTop1AfterMirror >= 54
+                ) {
+                  crossDistanceProbedForCurrentFace = true;
+                  try {
+                    const liveFhr = params.snapFaceHeightRatio || 0.25;
+                    const synthModes: CrossDistanceSynthMode[] =
+                      liveFhr >= 0.25 ? ['far', 'mid'] : ['close', 'mid'];
+                    const { frameVectors: _fv2, frameTimestamps: _ft2, ...singleDistanceEvidence } =
+                      livenessEvidence;
+
+                    for (const synthMode of synthModes) {
+                      if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
+                        return;
+                      }
+                      const variant = createCrossDistanceVariantCanvas(
+                        orientedInputCanvas,
+                        synthMode,
+                        crossDistanceSnapCanvasRef.current,
+                      );
+                      if (!variant) continue;
+                      crossDistanceSnapCanvasRef.current = variant.canvas;
+                      const variantExt = await extractCanonicalFaceDescriptor(variant.canvas);
+                      if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
+                        return;
+                      }
+                      if (!variantExt.embedding) continue;
+
+                      const variantRatios: GeometricAnthropometricRatios | undefined =
+                        activeGeometricRatios
+                          ? {
+                              ...activeGeometricRatios,
+                              ...(variant.patch384 ? { appearancePatch384: variant.patch384 } : {}),
+                            }
+                          : undefined;
+                      const localVariantRes =
+                        serverIsOfflineOrStale || pendingOutboxKeys.size > 0
+                          ? tryPermanentLocalVaultMatch(
+                              variantExt.embedding,
+                              verifyRes,
+                              serverIsOfflineOrStale,
+                            )
+                          : null;
+                      if (localVariantRes && shouldTryMirrorLocal) {
+                        preferredDistanceModeRef.current = synthMode;
+                        probeWindowRef.current = [];
+                        verifyRes = localVariantRes;
+                        usedEmbedding = variantExt.embedding;
+                        usedGeometricRatios = variantRatios;
+                        break;
+                      }
+
+                      const synthVerifyStart = performance.now();
+                      const synthRes = await apiClient.verifyFaceLogin(variantExt.embedding, {
+                        ...singleDistanceEvidence,
+                        crossDistanceProbe: true,
+                        ...(variantRatios ? { geometricRatios: variantRatios } : {}),
+                      });
+                      profilerRef.current.recordServerVerify(performance.now() - synthVerifyStart, 0);
+                      if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
+                        return;
+                      }
+                      if (synthRes.matched) {
+                        preferredDistanceModeRef.current = synthMode;
+                        probeWindowRef.current = [];
+                        verifyRes = synthRes;
+                        usedEmbedding = variantExt.embedding;
+                        usedGeometricRatios = variantRatios;
+                        break;
+                      }
+                      if (localVariantRes) {
+                        preferredDistanceModeRef.current = synthMode;
+                        probeWindowRef.current = [];
+                        verifyRes = localVariantRes;
+                        usedEmbedding = variantExt.embedding;
+                        usedGeometricRatios = variantRatios;
+                        break;
+                      }
+                      // If clearly a stranger (< 58% even in opposite optical domain), abort remaining synth modes
+                      const synthTop1 = synthRes.diagnostics?.top1ScorePercent ?? 0;
+                      if (synthTop1 < 58) {
+                        break;
+                      }
+                    }
+                  } catch {
+                    // Optional cross-distance probe failed transiently — retain primary verifyRes cleanly
                   }
                 }
               } catch (err) {
@@ -6267,6 +6397,9 @@ export function KioskBiometricLoginView({
                       serverRejectCountRef.current = 0;
                       isLastVerifyAmbiguous = false;
                       mirrorProbedForCurrentFace = false;
+                      crossDistanceProbedForCurrentFace = false;
+                      preferredDistanceModeRef.current = null;
+                      farBurstFramesRef.current = [];
                       setBioReport(null);
                       setScanStage('scanning');
                     }
@@ -6536,7 +6669,55 @@ export function KioskBiometricLoginView({
                       landmarks,
                     );
                     if (snapBundle) {
-                      if (rawBoxForBio && activeStreamRef.current && snapBundle.sharpness < 14) {
+                      // Rust WASM v10.0 Pillar 29A: Multi-Frame Huber Super-Resolution Burst Fusion
+                      // when standing far away (`faceHeightRatio < 0.24` or Auto-Zoom far mode).
+                      // Cancels CMOS shot noise & compression jitter across 2-3 aligned far frames!
+                      let effectiveSnapCanvas = snapBundle.canvas;
+                      let effectiveSnapSharpness = snapBundle.sharpness;
+                      let effectiveSnapPatch384 = snapBundle.patch384;
+                      const liveFhrForBurst = faceBoxHeight || bio.faceScale || snapBundle.faceHeightRatio || 0.25;
+                      const isFarForBurst = Boolean(
+                        snapBundle.rgba &&
+                          (liveFhrForBurst < 0.24 || lastAutoZoomState.farDistanceMode),
+                      );
+                      if (isFarForBurst && snapBundle.rgba) {
+                        const prevFrames = farBurstFramesRef.current.filter(
+                          (item) =>
+                            now - item.ts <= 1600 &&
+                            item.width === snapBundle.canvas.width &&
+                            item.height === snapBundle.canvas.height &&
+                            Math.abs(item.fhr - liveFhrForBurst) <= 0.075,
+                        );
+                        prevFrames.push({
+                          rgba: snapBundle.rgba,
+                          width: snapBundle.canvas.width,
+                          height: snapBundle.canvas.height,
+                          fhr: liveFhrForBurst,
+                          ts: now,
+                        });
+                        const recentFarBurst = prevFrames.slice(-3);
+                        farBurstFramesRef.current = recentFarBurst;
+                        if (recentFarBurst.length >= 2) {
+                          const fusedBurst = fuseFarFaceBurstToCanvas(
+                            recentFarBurst.map((item) => item.rgba),
+                            snapBundle.canvas.width,
+                            snapBundle.canvas.height,
+                            farBurstCanvasRef.current,
+                          );
+                          if (fusedBurst) {
+                            farBurstCanvasRef.current = fusedBurst.canvas;
+                            effectiveSnapCanvas = fusedBurst.canvas;
+                            effectiveSnapSharpness = Math.max(snapBundle.sharpness, fusedBurst.sharpness);
+                            if (fusedBurst.patch384) {
+                              effectiveSnapPatch384 = fusedBurst.patch384;
+                            }
+                          }
+                        }
+                      } else if (farBurstFramesRef.current.length > 0) {
+                        farBurstFramesRef.current = [];
+                      }
+
+                      if (rawBoxForBio && activeStreamRef.current && effectiveSnapSharpness < 14) {
                         const rawMeterPt = mapUprightPointToRawVideo(
                           rawBoxForBio.x + rawBoxForBio.width * 0.5,
                           rawBoxForBio.y + rawBoxForBio.height * 0.5,
@@ -6547,7 +6728,7 @@ export function KioskBiometricLoginView({
                           rawFaceCx: rawMeterPt.x,
                           rawFaceCy: rawMeterPt.y,
                           desiredZoom: lastAutoZoomState.zoom,
-                          sharpness: snapBundle.sharpness,
+                          sharpness: effectiveSnapSharpness,
                           nowMs: now,
                         });
                       }
@@ -6555,9 +6736,9 @@ export function KioskBiometricLoginView({
                       const snapLandmarks = landmarks.map((p) => ({ x: p.x, y: p.y, z: p.z }));
                       // Fire-and-forget guarded by asyncMatchInFlight so MediaPipe tracking + overlay stay silky smooth!
                       void runAsyncBiometricMatchStep({
-                        snapCanvas: snapBundle.canvas,
-                        snapSharpness: snapBundle.sharpness,
-                        snapPatch384: snapBundle.patch384,
+                        snapCanvas: effectiveSnapCanvas,
+                        snapSharpness: effectiveSnapSharpness,
+                        snapPatch384: effectiveSnapPatch384,
                         snapRawBox: rawBoxForBio ?? null,
                         snapLandmarks,
                         // Skip heavy iris sub-model extraction during fast scanning to eliminate lag & jitter resets
@@ -7003,6 +7184,8 @@ export function KioskBiometricLoginView({
                     type="button"
                     onClick={() => {
                       preferredMirrorModeRef.current = null;
+                      preferredDistanceModeRef.current = null;
+                      farBurstFramesRef.current = [];
                       probeWindowRef.current = [];
                       setRotationDeg((prev) => (((prev + 90) % 360) as 0 | 90 | 180 | 270));
                     }}
@@ -7016,6 +7199,8 @@ export function KioskBiometricLoginView({
                     type="button"
                     onClick={() => {
                       preferredMirrorModeRef.current = null;
+                      preferredDistanceModeRef.current = null;
+                      farBurstFramesRef.current = [];
                       setMirrored((m) => !m);
                     }}
                     className={`p-2 rounded-xl border-2 transition cursor-pointer shadow-sm ${

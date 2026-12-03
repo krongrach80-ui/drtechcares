@@ -210,6 +210,35 @@ interface DrTechFaceWasmExports {
     targetMean: number,
     outPtr: number,
   ): void;
+  canonicalize_cross_distance_face_rgba_wasm?(
+    rgbaPtr: number,
+    width: number,
+    height: number,
+    nativeFaceSpanPx: number,
+    faceHeightRatio: number,
+    outPtr: number,
+  ): void;
+  synthesize_cross_distance_variant_rgba_wasm?(
+    srcPtr: number,
+    width: number,
+    height: number,
+    dstPtr: number,
+    targetMode: number,
+  ): number;
+  fuse_far_face_burst_rgba_wasm?(
+    framesPtr: number,
+    frameCount: number,
+    width: number,
+    height: number,
+    dstPtr: number,
+  ): number;
+  compute_distance_invariant_craniofacial_12_wasm?(
+    landmarksPtr: number,
+    landmarksF32Len: number,
+    aspectRatio: number,
+    faceHeightRatio: number,
+    outPtr: number,
+  ): number;
 }
 
 export interface RustTrueDepthExtendedReport extends WebcamTrueDepthReport {
@@ -2060,6 +2089,186 @@ export function wasmFusedLumaNormAndSharpness(
     appliedGain: Number(out[2].toFixed(4)),
     meanLumaAfter: Number(out[3].toFixed(2)),
   };
+}
+
+// ============================================================================
+// Pillars 27-29 (v10.0 SIMD128 Rust WASM): Cross-Distance Biometric Invariance
+// Engine — Optical/Perspective Canonicalizer, Close<->Far Synthesizer,
+// Multi-Frame Huber Burst Fusion & 3D Inverse-Perspective Craniofacial 12-D
+// ============================================================================
+
+export interface RustCrossDistanceCanonicalizeReport {
+  perspectiveK: number;
+  frequencyBlend: number;
+  sharpnessBefore: number;
+  sharpnessAfter: number;
+  acceleratedByRustWasm: boolean;
+}
+
+export type CrossDistanceSynthMode = 'far' | 'close' | 'mid';
+
+export interface RustFarBurstFusionResult {
+  rgba: Uint8ClampedArray;
+  sharpness: number;
+  frameCount: number;
+  acceleratedByRustWasm: boolean;
+}
+
+/**
+ * Pillar 27 (v10.0 Rust SIMD128): Projects close-up wide-angle (`0.45m`) and far telephoto (`3.5m`)
+ * aligned canonical faces onto ONE shared neutral focal-length & spatial-frequency manifold (`~1.2m`).
+ * Mutates `rgba` in place in < 1.0ms with zero JS heap allocation inside the kernel.
+ */
+export function wasmCanonicalizeCrossDistanceFaceRgba(
+  rgba: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+  nativeFaceSpanPx: number,
+  faceHeightRatio: number,
+): RustCrossDistanceCanonicalizeReport | null {
+  const rt = runtime;
+  const fn = rt?.exports.canonicalize_cross_distance_face_rgba_wasm;
+  const byteLen = width * height * 4;
+  if (
+    !rt ||
+    typeof fn !== 'function' ||
+    width < 24 ||
+    height < 24 ||
+    byteLen > MAX_RGBA_BYTES ||
+    rgba.length < byteLen
+  ) {
+    return null;
+  }
+  const wasmView = new Uint8Array(rt.exports.memory.buffer, rt.rgbaPtr, byteLen);
+  wasmView.set(rgba.length === byteLen ? rgba : rgba.subarray(0, byteLen));
+  fn(rt.rgbaPtr, width, height, nativeFaceSpanPx, faceHeightRatio, rt.outPtr);
+  const out = new Float32Array(rt.exports.memory.buffer, rt.outPtr, 4);
+  if (Math.abs(out[0]) >= 0.003 || Math.abs(out[1]) >= 0.003) {
+    rgba.set(new Uint8Array(rt.exports.memory.buffer, rt.rgbaPtr, byteLen));
+  }
+  return {
+    perspectiveK: Number(out[0].toFixed(4)),
+    frequencyBlend: Number(out[1].toFixed(4)),
+    sharpnessBefore: Number(out[2].toFixed(2)),
+    sharpnessAfter: Number(out[3].toFixed(2)),
+    acceleratedByRustWasm: true,
+  };
+}
+
+/**
+ * Pillar 28 (v10.0 Rust SIMD128): Synthesizes an accurate cross-distance optical/perspective
+ * variant of a canonical aligned face (`'far'` ~2.8m, `'close'` ~0.55m, `'mid'` ~1.3m).
+ */
+export function wasmSynthesizeCrossDistanceVariantRgba(
+  srcRgba: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+  mode: CrossDistanceSynthMode,
+): Uint8ClampedArray | null {
+  const rt = runtime;
+  const fn = rt?.exports.synthesize_cross_distance_variant_rgba_wasm;
+  if (
+    !rt ||
+    typeof fn !== 'function' ||
+    width < 32 ||
+    height < 32 ||
+    width > 512 ||
+    height > 512
+  ) {
+    return null;
+  }
+  const byteLen = width * height * 4;
+  if (srcRgba.length < byteLen) return null;
+
+  const modeCode = mode === 'far' ? 0 : mode === 'close' ? 1 : 2;
+  const srcPtr = rt.exports.alloc_u8(byteLen);
+  const dstPtr = rt.exports.alloc_u8(byteLen);
+  try {
+    new Uint8Array(rt.exports.memory.buffer, srcPtr, byteLen).set(
+      srcRgba.length === byteLen ? srcRgba : srcRgba.subarray(0, byteLen),
+    );
+    const ok = fn(srcPtr, width, height, dstPtr, modeCode);
+    if (ok !== 1) return null;
+    const outSlice = new Uint8Array(rt.exports.memory.buffer, dstPtr, byteLen).slice();
+    return new Uint8ClampedArray(outSlice.buffer);
+  } finally {
+    rt.exports.free_u8(srcPtr, byteLen);
+    rt.exports.free_u8(dstPtr, byteLen);
+  }
+}
+
+/**
+ * Pillar 29A (v10.0 Rust SIMD128): Multi-Frame Huber Super-Resolution Burst Fusion.
+ * Fuses `2..=6` consecutive aligned far-range RGBA frames to cancel CMOS shot noise,
+ * compression jitter, and brief motion spikes before 1024-D neural extraction.
+ */
+export function wasmFuseFarFaceBurstRgba(
+  frames: readonly (Uint8ClampedArray | Uint8Array)[],
+  width: number,
+  height: number,
+): RustFarBurstFusionResult | null {
+  const rt = runtime;
+  const fn = rt?.exports.fuse_far_face_burst_rgba_wasm;
+  const n = Math.min(frames.length, 6);
+  if (
+    !rt ||
+    typeof fn !== 'function' ||
+    n < 2 ||
+    width < 24 ||
+    height < 24 ||
+    width > 512 ||
+    height > 512
+  ) {
+    return null;
+  }
+  const frameBytes = width * height * 4;
+  for (let i = 0; i < n; i += 1) {
+    if (!frames[i] || frames[i].length < frameBytes) return null;
+  }
+  const totalBytes = frameBytes * n;
+  const framesPtr = rt.exports.alloc_u8(totalBytes);
+  const dstPtr = rt.exports.alloc_u8(frameBytes);
+  try {
+    const view = new Uint8Array(rt.exports.memory.buffer, framesPtr, totalBytes);
+    for (let i = 0; i < n; i += 1) {
+      const f = frames[i];
+      view.set(f.length === frameBytes ? f : f.subarray(0, frameBytes), i * frameBytes);
+    }
+    const sharpness = fn(framesPtr, n, width, height, dstPtr);
+    if (!Number.isFinite(sharpness) || sharpness <= 0) return null;
+    const outSlice = new Uint8Array(rt.exports.memory.buffer, dstPtr, frameBytes).slice();
+    return {
+      rgba: new Uint8ClampedArray(outSlice.buffer),
+      sharpness: Number(sharpness.toFixed(2)),
+      frameCount: n,
+      acceleratedByRustWasm: true,
+    };
+  } finally {
+    rt.exports.free_u8(framesPtr, totalBytes);
+    rt.exports.free_u8(dstPtr, frameBytes);
+  }
+}
+
+/**
+ * Pillar 29B (v10.0 Rust SIMD128): 3D Inverse-Perspective Distance-Invariant Craniofacial 12-D Ratios.
+ * Un-projects close-up/far pinhole landmark foreshortening onto the canonical `0.25` neutral distance
+ * so Gate-2 skeletal checks stay rock-solid whether enrolled close or far.
+ */
+export function wasmComputeDistanceInvariantCraniofacial12(
+  landmarks3D: readonly FaceLandmark3D[],
+  aspectRatio = 16 / 9,
+  faceHeightRatio = 0.25,
+): number[] | null {
+  const rt = runtime;
+  const fn = rt?.exports.compute_distance_invariant_craniofacial_12_wasm;
+  if (!rt || typeof fn !== 'function' || !landmarks3D || landmarks3D.length < 455) {
+    return null;
+  }
+  const flatLen = packLandmarksToScratch(rt, landmarks3D);
+  const ok = fn(rt.lmPtr, flatLen, aspectRatio, faceHeightRatio, rt.outPtr);
+  if (ok !== 1) return null;
+  const out = new Float32Array(rt.exports.memory.buffer, rt.outPtr, 12);
+  return Array.from(out, (v) => Number(v.toFixed(4)));
 }
 
 

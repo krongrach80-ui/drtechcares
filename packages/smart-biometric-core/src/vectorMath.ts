@@ -2369,7 +2369,12 @@ export function evaluateTripleGateNeuralCandidate(
   candidate: TripleGateCandidateInput,
   probeRatios?: GeometricAnthropometricRatios | null,
   liveBucket?: FacePoseZone5 | null,
-  poseContext?: { yawDeg?: number; pitchDeg?: number } | null,
+  poseContext?: {
+    yawDeg?: number;
+    pitchDeg?: number;
+    faceHeightRatio?: number;
+    crossDistanceProbe?: boolean;
+  } | null,
 ): TripleGateResult {
   const emptyFail = (reason: string): TripleGateResult => ({
     passed: false,
@@ -2467,25 +2472,41 @@ export function evaluateTripleGateNeuralCandidate(
 
   const failureReasons: string[] = [];
 
-  // Best-of-All-Angles + Master check: when a strong multi-angle/exemplar match passes all
-  // strict thresholds, allow a bounded angled-pose delta on the averaged master centroid
-  // (up to 0.055 when camera/head is genuinely angled >= 10 deg or a non-center angle centroid
-  // dominates, 0.04 otherwise) while still strictly rejecting strangers and near-misses.
+  // Best-of-All-Angles + Cross-Distance Master check: when a strong multi-angle/exemplar match passes all
+  // strict thresholds, allow a bounded angled-pose or cross-distance (0.45m <-> 3.5m) delta on the averaged
+  // master centroid (up to 0.058 when camera/head is angled >= 10 deg, at extreme close/far distance, or
+  // a non-center/cross-distance exemplar dominates; 0.04 otherwise) while still strictly rejecting strangers.
   const absYawDeg = Math.abs(poseContext?.yawDeg ?? 0);
   const absPitchDeg = Math.abs(poseContext?.pitchDeg ?? 0);
+  const fhrVal = poseContext?.faceHeightRatio;
+  const isExtremeDistance =
+    typeof fhrVal === 'number' &&
+    Number.isFinite(fhrVal) &&
+    fhrVal > 0 &&
+    (fhrVal <= 0.19 || fhrVal >= 0.34);
+  const isCrossDistanceRegime = Boolean(poseContext?.crossDistanceProbe || isExtremeDistance);
   const nonCenterAngleDominant =
     Boolean(liveBucket && liveBucket !== 'center') ||
     (zoneMetrics.rawCosine - centerMetrics.rawCosine >= 0.025 && zoneMetrics.rawCosine >= rawFloor);
   const isAngledCameraPose = absYawDeg >= 10 || absPitchDeg >= 9 || nonCenterAngleDominant;
+  const isAngledOrCrossDistance = isAngledCameraPose || isCrossDistanceRegime;
 
   const hasStrongAngleMatch =
     zoneMetrics.rawCosine >= rawFloor &&
     zoneMetrics.centeredCosine >= centeredFloor &&
     zoneMetrics.l2Dist <= maxL2;
-  const masterDeltaAllowance = hasStrongAngleMatch ? (isAngledCameraPose ? 0.055 : 0.04) : 0;
+  const masterDeltaAllowance = hasStrongAngleMatch
+    ? isCrossDistanceRegime
+      ? 0.058
+      : isAngledCameraPose
+        ? 0.055
+        : 0.04
+    : 0;
   const effectiveMasterRawFloor = rawFloor - masterDeltaAllowance;
   const effectiveMasterCenteredFloor = centeredFloor - masterDeltaAllowance;
-  const effectiveMasterMaxL2 = hasStrongAngleMatch ? maxL2 + (isAngledCameraPose ? 0.085 : 0.06) : maxL2;
+  const effectiveMasterMaxL2 = hasStrongAngleMatch
+    ? maxL2 + (isAngledOrCrossDistance ? 0.088 : 0.06)
+    : maxL2;
 
   if (masterMetrics.rawCosine < effectiveMasterRawFloor) {
     failureReasons.push(`masterRawCos ${masterMetrics.rawCosine.toFixed(4)} < ${effectiveMasterRawFloor}`);
@@ -2562,6 +2583,38 @@ export function evaluateTripleGateNeuralCandidate(
     if (otherCentroidsFound === 0 && masterMetrics.rawCosine >= centroidFloor) {
       centroidsAboveFloorCount += 1;
     }
+  } else if (
+    centroidsAboveFloorCount < STRICT_MIN_CENTROID_COUNT &&
+    Array.isArray(candidate.exemplarEmbeddings) &&
+    candidate.exemplarEmbeddings.length > 0
+  ) {
+    // Cross-distance multi-exemplar corroboration: when a patient enrolled close logs in far
+    // (or vice versa), turned side-angle centroids (`left`/`right`/`up`/`down`) captured at the
+    // enrollment distance may dip below `centroidFloor`, while a distinct Rust-synthesized
+    // cross-distance exemplar in `exemplarEmbeddings` exceeds full strict `rawFloor` (>= 0.87).
+    // Allow at most 1 distinct strong exemplar to count as a corroborated centroid.
+    let bestDistinctExSim = 0;
+    for (const ex of candidate.exemplarEmbeddings) {
+      if (!Array.isArray(ex) || ex.length !== probeNorm.length) continue;
+      const exNorm = l2Normalize(ex);
+      if (
+        cosineSimilarity(exNorm, centerNorm) >= 0.998 ||
+        cosineSimilarity(exNorm, masterNorm) >= 0.998
+      ) {
+        continue;
+      }
+      const simEx = cosineSimilarity(probeNorm, exNorm);
+      if (simEx > bestDistinctExSim) {
+        bestDistinctExSim = simEx;
+      }
+    }
+    if (bestDistinctExSim >= rawFloor) {
+      centroidsAboveFloorCount += 1;
+      if (bestDistinctExSim > bestCentroidCosine) {
+        bestCentroidCosine = bestDistinctExSim;
+        bestAngle = 'extra';
+      }
+    }
   }
 
   if (
@@ -2592,9 +2645,16 @@ export function evaluateTripleGateNeuralCandidate(
         masterMetrics.rawCosine >= 0.88 &&
         masterMetrics.centeredCosine >= 0.84 &&
         zoneMetrics.rawCosine >= 0.90;
-      const effectiveExemplarTop3Floor = strongSingleExemplarCorroboration
-        ? 0.77
-        : STRICT_RELU6_MIN_EXEMPLAR_TOP3_AVG;
+      const strongCrossDistanceExemplarCorroboration =
+        isCrossDistanceRegime &&
+        validExemplarSims[0] >= 0.895 &&
+        masterMetrics.rawCosine >= 0.835 &&
+        masterMetrics.centeredCosine >= 0.795 &&
+        zoneMetrics.rawCosine >= 0.895;
+      const effectiveExemplarTop3Floor =
+        strongSingleExemplarCorroboration || strongCrossDistanceExemplarCorroboration
+          ? 0.77
+          : STRICT_RELU6_MIN_EXEMPLAR_TOP3_AVG;
       if (top3Avg < effectiveExemplarTop3Floor) {
         failureReasons.push(
           `EXEMPLAR_TOP3_AVG_BELOW_THRESHOLD (${top3Avg.toFixed(4)} < ${effectiveExemplarTop3Floor})`,
@@ -2629,11 +2689,11 @@ export function evaluateTripleGateNeuralCandidate(
       masterMetrics.centeredCosine >= 0.855 &&
       zoneMetrics.rawCosine >= 0.91;
     const crossCameraAngledNeuralCorroboration =
-      isAngledCameraPose &&
+      isAngledOrCrossDistance &&
       zoneMetrics.rawCosine >= 0.895 &&
       zoneMetrics.centeredCosine >= 0.84 &&
-      masterMetrics.rawCosine >= effectiveMasterRawFloor + 0.02 &&
-      masterMetrics.centeredCosine >= effectiveMasterCenteredFloor + 0.02;
+      masterMetrics.rawCosine >= effectiveMasterRawFloor + 0.018 &&
+      masterMetrics.centeredCosine >= effectiveMasterCenteredFloor + 0.018;
     const irisOk =
       !gate2.ocularIrisAvailable ||
       ((gate2.ocularIrisZncc === null ||
@@ -2651,17 +2711,17 @@ export function evaluateTripleGateNeuralCandidate(
         (gate2.ratioMaxDeviation ?? 0) <= 0.30);
     const ratiosWithinCrossCameraDrift =
       !gate2.ratioAvailable ||
-      ((gate2.ratioMeanDeviation ?? 0) <= (isAngledCameraPose ? 0.185 : 0.16) &&
-        (gate2.ratioMaxDeviation ?? 0) <= (isAngledCameraPose ? 0.38 : 0.34));
+      ((gate2.ratioMeanDeviation ?? 0) <= (isAngledOrCrossDistance ? 0.185 : 0.16) &&
+        (gate2.ratioMaxDeviation ?? 0) <= (isAngledOrCrossDistance ? 0.38 : 0.34));
     const patchWithinMildLightingDrift =
       gate2.patchAvailable &&
       (gate2.patchZncc ?? -1) >= 0.50 &&
       (gate2.patchGradZncc === null || gate2.patchGradZncc >= 0.28);
     const patchWithinCrossCameraOrAngleDrift =
       !gate2.patchAvailable ||
-      ((gate2.patchZncc ?? -1) >= (isAngledCameraPose ? 0.34 : 0.44) &&
+      ((gate2.patchZncc ?? -1) >= (isAngledOrCrossDistance ? 0.34 : 0.44) &&
         (gate2.patchGradZncc === null ||
-          gate2.patchGradZncc >= (isAngledCameraPose ? 0.18 : 0.24)));
+          gate2.patchGradZncc >= (isAngledOrCrossDistance ? 0.18 : 0.24)));
 
     const mildPerspectiveCraniofacialShift =
       gate2.failureReason.startsWith('CRANIOFACIAL_RATIO_MISMATCH') &&
