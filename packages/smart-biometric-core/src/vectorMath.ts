@@ -2573,9 +2573,21 @@ export function evaluateTripleGateNeuralCandidate(
     if (validExemplarSims.length >= 3) {
       validExemplarSims.sort((a, b) => b - a);
       const top3Avg = (validExemplarSims[0] + validExemplarSims[1] + validExemplarSims[2]) / 3;
-      if (top3Avg < STRICT_RELU6_MIN_EXEMPLAR_TOP3_AVG) {
+      // When a profile was enrolled via fast 360-degree sweep with fewer frontal exemplars,
+      // slots 2-3 may be turned-angle side profiles (~0.74-0.78). If the frontal master,
+      // active angle, and best exemplar all corroborate strongly (>= 0.90), use a bounded
+      // 0.77 top-3 floor while keeping strict 0.81 for all borderline probes.
+      const strongSingleExemplarCorroboration =
+        validExemplarSims[0] >= 0.90 &&
+        masterMetrics.rawCosine >= 0.88 &&
+        masterMetrics.centeredCosine >= 0.84 &&
+        zoneMetrics.rawCosine >= 0.90;
+      const effectiveExemplarTop3Floor = strongSingleExemplarCorroboration
+        ? 0.77
+        : STRICT_RELU6_MIN_EXEMPLAR_TOP3_AVG;
+      if (top3Avg < effectiveExemplarTop3Floor) {
         failureReasons.push(
-          `EXEMPLAR_TOP3_AVG_BELOW_THRESHOLD (${top3Avg.toFixed(4)} < ${STRICT_RELU6_MIN_EXEMPLAR_TOP3_AVG})`,
+          `EXEMPLAR_TOP3_AVG_BELOW_THRESHOLD (${top3Avg.toFixed(4)} < ${effectiveExemplarTop3Floor})`,
         );
       }
     }
@@ -2595,29 +2607,51 @@ export function evaluateTripleGateNeuralCandidate(
   }
   if (!gate2.passed && gate2.failureReason) {
     // When deep neural identity is strongly corroborated on BOTH master and active angle centroids
-    // AND appearance patch + ocular iris checks pass, tolerate mild distance/expression perspective
-    // shift on 12-D craniofacial ratios (e.g. enrolling at 0.5m vs standing at 1.5-2.0m at Kiosk).
+    // AND ocular iris checks pass, tolerate mild real-world distance/perspective craniofacial drift
+    // (0.5m enroll vs 1.5-2.0m Kiosk) OR mild lighting/glasses appearance patch drift while still
+    // strictly rejecting negative/uncorrelated stranger patches and large anatomical mismatches.
     const strongNeuralCorroboration =
       masterMetrics.rawCosine >= 0.90 &&
       masterMetrics.centeredCosine >= 0.85 &&
       zoneMetrics.rawCosine >= 0.90;
-    const appearanceAndIrisOk =
-      (!gate2.patchAvailable ||
-        ((gate2.patchZncc ?? 0) >= STRICT_PATCH_ZNCC_THRESHOLD &&
-          (gate2.patchGradZncc === null ||
-            gate2.patchGradZncc >= STRICT_PATCH_GRAD_ZNCC_THRESHOLD))) &&
-      (!gate2.ocularIrisAvailable ||
-        ((gate2.ocularIrisZncc === null ||
-          gate2.ocularIrisZncc >= STRICT_OCULAR_IRIS_ZNCC_THRESHOLD) &&
-          (gate2.irisRatioDeviation === null ||
-            gate2.irisRatioDeviation <= STRICT_IRIS_RATIO_MAX_DEVIATION)));
+    const veryStrongNeuralCorroboration =
+      masterMetrics.rawCosine >= 0.91 &&
+      masterMetrics.centeredCosine >= 0.86 &&
+      zoneMetrics.rawCosine >= 0.91;
+    const irisOk =
+      !gate2.ocularIrisAvailable ||
+      ((gate2.ocularIrisZncc === null ||
+        gate2.ocularIrisZncc >= STRICT_OCULAR_IRIS_ZNCC_THRESHOLD) &&
+        (gate2.irisRatioDeviation === null ||
+          gate2.irisRatioDeviation <= STRICT_IRIS_RATIO_MAX_DEVIATION));
+    const appearanceOk =
+      !gate2.patchAvailable ||
+      ((gate2.patchZncc ?? 0) >= STRICT_PATCH_ZNCC_THRESHOLD &&
+        (gate2.patchGradZncc === null ||
+          gate2.patchGradZncc >= STRICT_PATCH_GRAD_ZNCC_THRESHOLD));
+    const ratiosWithinMildDrift =
+      !gate2.ratioAvailable ||
+      ((gate2.ratioMeanDeviation ?? 0) <= 0.145 &&
+        (gate2.ratioMaxDeviation ?? 0) <= 0.30);
+    const patchWithinMildLightingDrift =
+      gate2.patchAvailable &&
+      (gate2.patchZncc ?? -1) >= 0.50 &&
+      (gate2.patchGradZncc === null || gate2.patchGradZncc >= 0.28);
+
     const mildPerspectiveCraniofacialShift =
       gate2.failureReason.startsWith('CRANIOFACIAL_RATIO_MISMATCH') &&
       strongNeuralCorroboration &&
-      appearanceAndIrisOk &&
-      (gate2.ratioMeanDeviation ?? 0) <= 0.145 &&
-      (gate2.ratioMaxDeviation ?? 0) <= 0.30;
-    if (!mildPerspectiveCraniofacialShift) {
+      appearanceOk &&
+      irisOk &&
+      ratiosWithinMildDrift;
+    const mildIlluminationPatchShift =
+      (gate2.failureReason.startsWith('PATCH_ZNCC_BELOW_THRESHOLD') ||
+        gate2.failureReason.startsWith('PATCH_GRAD_ZNCC_BELOW_THRESHOLD')) &&
+      veryStrongNeuralCorroboration &&
+      irisOk &&
+      ratiosWithinMildDrift &&
+      patchWithinMildLightingDrift;
+    if (!mildPerspectiveCraniofacialShift && !mildIlluminationPatchShift) {
       failureReasons.push(gate2.failureReason);
     }
   }

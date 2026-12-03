@@ -17,7 +17,6 @@ import {
   wasmEnhanceBacklightRgba,
   wasmEuclideanDistanceNormalized,
   wasmFuseQualityWeightedTemplate,
-  wasmFusedLumaNormAndSharpness,
   wasmSuperResolveFaceRgba,
   wasmVaultAeadDecryptJson,
   wasmVaultAeadEncryptJson,
@@ -903,11 +902,7 @@ function applyCanonicalLuminanceToCanvas(canvas: HTMLCanvasElement): ImageData |
   if (!ctx) return null;
   try {
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    // Rust v9.0 SIMD128 single-pass in-place luminance normalizer (zero JS pixel loops!)
-    const fused = wasmFusedLumaNormAndSharpness(img.data, img.width, img.height, TARGET_MEAN_LUMINANCE);
-    if (!fused) {
-      normalizeImageDataLuminance(img, TARGET_MEAN_LUMINANCE);
-    }
+    normalizeImageDataLuminance(img, TARGET_MEAN_LUMINANCE);
     ctx.putImageData(img, 0, 0);
     return img;
   } catch {
@@ -1454,8 +1449,27 @@ export function buildBiometricProfileFromSamples(
     }));
   if (normalizedSamples.length === 0) return null;
 
-  const master_embedding = qualityWeightedCentroid(normalizedSamples, targetDim);
+  const centerSamples = normalizedSamples.filter((s) => s.bucket === 'center');
+  const turnedSamples = normalizedSamples.filter((s) => s.bucket !== 'center');
+  const rawAllCentroid = qualityWeightedCentroid(normalizedSamples, targetDim);
+  const centerCentroid =
+    centerSamples.length > 0 ? qualityWeightedCentroid(centerSamples, targetDim) : rawAllCentroid;
+  // Frontal-anchored master fusion: during 360-degree head-roll enrollment there can be more turned
+  // side/up/down frames than frontal frames. Blending 52% frontal center + 48% turned centroid prevents
+  // side-profile yaw/pitch samples from dragging master_embedding away from frontal Kiosk scans.
+  const master_embedding =
+    centerSamples.length > 0 && turnedSamples.length > 0
+      ? (() => {
+          const turnedCentroid = qualityWeightedCentroid(turnedSamples, targetDim);
+          const blended = new Array<number>(targetDim);
+          for (let i = 0; i < targetDim; i += 1) {
+            blended[i] = centerCentroid[i] * 0.52 + turnedCentroid[i] * 0.48;
+          }
+          return normalizeVector(blended);
+        })()
+      : rawAllCentroid;
   const bucketCentroid = (bucket: keyof AngleEmbeddings5D): number[] => {
+    if (bucket === 'center') return centerCentroid;
     const items = normalizedSamples.filter((s) => s.bucket === bucket);
     return items.length > 0 ? qualityWeightedCentroid(items, targetDim) : master_embedding;
   };
@@ -1538,15 +1552,35 @@ export function buildBiometricProfileFromSamples(
     selectedExemplars.push(master_embedding);
   }
 
-  // Merge zero-mean appearance patch & 12 craniofacial anatomical ratios into geometricRatios when collected on samples
+  // Merge zero-mean appearance patch & 12 craniofacial anatomical ratios into geometricRatios when collected on samples.
+  // Strictly prioritize crisp frontal center frames (|yaw| <= 10, |pitch| <= 10) so turned 360-deg sweep
+  // frames never distort the frontal appearance patch or 2D craniofacial ratios used during Kiosk login.
+  const isStrictFrontalSample = (s: { bucket: string; yawDeg?: number; pitchDeg?: number }) =>
+    s.bucket === 'center' &&
+    Math.abs(Number.isFinite(s.yawDeg) ? (s.yawDeg as number) : 0) <= 10 &&
+    Math.abs(Number.isFinite(s.pitchDeg) ? (s.pitchDeg as number) : 0) <= 10;
+
   let resolvedGeometricRatios = meta.geometricRatios ? { ...meta.geometricRatios } : undefined;
+  const strictFrontalPatches = normalizedSamples
+    .filter(
+      (s) =>
+        isStrictFrontalSample(s) &&
+        Array.isArray(s.geometricRatios?.appearancePatch384) &&
+        s.geometricRatios!.appearancePatch384!.length === 384,
+    )
+    .map((s) => s.geometricRatios!.appearancePatch384!);
   const centerSamplePatches = normalizedSamples
     .filter((s) => s.bucket === 'center' && Array.isArray(s.geometricRatios?.appearancePatch384) && s.geometricRatios!.appearancePatch384!.length === 384)
     .map((s) => s.geometricRatios!.appearancePatch384!);
   const fallbackPatches = normalizedSamples
     .filter((s) => Array.isArray(s.geometricRatios?.appearancePatch384) && s.geometricRatios!.appearancePatch384!.length === 384)
     .map((s) => s.geometricRatios!.appearancePatch384!);
-  const patchPool = centerSamplePatches.length > 0 ? centerSamplePatches : fallbackPatches;
+  const patchPool =
+    strictFrontalPatches.length > 0
+      ? strictFrontalPatches
+      : centerSamplePatches.length > 0
+        ? centerSamplePatches
+        : fallbackPatches;
   if (patchPool.length > 0 && !resolvedGeometricRatios?.appearancePatch384) {
     const avgPatch = new Array<number>(384).fill(0);
     for (const p of patchPool) {
@@ -1583,6 +1617,14 @@ export function buildBiometricProfileFromSamples(
     };
   }
 
+  const strictFrontalCranio = normalizedSamples
+    .filter(
+      (s) =>
+        isStrictFrontalSample(s) &&
+        Array.isArray(s.geometricRatios?.craniofacialRatios12) &&
+        s.geometricRatios!.craniofacialRatios12!.length === 12,
+    )
+    .map((s) => s.geometricRatios!.craniofacialRatios12!);
   const centerCranio = normalizedSamples
     .filter(
       (s) =>
@@ -1598,7 +1640,12 @@ export function buildBiometricProfileFromSamples(
         s.geometricRatios!.craniofacialRatios12!.length === 12,
     )
     .map((s) => s.geometricRatios!.craniofacialRatios12!);
-  const cranioPool = centerCranio.length > 0 ? centerCranio : fallbackCranio;
+  const cranioPool =
+    strictFrontalCranio.length > 0
+      ? strictFrontalCranio
+      : centerCranio.length > 0
+        ? centerCranio
+        : fallbackCranio;
   if (cranioPool.length > 0 && !resolvedGeometricRatios?.craniofacialRatios12) {
     const avgCranio = new Array<number>(12).fill(0);
     for (const c of cranioPool) {
@@ -1618,6 +1665,14 @@ export function buildBiometricProfileFromSamples(
     };
   }
 
+  const strictFrontalOcular = normalizedSamples
+    .filter(
+      (s) =>
+        isStrictFrontalSample(s) &&
+        Array.isArray(s.geometricRatios?.ocularIrisPatch256) &&
+        s.geometricRatios!.ocularIrisPatch256!.length === 256,
+    )
+    .map((s) => s.geometricRatios!.ocularIrisPatch256!);
   const centerOcularPatches = normalizedSamples
     .filter(
       (s) =>
@@ -1634,7 +1689,11 @@ export function buildBiometricProfileFromSamples(
     )
     .map((s) => s.geometricRatios!.ocularIrisPatch256!);
   const ocularPatchPool =
-    centerOcularPatches.length > 0 ? centerOcularPatches : fallbackOcularPatches;
+    strictFrontalOcular.length > 0
+      ? strictFrontalOcular
+      : centerOcularPatches.length > 0
+        ? centerOcularPatches
+        : fallbackOcularPatches;
   if (ocularPatchPool.length > 0 && !resolvedGeometricRatios?.ocularIrisPatch256) {
     const rawAvgOcular = new Array<number>(256).fill(0);
     for (const p of ocularPatchPool) {
@@ -1655,6 +1714,14 @@ export function buildBiometricProfileFromSamples(
     }
   }
 
+  const strictFrontalIrisRatios = normalizedSamples
+    .filter(
+      (s) =>
+        isStrictFrontalSample(s) &&
+        Array.isArray(s.geometricRatios?.irisOcularRatios8) &&
+        s.geometricRatios!.irisOcularRatios8!.length === 8,
+    )
+    .map((s) => s.geometricRatios!.irisOcularRatios8!);
   const centerIrisRatios = normalizedSamples
     .filter(
       (s) =>
@@ -1671,7 +1738,11 @@ export function buildBiometricProfileFromSamples(
     )
     .map((s) => s.geometricRatios!.irisOcularRatios8!);
   const irisRatioPool =
-    centerIrisRatios.length > 0 ? centerIrisRatios : fallbackIrisRatios;
+    strictFrontalIrisRatios.length > 0
+      ? strictFrontalIrisRatios
+      : centerIrisRatios.length > 0
+        ? centerIrisRatios
+        : fallbackIrisRatios;
   if (irisRatioPool.length > 0 && !resolvedGeometricRatios?.irisOcularRatios8) {
     const avgIris8 = new Array<number>(8).fill(0);
     for (const r of irisRatioPool) {

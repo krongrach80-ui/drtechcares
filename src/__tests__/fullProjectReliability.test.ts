@@ -293,10 +293,11 @@ describe('Full Project Reliability, API Parity & 60FPS Smoothness Regressions', 
     expect(mainSrc).toContain('<ClinicalErrorBoundary>');
     expect(mainSrc).toContain('<App />');
 
-    // Shared singleton detector in PortalSubModals & runtime FaceLandmarker in FaceID120Scanner
+    // Shared singleton detector in PortalSubModals & FaceID120Scanner (never allocating/closing per modal)
     expect(portalSubModalsSrc).toContain('getCachedPrimaryFaceLandmarker');
     expect(portalSubModalsSrc).not.toContain('landmarker?.close()');
-    expect(faceId120Src).toMatch(/import\s*\{\s*FaceLandmarker\s*\}\s*from\s*'@mediapipe\/tasks-vision'/);
+    expect(faceId120Src).toMatch(/import\s+(?:type\s+)?\{\s*FaceLandmarker\s*\}\s*from\s*'@mediapipe\/tasks-vision'/);
+    expect(faceId120Src).toContain('getCachedPrimaryFaceLandmarker');
     expect(faceId120Src).not.toContain('backdrop-blur-xs');
     expect(faceId120Src).not.toContain('id="emeraldGlow"');
 

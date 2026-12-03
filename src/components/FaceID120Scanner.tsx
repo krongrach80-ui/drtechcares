@@ -11,15 +11,15 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { FaceLandmarker } from '@mediapipe/tasks-vision';
-import { getCachedVisionResolver } from '../lib/biometricVisionCache';
+import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import {
+  getCachedPrimaryFaceLandmarker,
+  getNextMonotonicVideoDetectTs,
+} from '../lib/biometricVisionCache';
 import {
   alignFaceTo112,
-  computeHeadZoneRoiFromFaceBox,
   evaluateLivenessAndPose,
   extractGeometricAnthropometricRatios,
-  remapRoiLandmarksToFrame,
-  renderUpscaledRoi256,
   selectClinicalCameraDeviceId,
   selectPrimaryFace,
 } from '@drtechcares/face-client';
@@ -49,6 +49,7 @@ import {
   buildBiometricProfileFromSamples,
   captureAndExtractOcularIris256,
   captureCanonicalFaceSnapshotWithMetrics,
+  captureWideCanonicalFaceFallback,
   extractCanonicalFaceDescriptor,
   normalizeVector,
   warmupBiometricEngine,
@@ -103,6 +104,20 @@ export interface FaceID120ScannerProps {
 }
 
 const TOTAL_TICKS = 120;
+const MIN_ENROLL_CENTER_NEURAL_SAMPLES = 5;
+const MIN_ENROLL_TOTAL_NEURAL_SAMPLES = 9;
+const FACE_ID_RING_SIZE = 284;
+const FACE_ID_RING_CENTER = FACE_ID_RING_SIZE / 2;
+const STATIC_RADIAL_TICKS = Array.from({ length: TOTAL_TICKS }, (_, idx) => {
+  const deg = idx * 3 - 90; // 0 tick at 12 o'clock
+  const rad = (deg * Math.PI) / 180;
+  return {
+    idx,
+    cos: Math.cos(rad),
+    sin: Math.sin(rad),
+    sectorIdx: Math.floor(idx / APPLE_FACE_ID_TICKS_PER_SECTOR) % APPLE_FACE_ID_SECTOR_COUNT,
+  };
+});
 
 export const ENROLLMENT_SEQUENCE = [
   { step: 1, key: 'center', labelTh: 'หน้าตรง', target: 40, instructionTh: 'ขั้นตอนที่ 1/5: มองตรงหน้ากล้องนิ่งๆ' },
@@ -958,14 +973,19 @@ export default function FaceID120Scanner({
       ctx.restore();
       bestAngleScoresRef.current[bucket] = peakScore;
 
-      try {
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-        stepThumbnailsRef.current[bucket] = dataUrl;
-        setStepThumbnails((prev) =>
-          prev[bucket] === dataUrl ? prev : { ...prev, [bucket]: dataUrl },
-        );
-      } catch {
-        // Ignore dataURL failures in headless environments
+      // Avoid repeated synchronous JPEG base64 encoding during live 360-degree sweep;
+      // encode preview thumbnail immediately only on the first capture for this angle
+      // (final sharpest canvases are encoded once cleanly inside buildFinalAngleBundle).
+      if (!stepThumbnailsRef.current[bucket]) {
+        try {
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          stepThumbnailsRef.current[bucket] = dataUrl;
+          setStepThumbnails((prev) =>
+            prev[bucket] === dataUrl ? prev : { ...prev, [bucket]: dataUrl },
+          );
+        } catch {
+          // Ignore dataURL failures in headless environments
+        }
       }
     },
     [],
@@ -991,11 +1011,6 @@ export default function FaceID120Scanner({
       const primaryFallback = fallbackOverride || bestFrontalDataUrlRef.current || '';
     const angleSnapshots: Partial<AngleSnapshots5D> = {};
     for (const key of BUCKET_ORDER) {
-      const capturedUrl = stepThumbnailsRef.current[key];
-      if (capturedUrl) {
-        angleSnapshots[key] = capturedUrl;
-        continue;
-      }
       const canvas = angleCanvasesRef.current[key];
       if (canvas) {
         try {
@@ -1004,6 +1019,11 @@ export default function FaceID120Scanner({
         } catch {
           // fallback below
         }
+      }
+      const capturedUrl = stepThumbnailsRef.current[key];
+      if (capturedUrl) {
+        angleSnapshots[key] = capturedUrl;
+        continue;
       }
       if (primaryFallback) {
         angleSnapshots[key] = primaryFallback;
@@ -1283,22 +1303,9 @@ export default function FaceID120Scanner({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    if (landmarkerRef.current) {
-      try {
-        landmarkerRef.current.close();
-      } catch {
-        // ignore
-      }
-      landmarkerRef.current = null;
-    }
-    if (roiLandmarkerRef.current) {
-      try {
-        roiLandmarkerRef.current.close();
-      } catch {
-        // ignore
-      }
-      roiLandmarkerRef.current = null;
-    }
+    // Shared cached FaceLandmarker stays alive in biometricVisionCache for instant zero-lag re-entry
+    landmarkerRef.current = null;
+    roiLandmarkerRef.current = null;
   }, []);
 
   const stopHardware = useCallback(() => {
@@ -1365,13 +1372,27 @@ export default function FaceID120Scanner({
         const angleEmbeddings = profile.angle_embeddings;
         const exemplarEmbeddings = profile.exemplar_embeddings;
 
-        const centerRatios = samples
-          .filter((s) => s.bucket === 'center' && s.geometricRatios)
+        const strictFrontalRatios = samples
+          .filter(
+            (s) =>
+              s.bucket === 'center' &&
+              Math.abs(s.yawDeg) <= 10 &&
+              Math.abs(s.pitchDeg) <= 10 &&
+              s.geometricRatios,
+          )
           .map((s) => s.geometricRatios!);
+        const centerRatios =
+          strictFrontalRatios.length > 0
+            ? strictFrontalRatios
+            : samples
+                .filter((s) => s.bucket === 'center' && s.geometricRatios)
+                .map((s) => s.geometricRatios!);
         const fallbackRatios = samples
           .filter((s) => s.geometricRatios)
           .map((s) => s.geometricRatios!);
-        const ratioPool = centerRatios.length >= 3 ? centerRatios : fallbackRatios;
+        // Strictly prefer true frontal center ratios whenever even 1 center sample exists so
+        // foreshortened side/up/down head-turn angles never contaminate Gate-2 craniofacial ratios.
+        const ratioPool = centerRatios.length >= 1 ? centerRatios : fallbackRatios;
         const r12Pool = ratioPool
           .map((r) => r.craniofacialRatios12)
           .filter((arr): arr is number[] => Array.isArray(arr) && arr.length === 12);
@@ -1657,73 +1678,20 @@ export default function FaceID120Scanner({
         const loadCopy = FACE_ID_120_UI_COPY[langRef.current] ?? FACE_ID_120_UI_COPY.th;
         setModelProgressMsg(loadCopy.loadingWasm);
 
-        const [humanReady, vision] = await Promise.all([
+        const [humanReady, landmarker] = await Promise.all([
           humanWarmupPromise,
-          getCachedVisionResolver(),
+          getCachedPrimaryFaceLandmarker().catch(() => null),
           initRustBiometricsWasm(),
         ]);
         if (cancelled) return;
         if (!humanReady) {
           throw new Error('Failed to load shared deep face biometric engine (@vladmandic/human)');
         }
-
-        let landmarker: FaceLandmarker | null = null;
-        for (const delegate of ['GPU', 'CPU'] as const) {
-          try {
-            landmarker = await FaceLandmarker.createFromOptions(vision, {
-              baseOptions: {
-                modelAssetPath: '/models/face_landmarker.task',
-                delegate,
-              },
-              runningMode: 'VIDEO',
-              numFaces: 2,
-              minFaceDetectionConfidence: 0.36,
-              minFacePresenceConfidence: 0.36,
-              minTrackingConfidence: 0.36,
-              outputFaceBlendshapes: true,
-              outputFacialTransformationMatrixes: true,
-            });
-            break;
-          } catch {
-            // Try CPU fallback if GPU unavailable
-          }
-        }
         if (!landmarker) {
           throw new Error('Failed to initialize FaceLandmarker');
         }
-        if (cancelled) {
-          landmarker.close();
-          return;
-        }
         landmarkerRef.current = landmarker;
-
-        let roiLandmarker: FaceLandmarker | null = null;
-        try {
-          roiLandmarker = await FaceLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: '/models/face_landmarker.task', delegate: 'GPU' },
-            runningMode: 'IMAGE',
-            numFaces: 1,
-            minFaceDetectionConfidence: 0.3,
-            minFacePresenceConfidence: 0.3,
-          });
-        } catch {
-          try {
-            roiLandmarker = await FaceLandmarker.createFromOptions(vision, {
-              baseOptions: { modelAssetPath: '/models/face_landmarker.task', delegate: 'CPU' },
-              runningMode: 'IMAGE',
-              numFaces: 1,
-              minFaceDetectionConfidence: 0.3,
-              minFacePresenceConfidence: 0.3,
-            });
-          } catch {
-            roiLandmarker = null;
-          }
-        }
-        if (cancelled) {
-          roiLandmarker?.close();
-          return;
-        }
-        roiLandmarkerRef.current = roiLandmarker;
+        roiLandmarkerRef.current = null;
 
         const readyLang = langRef.current;
         const readyCopy = FACE_ID_120_UI_COPY[readyLang] ?? FACE_ID_120_UI_COPY.th;
@@ -1757,8 +1725,9 @@ export default function FaceID120Scanner({
         workCanvas.width = 112;
         workCanvas.height = 112;
         workCanvasRef.current = workCanvas;
-        const roiZoomCanvas = document.createElement('canvas');
+        const detectCanvas = document.createElement('canvas');
         const neuralExtractCanvas = document.createElement('canvas');
+        const wideFallbackCanvas = document.createElement('canvas');
         const irisLeftCanvas = document.createElement('canvas');
         const irisRightCanvas = document.createElement('canvas');
         let neuralExtractInFlight = false;
@@ -1767,13 +1736,23 @@ export default function FaceID120Scanner({
         let lastSharpnessVal = 68;
         let lastAngleSnapAt = 0;
         let lastTelemetryUiAt = 0;
+        let lastHudUiAt = 0;
+        let lastNoFaceUiSet = false;
         let lastRustRgbaAt = 0;
+        let consecutiveRustScreenSpoof = 0;
         let lastRustScreenSpoof = false;
         const rustParallaxTracker = new RustParallax3DTracker(32);
         const rustRppgMonitor = new RustRppgHeartbeatMonitor();
         let announcedSweepPhase = false;
         let lastRegRoiBox: { x: number; y: number; width: number; height: number } | null = null;
-        let regSweepIdx = 0;
+        let lastGuidanceCache = '';
+        let lastSubCueCache = '';
+        let lastWrongDirCache: string | null = null;
+
+        const isEnrollmentReadyToFinalize = () =>
+          ringTrackerRef.current.isComplete() &&
+          (bucketCountsRef.current.center ?? 0) >= MIN_ENROLL_CENTER_NEURAL_SAMPLES &&
+          samplesRef.current.length >= MIN_ENROLL_TOTAL_NEURAL_SAMPLES;
 
         const recordAppleFaceSample = (sample: CapturedSample) => {
           if (cancelled || completedRef.current || unmountedRef.current) return false;
@@ -1799,14 +1778,13 @@ export default function FaceID120Scanner({
           };
           setBucketCounts({ ...bucketCountsRef.current });
           setNeuralSamplesCount(samplesRef.current.length);
-          if (ringTrackerRef.current.isComplete() && samplesRef.current.length >= 6) {
+          if (isEnrollmentReadyToFinalize()) {
             readyNotifiedRef.current = true;
             void finalizeScanRef.current();
           }
           return true;
         };
 
-        let lastDetectTs = 0;
         let lastDetectWallMs = 0;
         const tickLoop = () => {
           if (cancelled || completedRef.current) return;
@@ -1818,73 +1796,51 @@ export default function FaceID120Scanner({
           }
 
           const now = performance.now();
-          if (vid.currentTime === lastVideoTimeRef.current && now - lastDetectWallMs < 120) {
+          // Cap landmark detection to ~20Hz (50ms) and skip duplicate decoded video frames
+          // so the 60FPS browser compositor & webcam preview stay silky smooth with zero lag.
+          if (
+            now - lastDetectWallMs < 48 ||
+            (vid.currentTime === lastVideoTimeRef.current && now - lastDetectWallMs < 110)
+          ) {
             rafRef.current = requestAnimationFrame(tickLoop);
             return;
           }
           lastVideoTimeRef.current = vid.currentTime;
           lastDetectWallMs = now;
 
-          const detectTs = Math.max(lastDetectTs + 1, Math.round(now));
-          lastDetectTs = detectTs;
+          // Downscale video to compact 320px long-side canvas before MediaPipe inference (~4x faster)
+          const rawW = vid.videoWidth || 1280;
+          const rawH = vid.videoHeight || 720;
+          const longSide = Math.max(rawW, rawH);
+          const detScale = longSide > 320 ? 320 / longSide : 1;
+          const detW = Math.max(120, Math.round(rawW * detScale));
+          const detH = Math.max(90, Math.round(rawH * detScale));
+          if (detectCanvas.width !== detW || detectCanvas.height !== detH) {
+            detectCanvas.width = detW;
+            detectCanvas.height = detH;
+          }
+          const dCtx = detectCanvas.getContext('2d', { alpha: false });
+          if (dCtx) {
+            dCtx.drawImage(vid, 0, 0, detW, detH);
+          }
+
+          const detectTs = getNextMonotonicVideoDetectTs(now);
           let result;
           try {
-            result = lm.detectForVideo(vid, detectTs);
+            result = lm.detectForVideo(dCtx ? detectCanvas : vid, detectTs);
           } catch {
             rafRef.current = requestAnimationFrame(tickLoop);
             return;
           }
 
-          let rawFaces = result?.faceLandmarks ?? [];
+          const rawFaces = result?.faceLandmarks ?? [];
           const rawBlendshapes = result?.faceBlendshapes?.[0]?.categories ?? null;
           const rawMatrix4x4 = result?.facialTransformationMatrixes?.[0]?.data ?? null;
-          let selection = selectPrimaryFace(rawFaces);
-          const coarseH = selection.primaryBox?.height ?? 0;
-          if (roiLandmarker && (!selection.primaryFace || coarseH < 0.11)) {
-            const sweepRects = [
-              { x: 0.25, y: 0.05, width: 0.5, height: 0.6 },
-              { x: 0.02, y: 0.05, width: 0.48, height: 0.6 },
-              { x: 0.5, y: 0.05, width: 0.48, height: 0.6 },
-            ];
-            const roiRect = selection.primaryFace && selection.primaryBox
-              ? computeHeadZoneRoiFromFaceBox(
-                  {
-                    x: Math.max(0, (selection.primaryCenter?.x ?? 0.5) - selection.primaryBox.width / 2),
-                    y: Math.max(0, (selection.primaryCenter?.y ?? 0.5) - selection.primaryBox.height / 2),
-                    width: selection.primaryBox.width,
-                    height: selection.primaryBox.height,
-                  },
-                  2.25,
-                )
-              : lastRegRoiBox
-                ? computeHeadZoneRoiFromFaceBox(lastRegRoiBox, 2.5)
-                : sweepRects[regSweepIdx++ % sweepRects.length];
-            const upscaled = renderUpscaledRoi256(vid, roiRect, roiZoomCanvas, 320);
-            if (upscaled) {
-              try {
-                const roiRes = roiLandmarker.detect(upscaled.canvas);
-                const roiSel = selectPrimaryFace(roiRes.faceLandmarks ?? []);
-                if (roiSel.primaryFace && roiSel.primaryFace.length >= 300) {
-                  const remapped = remapRoiLandmarksToFrame(roiSel.primaryFace, upscaled.cropPx);
-                  rawFaces = [
-                    remapped.map((p) => ({
-                      x: p.x,
-                      y: p.y,
-                      z: p.z ?? 0,
-                      visibility: 1,
-                    })),
-                  ];
-                  selection = selectPrimaryFace(rawFaces);
-                }
-              } catch {
-                // Keep primary selection
-              }
-            }
-          }
+          const selection = selectPrimaryFace(rawFaces);
           const activeLang = langRef.current;
           const activeCopy = FACE_ID_120_UI_COPY[activeLang] ?? FACE_ID_120_UI_COPY.th;
 
-          // Clear live 3D TrueDepth mesh canvas when no face is visible
+          // Clear live 3D TrueDepth mesh canvas when no face is visible (deduplicated React updates)
           const meshCanvas = meshCanvasRef.current;
           if (!selection.primaryFace && rawFaces.length === 0) {
             if (meshCanvas) {
@@ -1892,16 +1848,26 @@ export default function FaceID120Scanner({
               mCtx?.clearRect(0, 0, meshCanvas.width, meshCanvas.height);
             }
             lastRegRoiBox = null;
-            setLivePose((p) => ({ ...p, faceDetected: false }));
-            setPointerClockDeg(null);
-            setActiveSectorIndex(null);
-            setFlatSpoofWarning(false);
-            setGuidanceText(activeCopy.placeFaceCircle);
-            setSubCueText(activeCopy.noFaceDetectedSub);
             prevLandmarksRef.current = null;
+            if (!lastNoFaceUiSet) {
+              lastNoFaceUiSet = true;
+              setLivePose((p) => (p.faceDetected ? { ...p, faceDetected: false } : p));
+              setPointerClockDeg(null);
+              setActiveSectorIndex(null);
+              setFlatSpoofWarning(false);
+              if (lastGuidanceCache !== activeCopy.placeFaceCircle) {
+                lastGuidanceCache = activeCopy.placeFaceCircle;
+                setGuidanceText(activeCopy.placeFaceCircle);
+              }
+              if (lastSubCueCache !== activeCopy.noFaceDetectedSub) {
+                lastSubCueCache = activeCopy.noFaceDetectedSub;
+                setSubCueText(activeCopy.noFaceDetectedSub);
+              }
+            }
             rafRef.current = requestAnimationFrame(tickLoop);
             return;
           }
+          lastNoFaceUiSet = false;
 
           if (selection.primaryBox && selection.primaryCenter) {
             lastRegRoiBox = {
@@ -1924,20 +1890,25 @@ export default function FaceID120Scanner({
             vid.videoWidth > 0 && vid.videoHeight > 0 ? vid.videoWidth / vid.videoHeight : 1;
           const depthReport = analyzeWebcamTrueDepth3D(landmarks3D, aspectRatio, rawMatrix4x4);
           const attnReport = evaluateFaceIdAttention(landmarks3D, rawBlendshapes);
-          if (now - lastRustRgbaAt >= 85) {
+          if (now - lastRustRgbaAt >= 320) {
             lastRustRgbaAt = now;
             const rgbaRep = analyzeLiveVideoFaceAntiSpoofWasm(vid, landmarks3D);
-            lastRustScreenSpoof = Boolean(rgbaRep?.screenSpoofSuspected);
+            if (rgbaRep?.screenSpoofSuspected) {
+              consecutiveRustScreenSpoof += 1;
+            } else {
+              consecutiveRustScreenSpoof = 0;
+            }
+            lastRustScreenSpoof = consecutiveRustScreenSpoof >= 3;
             if (rgbaRep && !rgbaRep.screenSpoofSuspected) {
               rustRppgMonitor.pushSample(rgbaRep.rppgGreenSignal, now);
             }
           }
 
-          // Render translucent Apple TrueDepth 3D mesh & depth-dot topology at 60FPS
+          // Render translucent Apple TrueDepth 3D mesh & depth-dot topology cleanly
           if (meshCanvas) {
             const cw = meshCanvas.clientWidth || 236;
             const ch = meshCanvas.clientHeight || 236;
-            const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+            const dpr = 1;
             const tw = Math.round(cw * dpr);
             const th = Math.round(ch * dpr);
             if (meshCanvas.width !== tw || meshCanvas.height !== th) {
@@ -2002,7 +1973,7 @@ export default function FaceID120Scanner({
           );
           const rollDeg = normPose.rollDeg;
 
-          if (now - lastSharpnessAt >= 90 || !hasSnapshotFrameRef.current) {
+          if (now - lastSharpnessAt >= 360 || !hasSnapshotFrameRef.current) {
             const crop = alignFaceTo112(vid, landmarks3D, workCanvas);
             if (crop) {
               const quality = evaluateFrameQuality(
@@ -2017,25 +1988,6 @@ export default function FaceID120Scanner({
           }
           const currentSharpness = lastSharpnessVal;
 
-          const rYaw = Math.round(yawDeg);
-          const rPitch = Math.round(pitchDeg);
-          const rRoll = Math.round(rollDeg);
-          setLivePose((prev) =>
-            prev.faceDetected &&
-            prev.yaw === rYaw &&
-            prev.pitch === rPitch &&
-            prev.roll === rRoll &&
-            prev.sharpness === currentSharpness
-              ? prev
-              : {
-                  yaw: rYaw,
-                  pitch: rPitch,
-                  roll: rRoll,
-                  sharpness: currentSharpness,
-                  faceDetected: true,
-                },
-          );
-
           const rustParallax = rustParallaxTracker.pushFrame(
             landmarks3D,
             yawDeg,
@@ -2044,15 +1996,33 @@ export default function FaceID120Scanner({
           );
           const rustSpoofTriggered = Boolean(
             depthReport.flatPlaneSuspected ||
-              rustParallax?.flatHomographySuspected ||
+              (rustParallax?.flatHomographySuspected && depthReport.depthScore01 < 0.35) ||
               lastRustScreenSpoof,
           );
 
-          if (now - lastTelemetryUiAt >= 120) {
+          if (now - lastTelemetryUiAt >= 180) {
             lastTelemetryUiAt = now;
+            const rYaw = Math.round(yawDeg);
+            const rPitch = Math.round(pitchDeg);
+            const rRoll = Math.round(rollDeg);
+            setLivePose((prev) =>
+              prev.faceDetected &&
+              prev.yaw === rYaw &&
+              prev.pitch === rPitch &&
+              prev.roll === rRoll &&
+              prev.sharpness === currentSharpness
+                ? prev
+                : {
+                    yaw: rYaw,
+                    pitch: rPitch,
+                    roll: rRoll,
+                    sharpness: currentSharpness,
+                    faceDetected: true,
+                  },
+            );
             setTrueDepthReport(depthReport);
             setAttentionReport(attnReport);
-            setFlatSpoofWarning(rustSpoofTriggered);
+            setFlatSpoofWarning((prev) => (prev === rustSpoofTriggered ? prev : rustSpoofTriggered));
           }
 
           const displayBucket = classifyDisplayBucket(yawDeg, pitchDeg);
@@ -2083,37 +2053,82 @@ export default function FaceID120Scanner({
 
           // Block flat 2D photo, tilted-screen homography, and LCD/OLED Moire attacks (Rust WASM)
           if (rustSpoofTriggered) {
-            setWrongDirCue(
+            const spoofMsg =
               activeLang === 'en'
                 ? 'Flat 2D image suspected — please use a real live face'
                 : activeLang === 'cn'
                   ? '检测到平面图像 — 请使用真实人脸进行 3D 扫描'
-                  : 'ตรวจพบภาพแบน 2 มิติ — กรุณาใช้ใบหน้าจริงหน้ากล้อง',
-            );
+                  : 'ตรวจพบภาพแบน 2 มิติ — กรุณาใช้ใบหน้าจริงหน้ากล้อง';
+            if (lastWrongDirCache !== spoofMsg) {
+              lastWrongDirCache = spoofMsg;
+              setWrongDirCue(spoofMsg);
+            }
             rafRef.current = requestAnimationFrame(tickLoop);
             return;
           }
 
-          // Advance iPhone-style 360-degree Head-Roll Tracker
-          const sweep = ringTrackerRef.current.step({
-            deltaYawDeg: yawDeg,
-            deltaPitchDeg: pitchDeg,
-            inCircleGuide,
-            lang: activeLang,
-          });
-
-          setAppleSweepPhase((prev) => (prev === sweep.phase ? prev : sweep.phase));
-          setPointerClockDeg(sweep.pointerClockDeg);
-          setActiveSectorIndex(sweep.activeSectorIndex);
-          setCapturedCount(sweep.equivalentFrames120);
-          setTargetBucketHint(sweep.nextGuidanceBucket);
+          const centerNeuralCount = bucketCountsRef.current.center ?? 0;
+          const isHoldingForFrontalAnchor =
+            !announcedSweepPhase && centerNeuralCount < MIN_ENROLL_CENTER_NEURAL_SAMPLES;
+          // Hold ring tracker in FRAMING until >= 5 genuine frontal 1024-D neural samples are captured
+          // so every newly registered patient has a rock-solid frontal centroid, 5 frontal exemplars,
+          // and uncorrupted frontal Gate-2 patch + craniofacial signature before starting the 360° roll.
+          const sweep = isHoldingForFrontalAnchor
+            ? {
+                phase: 'FRAMING' as const,
+                pointerClockDeg: null,
+                activeSectorIndex: null,
+                newlyLitSector: false,
+                canonicalBucket:
+                  inCircleGuide && Math.abs(yawDeg) <= 10 && Math.abs(pitchDeg) <= 11
+                    ? ('center' as const)
+                    : null,
+                sectorsLit: ringTrackerRef.current.getSectorsSnapshot(),
+                completedSectorsCount: ringTrackerRef.current.getCompletedSectorsCount(),
+                centerFramesCount: centerNeuralCount,
+                overallProgress01: Number(
+                  Math.min(0.15, (centerNeuralCount / MIN_ENROLL_CENTER_NEURAL_SAMPLES) * 0.15).toFixed(3),
+                ),
+                equivalentFrames120: Math.min(
+                  18,
+                  Math.round((centerNeuralCount / MIN_ENROLL_CENTER_NEURAL_SAMPLES) * 18),
+                ),
+                nextGuidanceBucket: 'center' as const,
+                directionPrompt:
+                  activeLang === 'en'
+                    ? `Look straight into the camera (${centerNeuralCount}/${MIN_ENROLL_CENTER_NEURAL_SAMPLES} frontal vectors)`
+                    : activeLang === 'cn'
+                      ? `请正视摄像头锁定正面特征 (${centerNeuralCount}/${MIN_ENROLL_CENTER_NEURAL_SAMPLES})`
+                      : `มองตรงเข้ากล้องนิ่งๆ เพื่อล็อกโครงหน้า (${centerNeuralCount}/${MIN_ENROLL_CENTER_NEURAL_SAMPLES})`,
+              }
+            : ringTrackerRef.current.step({
+                deltaYawDeg: yawDeg,
+                deltaPitchDeg: pitchDeg,
+                inCircleGuide,
+                lang: activeLang,
+              });
 
           if (sweep.newlyLitSector) {
             setSectorsLit(sweep.sectorsLit);
             playAppleFaceIdSectorTick(sweep.activeSectorIndex ?? 0, voiceEnabledRef.current);
           }
 
-          // Announce transition into Apple 360-degree head-roll phase once center depth locks
+          if (now - lastHudUiAt >= 90 || sweep.newlyLitSector) {
+            lastHudUiAt = now;
+            setAppleSweepPhase((prev) => (prev === sweep.phase ? prev : sweep.phase));
+            setPointerClockDeg((prev) => (prev === sweep.pointerClockDeg ? prev : sweep.pointerClockDeg));
+            setActiveSectorIndex((prev) =>
+              prev === sweep.activeSectorIndex ? prev : sweep.activeSectorIndex,
+            );
+            setCapturedCount((prev) =>
+              prev === sweep.equivalentFrames120 ? prev : sweep.equivalentFrames120,
+            );
+            setTargetBucketHint((prev) =>
+              prev === sweep.nextGuidanceBucket ? prev : sweep.nextGuidanceBucket,
+            );
+          }
+
+          // Announce transition into Apple 360-degree head-roll phase once frontal anchor locks
           if (sweep.phase === 'CIRCLE_SWEEP' && !announcedSweepPhase) {
             announcedSweepPhase = true;
             const rollVoice =
@@ -2125,7 +2140,17 @@ export default function FaceID120Scanner({
             speakGuidanceRef.current(rollVoice, { force: true, interrupt: true, speakLang: activeLang });
           }
 
-          const captureBucket: Bucket5Key | null = sweep.canonicalBucket;
+          // If 360-degree ring finished before MIN_ENROLL_CENTER_NEURAL_SAMPLES or total samples,
+          // keep accepting crisp frontal/current frames until quota completes.
+          const needsMoreCenterAfterRing =
+            sweep.phase === 'COMPLETE' &&
+            (bucketCountsRef.current.center ?? 0) < MIN_ENROLL_CENTER_NEURAL_SAMPLES;
+          const captureBucket: Bucket5Key | null = needsMoreCenterAfterRing
+            ? inCircleGuide && Math.abs(yawDeg) <= 11 && Math.abs(pitchDeg) <= 11
+              ? 'center'
+              : null
+            : sweep.canonicalBucket ??
+              (sweep.phase === 'COMPLETE' && inCircleGuide ? displayBucket : null);
           const meanEar = (liveness.earLeft + liveness.earRight) * 0.5;
           const minOpenEar = captureBucket === 'down' ? 0.08 : 0.11;
 
@@ -2135,19 +2160,23 @@ export default function FaceID120Scanner({
             const prevBest = bestAngleScoresRef.current[captureBucket];
             const needsInitialOrPeak =
               !angleCanvasesRef.current[captureBucket] ||
-              (peakScore > prevBest && (now - lastAngleSnapAt >= 150 || peakScore > prevBest + 2));
+              (peakScore > prevBest && (now - lastAngleSnapAt >= 260 || peakScore > prevBest + 3));
             if (needsInitialOrPeak) {
               captureAngleFrameToCanvasRef.current(vid, captureBucket, peakScore, normBox);
               lastAngleSnapAt = now;
             }
           }
 
-          // Extract real 1024-D Deep FaceRes + 3D Craniofacial + Ocular Iris descriptors continuously across the 360° sweep
+          // Extract real 1024-D Deep FaceRes + 3D Craniofacial (+ Ocular Iris on frontal center frames)
+          const extractIntervalMs =
+            captureBucket === 'center' && centerNeuralCount < MIN_ENROLL_CENTER_NEURAL_SAMPLES
+              ? 135
+              : 220;
           if (
             captureBucket &&
             meanEar >= minOpenEar &&
             !neuralExtractInFlight &&
-            now - lastExtractDispatchedAt >= 120
+            now - lastExtractDispatchedAt >= extractIntervalMs
           ) {
             const snapBundle = captureCanonicalFaceSnapshotWithMetrics(
               vid,
@@ -2155,7 +2184,7 @@ export default function FaceID120Scanner({
               neuralExtractCanvas,
               landmarks3D,
             );
-            if (snapBundle) {
+            if (snapBundle && snapBundle.sharpness >= 2.6) {
               neuralExtractInFlight = true;
               lastExtractDispatchedAt = now;
               const dispatchedBucket = captureBucket;
@@ -2164,19 +2193,24 @@ export default function FaceID120Scanner({
               const snapRawYaw = normPose.yawDeg;
               const snapRawPitch = normPose.pitchDeg;
               const snapEyeToNoseRatio = normPose.eyeToNoseRatio;
-              const snapSharpness = currentSharpness;
+              const snapSharpness = Math.max(1, Math.round(snapBundle.sharpness || currentSharpness));
+              lastSharpnessVal = snapSharpness;
               const rawSnapGeom = extractGeometricAnthropometricRatios(landmarks3D);
               const snapPatch384 = snapBundle.patch384;
               const snapRatios12 = computeCraniofacialRatios12(
                 landmarks3D,
                 (vid.videoWidth || 1280) / (vid.videoHeight || 720),
               );
-              const snapOcularIris = captureAndExtractOcularIris256(
-                vid,
-                landmarks3D,
-                irisLeftCanvas,
-                irisRightCanvas,
-              );
+              // Extract dual-iris only on crisp frontal center frames (avoids 2x GPU readbacks per turned frame)
+              const snapOcularIris =
+                dispatchedBucket === 'center'
+                  ? captureAndExtractOcularIris256(
+                      vid,
+                      landmarks3D,
+                      irisLeftCanvas,
+                      irisRightCanvas,
+                    )
+                  : null;
               const snapGeom: GeometricAnthropometricRatios | undefined =
                 rawSnapGeom || snapPatch384 || snapRatios12 || snapOcularIris
                   ? {
@@ -2191,60 +2225,115 @@ export default function FaceID120Scanner({
                     }
                   : undefined;
 
-              void extractCanonicalFaceDescriptor(snapBundle.canvas)
-                .then((desc) => {
-                  if (cancelled || completedRef.current || unmountedRef.current) return;
-                  if (!desc.embedding || desc.embedding.length < 128) return;
-                  recordAppleFaceSample({
-                    yawDeg: snapYaw,
-                    pitchDeg: snapPitch,
-                    rawYawDeg: snapRawYaw,
-                    rawPitchDeg: snapRawPitch,
-                    noseBoxRatio: snapEyeToNoseRatio,
-                    sharpness: snapSharpness,
-                    bucket: dispatchedBucket,
-                    embedding: desc.embedding,
-                    geometricRatios: snapGeom,
-                  });
-                })
-                .catch(() => {})
-                .finally(() => {
+              const snapVideoRef = vid;
+              const snapRoiBox = lastRegRoiBox ? { ...lastRegRoiBox } : null;
+              const snapLmsCopy = landmarks3D.map((p) => ({ x: p.x, y: p.y, z: p.z }));
+
+              // Yield one macrotask so the current video + mesh frame paints before TF.js WebGL runs
+              window.setTimeout(() => {
+                if (cancelled || completedRef.current || unmountedRef.current) {
                   neuralExtractInFlight = false;
-                });
+                  return;
+                }
+                void extractCanonicalFaceDescriptor(snapBundle.canvas)
+                  .then(async (desc) => {
+                    if (cancelled || completedRef.current || unmountedRef.current) return;
+                    let finalDesc = desc;
+                    if (
+                      (!finalDesc.embedding || finalDesc.embedding.length < 128) &&
+                      snapVideoRef.readyState >= 2 &&
+                      snapVideoRef.videoWidth > 0
+                    ) {
+                      const wideCrop = captureWideCanonicalFaceFallback(
+                        snapVideoRef,
+                        snapRoiBox,
+                        wideFallbackCanvas,
+                        snapLmsCopy,
+                      );
+                      if (wideCrop) {
+                        const wideDesc = await extractCanonicalFaceDescriptor(wideCrop);
+                        if (wideDesc.embedding && wideDesc.embedding.length >= 128) {
+                          finalDesc = wideDesc;
+                        }
+                      }
+                    }
+                    if (cancelled || completedRef.current || unmountedRef.current) return;
+                    if (!finalDesc.embedding || finalDesc.embedding.length < 128) return;
+                    recordAppleFaceSample({
+                      yawDeg: snapYaw,
+                      pitchDeg: snapPitch,
+                      rawYawDeg: snapRawYaw,
+                      rawPitchDeg: snapRawPitch,
+                      noseBoxRatio: snapEyeToNoseRatio,
+                      sharpness: snapSharpness,
+                      bucket: dispatchedBucket,
+                      embedding: finalDesc.embedding,
+                      geometricRatios: snapGeom,
+                    });
+                  })
+                  .catch(() => {})
+                  .finally(() => {
+                    neuralExtractInFlight = false;
+                  });
+              }, 0);
             }
           }
 
-          // Finalize immediately once full 360° ring is complete and real neural vectors are secured
-          if (sweep.phase === 'COMPLETE' && samplesRef.current.length >= 6) {
+          // Finalize immediately once full 360° ring is complete AND frontal + multi-angle vectors are secured
+          if (isEnrollmentReadyToFinalize()) {
             readyNotifiedRef.current = true;
             void finalizeScanRef.current();
             return;
           }
 
-          // Clean Apple Face ID guidance copy
-          setWrongDirCue(null);
+          // Clean Apple Face ID guidance copy (deduplicated to avoid unneeded React re-renders)
+          if (lastWrongDirCache !== null) {
+            lastWrongDirCache = null;
+            setWrongDirCue(null);
+          }
+          let nextGuidance = '';
+          let nextSubCue = '';
           if (!inCircleGuide) {
-            setGuidanceText(activeCopy.placeFaceCircle);
-            setSubCueText(activeCopy.noFaceDetectedSub);
+            nextGuidance = activeCopy.placeFaceCircle;
+            nextSubCue = activeCopy.noFaceDetectedSub;
+          } else if (needsMoreCenterAfterRing) {
+            nextGuidance =
+              activeLang === 'en'
+                ? 'Look straight briefly to finalize accuracy...'
+                : activeLang === 'cn'
+                  ? '请正视摄像头片刻以完成特征锁定...'
+                  : 'มองตรงเข้ากล้องนิ่งๆ 1 วินาที เพื่อยืนยันความแม่นยำ...';
+            nextSubCue =
+              activeLang === 'en'
+                ? `Locking frontal profile (${bucketCountsRef.current.center ?? 0}/${MIN_ENROLL_CENTER_NEURAL_SAMPLES})`
+                : activeLang === 'cn'
+                  ? `正在锁定正面特征 (${bucketCountsRef.current.center ?? 0}/${MIN_ENROLL_CENTER_NEURAL_SAMPLES})`
+                  : `กำลังล็อกภาพหน้าตรง (${bucketCountsRef.current.center ?? 0}/${MIN_ENROLL_CENTER_NEURAL_SAMPLES})`;
           } else if (sweep.phase === 'FRAMING') {
-            setGuidanceText(
+            nextGuidance =
               activeLang === 'en'
                 ? 'Locking 3D Facial Depth...'
                 : activeLang === 'cn'
                   ? '正在锁定 3D 面部深度...'
-                  : 'กำลังล็อกโครงหน้า 3 มิติ...',
-            );
-            setSubCueText(sweep.directionPrompt);
+                  : 'กำลังล็อกโครงหน้า 3 มิติ...';
+            nextSubCue = sweep.directionPrompt;
           } else {
             const pctNow = Math.round(sweep.overallProgress01 * 100);
-            setGuidanceText(
+            nextGuidance =
               activeLang === 'en'
                 ? `Move your head slowly in a circle (${pctNow}%)`
                 : activeLang === 'cn'
                   ? `缓慢画圈转动头部 (${pctNow}%)`
-                  : `ค่อยๆ หมุนศีรษะเป็นวงกลมช้าๆ (${pctNow}%)`,
-            );
-            setSubCueText(sweep.directionPrompt);
+                  : `ค่อยๆ หมุนศีรษะเป็นวงกลมช้าๆ (${pctNow}%)`;
+            nextSubCue = sweep.directionPrompt;
+          }
+          if (lastGuidanceCache !== nextGuidance) {
+            lastGuidanceCache = nextGuidance;
+            setGuidanceText(nextGuidance);
+          }
+          if (lastSubCueCache !== nextSubCue) {
+            lastSubCueCache = nextSubCue;
+            setSubCueText(nextSubCue);
           }
 
           rafRef.current = requestAnimationFrame(tickLoop);
@@ -2423,10 +2512,7 @@ export default function FaceID120Scanner({
           className="pointer-events-none absolute inset-0"
           aria-label="iPhone-style 360-degree radial Face ID progress ring"
         >
-          {Array.from({ length: TOTAL_TICKS }).map((_, idx) => {
-            const deg = idx * 3 - 90; // 0 tick at 12 o'clock
-            const rad = (deg * Math.PI) / 180;
-            const sectorIdx = Math.floor(idx / APPLE_FACE_ID_TICKS_PER_SECTOR) % APPLE_FACE_ID_SECTOR_COUNT;
+          {STATIC_RADIAL_TICKS.map(({ idx, cos, sin, sectorIdx }) => {
             const isLit = phase === 'completed' || Boolean(sectorsLit[sectorIdx]);
             const isCurrentBeam =
               !isLit &&
@@ -2438,10 +2524,10 @@ export default function FaceID120Scanner({
               ) <= 1;
             const innerR = 122;
             const outerR = isLit ? 139 : isCurrentBeam ? 135 : 131;
-            const x1 = cx + innerR * Math.cos(rad);
-            const y1 = cy + innerR * Math.sin(rad);
-            const x2 = cx + outerR * Math.cos(rad);
-            const y2 = cy + outerR * Math.sin(rad);
+            const x1 = FACE_ID_RING_CENTER + innerR * cos;
+            const y1 = FACE_ID_RING_CENTER + innerR * sin;
+            const x2 = FACE_ID_RING_CENTER + outerR * cos;
+            const y2 = FACE_ID_RING_CENTER + outerR * sin;
             const stroke = flatSpoofWarning
               ? '#FF453A'
               : isLit

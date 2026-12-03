@@ -394,8 +394,15 @@ export function WelcomeFaceScanModal({
     let rafId = 0;
     let prevLandmarks: Array<{ x: number; y: number; z?: number }> | null = null;
     let lastEmbedAt = 0;
+    let embedInFlight = false;
+    let scanMatched = false;
     let lastProcessedVideoTime = -1;
     let lastFaceDetectWallMs = 0;
+    let lastLivenessCropAt = 0;
+    let lastHudSyncAt = 0;
+    let cachedPortalCrop: ImageData | null = null;
+    let cachedPortalContextFrame: ImageData | null = null;
+    const detectCanvas = document.createElement('canvas');
     const alignCanvas = document.createElement('canvas');
     const roiCanvas = document.createElement('canvas');
     const contextCanvas = document.createElement('canvas');
@@ -425,13 +432,13 @@ export function WelcomeFaceScanModal({
         const deviceId = await selectClinicalCameraDeviceId();
         const videoConstraintsChain: MediaTrackConstraints[] = deviceId
           ? [
-              { deviceId: { ideal: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+              { deviceId: { ideal: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
               { deviceId: { ideal: deviceId } },
               { width: { ideal: 1280 }, height: { ideal: 720 } },
             ]
           : [
-              { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode: 'user' },
-              { width: { ideal: 1280 }, height: { ideal: 720 } },
+              { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+              { width: { ideal: 960 }, height: { ideal: 540 } },
             ];
         let openedStream: MediaStream | null = null;
         let lastCamErr: unknown = null;
@@ -468,20 +475,36 @@ export function WelcomeFaceScanModal({
         }
         landmarker = cachedLandmarker;
 
-        const loop = async () => {
-          if (!active || !videoRef.current || !landmarker) return;
-          let shouldContinueLoop = true;
+        const loop = () => {
+          if (!active || scanMatched || !videoRef.current || !landmarker) return;
           try {
             if (videoRef.current.readyState >= 2) {
               const now = performance.now();
               const currentVideoTime = videoRef.current.currentTime;
+              // Cap FaceLandmarker inference to ~20Hz (48ms) and skip unchanged video frames for smooth 60FPS preview
+              if (now - lastFaceDetectWallMs < 48) {
+                return;
+              }
               if (currentVideoTime === lastProcessedVideoTime && now - lastFaceDetectWallMs < 120) {
                 return;
               }
               lastProcessedVideoTime = currentVideoTime;
               lastFaceDetectWallMs = now;
+              const rawVw = videoRef.current.videoWidth || 1280;
+              const rawVh = videoRef.current.videoHeight || 720;
+              const detectScale = Math.min(1, 320 / Math.max(1, rawVw, rawVh));
+              const detectW = Math.max(64, Math.round(rawVw * detectScale));
+              const detectH = Math.max(64, Math.round(rawVh * detectScale));
+              if (detectCanvas.width !== detectW || detectCanvas.height !== detectH) {
+                detectCanvas.width = detectW;
+                detectCanvas.height = detectH;
+              }
+              const detectCtx = detectCanvas.getContext('2d', { alpha: false });
+              if (detectCtx) {
+                detectCtx.drawImage(videoRef.current, 0, 0, detectW, detectH);
+              }
               const detectTs = getNextMonotonicVideoDetectTs(now);
-              const res = landmarker.detectForVideo(videoRef.current, detectTs);
+              const res = landmarker.detectForVideo(detectCtx ? detectCanvas : videoRef.current, detectTs);
               const selection = selectPrimaryFace(res.faceLandmarks ?? []);
               const faceCount = selection.effectiveFaceCount;
               const lms = selection.primaryFace ? [...selection.primaryFace] : [];
@@ -510,7 +533,7 @@ export function WelcomeFaceScanModal({
                 latestDetectedBoxRef.current = rawBox ?? undefined;
                 const depthInfo = analyzeWebcamTrueDepth3D(
                   lms,
-                  (videoRef.current.videoWidth || 640) / Math.max(1, videoRef.current.videoHeight || 480),
+                  rawVw / Math.max(1, rawVh),
                   res.facialTransformationMatrixes?.[0]?.data ?? null,
                 );
                 const attnInfo = evaluateFaceIdAttention(lms, res.faceBlendshapes?.[0]?.categories);
@@ -518,7 +541,7 @@ export function WelcomeFaceScanModal({
                   const mc = welcomeMeshCanvasRef.current;
                   const cw = mc.clientWidth || 240;
                   const ch = mc.clientHeight || 240;
-                  const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+                  const dpr = 1;
                   if (mc.width !== Math.round(cw * dpr) || mc.height !== Math.round(ch * dpr)) {
                     mc.width = Math.round(cw * dpr);
                     mc.height = Math.round(ch * dpr);
@@ -534,8 +557,8 @@ export function WelcomeFaceScanModal({
                       height: ch,
                       landmarks3D: lms,
                       mirrored: true,
-                      videoWidth: videoRef.current.videoWidth,
-                      videoHeight: videoRef.current.videoHeight,
+                      videoWidth: rawVw,
+                      videoHeight: rawVh,
                       tone: depthInfo.flatPlaneSuspected
                         ? 'spoof'
                         : confirmedLockRef.current
@@ -549,12 +572,13 @@ export function WelcomeFaceScanModal({
                     mCtx.restore();
                   }
                 }
-                if (rawBox) {
+                const shouldSyncHud = now - lastHudSyncAt >= 110;
+                if (rawBox && shouldSyncHud) {
                   const vidEl = videoRef.current;
                   const cw = vidEl.clientWidth || 640;
                   const ch = vidEl.clientHeight || 480;
-                  const vw = vidEl.videoWidth || cw;
-                  const vh = vidEl.videoHeight || ch;
+                  const vw = rawVw || cw;
+                  const vh = rawVh || ch;
                   const scale = Math.max(cw / vw, ch / vh);
                   const renderedW = vw * scale;
                   const renderedH = vh * scale;
@@ -572,8 +596,14 @@ export function WelcomeFaceScanModal({
                   });
                 }
                 const liveness = evaluateLivenessAndPose(lms, prevLandmarks, faceCount, false);
-                const crop = alignFaceTo112(videoRef.current, lms, alignCanvas, roiCanvas);
-                const contextFrame = captureDownscaledContextFrame(videoRef.current, contextCanvas, 160);
+                // Throttle expensive CPU pixel alignment + context readback to ~5.5Hz (180ms)
+                if (now - lastLivenessCropAt >= 180 || !cachedPortalCrop) {
+                  lastLivenessCropAt = now;
+                  cachedPortalCrop = alignFaceTo112(videoRef.current, lms, alignCanvas, roiCanvas);
+                  cachedPortalContextFrame = captureDownscaledContextFrame(videoRef.current, contextCanvas, 160);
+                }
+                const crop = cachedPortalCrop;
+                const contextFrame = cachedPortalContextFrame;
                 const bio = bioLivenessRef.current.update({
                   landmarks3D: lms,
                   blendshapes: res.faceBlendshapes?.[0]?.categories,
@@ -581,33 +611,38 @@ export function WelcomeFaceScanModal({
                   earRight: liveness.earRight,
                   yawDeg: liveness.yawDeg,
                   pitchDeg: liveness.pitchDeg,
-                  frameWidth: videoRef.current.videoWidth || 1920,
-                  frameHeight: videoRef.current.videoHeight || 1080,
+                  frameWidth: rawVw,
+                  frameHeight: rawVh,
                   faceCrop: crop,
                   contextFrame,
                   faceBox: rawBox,
                   timestampMs: now,
                 });
                 bioReportRef.current = bio;
-                setBioStatus(bio);
-                inspectBiometricFrame3D({
-                  landmarks3D: lms,
-                  prevLandmarks3D: prevLandmarks,
-                  faceCount,
-                  image: crop,
-                  contextImage: contextFrame,
-                  faceBox: rawBox,
-                  biologicalVerified: bio.biologicalVerified,
-                  allowLongRange: true,
-                  metrics: {
-                    allowLongRange: true,
+                if (shouldSyncHud) {
+                  lastHudSyncAt = now;
+                  setBioStatus(bio);
+                  inspectBiometricFrame3D({
+                    landmarks3D: lms,
+                    prevLandmarks3D: prevLandmarks,
+                    faceCount,
+                    image: crop,
+                    contextImage: contextFrame,
+                    faceBox: rawBox,
                     biologicalVerified: bio.biologicalVerified,
-                    planarRigidSpoof: bio.planarSpoofDetected,
-                    moireOrBezelDetected: bio.screenSpoofDetected,
-                  },
-                });
+                    allowLongRange: true,
+                    metrics: {
+                      allowLongRange: true,
+                      biologicalVerified: bio.biologicalVerified,
+                      planarRigidSpoof: bio.planarSpoofDetected,
+                      moireOrBezelDetected: bio.screenSpoofDetected,
+                    },
+                  });
+                }
                 const isSpoofFrame = bio.spoofDetected && !bio.biologicalVerified;
-                setSpoofDetectedNow(isSpoofFrame);
+                if (shouldSyncHud || isSpoofFrame) {
+                  setSpoofDetectedNow(isSpoofFrame);
+                }
                 prevLandmarks = lms;
 
                 if (isSpoofFrame) {
@@ -615,7 +650,7 @@ export function WelcomeFaceScanModal({
                   setAutoScanCount(0);
                   setLastRawCosine(0);
                   setLiveMatchHud(null);
-                } else if (!confirmedLockRef.current && now - lastEmbedAt >= 25) {
+                } else if (!confirmedLockRef.current && !embedInFlight && now - lastEmbedAt >= 240) {
                   lastEmbedAt = now;
                   const snap = captureCanonicalFaceSnapshot(
                     videoRef.current,
@@ -623,168 +658,180 @@ export function WelcomeFaceScanModal({
                     neuralSnapCanvas,
                     lms,
                   );
-                  const extracted = snap ? await extractCanonicalFaceDescriptor(snap) : null;
-                  if (!active) {
-                    shouldContinueLoop = false;
-                    return;
-                  }
-                  const vector = extracted?.embedding;
-                  if (vector) {
-                    const portalFaceH = rawBox?.height ?? bio.faceScale;
-                    const rawGeom = computeGeometricAnthropometricRatios(lms);
-                    const patch384 = snap ? extractFacePatchSignature384(snap) : null;
-                    const ratios12 = computeCraniofacialRatios12(
-                      lms,
-                      (videoRef.current.videoWidth || 1280) / (videoRef.current.videoHeight || 720),
-                    );
-                    const probeRatios: GeometricAnthropometricRatios | undefined =
-                      rawGeom || patch384 || ratios12
-                        ? {
-                            eyeToNoseRatio: rawGeom?.eyeToNoseRatio ?? 1,
-                            faceWidthToUpperHeight: rawGeom?.faceWidthToUpperHeight ?? 1,
-                            mouthToEyeRatio: rawGeom?.mouthToEyeRatio ?? 1,
-                            noseToChinRatio: rawGeom?.noseToChinRatio ?? 1,
-                            ...(patch384 ? { appearancePatch384: patch384 } : {}),
-                            ...(ratios12 ? { craniofacialRatios12: ratios12 } : {}),
-                          }
-                        : undefined;
-                    const livenessEvidence = {
-                      biologicalVerified: bio.biologicalVerified,
-                      blinkCount: bio.blinkCount,
-                      spoofRisk: bio.spoofScore,
-                      nonRigidScore: bio.nonRigidScore,
-                      rppgScore: bio.rppgScore,
-                      faceHeightRatio: portalFaceH,
-                      engine: BIOMETRIC_ENGINE_ID,
-                      ...(probeRatios ? { geometricRatios: probeRatios } : {}),
-                    };
-
-                    if (!confirmedLockRef.current && biometricCandidatesRef.current.length > 0) {
-                      const evalRes = evaluateLiveMatch1toN(
-                        vector,
-                        biometricCandidatesRef.current,
-                        [],
-                        undefined,
-                        undefined,
-                        probeRatios,
-                      );
-                      const streakRes = streakTrackerRef.current.step(evalRes, {
-                        spoofDetected: isSpoofFrame,
-                        biologicalVerified: bio.biologicalVerified,
-                      });
-                      setAutoScanCount(streakRes.streak);
-                      setLastRawCosine(evalRes.topSimilarity);
-
-                      const isHudMatch = Boolean(
-                        streakRes.confirmed &&
-                          streakRes.candidate &&
-                          evalRes.topSimilarity >= BIOMETRIC_MATCH_THRESHOLD &&
-                          streakRes.streak >= BIOMETRIC_REQUIRED_STREAK,
-                      );
-                      setLiveMatchHud(
-                        isHudMatch && streakRes.candidate
-                          ? {
-                              candidate: streakRes.candidate.sourceEntry,
-                              confidencePercent: streakRes.confidencePercent,
-                              streak: streakRes.streak,
-                              confirmed: streakRes.confirmed,
-                            }
-                          : null,
-                      );
-
-                      if (
-                        streakRes.confirmed &&
-                        streakRes.candidate &&
-                        bio.biologicalVerified &&
-                        !confirmedLockRef.current
-                      ) {
-                        confirmedLockRef.current = true;
-                        const matchedConf = Math.round(streakRes.confidencePercent);
-                        const localCand = streakRes.candidate;
-                        let matchedNow = false;
-                        let serverNetworkFailed = false;
-                        let serverRejected = false;
+                  if (snap) {
+                    embedInFlight = true;
+                    const snapLms = lms.map((p) => ({ x: p.x, y: p.y, z: p.z }));
+                    const snapFaceH = rawBox?.height ?? bio.faceScale;
+                    const snapBio = { ...bio };
+                    const snapAspect = rawVw / Math.max(1, rawVh);
+                    window.setTimeout(() => {
+                      void (async () => {
                         try {
-                          const verified = await apiClient.verifyFaceLogin(vector, livenessEvidence);
-                          if (!active) {
-                            shouldContinueLoop = false;
+                          const extracted = await extractCanonicalFaceDescriptor(snap);
+                          if (!active || confirmedLockRef.current) {
                             return;
                           }
-                          if (
-                            verified.error === 'NO_ENROLLED_BIOMETRICS' ||
-                            verified.error === 'SPOOF_DETECTED' ||
-                            verified.error === 'AMBIGUOUS_CLOSE_CANDIDATES'
-                          ) {
-                            serverRejected = true;
-                          } else if (
-                            verified.matched &&
-                            verified.patient &&
-                            verified.confidencePercent >= Math.round(BIOMETRIC_MATCH_THRESHOLD * 100)
-                          ) {
-                            matchedNow = true;
-                            shouldContinueLoop = false;
-                            playAppleFaceIdUnlockChime(true);
-                            setMatchResult({
-                              matched: true,
-                              confidencePercent: verified.confidencePercent,
-                              patient: verified.patient,
-                            });
+                          const vector = extracted?.embedding;
+                          if (!vector) {
                             return;
-                          } else {
-                            serverRejected = true;
+                          }
+                          const rawGeom = computeGeometricAnthropometricRatios(snapLms);
+                          const patch384 = extractFacePatchSignature384(snap);
+                          const ratios12 = computeCraniofacialRatios12(snapLms, snapAspect);
+                          const probeRatios: GeometricAnthropometricRatios | undefined =
+                            rawGeom || patch384 || ratios12
+                              ? {
+                                  eyeToNoseRatio: rawGeom?.eyeToNoseRatio ?? 1,
+                                  faceWidthToUpperHeight: rawGeom?.faceWidthToUpperHeight ?? 1,
+                                  mouthToEyeRatio: rawGeom?.mouthToEyeRatio ?? 1,
+                                  noseToChinRatio: rawGeom?.noseToChinRatio ?? 1,
+                                  ...(patch384 ? { appearancePatch384: patch384 } : {}),
+                                  ...(ratios12 ? { craniofacialRatios12: ratios12 } : {}),
+                                }
+                              : undefined;
+                          const livenessEvidence = {
+                            biologicalVerified: snapBio.biologicalVerified,
+                            blinkCount: snapBio.blinkCount,
+                            spoofRisk: snapBio.spoofScore,
+                            nonRigidScore: snapBio.nonRigidScore,
+                            rppgScore: snapBio.rppgScore,
+                            faceHeightRatio: snapFaceH,
+                            engine: BIOMETRIC_ENGINE_ID,
+                            forceRefresh: true,
+                            ...(probeRatios ? { geometricRatios: probeRatios } : {}),
+                          };
+
+                          if (!confirmedLockRef.current && biometricCandidatesRef.current.length > 0) {
+                            const evalRes = evaluateLiveMatch1toN(
+                              vector,
+                              biometricCandidatesRef.current,
+                              [],
+                              undefined,
+                              undefined,
+                              probeRatios,
+                            );
+                            const streakRes = streakTrackerRef.current.step(evalRes, {
+                              spoofDetected: false,
+                              biologicalVerified: snapBio.biologicalVerified,
+                            });
+                            setAutoScanCount(streakRes.streak);
+                            setLastRawCosine(evalRes.topSimilarity);
+
+                            const isHudMatch = Boolean(
+                              streakRes.confirmed &&
+                                streakRes.candidate &&
+                                evalRes.topSimilarity >= BIOMETRIC_MATCH_THRESHOLD &&
+                                streakRes.streak >= BIOMETRIC_REQUIRED_STREAK,
+                            );
+                            setLiveMatchHud(
+                              isHudMatch && streakRes.candidate
+                                ? {
+                                    candidate: streakRes.candidate.sourceEntry,
+                                    confidencePercent: streakRes.confidencePercent,
+                                    streak: streakRes.streak,
+                                    confirmed: streakRes.confirmed,
+                                  }
+                                : null,
+                            );
+
+                            if (
+                              streakRes.confirmed &&
+                              streakRes.candidate &&
+                              snapBio.biologicalVerified &&
+                              !confirmedLockRef.current
+                            ) {
+                              confirmedLockRef.current = true;
+                              const matchedConf = Math.round(streakRes.confidencePercent);
+                              const localCand = streakRes.candidate;
+                              let matchedNow = false;
+                              let serverNetworkFailed = false;
+                              let serverRejected = false;
+                              try {
+                                const verified = await apiClient.verifyFaceLogin(vector, livenessEvidence);
+                                if (!active) {
+                                  return;
+                                }
+                                if (
+                                  verified.error === 'NO_ENROLLED_BIOMETRICS' ||
+                                  verified.error === 'SPOOF_DETECTED' ||
+                                  verified.error === 'AMBIGUOUS_CLOSE_CANDIDATES'
+                                ) {
+                                  serverRejected = true;
+                                } else if (
+                                  verified.matched &&
+                                  verified.patient &&
+                                  verified.confidencePercent >= Math.round(BIOMETRIC_MATCH_THRESHOLD * 100)
+                                ) {
+                                  matchedNow = true;
+                                  scanMatched = true;
+                                  playAppleFaceIdUnlockChime(true);
+                                  setMatchResult({
+                                    matched: true,
+                                    confidencePercent: verified.confidencePercent,
+                                    patient: verified.patient,
+                                  });
+                                  return;
+                                } else {
+                                  serverRejected = true;
+                                }
+                              } catch {
+                                serverNetworkFailed = true;
+                                if (!active) {
+                                  return;
+                                }
+                              } finally {
+                                if (!matchedNow) {
+                                  confirmedLockRef.current = false;
+                                }
+                              }
+
+                              if (
+                                !matchedNow &&
+                                serverNetworkFailed &&
+                                !serverRejected &&
+                                localCand &&
+                                evalRes.topSimilarity >= BIOMETRIC_MATCH_THRESHOLD &&
+                                evalRes.topFinalScore >= BIOMETRIC_FINAL_SCORE_THRESHOLD &&
+                                streakRes.streak >= BIOMETRIC_REQUIRED_STREAK
+                              ) {
+                                confirmedLockRef.current = true;
+                                scanMatched = true;
+                                setMatchResult({
+                                  matched: true,
+                                  confidencePercent: matchedConf,
+                                  patient: {
+                                    id: localCand.patientId,
+                                    hn: localCand.hn,
+                                    fullName: localCand.fullName,
+                                    nextAppointmentDate: localCand.nextAppointmentDate,
+                                  },
+                                });
+                                return;
+                              }
+
+                              streakTrackerRef.current.reset();
+                              setAutoScanCount(0);
+                              setLastRawCosine(0);
+                              setLiveMatchHud(null);
+                              setMatchResult({
+                                matched: false,
+                                confidencePercent: Math.round(evalRes.confidencePercent),
+                                reason: 'กำลังตรวจสอบใบหน้า...',
+                              });
+                              void fetchLiveBiometricsFromSupabase(apiClient)
+                                .then((loaded) => {
+                                  if (active) biometricCandidatesRef.current = loaded.compatibleCandidates;
+                                })
+                                .catch(() => {});
+                            }
                           }
                         } catch {
-                          serverNetworkFailed = true;
-                          if (!active) {
-                            shouldContinueLoop = false;
-                            return;
-                          }
+                          confirmedLockRef.current = false;
                         } finally {
-                          if (!matchedNow) {
-                            confirmedLockRef.current = false;
-                          }
+                          embedInFlight = false;
                         }
-
-                        if (
-                          !matchedNow &&
-                          serverNetworkFailed &&
-                          !serverRejected &&
-                          localCand &&
-                          evalRes.topSimilarity >= BIOMETRIC_MATCH_THRESHOLD &&
-                          evalRes.topFinalScore >= BIOMETRIC_FINAL_SCORE_THRESHOLD &&
-                          streakRes.streak >= BIOMETRIC_REQUIRED_STREAK
-                        ) {
-                          confirmedLockRef.current = true;
-                          shouldContinueLoop = false;
-                          setMatchResult({
-                            matched: true,
-                            confidencePercent: matchedConf,
-                            patient: {
-                              id: localCand.patientId,
-                              hn: localCand.hn,
-                              fullName: localCand.fullName,
-                              nextAppointmentDate: localCand.nextAppointmentDate,
-                            },
-                          });
-                          return;
-                        }
-
-                        streakTrackerRef.current.reset();
-                        setAutoScanCount(0);
-                        setLastRawCosine(0);
-                        setLiveMatchHud(null);
-                        setMatchResult({
-                          matched: false,
-                          confidencePercent: Math.round(evalRes.confidencePercent),
-                          reason: 'กำลังตรวจสอบใบหน้า...',
-                        });
-                        void fetchLiveBiometricsFromSupabase(apiClient)
-                          .then((loaded) => {
-                            if (active) biometricCandidatesRef.current = loaded.compatibleCandidates;
-                          })
-                          .catch(() => {});
-                      }
-                    }
+                      })();
+                    }, 0);
                   }
                 }
               }
@@ -792,7 +839,7 @@ export function WelcomeFaceScanModal({
           } catch {
             confirmedLockRef.current = false;
           } finally {
-            if (active && shouldContinueLoop) {
+            if (active && !scanMatched) {
               rafId = requestAnimationFrame(loop);
             }
           }

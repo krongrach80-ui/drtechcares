@@ -1404,5 +1404,151 @@ describe('Post-Deploy Biometric Persistence & Cold-Start Verification', () => {
     expect(recoveredJson.index.some((e) => e.hn === 'HN-POSTDEPLOY-120' && e.masterEmbedding.length === 1024)).toBe(true);
     expect(recoveredJson.activePatients?.some((p) => p.hn === 'HN-POSTDEPLOY-120')).toBe(true);
   });
+
+  it('immediately matches a newly registered patient on a separate warm Worker isolate without waiting 1500ms', async () => {
+    const existingVec = makeRelu6Face1024(101);
+    const newPatientVec = makeRelu6Face1024(202);
+    const newPatientRatios = makeGeometricRatios(202);
+
+    const dbCfg: SimulatedDbConfig = {
+      schema: {
+        patients: new Set([
+          'id',
+          'hn',
+          'full_name',
+          'age',
+          'phone',
+          'diagnosis',
+          'registration_status',
+          'face_biometric_status',
+          'face_frames_count',
+          'history',
+          'created_at',
+          'updated_at',
+        ]),
+        patient_biometrics: new Set([
+          'patient_id',
+          'hn',
+          'full_name',
+          'master_embedding',
+          'angle_embeddings',
+          'exemplar_embeddings',
+          'geometric_ratios',
+          'biometric_engine',
+          'model_version',
+          'frames_captured',
+          'quality_score',
+          'updated_at',
+        ]),
+        face_templates: new Set(['patient_id', 'pose', 'embedding', 'quality_score']),
+      },
+      tables: {
+        patients: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            hn: 'HN-EXISTING-01',
+            full_name: 'คุณเก่า ในระบบ',
+            age: 65,
+            phone: '0811111111',
+            diagnosis: 'Shoulder Rehab',
+            registration_status: 'active',
+            face_biometric_status: 'VERIFIED',
+            face_frames_count: 120,
+            history: {
+              faceBiometricStatus: 'VERIFIED',
+              faceFramesCount: 120,
+              biometricEngine: 'human-faceres-1024d',
+              masterEmbedding: existingVec,
+              angleEmbeddings: {
+                center: existingVec,
+                left: existingVec,
+                right: existingVec,
+                up: existingVec,
+                down: existingVec,
+              },
+            },
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ],
+        patient_biometrics: [],
+        face_templates: [],
+      },
+    };
+
+    const sharedFetch = createSimulatedPostgrestFetch(dbCfg);
+
+    // Isolate B (Kiosk Worker) warms its RAM cache with only the existing patient
+    const kioskIsolate = createCloudRouter({
+      supabaseUrl: 'https://test-multi-isolate.supabase.co',
+      supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiJ9.signature1234567890',
+      customSupabaseFetch: sharedFetch,
+    });
+    const warmRes = await kioskIsolate(new Request('https://kiosk.local/api/biometrics/stats?warm=1'));
+    expect(warmRes.status).toBe(200);
+
+    // Immediately (< 100ms later), Isolate A (Admin Portal) writes a brand-new patient into Supabase
+    dbCfg.tables.patients.push({
+      id: '22222222-2222-4222-8222-222222222222',
+      hn: 'HN-BRANDNEW-02',
+      full_name: 'คุณคนไข้ใหม่ สแกนทันที',
+      age: 54,
+      phone: '0899999999',
+      diagnosis: 'Upper Limb Rehab',
+      registration_status: 'active',
+      face_biometric_status: 'VERIFIED',
+      face_frames_count: 120,
+      history: {
+        faceBiometricStatus: 'VERIFIED',
+        faceFramesCount: 120,
+        biometricEngine: 'human-faceres-1024d',
+        masterEmbedding: newPatientVec,
+        angleEmbeddings: {
+          center: newPatientVec,
+          left: newPatientVec,
+          right: newPatientVec,
+          up: newPatientVec,
+          down: newPatientVec,
+        },
+        exemplarEmbeddings: [newPatientVec, newPatientVec, newPatientVec],
+        geometricRatios: newPatientRatios,
+      },
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+
+    // Isolate B receives POST /api/biometric/verify WITHOUT forceRefresh immediately after warm=1:
+    // Pass 0 misses in warm RAM cache, Pass 1 MUST force a live Supabase sync and match immediately!
+    const verifyRes = await kioskIsolate(
+      new Request('https://kiosk.local/api/biometric/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          probeVector: newPatientVec,
+          engine: 'human-faceres-1024d',
+          geometricRatios: newPatientRatios,
+          yawDeg: 0,
+          pitchDeg: 0,
+          livenessEvidence: {
+            biologicalVerified: true,
+            blinkCount: 1,
+            spoofRisk: 0.02,
+            nonRigidScore: 0.88,
+            rppgScore: 0.72,
+            faceHeightRatio: 0.34,
+          },
+        }),
+      }),
+    );
+    expect(verifyRes.status).toBe(200);
+    const verifyJson = (await verifyRes.json()) as {
+      matched: boolean;
+      patient?: { id: string; hn: string; fullName: string } | null;
+      reasonCode?: string;
+    };
+    expect(verifyJson.matched).toBe(true);
+    expect(verifyJson.patient?.hn).toBe('HN-BRANDNEW-02');
+    expect(verifyJson.patient?.fullName).toBe('คุณคนไข้ใหม่ สแกนทันที');
+  });
 });
 

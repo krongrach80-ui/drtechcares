@@ -719,11 +719,13 @@ export function drawAppleTrueDepthMeshOverlay(opts: TrueDepthMeshDrawOptions): v
     drawChain([127, 70, 168, 300, 356], 0.2, 1.0, primaryHex);
   }
 
-  // Depth-shaded TrueDepth dot matrix (closer Z points + wave crest glow brighter)
+  // Depth-shaded TrueDepth dot matrix batched into 2 GPU-friendly paths (eliminates 75 per-dot fill flushes)
   const noseZ = landmarks3D[1]?.z ?? -0.05;
   const cheekZ = ((landmarks3D[234]?.z ?? 0.04) + (landmarks3D[454]?.z ?? 0.04)) * 0.5;
   const zRange = Math.max(0.02, cheekZ - noseZ);
 
+  const primaryDots: Array<{ x: number; y: number; r: number }> = [];
+  const highlightDots: Array<{ x: number; y: number; r: number }> = [];
   for (let i = 0; i < TRUEDEPTH_TOPOLOGY_DOTS.length; i += 1) {
     const lm = landmarks3D[TRUEDEPTH_TOPOLOGY_DOTS[i]];
     if (!lm) continue;
@@ -731,12 +733,33 @@ export function drawAppleTrueDepthMeshOverlay(opts: TrueDepthMeshDrawOptions): v
     const depthClosness = clamp((cheekZ - p.z) / zRange, 0, 1);
     const waveBoost = clamp(1 - Math.abs(p.y - waveY) / (faceSpanY * 0.26), 0, 1);
     const radius = 1.2 + depthClosness * 1.15 + waveBoost * 0.85;
-    const alpha = 0.28 + depthClosness * 0.42 + waveBoost * 0.3;
+    if (waveBoost > 0.45 || depthClosness > 0.7) {
+      highlightDots.push({ x: p.x, y: p.y, r: radius });
+    } else {
+      primaryDots.push({ x: p.x, y: p.y, r: radius });
+    }
+  }
 
+  if (primaryDots.length > 0) {
     ctx.beginPath();
-    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-    ctx.globalAlpha = clamp(alpha, 0.18, 0.96);
-    ctx.fillStyle = waveBoost > 0.45 || depthClosness > 0.7 ? secondaryHex : primaryHex;
+    for (let i = 0; i < primaryDots.length; i += 1) {
+      const d = primaryDots[i];
+      ctx.moveTo(d.x + d.r, d.y);
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    }
+    ctx.globalAlpha = 0.52;
+    ctx.fillStyle = primaryHex;
+    ctx.fill();
+  }
+  if (highlightDots.length > 0) {
+    ctx.beginPath();
+    for (let i = 0; i < highlightDots.length; i += 1) {
+      const d = highlightDots[i];
+      ctx.moveTo(d.x + d.r, d.y);
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    }
+    ctx.globalAlpha = 0.86;
+    ctx.fillStyle = secondaryHex;
     ctx.fill();
   }
 

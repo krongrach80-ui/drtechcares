@@ -2328,7 +2328,9 @@ export function KioskBiometricLoginView({
   const [enrolledPatients, setEnrolledPatients] = useState<PatientRecord[]>([]);
   const enrolledPatientsRef = useRef<PatientRecord[]>([]);
   enrolledPatientsRef.current = enrolledPatients;
-  const forceVerifyFreshDbRef = useRef(false);
+  // Default true so the very first Kiosk scan after opening Kiosk (e.g. immediately after
+  // enrolling a new patient in /admin) always forces a fresh Supabase sync across edge isolates.
+  const forceVerifyFreshDbRef = useRef(true);
   const [showNoFaceGuidance, setShowNoFaceGuidance] = useState(false);
   const [isNotFoundVoiceSpeaking, setIsNotFoundVoiceSpeaking] = useState(false);
   const [livenessInfo, setLivenessInfo] = useState<LivenessAndPoseReport | null>(null);
@@ -2745,6 +2747,8 @@ export function KioskBiometricLoginView({
     }
     verifiedModalPayloadRef.current = payload;
     setVerifiedModalPayload(payload);
+    // Warm the heavy Rehab PoseLandmarker ONLY after face login succeeds, never mid-face-scan!
+    void preloadRehabPosePipeline();
   }, []);
   useEffect(() => {
     // Keep camera MediaStream live across the Success confirmation card:
@@ -3130,6 +3134,7 @@ export function KioskBiometricLoginView({
     // Listen ONLY for explicit enrollment/update/delete events instead of polling GET /api/biometrics/index
     // every 30s (prevents downloading megabytes of unused 1024-D vectors to the Kiosk browser).
     const onIndexChanged = () => {
+      forceVerifyFreshDbRef.current = true;
       void hydratePermanentLocalEnrolledPatients();
       void refreshBiometricLibraryStats(true, false);
     };
@@ -3493,6 +3498,7 @@ export function KioskBiometricLoginView({
     const rustRppgMonitor = new RustRppgHeartbeatMonitor();
     let lastRustRgbaAt = 0;
     let lastRustScreenSpoof = false;
+    let consecutiveRustScreenSpoof = 0;
     void initRustBiometricsWasm();
     let wasEyeClosed = false;
     let lastDetectTs = 0;
@@ -3802,11 +3808,25 @@ export function KioskBiometricLoginView({
           const stepStartMs = performance.now();
           try {
             const canonicalYawDeg = -params.snapYawDeg;
-            // Re-verify strict frontal pose gate & motion sharpness BEFORE spending GPU inference time
+            // Allow natural slightly angled posture (up to 22 deg yaw / 20 deg pitch) since templates store
+            // multi-angle zones, and show clear head-straight guidance instead of silently stalling.
+            const maxScanYawDeg = Math.max(STRICT_LOGIN_MAX_YAW_DEG, 22);
+            const maxScanPitchDeg = Math.max(STRICT_LOGIN_MAX_PITCH_DEG, 20);
             if (
-              Math.abs(canonicalYawDeg) > STRICT_LOGIN_MAX_YAW_DEG ||
-              Math.abs(params.snapPitchDeg) > STRICT_LOGIN_MAX_PITCH_DEG
+              Math.abs(canonicalYawDeg) > maxScanYawDeg ||
+              Math.abs(params.snapPitchDeg) > maxScanPitchDeg
             ) {
+              updateReadinessHint(
+                resolveKioskReadinessGuidance({
+                  isSpoof: params.snapIsSpoof,
+                  isBioVerified: params.snapBioVerified,
+                  yawDeg: params.snapYawDeg,
+                  pitchDeg: params.snapPitchDeg,
+                  inspection: null,
+                  blurryFrameStreak: 0,
+                  lang: langRef.current,
+                }),
+              );
               probeWindowRef.current = [];
               serverStreakRef.current = { patientId: null, scores: [] };
               setScanMatchCount(0);
@@ -3814,7 +3834,7 @@ export function KioskBiometricLoginView({
               return;
             }
             const frameSharpness = params.snapSharpness;
-            if (frameSharpness < 2.8) {
+            if (frameSharpness < 2.6) {
               blurryFrameStreak += 1;
               if (blurryFrameStreak >= 2) {
                 updateReadinessHint(
@@ -3843,6 +3863,14 @@ export function KioskBiometricLoginView({
               : params.snapCanvas;
             if (useMirroredFirst && primaryInputCanvas !== params.snapCanvas) {
               mirrorSnapCanvasRef.current = primaryInputCanvas;
+            }
+
+            // Yield one macrotask so the browser paints the current tracking frame cleanly before TF.js WebGL runs
+            await new Promise<void>((resolve) => {
+              window.setTimeout(resolve, 0);
+            });
+            if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
+              return;
             }
 
             // Single Shared Neural Extractor (@vladmandic/human faceres 1024-D) — ZERO fake geometric/pixel fallbacks
@@ -4126,7 +4154,6 @@ export function KioskBiometricLoginView({
             // Live Server-Side Verification (NEVER set scanMatchCount=2 prematurely before a match succeeds!)
             if (!verifyingLockRef.current) {
               updateReadinessHint(null);
-              void preloadRehabPosePipeline();
               let verifyRes: KioskFaceVerifyResponse;
               let usedEmbedding = activeEmbedding;
               let usedGeometricRatios = activeGeometricRatios;
@@ -4302,7 +4329,7 @@ export function KioskBiometricLoginView({
                 if (
                   !verifyRes.matched &&
                   !mirrorProbedForCurrentFace &&
-                  ((verifyRes.reasonCode === 'BELOW_THRESHOLD' && diagTop1 >= 72) ||
+                  ((verifyRes.reasonCode === 'BELOW_THRESHOLD' && diagTop1 >= 65) ||
                     shouldTryMirrorLocal)
                 ) {
                   mirrorProbedForCurrentFace = true;
@@ -4887,6 +4914,11 @@ export function KioskBiometricLoginView({
                 // instant single-call false "not_found" verdict for a newly registered patient!
                 if (probeWindowRef.current.length > 0) {
                   probeWindowRef.current = probeWindowRef.current.slice(1);
+                }
+                // On the very first miss, force a live DB sync on the follow-up frame in case a new
+                // patient was just registered seconds ago from another terminal or Worker isolate.
+                if (unmatchedClearFramesRef.current === 0 && !shouldForceFreshDb) {
+                  forceVerifyFreshDbRef.current = true;
                 }
                 totalEvaluatedFramesRef.current += 1;
                 unmatchedClearFramesRef.current += 1;
@@ -5519,12 +5551,12 @@ export function KioskBiometricLoginView({
                 }
               }
 
-              // Lightweight 60FPS GPU-composited targeting frame renderer (ZERO heavy 478-pt contour or iris reticles!)
+              // Lightweight 30FPS GPU-composited targeting frame renderer (matches camera cadence & avoids 60Hz HiDPI fill lag)
               const drawSmoothBiometricOverlay = (frameNow: number, dtMs: number) => {
                 if (!targetVisualBox || lastVisualCw <= 0 || lastVisualCh <= 0) {
                   return;
                 }
-                if (frameNow - lastOverlayDrawAt < 16) {
+                if (frameNow - lastOverlayDrawAt < KIOSK_OVERLAY_MIN_INTERVAL_MS) {
                   return;
                 }
                 lastOverlayDrawAt = frameNow;
@@ -5551,7 +5583,7 @@ export function KioskBiometricLoginView({
 
                 const mCanvas = faceMeshCanvasRef.current;
                 if (!mCanvas) return;
-                const dpr = typeof window !== 'undefined' ? Math.min(1.5, window.devicePixelRatio || 1) : 1;
+                const dpr = 1;
                 const targetW = Math.round(cw * dpr);
                 const targetH = Math.round(ch * dpr);
                 if (mCanvas.width !== targetW || mCanvas.height !== targetH) {
@@ -5681,12 +5713,14 @@ export function KioskBiometricLoginView({
               const isStaleVideoFrame = hasVideoFrameCallbackApi
                 ? !hasFreshVideoFrame && now - lastProcessedWallMs < KIOSK_INFERENCE_INTERVAL_MS
                 : currentVideoTime === lastProcessedVideoTime && now - lastProcessedWallMs < KIOSK_INFERENCE_INTERVAL_MS;
+              // Keep lightweight 320px MediaPipe landmark tracking running smoothly (~15Hz) even while
+              // an async neural embedding + server verify HTTP call is in flight — never freeze tracking!
+              const trackingMinIntervalMs = asyncMatchInFlight ? 85 : 65;
               if (
                 isInferringRef.current ||
-                asyncMatchInFlight ||
                 verifyingLockRef.current ||
                 isStaleVideoFrame ||
-                now - lastInferenceDispatchAt < KIOSK_INFERENCE_INTERVAL_MS
+                now - lastInferenceDispatchAt < trackingMinIntervalMs
               ) {
                 return;
               }
@@ -5744,9 +5778,9 @@ export function KioskBiometricLoginView({
                 }
               }
 
-              // Yield to non-blocking async inference step so RAF returns immediately at 60FPS
-              void Promise.resolve()
-                .then(async () => {
+              // Yield to a macrotask so RAF returns in <1ms and the compositor paints before MediaPipe runs
+              window.setTimeout(() => {
+                void (async () => {
                   if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current || !landmarker) {
                     return;
                   }
@@ -5919,17 +5953,22 @@ export function KioskBiometricLoginView({
                     liveness.pitchDeg,
                     rustAspect,
                   );
-                  if (now - lastRustRgbaAt >= 85 && videoRef.current) {
+                  if (now - lastRustRgbaAt >= 300 && videoRef.current) {
                     lastRustRgbaAt = now;
                     const rgbaRep = analyzeLiveVideoFaceAntiSpoofWasm(videoRef.current, landmarks);
-                    lastRustScreenSpoof = Boolean(rgbaRep?.screenSpoofSuspected);
+                    if (rgbaRep?.screenSpoofSuspected) {
+                      consecutiveRustScreenSpoof += 1;
+                    } else {
+                      consecutiveRustScreenSpoof = 0;
+                    }
+                    lastRustScreenSpoof = consecutiveRustScreenSpoof >= 3;
                     if (rgbaRep && !rgbaRep.screenSpoofSuspected) {
                       rustRppgMonitor.pushSample(rgbaRep.rppgGreenSignal, now);
                     }
                   }
                   const isRustWasmSpoof = Boolean(
                     rustDepth.flatPlaneSuspected ||
-                      rustParallax?.flatHomographySuspected ||
+                      (rustParallax?.flatHomographySuspected && rustDepth.depthScore01 < 0.35) ||
                       lastRustScreenSpoof,
                   );
                   const rppgLiveVerified = Boolean(
@@ -6045,6 +6084,19 @@ export function KioskBiometricLoginView({
 
                   if (!faceReadyForFastScan) {
                     unreadyFrameStreak += 1;
+                    if (unreadyFrameStreak >= 4) {
+                      updateReadinessHint(
+                        resolveKioskReadinessGuidance({
+                          isSpoof: isFrameSpoof,
+                          isBioVerified: bioVerifiedNow,
+                          yawDeg: liveness.yawDeg,
+                          pitchDeg: liveness.pitchDeg,
+                          inspection: null,
+                          blurryFrameStreak: 0,
+                          lang: langRef.current,
+                        }),
+                      );
+                    }
                     const dropRes = stepFastScanStreakWithGrace(
                       streakGraceRef.current,
                       { type: 'dropout', nowMs: now, forceReset: isFrameSpoof },
@@ -6064,14 +6116,21 @@ export function KioskBiometricLoginView({
 
                   unreadyFrameStreak = 0;
                   profilerRef.current.markFaceReady(now);
-                  updateReadinessHint(null);
+                  if (
+                    Math.abs(liveness.yawDeg) <= Math.max(STRICT_LOGIN_MAX_YAW_DEG, 22) &&
+                    Math.abs(liveness.pitchDeg) <= Math.max(STRICT_LOGIN_MAX_PITCH_DEG, 20)
+                  ) {
+                    updateReadinessHint(null);
+                  }
 
                   const isDistinctDecodedFrame =
                     currentVideoTime !== lastEmbeddedVideoTime || now - lastEmbedCheckAt >= KIOSK_INFERENCE_INTERVAL_MS;
                   if (
+                    !asyncMatchInFlight &&
                     !verifyingLockRef.current &&
                     exposureSettled &&
                     isDistinctDecodedFrame &&
+                    now - lastEmbedCheckAt >= KIOSK_INFERENCE_INTERVAL_MS &&
                     videoRef.current
                   ) {
                     lastEmbeddedVideoTime = currentVideoTime;
@@ -6087,7 +6146,8 @@ export function KioskBiometricLoginView({
                     if (snapBundle) {
                       lastEmbedCheckAt = now;
                       const snapLandmarks = landmarks.map((p) => ({ x: p.x, y: p.y, z: p.z }));
-                      await runAsyncBiometricMatchStep({
+                      // Fire-and-forget guarded by asyncMatchInFlight so MediaPipe tracking + overlay stay silky smooth!
+                      void runAsyncBiometricMatchStep({
                         snapCanvas: snapBundle.canvas,
                         snapSharpness: snapBundle.sharpness,
                         snapPatch384: snapBundle.patch384,
@@ -6112,13 +6172,14 @@ export function KioskBiometricLoginView({
                       });
                     }
                   }
-                })
-                .catch(() => {
-                  // Keep 60FPS loop resilient across transient inference errors
-                })
-                .finally(() => {
-                  isInferringRef.current = false;
-                });
+                })()
+                  .catch(() => {
+                    // Keep 60FPS loop resilient across transient inference errors
+                  })
+                  .finally(() => {
+                    isInferringRef.current = false;
+                  });
+              }, 0);
             }
           } catch {
             // Swallow transient MediaPipe / frame errors while async verification manages its own locks

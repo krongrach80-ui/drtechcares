@@ -949,14 +949,194 @@ describe('Fast ~1s Face Scan Decision & Automatic Unregistered Signup Popup', ()
     expect(evalStranger.passed).toBe(false);
   });
 
+  it('keeps frontal master anchor and strict-frontal patch/ratios uncorrupted when turned frames outnumber center frames, and tolerates mild lighting shift only on strong neural matches', () => {
+    const makeRelu6Vec = (seed: number, dim = 1024): number[] => {
+      const raw = new Array<number>(dim);
+      for (let i = 0; i < dim; i += 1) {
+        const v = Math.sin((i + 1) * seed * 0.19) + 0.55 * Math.cos((i + 7) * seed * 0.29) + 0.3;
+        raw[i] = v > 0 ? v : 0;
+      }
+      return l2Normalize(raw);
+    };
+    const mix = (a: number[], b: number[], alpha: number): number[] =>
+      l2Normalize(a.map((v, i) => v * (1 - alpha) + b[i] * alpha));
+    const dot = (a: number[], b: number[]) => a.reduce((acc, v, i) => acc + v * b[i], 0);
+
+    const buildPatch = (phase: number, noiseAmp = 0): number[] => {
+      const out = new Array<number>(384).fill(0);
+      for (let y = 0; y < 16; y += 1) {
+        for (let x = 0; x < 16; x += 1) {
+          const base = 0.3 + 0.35 * Math.sin(x * 0.7 + phase) * Math.cos(y * 0.65 - phase);
+          const noise = noiseAmp * Math.sin((x * 13 + y * 29) * 1.1);
+          out[y * 16 + x] = base + noise;
+        }
+      }
+      for (let i = 256; i < 384; i += 1) {
+        out[i] = 0.45 + 0.12 * Math.sin(i * 0.23 + phase) + noiseAmp * 0.25 * Math.cos(i * 0.9);
+      }
+      return out;
+    };
+
+    const frontalBase = makeRelu6Vec(4.2);
+    const frontalPatch = buildPatch(0.3, 0);
+    const skewedTurnedPatch = buildPatch(2.8, 0);
+    const frontalRatios12 = Array.from({ length: 12 }, (_, i) => Number((1.0 + i * 0.04).toFixed(4)));
+    const skewedTurnedRatios12 = frontalRatios12.map((v) => Number((v * 1.48).toFixed(4)));
+
+    // 5 crisp frontal samples vs 24 turned sweep samples (realistic fast 360 enrollment)
+    const samples: Array<{
+      embedding: number[];
+      bucket: 'center' | 'left' | 'right' | 'up' | 'down';
+      sharpness: number;
+      yawDeg: number;
+      pitchDeg: number;
+      geometricRatios: {
+        eyeToNoseRatio: number;
+        faceWidthToUpperHeight: number;
+        mouthToEyeRatio: number;
+        noseToChinRatio: number;
+        appearancePatch384: number[];
+        craniofacialRatios12: number[];
+      };
+    }> = [];
+    for (let i = 0; i < 5; i += 1) {
+      samples.push({
+        embedding: mix(frontalBase, makeRelu6Vec(10 + i), 0.05),
+        bucket: 'center',
+        sharpness: 60 + i,
+        yawDeg: (i - 2) * 2,
+        pitchDeg: 0,
+        geometricRatios: {
+          eyeToNoseRatio: 1.5,
+          faceWidthToUpperHeight: 1.85,
+          mouthToEyeRatio: 0.8,
+          noseToChinRatio: 1.1,
+          appearancePatch384: frontalPatch,
+          craniofacialRatios12: frontalRatios12,
+        },
+      });
+    }
+    const turnedBuckets: Array<{ bucket: 'left' | 'right' | 'up' | 'down'; seed: number; yaw: number; pitch: number }> = [
+      { bucket: 'left', seed: 31, yaw: -22, pitch: 0 },
+      { bucket: 'right', seed: 41, yaw: 22, pitch: 0 },
+      { bucket: 'up', seed: 51, yaw: 0, pitch: -16 },
+      { bucket: 'down', seed: 61, yaw: 0, pitch: 16 },
+    ];
+    for (const tb of turnedBuckets) {
+      const tbBase = mix(frontalBase, makeRelu6Vec(tb.seed), 0.55);
+      for (let i = 0; i < 6; i += 1) {
+        samples.push({
+          embedding: mix(tbBase, makeRelu6Vec(tb.seed + 100 + i), 0.06),
+          bucket: tb.bucket,
+          sharpness: 95 + i,
+          yawDeg: tb.yaw,
+          pitchDeg: tb.pitch,
+          geometricRatios: {
+            eyeToNoseRatio: 1.1,
+            faceWidthToUpperHeight: 2.3,
+            mouthToEyeRatio: 0.55,
+            noseToChinRatio: 1.45,
+            appearancePatch384: skewedTurnedPatch,
+            craniofacialRatios12: skewedTurnedRatios12,
+          },
+        });
+      }
+    }
+
+    const profile = buildBiometricProfileFromSamples(samples, {
+      patientId: 'pat-frontal-anchor',
+      hn: 'HN-ANCHOR-01',
+      fullName: 'คุณทดสอบ หน้าตรง',
+      qualityScore: 0.94,
+    });
+    expect(profile).not.toBeNull();
+    // Balanced 52/48 frontal anchor keeps master_embedding strongly aligned with frontal center (> 0.90)
+    expect(dot(profile!.master_embedding, profile!.angle_embeddings.center)).toBeGreaterThan(0.9);
+    // Strict-frontal ratios must NOT be contaminated by the 24 skewed turned frames
+    expect(profile!.geometricRatios?.craniofacialRatios12?.[0]).toBeCloseTo(1.0, 2);
+
+    const candidate = {
+      masterEmbedding: profile!.master_embedding,
+      angleEmbeddings: profile!.angle_embeddings,
+      exemplarEmbeddings: profile!.exemplar_embeddings.slice(0, 9),
+      geometricRatios: profile!.geometricRatios,
+    };
+
+    // Genuine strong-neural probe under mild lighting/glasses shift (patchZncc ~0.55, gradZncc ~0.35) MUST pass
+    const strongGenuineProbe = mix(frontalBase, makeRelu6Vec(88.8), 0.14);
+    const mildLightingPatch = frontalPatch.map((v, i) => v * 0.58 + skewedTurnedPatch[i] * 0.42);
+    const evalMildLighting = evaluateTripleGateNeuralCandidate(
+      strongGenuineProbe,
+      candidate,
+      {
+        eyeToNoseRatio: 1.5,
+        faceWidthToUpperHeight: 1.85,
+        mouthToEyeRatio: 0.8,
+        noseToChinRatio: 1.1,
+        appearancePatch384: mildLightingPatch,
+        craniofacialRatios12: frontalRatios12,
+      },
+      'center',
+    );
+    expect(evalMildLighting.passed).toBe(true);
+
+    // Inverted/uncorrelated stranger patch MUST STILL be rejected even with high neural score
+    const invertedPatch = frontalPatch.map((v) => -v);
+    const evalInvertedPatch = evaluateTripleGateNeuralCandidate(
+      strongGenuineProbe,
+      candidate,
+      {
+        eyeToNoseRatio: 1.5,
+        faceWidthToUpperHeight: 1.85,
+        mouthToEyeRatio: 0.8,
+        noseToChinRatio: 1.1,
+        appearancePatch384: invertedPatch,
+        craniofacialRatios12: frontalRatios12,
+      },
+      'center',
+    );
+    expect(evalInvertedPatch.passed).toBe(false);
+    expect(evalInvertedPatch.failureReasons.some((r) => r.startsWith('PATCH_ZNCC_BELOW_THRESHOLD'))).toBe(true);
+  });
+
+  it('enforces anti-lag and enrollment-quality structural guards across FaceID120Scanner, KioskBiometricLoginView, and PortalSubModals', () => {
+    const root = process.cwd();
+    const scannerSrc = fs.readFileSync(path.join(root, 'src/components/FaceID120Scanner.tsx'), 'utf8');
+    const kioskSrc = fs.readFileSync(path.join(root, 'src/components/KioskBiometricLoginView.tsx'), 'utf8');
+    const portalSrc = fs.readFileSync(path.join(root, 'src/components/PortalSubModals.tsx'), 'utf8');
+
+    // FaceID120Scanner reuses cached FaceLandmarker and enforces >= 5 real frontal center neural vectors
+    expect(scannerSrc).toContain('getCachedPrimaryFaceLandmarker');
+    expect(scannerSrc).not.toContain('FaceLandmarker.createFromOptions');
+    expect(scannerSrc).toContain('MIN_ENROLL_CENTER_NEURAL_SAMPLES');
+    expect(scannerSrc).toContain('captureWideCanonicalFaceFallback');
+
+    // KioskBiometricLoginView forces fresh DB on initial scan, does NOT warm Pose mid-scan, and keeps tracking non-blocking
+    expect(kioskSrc).toContain('const forceVerifyFreshDbRef = useRef(true);');
+    expect(kioskSrc).toContain('void runAsyncBiometricMatchStep(');
+    expect(kioskSrc).not.toContain('await runAsyncBiometricMatchStep(');
+    const openVerifiedIdx = kioskSrc.indexOf('const openVerifiedModal = useCallback');
+    const posePreloadIdx = kioskSrc.indexOf('void preloadRehabPosePipeline();');
+    expect(openVerifiedIdx).toBeGreaterThan(-1);
+    expect(posePreloadIdx).toBeGreaterThan(openVerifiedIdx);
+    expect(posePreloadIdx - openVerifiedIdx).toBeLessThan(1200);
+
+    // PortalSubModals downscales detection canvas, decouples embedding via embedInFlight mutex, and forces fresh DB verify
+    expect(portalSrc).toContain('let embedInFlight = false;');
+    expect(portalSrc).toContain('const detectCanvas = document.createElement(\'canvas\');');
+    expect(portalSrc).toContain('forceRefresh: true,');
+  });
+
   it('audits all mascot, kiosk login, and biometric matcher files for zero Unicode emojis', () => {
     const root = process.cwd();
     const files = [
       'src/components/DrTechCareMascot.tsx',
       'src/components/KioskBiometricLoginView.tsx',
       'src/components/FaceID120Scanner.tsx',
+      'src/components/PortalSubModals.tsx',
       'src/components/ClinicalStaffPortalShell.tsx',
       'src/components/StaffAssistedEnrollmentModal.tsx',
+      'src/lib/appleFaceIdEngine.ts',
       'src/lib/biometricEngine.ts',
       'src/lib/biometricScanProfiler.ts',
       'src/lib/biometricTrackerSmoothing.ts',

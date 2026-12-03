@@ -4147,15 +4147,14 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       let compatibleTemplatesCount = 0;
 
       // Pass 0 evaluates immediately on warm RAM cache (0ms DB wait); if unmatched on a multi-isolate
-      // warm cache (>1.5s old), Pass 1 performs one live Supabase sync so newly enrolled patients on
-      // another Worker isolate match immediately on the very first verify request!
+      // warm cache, Pass 1 ALWAYS performs one live Supabase sync so newly enrolled patients on
+      // another Worker isolate (even < 1s ago) match immediately on the very first verify request!
       for (let evalPass = 0; evalPass < 2; evalPass += 1) {
         if (evalPass === 1) {
           if (
             !supabase ||
             isSupabaseCircuitOpen(supabase) ||
-            !usedWarmRamCache ||
-            Date.now() - lastLiveBioHydratedAt < 1500
+            !usedWarmRamCache
           ) {
             break;
           }
