@@ -45,10 +45,12 @@ import {
   KeyRound,
   Plus,
   RefreshCw,
+  RotateCcw,
   Scissors,
   ShieldCheck,
   Sparkles,
   UserPlus,
+  Wand2,
   X,
 } from 'lucide-react';
 import FaceID120Scanner, { type FaceID120Result } from './FaceID120Scanner';
@@ -60,6 +62,7 @@ import { calculateExactAgeFromIso } from '../utils/gameDatePickerHelpers';
 import {
   composeThaiFullName,
   computeEnrollmentReadiness,
+  generateRandomEnrollmentFormData,
   PATIENT_GENDER_OPTIONS,
   PATIENT_MAX_AGE,
   PATIENT_MIN_AGE,
@@ -494,6 +497,71 @@ export function StaffAssistedEnrollmentModal({
       setAge(Math.max(PATIENT_MIN_AGE, Math.min(PATIENT_MAX_AGE, exactYears)));
       triggerSyncPulse(setAgeSyncedPulse, agePulseTimerRef);
     }
+  };
+
+  const handleRandomizeAllFields = () => {
+    playGameSfx('correct');
+    const sample = generateRandomEnrollmentFormData({
+      previousHn: hn,
+      previousFirstName: firstName,
+    });
+    setHn(sample.hn);
+    setNamePrefix(sample.namePrefix);
+    setFirstName(sample.firstName);
+    setLastName(sample.lastName);
+    setBirthDate(sample.birthDate);
+    setAge(sample.age);
+    setGender(sample.gender);
+    setPhone(sample.phone);
+    setPinCode(sample.pinCode);
+    setHasSurgicalHistory(sample.hasSurgicalHistory);
+    setSelectedSurgeries(sample.selectedSurgeries);
+    setSurgicalHistory(sample.surgicalHistory);
+    setHistoryTaking(sample.historyTaking);
+    setUnderlyingDiseases(sample.underlyingDiseases);
+    setAllergies(sample.allergies);
+    setContraindications(sample.contraindications);
+    setDoctorNotes(sample.doctorNotes);
+    setEmergencyName(sample.emergencyName);
+    setEmergencyRelation(sample.emergencyRelation);
+    setEmergencyPhone(sample.emergencyPhone);
+    setPdpaAccepted(sample.pdpaAccepted);
+    if (currentUser.role !== 'pt' && ptList.length > 0 && !assignedPtId) {
+      setAssignedPtId(ptList[0].id);
+    }
+    setErrorMsg(null);
+    triggerSyncPulse(setPrefixSyncedPulse, prefixPulseTimerRef);
+    triggerSyncPulse(setGenderSyncedPulse, genderPulseTimerRef);
+    triggerSyncPulse(setAgeSyncedPulse, agePulseTimerRef);
+    const composed = composeThaiFullName(sample.namePrefix, sample.firstName, sample.lastName);
+    setToastMsg(`สุ่มข้อมูลใหม่ทั้งหมดเรียบร้อย: ${composed} (${sample.hn})`);
+  };
+
+  const handleClearAllFields = () => {
+    playGameSfx('tap');
+    setHn(`HN-${Math.floor(100000 + Math.random() * 899999)}`);
+    setNamePrefix('นาย');
+    setFirstName('');
+    setLastName('');
+    setBirthDate('');
+    setAge(65);
+    setGender('ชาย');
+    setPhone('');
+    setPinCode('1234');
+    setHasSurgicalHistory(false);
+    setSelectedSurgeries([]);
+    setSurgicalHistory('');
+    setHistoryTaking('');
+    setUnderlyingDiseases('');
+    setAllergies('');
+    setContraindications('');
+    setDoctorNotes('');
+    setEmergencyName('');
+    setEmergencyRelation('');
+    setEmergencyPhone('');
+    setPdpaAccepted(true);
+    setErrorMsg(null);
+    setToastMsg('ล้างข้อมูลในฟอร์มเรียบร้อยแล้ว');
   };
 
   const resetFormForNext = () => {
@@ -1112,7 +1180,18 @@ export function StaffAssistedEnrollmentModal({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+              {!isExistingPatientMode && step === 1 && (
+                <button
+                  type="button"
+                  data-testid="enroll-randomize-header-btn"
+                  onClick={handleRandomizeAllFields}
+                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-amber-200 bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 px-3.5 py-1 text-xs sm:text-sm font-black text-amber-950 shadow-sm hover:brightness-105 active:scale-95 transition cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span>สุ่มใหม่ทั้งหมด</span>
+                </button>
+              )}
               {!isExistingPatientMode && step === 1 && (
                 <span
                   data-testid="enroll-readiness-bar"
@@ -1389,15 +1468,26 @@ export function StaffAssistedEnrollmentModal({
                       รองรับทุกช่วงวัย (1–120 ปี)
                     </span>
                   </div>
-                  <span
-                    className={`rounded-full px-3 py-0.5 text-xs font-extrabold border transition-all ${
-                      prefixSyncedPulse || genderSyncedPulse || ageSyncedPulse
-                        ? 'border-emerald-400 bg-emerald-100 text-emerald-800 game-age-sync-glow'
-                        : 'border-sky-200 bg-sky-50 text-[#0F4C81]'
-                    }`}
-                  >
-                    {fullName || 'ซิงก์คำนำหน้า • เพศ • อายุอัตโนมัติ'}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="enroll-randomize-card-btn"
+                      onClick={handleRandomizeAllFields}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3 py-0.5 text-xs font-extrabold text-amber-900 transition cursor-pointer"
+                    >
+                      <Wand2 className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                      <span>สุ่มเติมทุกช่องอัตโนมัติ</span>
+                    </button>
+                    <span
+                      className={`rounded-full px-3 py-0.5 text-xs font-extrabold border transition-all ${
+                        prefixSyncedPulse || genderSyncedPulse || ageSyncedPulse
+                          ? 'border-emerald-400 bg-emerald-100 text-emerald-800 game-age-sync-glow'
+                          : 'border-sky-200 bg-sky-50 text-[#0F4C81]'
+                      }`}
+                    >
+                      {fullName || 'ซิงก์คำนำหน้า • เพศ • อายุอัตโนมัติ'}
+                    </span>
+                  </div>
                 </div>
 
                 {/* All-Age Thai Prefix Bar */}
@@ -2629,7 +2719,25 @@ export function StaffAssistedEnrollmentModal({
                     : 'กรอกชื่อจริงและนามสกุลเพื่อไปต่อ'}
                 </span>
               </div>
-              <div className="flex flex-1 sm:flex-initial items-center justify-end gap-2.5">
+              <div className="flex flex-1 sm:flex-initial flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  data-testid="enroll-clear-all-btn"
+                  onClick={handleClearAllFields}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-4 text-sm font-extrabold text-slate-700 btn-game-3d-white hover:bg-slate-50 cursor-pointer"
+                >
+                  <RotateCcw className="h-4 w-4 shrink-0" />
+                  <span>ล้างข้อมูล</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="enroll-randomize-footer-btn"
+                  onClick={handleRandomizeAllFields}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 text-sm font-black text-amber-950 shadow-2xs active:scale-95 transition cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0 text-amber-700" />
+                  <span>สุ่มใหม่ทั้งหมด</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {

@@ -12,6 +12,7 @@ import {
   ELDERLY_MIN_AGE,
   ELDERLY_MUSCLE_POWER_5_LEVELS,
   ELDERLY_THAI_NAME_PREFIX_OPTIONS,
+  generateRandomEnrollmentFormData,
   getElderlyMusclePowerSpec,
   PATIENT_MAX_AGE,
   PATIENT_MIN_AGE,
@@ -21,6 +22,7 @@ import {
   splitThaiFullName,
   THAI_NAME_PREFIX_OPTIONS,
 } from '../utils/patientNameHelpers';
+import { calculateExactAgeFromIso } from '../utils/gameDatePickerHelpers';
 import { StaffAssistedEnrollmentModal } from '../components/StaffAssistedEnrollmentModal';
 
 const EMOJI_PATTERN = /[\p{Extended_Pictographic}\u{1F300}-\u{1FAFF}]/u;
@@ -212,6 +214,13 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(html).toContain('data-testid="enroll-gender-bar"');
     expect(html).toContain('data-testid="enroll-dob-picker"');
     expect(html).toContain('data-testid="enroll-composed-name-preview"');
+    expect(html).toContain('data-testid="enroll-randomize-header-btn"');
+    expect(html).toContain('data-testid="enroll-randomize-card-btn"');
+    expect(html).toContain('data-testid="enroll-clear-all-btn"');
+    expect(html).toContain('data-testid="enroll-randomize-footer-btn"');
+    expect(html).toContain('สุ่มใหม่ทั้งหมด');
+    expect(html).toContain('สุ่มเติมทุกช่องอัตโนมัติ');
+    expect(html).toContain('ล้างข้อมูล');
 
     // Sections 2 (Chief Complaint / Diagnosis) & 3 (5-level Muscle Power & AI Arm ROM) removed cleanly
     expect(html).not.toContain('data-testid="enroll-chief-complaint-card"');
@@ -277,6 +286,46 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
         pdpaAccepted: true,
       }).checks.hasValidAge,
     ).toBe(true);
+  });
+
+  it('generates complete, internally consistent randomized patient profiles reaching 100% readiness and re-randomizes fresh values every click', () => {
+    const refDate = new Date(2026, 11, 3);
+    const first = generateRandomEnrollmentFormData({ referenceDate: refDate });
+    expect(first.hn).toMatch(/^HN-\d{6}$/);
+    expect(first.firstName.length).toBeGreaterThan(0);
+    expect(first.lastName.length).toBeGreaterThan(0);
+    expect(resolveGenderForPrefix(first.namePrefix, first.gender)).toBe(first.gender);
+    expect(calculateExactAgeFromIso(first.birthDate, refDate)).toBe(first.age);
+    expect(first.phone).toMatch(/^0\d{9}$/);
+    expect(first.emergencyPhone).toMatch(/^0\d{9}$/);
+    expect(first.emergencyPhone).not.toBe(first.phone);
+    expect(first.pinCode).toMatch(/^\d{4}$/);
+    expect(first.historyTaking.length).toBeGreaterThan(0);
+    expect(first.emergencyName.length).toBeGreaterThan(0);
+    expect(first.pdpaAccepted).toBe(true);
+
+    const readiness = computeEnrollmentReadiness({
+      hn: first.hn,
+      firstName: first.firstName,
+      lastName: first.lastName,
+      birthDate: first.birthDate,
+      age: first.age,
+      phone: first.phone,
+      clinicalDiagnosis: first.historyTaking,
+      emergencyName: first.emergencyName,
+      pdpaAccepted: first.pdpaAccepted,
+    });
+    expect(readiness.readyForFaceScan).toBe(true);
+    expect(readiness.percent).toBe(100);
+
+    const second = generateRandomEnrollmentFormData({
+      previousHn: first.hn,
+      previousFirstName: first.firstName,
+      referenceDate: refDate,
+    });
+    expect(second.hn).not.toBe(first.hn);
+    expect(second.firstName).not.toBe(first.firstName);
+    expect(calculateExactAgeFromIso(second.birthDate, refDate)).toBe(second.age);
   });
 
   it('keeps patient name helpers and enrollment modal strictly zero-emoji', () => {

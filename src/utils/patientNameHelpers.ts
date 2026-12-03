@@ -384,3 +384,245 @@ export function computeEnrollmentReadiness(
   };
 }
 
+export interface RandomEnrollmentFormData {
+  hn: string;
+  namePrefix: ThaiNamePrefix;
+  firstName: string;
+  lastName: string;
+  birthDate: string;
+  age: number;
+  gender: PatientGenderTh;
+  phone: string;
+  pinCode: string;
+  hasSurgicalHistory: boolean;
+  selectedSurgeries: string[];
+  surgicalHistory: string;
+  historyTaking: string;
+  underlyingDiseases: string;
+  allergies: string;
+  contraindications: string;
+  doctorNotes: string;
+  emergencyName: string;
+  emergencyRelation: string;
+  emergencyPhone: string;
+  pdpaAccepted: boolean;
+}
+
+const RANDOM_THAI_MALE_FIRST_NAMES = [
+  'สมศักดิ์',
+  'ประเสริฐ',
+  'วิชัย',
+  'สุชาติ',
+  'สมบัติ',
+  'ธนกร',
+  'เกรียงไกร',
+  'มนูญ',
+  'ณรงค์',
+  'บุญมี',
+  'พิเชษฐ์',
+  'สุรพล',
+] as const;
+
+const RANDOM_THAI_FEMALE_FIRST_NAMES = [
+  'สมศรี',
+  'สุภาพร',
+  'วรรณา',
+  'กานดา',
+  'มาลี',
+  'นิตยา',
+  'พรทิพย์',
+  'อรุณี',
+  'รัตนา',
+  'ปราณี',
+  'ศิริพร',
+  'จันทรา',
+] as const;
+
+const RANDOM_THAI_LAST_NAMES = [
+  'สุขใจ',
+  'รุ่งเรือง',
+  'ใจดี',
+  'แสงทอง',
+  'มีสุข',
+  'วัฒนากูล',
+  'ศรีสมบูรณ์',
+  'เจริญสุข',
+  'พงศ์ไพบูลย์',
+  'ทองดี',
+  'แก้วมณี',
+  'อินทร์แปลง',
+] as const;
+
+const RANDOM_EMERGENCY_FIRST_NAMES = [
+  'นภา',
+  'กิตติ',
+  'ปิยะ',
+  'ชุติมา',
+  'เอกชัย',
+  'สุนิสา',
+  'ธนา',
+  'พิมพ์ชนก',
+] as const;
+
+const RANDOM_HISTORY_TAKING_NOTES = [
+  'มีอาการไหล่ตึงเวลาเอื้อมหยิบของสูงและสวมเสื้อ เดินและทำกิจวัตรประจำวันเองได้ ไม่มีประวัติหกล้มใน 6 เดือนที่ผ่านมา',
+  'กล้ามเนื้อแขนและหัวไหล่อ่อนแรงเล็กน้อยตามวัย รับประทานยาความดันประจำสม่ำเสมอ ต้องการฟื้นฟูพิสัยข้อไหล่และข้อศอก',
+  'ปวดตึงคอบ่าและสะบักช่วงเช้า นอนหลับได้ดี ไม่มีอาการเวียนศีรษะ พร้อมฝึกกายภาพร่วมกับมินิเกมฝึกสมอง',
+  'ฟื้นฟูสมรรถภาพแขนและมือหลังพักฟื้น สามารถนั่งทรงตัวมั่นคงได้ดี ไม่มีอาการชาปลายมือปลายเท้า',
+  'ฝึกเพิ่มความแข็งแรงข้อไหล่และข้อมือเพื่อช่วยหยิบจับสิ่งของและรับประทานอาหารได้คล่องขึ้น',
+] as const;
+
+const RANDOM_UNDERLYING_DISEASES = [
+  'ความดันโลหิตสูง (ควบคุมด้วยยาได้ดี)',
+  'เบาหวานชนิดที่ 2 และไขมันในเลือดสูง',
+  'ข้อเสื่อมตามวัย ไม่มีโรคหัวใจ',
+  'ไขมันในเลือดสูงเล็กน้อย',
+  '-',
+] as const;
+
+const RANDOM_ALLERGIES = [
+  'ไม่พบประวัติแพ้ยาและแพ้อาหาร',
+  'ไม่แพ้ยา / แพ้อาหารทะเลเล็กน้อย',
+  'แพ้ยากลุ่มเพนิซิลลิน (Penicillin)',
+  'ไม่พบประวัติแพ้ยา',
+] as const;
+
+const RANDOM_CONTRAINDICATIONS = [
+  'หลีกเลี่ยงการกระชากแขนเร็ว ให้ขยับช้าๆ ในช่วงที่ไม่เจ็บ',
+  'หากมีอาการปวดไหล่ระดับ > 5/10 หรือเวียนศีรษะ ให้หยุดพักทันที',
+  'ไม่กลั้นหายใจขณะยกแขน ผ่อนคลายหัวไหล่ไม่เกร็งคอบ่า',
+  'ไม่มีข้อห้ามเฉพาะ สามารถฝึกตามโปรแกรมมาตรฐานได้',
+] as const;
+
+const RANDOM_DOCTOR_NOTES = [
+  'แนะนำฝึกยกแขนและกางแขนร่วมกับมินิเกมฝึกสมองสัปดาห์ละ 3 วัน',
+  'ติดตามมุมองศาข้อไหล่ (ROM) และคะแนน 0-6 ทุกครั้งที่มาคลินิก',
+  'เน้นยืดเหยียดช้าๆ ค้างท่าตามจังหวะเพื่อลดอาการไหล่ติด',
+  'ผู้ป่วยให้ความร่วมมือดี เหมาะกับการฝึกผ่านตู้ Kiosk อัจฉริยะ',
+] as const;
+
+const RANDOM_SURGERY_SIDE_DETAILS = [
+  'ข้างขวา เมื่อปี พ.ศ. 2566 แผลหายสนิทแล้ว',
+  'ข้างซ้าย เมื่อปี พ.ศ. 2567 แพทย์อนุญาตให้ทำกายภาพได้เต็มที่',
+  'เมื่อ 2 ปีก่อน ไม่มีภาวะแทรกซ้อนหลังผ่าตัด',
+] as const;
+
+function pickRandomItem<T>(items: readonly T[], rng: () => number, avoid?: T): T {
+  if (items.length <= 1) return items[0];
+  const pool = avoid !== undefined ? items.filter((item) => item !== avoid) : items;
+  const activePool = pool.length > 0 ? pool : items;
+  return activePool[Math.floor(rng() * activePool.length) % activePool.length];
+}
+
+function generateRandomThaiPhone(rng: () => number, avoid?: string): string {
+  const prefixes = ['081', '082', '084', '085', '086', '089', '091', '092', '095', '061', '063'];
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const prefix = prefixes[Math.floor(rng() * prefixes.length) % prefixes.length];
+    let tail = '';
+    for (let i = 0; i < 7; i += 1) {
+      tail += String(Math.floor(rng() * 10) % 10);
+    }
+    const candidate = `${prefix}${tail}`;
+    if (candidate !== avoid) return candidate;
+  }
+  return '0891234567';
+}
+
+/**
+ * Generates a realistic, internally consistent Thai patient registration dataset
+ * covering every field in Step 1 (identity, synced DOB/age/gender/prefix, medical history,
+ * optional surgical history, emergency contact, and backup PIN) for instant re-randomization.
+ */
+export function generateRandomEnrollmentFormData(options?: {
+  previousHn?: string;
+  previousFirstName?: string;
+  referenceDate?: Date;
+  rng?: () => number;
+}): RandomEnrollmentFormData {
+  const rng = options?.rng ?? Math.random;
+  const ref = options?.referenceDate ?? new Date();
+
+  let hn = `HN-${Math.floor(100000 + rng() * 899999)}`;
+  if (options?.previousHn && hn === options.previousHn) {
+    hn = `HN-${Math.floor(100000 + ((rng() + 0.37) % 1) * 899999)}`;
+  }
+
+  const isFemale = rng() >= 0.5;
+  const age = Math.min(PATIENT_MAX_AGE, Math.max(PATIENT_MIN_AGE, 38 + Math.floor(rng() * 44)));
+  const gender: PatientGenderTh = isFemale ? 'หญิง' : 'ชาย';
+  const namePrefix: ThaiNamePrefix = isFemale
+    ? age >= 55 && rng() >= 0.35
+      ? 'นาง'
+      : 'นางสาว'
+    : 'นาย';
+
+  const firstNamePool = isFemale ? RANDOM_THAI_FEMALE_FIRST_NAMES : RANDOM_THAI_MALE_FIRST_NAMES;
+  const firstName = pickRandomItem(firstNamePool, rng, options?.previousFirstName);
+  const lastName = pickRandomItem(RANDOM_THAI_LAST_NAMES, rng);
+
+  // Build exact DOB matching `age` relative to `referenceDate`
+  const birthYear = ref.getFullYear() - age;
+  const birthMonth = Math.max(1, Math.min(12, 1 + Math.floor(rng() * 12)));
+  const safeMaxDay = Math.min(28, new Date(birthYear, birthMonth, 0).getDate());
+  const birthDay = Math.max(1, Math.min(safeMaxDay, 1 + Math.floor(rng() * safeMaxDay)));
+  let adjustedBirthYear = birthYear;
+  const hadBirthdayThisYear =
+    ref.getMonth() + 1 > birthMonth ||
+    (ref.getMonth() + 1 === birthMonth && ref.getDate() >= birthDay);
+  if (!hadBirthdayThisYear) {
+    adjustedBirthYear -= 1;
+  }
+  const birthDate = `${adjustedBirthYear}-${String(birthMonth).padStart(2, '0')}-${String(birthDay).padStart(2, '0')}`;
+
+  const phone = generateRandomThaiPhone(rng);
+  const pinCode = String(1000 + (Math.floor(rng() * 9000) % 9000));
+
+  const hasSurgicalHistory = rng() < 0.42;
+  const selectedSurgeries = hasSurgicalHistory
+    ? [pickRandomItem(QUICK_SURGICAL_HISTORY_PRESETS, rng)]
+    : [];
+  const surgicalHistory = hasSurgicalHistory
+    ? pickRandomItem(RANDOM_SURGERY_SIDE_DETAILS, rng)
+    : '';
+
+  const historyTaking = pickRandomItem(RANDOM_HISTORY_TAKING_NOTES, rng);
+  const underlyingDiseases = pickRandomItem(RANDOM_UNDERLYING_DISEASES, rng);
+  const allergies = pickRandomItem(RANDOM_ALLERGIES, rng);
+  const contraindications = pickRandomItem(RANDOM_CONTRAINDICATIONS, rng);
+  const doctorNotes = pickRandomItem(RANDOM_DOCTOR_NOTES, rng);
+
+  const emergencyRelation = pickRandomItem(QUICK_EMERGENCY_RELATION_PRESETS, rng);
+  const emergencyFirst = pickRandomItem(RANDOM_EMERGENCY_FIRST_NAMES, rng);
+  const emergencyLast =
+    emergencyRelation === 'ผู้ดูแล'
+      ? pickRandomItem(RANDOM_THAI_LAST_NAMES, rng, lastName)
+      : lastName;
+  const emergencyName = `${emergencyFirst} ${emergencyLast}`;
+  const emergencyPhone = generateRandomThaiPhone(rng, phone);
+
+  return {
+    hn,
+    namePrefix,
+    firstName,
+    lastName,
+    birthDate,
+    age,
+    gender,
+    phone,
+    pinCode,
+    hasSurgicalHistory,
+    selectedSurgeries,
+    surgicalHistory,
+    historyTaking,
+    underlyingDiseases,
+    allergies,
+    contraindications,
+    doctorNotes,
+    emergencyName,
+    emergencyRelation,
+    emergencyPhone,
+    pdpaAccepted: true,
+  };
+}
+
+
