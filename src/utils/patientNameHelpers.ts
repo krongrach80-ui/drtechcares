@@ -536,6 +536,7 @@ function generateRandomThaiPhone(rng: () => number, avoid?: string): string {
 export function generateRandomEnrollmentFormData(options?: {
   previousHn?: string;
   previousFirstName?: string;
+  hasSurgicalHistory?: boolean;
   referenceDate?: Date;
   rng?: () => number;
 }): RandomEnrollmentFormData {
@@ -577,7 +578,9 @@ export function generateRandomEnrollmentFormData(options?: {
   const phone = generateRandomThaiPhone(rng);
   const pinCode = String(1000 + (Math.floor(rng() * 9000) % 9000));
 
-  const hasSurgicalHistory = rng() < 0.42;
+  // Preserve caller's surgical-history expansion state (default false) so clicking "สุ่มใหม่ทั้งหมด"
+  // never unexpectedly opens/closes the 180px surgical box and shifts the modal layout.
+  const hasSurgicalHistory = Boolean(options?.hasSurgicalHistory);
   const selectedSurgeries = hasSurgicalHistory
     ? [pickRandomItem(QUICK_SURGICAL_HISTORY_PRESETS, rng)]
     : [];

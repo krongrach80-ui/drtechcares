@@ -326,6 +326,16 @@ describe('Thai Patient Name Prefix, Split/Compose & Gender Sync Helpers', () => 
     expect(second.hn).not.toBe(first.hn);
     expect(second.firstName).not.toBe(first.firstName);
     expect(calculateExactAgeFromIso(second.birthDate, refDate)).toBe(second.age);
+    // Preserves surgical history collapsed state by default (zero layout jump) and populates when open
+    expect(first.hasSurgicalHistory).toBe(false);
+    expect(first.selectedSurgeries).toHaveLength(0);
+    const withSurgery = generateRandomEnrollmentFormData({
+      referenceDate: refDate,
+      hasSurgicalHistory: true,
+    });
+    expect(withSurgery.hasSurgicalHistory).toBe(true);
+    expect(withSurgery.selectedSurgeries).toHaveLength(1);
+    expect(withSurgery.surgicalHistory.length).toBeGreaterThan(0);
   });
 
   it('keeps patient name helpers and enrollment modal strictly zero-emoji', () => {

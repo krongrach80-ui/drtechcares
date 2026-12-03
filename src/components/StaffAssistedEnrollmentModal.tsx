@@ -237,12 +237,14 @@ export function StaffAssistedEnrollmentModal({
   const agePulseTimerRef = useRef<number | null>(null);
   const genderPulseTimerRef = useRef<number | null>(null);
   const prefixPulseTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   useEffect(() => {
     return () => {
       if (typeof window === 'undefined') return;
       if (agePulseTimerRef.current !== null) window.clearTimeout(agePulseTimerRef.current);
       if (genderPulseTimerRef.current !== null) window.clearTimeout(genderPulseTimerRef.current);
       if (prefixPulseTimerRef.current !== null) window.clearTimeout(prefixPulseTimerRef.current);
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
   const [gender, setGender] = useState<PatientGenderTh>('ชาย');
@@ -499,11 +501,24 @@ export function StaffAssistedEnrollmentModal({
     }
   };
 
+  const showTransientToast = (msg: string) => {
+    setToastMsg(msg);
+    if (typeof window === 'undefined') return;
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToastMsg((prev) => (prev === msg ? null : prev));
+    }, 2400);
+  };
+
   const handleRandomizeAllFields = () => {
     playGameSfx('correct');
     const sample = generateRandomEnrollmentFormData({
       previousHn: hn,
       previousFirstName: firstName,
+      hasSurgicalHistory,
     });
     setHn(sample.hn);
     setNamePrefix(sample.namePrefix);
@@ -534,7 +549,7 @@ export function StaffAssistedEnrollmentModal({
     triggerSyncPulse(setGenderSyncedPulse, genderPulseTimerRef);
     triggerSyncPulse(setAgeSyncedPulse, agePulseTimerRef);
     const composed = composeThaiFullName(sample.namePrefix, sample.firstName, sample.lastName);
-    setToastMsg(`สุ่มข้อมูลใหม่ทั้งหมดเรียบร้อย: ${composed} (${sample.hn})`);
+    showTransientToast(`สุ่มข้อมูลใหม่ทั้งหมดเรียบร้อย: ${composed} (${sample.hn})`);
   };
 
   const handleClearAllFields = () => {
@@ -561,7 +576,7 @@ export function StaffAssistedEnrollmentModal({
     setEmergencyPhone('');
     setPdpaAccepted(true);
     setErrorMsg(null);
-    setToastMsg('ล้างข้อมูลในฟอร์มเรียบร้อยแล้ว');
+    showTransientToast('ล้างข้อมูลในฟอร์มเรียบร้อยแล้ว');
   };
 
   const resetFormForNext = () => {
@@ -1143,15 +1158,15 @@ export function StaffAssistedEnrollmentModal({
           step === 1 ? 'max-w-[960px]' : step === 3 ? 'max-w-4xl' : 'max-w-2xl'
         }`}
       >
-        {/* Large Readable Arcade-Clinical Header with Inline Live Synced Profile Chip */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-[#0F4C81] via-[#0B6699] to-[#059669] px-5 sm:px-6 py-3.5 text-white">
+        {/* Large Readable Arcade-Clinical Header with Fixed Non-Wrapping Live Synced Profile Chip */}
+        <div className="shrink-0 relative overflow-hidden bg-gradient-to-r from-[#0F4C81] via-[#0B6699] to-[#059669] px-5 sm:px-6 py-3 text-white">
           <div className="relative flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/30 bg-white/15 text-white shadow-inner">
                 <UserPlus className="h-6 w-6" />
               </div>
-              <div className="min-w-0 flex flex-wrap items-center gap-2.5">
-                <h2 className="text-lg sm:text-xl font-black tracking-tight text-white shrink-0">
+              <div className="min-w-0 flex-1 flex flex-col justify-center gap-1">
+                <h2 className="text-base sm:text-lg font-black tracking-tight text-white leading-tight truncate">
                   {isExistingPatientMode
                     ? `สแกนหน้าผู้ป่วย: ${targetPatient?.fullName}`
                     : 'ลงทะเบียนผู้ป่วยใหม่'}
@@ -1159,20 +1174,20 @@ export function StaffAssistedEnrollmentModal({
                 {!isExistingPatientMode && step === 1 && (
                   <div
                     data-testid="enroll-live-profile-card"
-                    className="hidden sm:inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs sm:text-sm font-bold text-white backdrop-blur-sm max-w-[540px]"
+                    className="hidden sm:inline-flex items-center gap-2 self-start rounded-full border border-white/25 bg-white/15 px-3 py-0.5 text-xs font-bold text-white backdrop-blur-sm max-w-full min-w-0"
                   >
-                    <span className="font-mono text-xs font-black text-emerald-200 shrink-0">
+                    <span className="font-mono text-[11px] font-black text-emerald-200 shrink-0 tabular-nums">
                       {hn}
                     </span>
-                    <span className="text-white/50">•</span>
+                    <span className="text-white/50 shrink-0">•</span>
                     <span
                       data-testid="enroll-composed-name-preview"
                       className="truncate font-black text-white"
                     >
                       {fullName || 'รอชื่อ-นามสกุล'}
                     </span>
-                    <span className="text-white/50">•</span>
-                    <span className="shrink-0 text-sky-100">
+                    <span className="text-white/50 shrink-0">•</span>
+                    <span className="shrink-0 text-sky-100 whitespace-nowrap tabular-nums">
                       {gender} {age > 0 ? `${age} ปี` : ''}
                     </span>
                   </div>
@@ -1180,13 +1195,13 @@ export function StaffAssistedEnrollmentModal({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+            <div className="flex items-center gap-2 shrink-0 flex-nowrap justify-end">
               {!isExistingPatientMode && step === 1 && (
                 <button
                   type="button"
                   data-testid="enroll-randomize-header-btn"
                   onClick={handleRandomizeAllFields}
-                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-amber-200 bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 px-3.5 py-1 text-xs sm:text-sm font-black text-amber-950 shadow-sm hover:brightness-105 active:scale-95 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-amber-200 bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 px-3 py-1 text-xs sm:text-sm font-black text-amber-950 shadow-sm hover:brightness-105 active:scale-95 transition whitespace-nowrap cursor-pointer"
                 >
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   <span>สุ่มใหม่ทั้งหมด</span>
@@ -1245,7 +1260,7 @@ export function StaffAssistedEnrollmentModal({
         </div>
 
         {/* Perfectly Level Single-Row Stepper Rail + Hairline Readiness Bar */}
-        <div className="relative border-b border-slate-200/80 bg-slate-50/90 px-5 sm:px-6 py-2.5">
+        <div className="shrink-0 relative border-b border-slate-200/80 bg-slate-50/90 px-5 sm:px-6 py-2.5">
           <div className="flex items-center justify-between gap-2">
             {!isExistingPatientMode && (
               <>
@@ -1371,10 +1386,22 @@ export function StaffAssistedEnrollmentModal({
           )}
         </div>
 
-        {/* Content Body (Large Portrait Zero-Scroll on Step 1) */}
+        {/* Non-Layout-Shifting Floating Toast Pill */}
+        {toastMsg && (
+          <div
+            role="status"
+            data-testid="enroll-floating-toast"
+            className="pointer-events-none absolute top-[124px] left-1/2 -translate-x-1/2 z-30 max-w-[90%] rounded-full border border-emerald-300 bg-emerald-600/95 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-white flex items-center gap-2 shadow-lg animate-toast-in whitespace-nowrap truncate"
+          >
+            <CheckCircle2 className="h-4 w-4 text-emerald-100 shrink-0" />
+            <span className="truncate">{toastMsg}</span>
+          </div>
+        )}
+
+        {/* Content Body (Stable Scroll Container with overflow-anchor disabled so randomizing never jumps) */}
         <div
           ref={modalBodyRef}
-          className="flex-1 overflow-y-auto bg-gradient-to-b from-slate-50/70 via-white to-sky-50/30 px-5 sm:px-6 py-3.5 space-y-3"
+          className="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] bg-gradient-to-b from-slate-50/70 via-white to-sky-50/30 px-5 sm:px-6 py-3.5 space-y-3"
         >
           {errorMsg && (
             <div className="flex items-center gap-2 rounded-xl border-2 border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-extrabold text-rose-700 animate-toast-in animate-gentle-shake">
@@ -1438,12 +1465,6 @@ export function StaffAssistedEnrollmentModal({
                     : 'ปิดหน้าต่าง'}
                 </button>
               </div>
-            </div>
-          )}
-          {toastMsg && (
-            <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800 flex items-center gap-2 shadow-xs animate-toast-in">
-              <CheckCircle2 className="h-4.5 w-4.5 text-emerald-600 shrink-0" />
-              <span>{toastMsg}</span>
             </div>
           )}
 
@@ -1934,7 +1955,7 @@ export function StaffAssistedEnrollmentModal({
                     value={historyTaking}
                     onChange={(e) => setHistoryTaking(e.target.value)}
                     placeholder="กรอกผลการซักประวัติเพิ่มเติม เช่น ประวัติการเจ็บป่วย ยาที่รับประทานเป็นประจำ และข้อควรระวังในการออกกำลังกาย..."
-                    className="w-full rounded-xl border-2 border-teal-200/90 bg-white px-3.5 py-2 text-sm sm:text-base font-medium text-slate-800 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none resize-y"
+                    className="h-16 w-full rounded-xl border-2 border-teal-200/90 bg-white px-3.5 py-2 text-sm sm:text-base font-medium text-slate-800 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none resize-none"
                   />
                 </div>
 
@@ -2695,36 +2716,36 @@ export function StaffAssistedEnrollmentModal({
           )}
         </div>
 
-        {/* Sticky Modal Footer */}
+        {/* Sticky Modal Footer (Fixed Single-Row Height — Never Wraps or Jumps on Randomize) */}
         <div
-          className={`flex flex-wrap items-center gap-3 border-t border-slate-200/80 bg-white px-5 sm:px-6 py-3.5 ${
-            step === 1 ? 'justify-between' : 'justify-end'
+          className={`shrink-0 flex items-center gap-2.5 border-t border-slate-200/80 bg-white px-5 sm:px-6 py-3 ${
+            step === 1 ? 'justify-between flex-nowrap' : 'justify-end flex-wrap'
           }`}
         >
           {step === 1 && (
             <>
-              <div className="hidden sm:flex items-center gap-2 text-sm font-bold">
+              <div className="hidden md:flex items-center gap-2 text-sm font-bold min-w-0 flex-1 overflow-hidden">
                 <span
-                  className={`inline-flex h-2.5 w-2.5 rounded-full ${
+                  className={`inline-flex h-2.5 w-2.5 shrink-0 rounded-full ${
                     enrollmentReadiness.readyForFaceScan ? 'bg-emerald-500' : 'bg-sky-400'
                   }`}
                 />
                 <span
-                  className={
+                  className={`truncate ${
                     enrollmentReadiness.readyForFaceScan ? 'text-emerald-700' : 'text-slate-600'
-                  }
+                  }`}
                 >
                   {enrollmentReadiness.readyForFaceScan
                     ? `พร้อมลงทะเบียน: ${fullName}`
                     : 'กรอกชื่อจริงและนามสกุลเพื่อไปต่อ'}
                 </span>
               </div>
-              <div className="flex flex-1 sm:flex-initial flex-wrap items-center justify-end gap-2">
+              <div className="flex flex-1 md:flex-initial items-center justify-end gap-2 shrink-0 flex-nowrap">
                 <button
                   type="button"
                   data-testid="enroll-clear-all-btn"
                   onClick={handleClearAllFields}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-4 text-sm font-extrabold text-slate-700 btn-game-3d-white hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3.5 text-xs sm:text-sm font-extrabold text-slate-700 btn-game-3d-white hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                 >
                   <RotateCcw className="h-4 w-4 shrink-0" />
                   <span>ล้างข้อมูล</span>
@@ -2733,7 +2754,7 @@ export function StaffAssistedEnrollmentModal({
                   type="button"
                   data-testid="enroll-randomize-footer-btn"
                   onClick={handleRandomizeAllFields}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 text-sm font-black text-amber-950 shadow-2xs active:scale-95 transition cursor-pointer"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 hover:bg-amber-100 px-3.5 text-xs sm:text-sm font-black text-amber-950 shadow-2xs active:scale-95 transition whitespace-nowrap cursor-pointer"
                 >
                   <Sparkles className="h-4 w-4 shrink-0 text-amber-700" />
                   <span>สุ่มใหม่ทั้งหมด</span>
@@ -2744,17 +2765,17 @@ export function StaffAssistedEnrollmentModal({
                     playGameSfx('tap');
                     onClose();
                   }}
-                  className="h-11 rounded-xl border-2 border-slate-200 bg-white px-5 text-sm font-extrabold text-slate-700 btn-game-3d-white hover:bg-slate-50 cursor-pointer"
+                  className="h-11 rounded-xl border-2 border-slate-200 bg-white px-4 text-xs sm:text-sm font-extrabold text-slate-700 btn-game-3d-white hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   form="staff-enroll-step1"
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-[#0F4C81] px-6 text-base font-black text-white btn-game-3d-emerald btn-primary-sheen hover:opacity-95 cursor-pointer"
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-[#0F4C81] px-5 text-sm sm:text-base font-black text-white btn-game-3d-emerald btn-primary-sheen hover:opacity-95 whitespace-nowrap cursor-pointer"
                 >
                   <span>ถัดไป: สแกน Face ID 120 เฟรม</span>
-                  <ArrowRight className="h-5 w-5" />
+                  <ArrowRight className="h-4.5 w-4.5 shrink-0" />
                 </button>
               </div>
             </>
