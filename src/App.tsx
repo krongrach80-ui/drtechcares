@@ -96,7 +96,16 @@ const KioskCompletedTodayScreen = React.lazy(() =>
 );
 
 type AppRoute = '/' | '/login' | '/admin' | '/pt' | '/patient';
-type KioskViewMode = 'standby' | 'login' | 'training' | 'rehab' | 'classic';
+export type KioskViewMode = 'standby' | 'login' | 'training' | 'rehab' | 'classic';
+
+/**
+ * Post-completion exit target after finishing physical therapy and mini-game.
+ * Always returns to the Standby Screen so the patient standing in front of the
+ * kiosk is not immediately re-scanned by Face Login.
+ */
+export function resolvePostCompletionKioskMode(): KioskViewMode {
+  return 'standby';
+}
 
 function resolveRoute(pathname: string): AppRoute {
   if (pathname.startsWith('/admin')) return '/admin';
@@ -172,6 +181,7 @@ const KIOSK_TRAINING_COPY: Record<
   ClinicalLang,
   {
     backToLogin: string;
+    backToStandby: string;
     replayVoiceBtn: string;
     patientLabel: string;
     smartRehabUiBtn: string;
@@ -210,6 +220,7 @@ const KIOSK_TRAINING_COPY: Record<
 > = {
   th: {
     backToLogin: '← กลับหน้าสแกนใบหน้า (Kiosk Login)',
+    backToStandby: '← กลับหน้าพักจอ (Standby)',
     replayVoiceBtn: 'ฟังเสียง',
     patientLabel: 'ผู้ป่วย:',
     smartRehabUiBtn: 'หน้าวิเคราะห์ชีวกลศาสตร์ (Smart Rehab UI)',
@@ -254,6 +265,7 @@ const KIOSK_TRAINING_COPY: Record<
   },
   en: {
     backToLogin: '← Back to Face Scan (Kiosk Login)',
+    backToStandby: '← Return to Standby Screen',
     replayVoiceBtn: 'Voice',
     patientLabel: 'Patient:',
     smartRehabUiBtn: 'Biomechanics Telemetry (Smart Rehab UI)',
@@ -299,6 +311,7 @@ const KIOSK_TRAINING_COPY: Record<
   },
   cn: {
     backToLogin: '← 返回人脸识别首页 (Kiosk Login)',
+    backToStandby: '← 返回待机屏 (Standby)',
     replayVoiceBtn: '语音播报',
     patientLabel: '患者:',
     smartRehabUiBtn: '生物力学分析界面 (Smart Rehab UI)',
@@ -938,6 +951,20 @@ export function App() {
       setKioskMode('login');
     };
 
+    const handleExitToStandby = () => {
+      stopKioskOverviewSpeech();
+      setIsPoseTestMode(false);
+      setPoseTestInitialExerciseCode(null);
+      setAllowRestDayPractice(false);
+      setBypassDailyLimit(false);
+      setShowPatientSummaryModal(false);
+      setTrainingStage('overview');
+      setCompletedTodaySession(false);
+      setCompletedTodayExerciseIds([]);
+      setAuthenticatedPatient(null);
+      setKioskMode(resolvePostCompletionKioskMode());
+    };
+
     const handleRetestPosture = () => {
       if (!authenticatedPatient || !overviewScheduleState) return;
       stopKioskOverviewSpeech();
@@ -1197,7 +1224,7 @@ export function App() {
             patientLabel={kc.patientLabel}
             patientFullName={authenticatedPatient.patient.fullName}
             patientHn={authenticatedPatient.patient.hn}
-            backToLoginLabel={kc.backToLogin}
+            backToStandbyLabel={kc.backToStandby}
             completedDailyLimitBadge={kc.completedDailyLimitBadge(todaySchedule.todayIso)}
             completedHeading={kc.completedHeading(authenticatedPatient.patient.fullName)}
             completedDescPart1={kc.completedDescPart1}
@@ -1214,7 +1241,7 @@ export function App() {
             onOpenSummaryModal={() => setShowPatientSummaryModal(true)}
             onCloseSummaryModal={() => setShowPatientSummaryModal(false)}
             onStartAnotherRound={handleRetestPosture}
-            onExitToLogin={handleExitToLogin}
+            onExitToStandby={handleExitToStandby}
             renderLangSwitcher={() =>
               renderKioskLangSwitcher((next) =>
                 getKioskOverviewVoiceNarration(next, {

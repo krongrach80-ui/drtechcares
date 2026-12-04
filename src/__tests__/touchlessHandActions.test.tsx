@@ -14,6 +14,7 @@ import {
 } from '../lib/touchlessHandActionController';
 import { KioskCompletedTodayScreen } from '../components/KioskCompletedTodayScreen';
 import { PatientProgressSummaryModal } from '../components/PatientProgressSummaryModal';
+import { resolvePostCompletionKioskMode } from '../App';
 import type { PatientProgressSummaryReport } from '../utils/unifiedRehabMinigameSummary';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
@@ -92,7 +93,7 @@ function makeSampleSummaryReport(): PatientProgressSummaryReport {
 
 describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress Summary Modal)', () => {
   it('assigns strictly unique randomized hand gestures across buttons and shuffles across seeds', () => {
-    const actions = ['start_next_round', 'open_summary', 'back_to_login'] as const;
+    const actions = ['start_next_round', 'open_summary', 'back_to_standby'] as const;
     const seenPermutations = new Set<string>();
 
     for (let seed = 0; seed < 18; seed += 1) {
@@ -102,11 +103,11 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
         return s / 233280;
       };
       const assigned = assignRandomHandGestures(actions, seededRng);
-      const values = [assigned.start_next_round, assigned.open_summary, assigned.back_to_login];
+      const values = [assigned.start_next_round, assigned.open_summary, assigned.back_to_standby];
       expect(new Set(values).size).toBe(3);
       expect(values.sort()).toEqual(['both', 'left', 'right']);
       seenPermutations.add(
-        `${assigned.start_next_round}|${assigned.open_summary}|${assigned.back_to_login}`,
+        `${assigned.start_next_round}|${assigned.open_summary}|${assigned.back_to_standby}`,
       );
     }
 
@@ -217,7 +218,7 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
         patientLabel="ผู้ป่วย:"
         patientFullName="นายสุรพล สุขใจ"
         patientHn="HN-963544"
-        backToLoginLabel="← กลับหน้าสแกนใบหน้า (Kiosk Login)"
+        backToStandbyLabel="← กลับหน้าพักจอ (Standby)"
         completedDailyLimitBadge="บันทึกผลกายภาพรอบนี้แล้ว • รองรับการฝึกหลายรอบในวันเดียวกัน (2026-12-03)"
         completedHeading="ทำกายภาพรอบนี้เรียบร้อยแล้ว ( นายสุรพล สุขใจ )"
         completedDescPart1="บันทึกผลการกายภาพของคุณในรอบนี้แล้ว"
@@ -240,18 +241,20 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
         onOpenSummaryModal={() => {}}
         onCloseSummaryModal={() => {}}
         onStartAnotherRound={() => {}}
-        onExitToLogin={() => {}}
+        onExitToStandby={() => {}}
         renderLangSwitcher={() => null}
         initialCompletedGestures={{
           start_next_round: 'left',
           open_summary: 'both',
-          back_to_login: 'right',
+          back_to_standby: 'right',
         }}
       />,
     );
 
     expect(completedHtml).toContain('data-testid="completed-screen-hand-status-banner"');
     expect(completedHtml).toContain('data-testid="kiosk-start-another-round-today-btn"');
+    expect(completedHtml).toContain('data-testid="kiosk-completed-back-to-standby-btn"');
+    expect(completedHtml).toContain('← กลับหน้าพักจอ (Standby)');
     expect(completedHtml).toContain('data-hand-gesture="left"');
     expect(completedHtml).toContain('data-hand-gesture="both"');
     expect(completedHtml).toContain('data-hand-gesture="right"');
@@ -283,6 +286,13 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
     expect(summaryHtml).toContain('ยกมือซ้าย');
     expect(summaryHtml).toContain('ยกสองมือ');
     expect(EMOJI_RE.test(summaryHtml)).toBe(false);
+
+    // Post-completion exit from KioskCompletedTodayScreen must route to Standby Screen (not Face Login)
+    // to prevent immediate duplicate face scanning while the patient steps away.
+    expect(resolvePostCompletionKioskMode()).toBe('standby');
+    const appSource = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSource).toContain('onExitToStandby={handleExitToStandby}');
+    expect(appSource).toContain('setKioskMode(resolvePostCompletionKioskMode())');
 
     // Zero Unicode emoji audit across all new and edited touchless hand-action files
     const root = process.cwd();

@@ -27,7 +27,7 @@ import type {
 export type CompletedScreenHandActionId =
   | 'start_next_round'
   | 'open_summary'
-  | 'back_to_login';
+  | 'back_to_standby';
 
 export interface CompletedTodayExerciseRow {
   id: string;
@@ -41,7 +41,7 @@ export interface KioskCompletedTodayScreenProps {
   patientLabel: string;
   patientFullName: string;
   patientHn: string;
-  backToLoginLabel: string;
+  backToStandbyLabel: string;
   completedDailyLimitBadge: string;
   completedHeading: string;
   completedDescPart1: string;
@@ -58,7 +58,7 @@ export interface KioskCompletedTodayScreenProps {
   onOpenSummaryModal: () => void;
   onCloseSummaryModal: () => void;
   onStartAnotherRound: () => void;
-  onExitToLogin: () => void;
+  onExitToStandby: () => void;
   renderLangSwitcher: () => React.ReactNode;
   /** Optional deterministic gesture overrides (primarily for unit tests). */
   initialCompletedGestures?: Partial<Record<CompletedScreenHandActionId, TouchlessHandGesture>>;
@@ -74,7 +74,7 @@ export function KioskCompletedTodayScreen({
   patientLabel,
   patientFullName,
   patientHn,
-  backToLoginLabel,
+  backToStandbyLabel,
   completedDailyLimitBadge,
   completedHeading,
   completedDescPart1,
@@ -91,7 +91,7 @@ export function KioskCompletedTodayScreen({
   onOpenSummaryModal,
   onCloseSummaryModal,
   onStartAnotherRound,
-  onExitToLogin,
+  onExitToStandby,
   renderLangSwitcher,
   initialCompletedGestures,
   initialSummaryGestures,
@@ -100,8 +100,8 @@ export function KioskCompletedTodayScreen({
   const completedActionIds = useMemo<CompletedScreenHandActionId[]>(
     () =>
       hasSummaryReport
-        ? ['start_next_round', 'open_summary', 'back_to_login']
-        : ['start_next_round', 'back_to_login'],
+        ? ['start_next_round', 'open_summary', 'back_to_standby']
+        : ['start_next_round', 'back_to_standby'],
     [hasSummaryReport],
   );
   const summaryActionIds = useMemo<SummaryModalHandActionId[]>(
@@ -182,8 +182,8 @@ export function KioskCompletedTodayScreen({
         onStartAnotherRound();
       } else if (completedGestures.open_summary === gesture && hasSummaryReport) {
         onOpenSummaryModal();
-      } else if (completedGestures.back_to_login === gesture) {
-        onExitToLogin();
+      } else if (completedGestures.back_to_standby === gesture) {
+        onExitToStandby();
       }
     },
     [
@@ -194,7 +194,7 @@ export function KioskCompletedTodayScreen({
       onCloseSummaryModal,
       onStartAnotherRound,
       onOpenSummaryModal,
-      onExitToLogin,
+      onExitToStandby,
     ],
   );
 
@@ -216,7 +216,7 @@ export function KioskCompletedTodayScreen({
 
   const startNextGesture = completedGestures.start_next_round;
   const openSummaryGesture = completedGestures.open_summary;
-  const backLoginGesture = completedGestures.back_to_login;
+  const backStandbyGesture = completedGestures.back_to_standby;
 
   const isCompletedGestureHighlighted = (gesture: TouchlessHandGesture | undefined): boolean =>
     Boolean(
@@ -244,10 +244,10 @@ export function KioskCompletedTodayScreen({
           {renderLangSwitcher()}
           <button
             type="button"
-            onClick={onExitToLogin}
+            onClick={onExitToStandby}
             className="rounded-2xl border-2 border-white/35 bg-white/15 px-4 py-2 text-base sm:text-lg font-extrabold text-white hover:bg-white/25 cursor-pointer"
           >
-            {backToLoginLabel}
+            {backToStandbyLabel}
           </button>
         </div>
       </div>
@@ -461,27 +461,27 @@ export function KioskCompletedTodayScreen({
 
             <button
               type="button"
-              data-testid="kiosk-completed-back-to-login-btn"
-              data-hand-gesture={backLoginGesture}
-              onClick={onExitToLogin}
+              data-testid="kiosk-completed-back-to-standby-btn"
+              data-hand-gesture={backStandbyGesture}
+              onClick={onExitToStandby}
               className={`relative overflow-hidden btn-tactile w-full py-5 sm:py-6 px-6 sm:px-8 rounded-3xl border-[3px] border-slate-300 bg-white hover:bg-slate-50 text-[#0F4C81] font-black text-xl sm:text-2xl cursor-pointer transition-all ${
-                isCompletedGestureHighlighted(backLoginGesture) && backLoginGesture
-                  ? getTouchlessGestureCopy(backLoginGesture, lang).activeRingClass
+                isCompletedGestureHighlighted(backStandbyGesture) && backStandbyGesture
+                  ? getTouchlessGestureCopy(backStandbyGesture, lang).activeRingClass
                   : ''
               }`}
             >
-              {backLoginGesture && (
+              {backStandbyGesture && (
                 <TouchlessGestureProgressFill
-                  gesture={backLoginGesture}
+                  gesture={backStandbyGesture}
                   layerKey={COMPLETED_LAYER_KEY}
                   session={handSession}
                 />
               )}
               <span className="relative z-10 flex flex-wrap items-center justify-between gap-3 w-full">
-                <span className="text-left">{backToLoginLabel}</span>
-                {backLoginGesture && (
+                <span className="text-left">{backToStandbyLabel}</span>
+                {backStandbyGesture && (
                   <TouchlessGestureBadge
-                    gesture={backLoginGesture}
+                    gesture={backStandbyGesture}
                     layerKey={COMPLETED_LAYER_KEY}
                     session={handSession}
                     lang={lang}
