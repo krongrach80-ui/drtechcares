@@ -4373,5 +4373,381 @@ describe('Cloudflare Worker Delegated API Router (Full Parity)', () => {
       resetSupabaseCircuitForTests();
     }
   });
+
+  it('syncs newly added doctor calendar rehabSchedules across warm Cloudflare Worker isolates on Face Scan, PIN Login, and cold-isolate PUT /api/patients/:id', async () => {
+    const origFetchCal = globalThis.fetch;
+    resetHydrationCacheForTests();
+    resetSupabaseCircuitForTests();
+    try {
+      const makeRelu6 = (seed: number): number[] => {
+        const raw = Array.from({ length: 1024 }, (_, idx) => {
+          const v =
+            Math.sin((idx + 1) * (seed * 0.19 + 0.05)) +
+            0.5 * Math.cos((idx + 3) * (seed * 0.11 + 0.02));
+          return Math.max(0, v);
+        });
+        return l2Normalize(raw);
+      };
+      const mixRelu6 = (base: number[], noise: number[], alpha: number): number[] =>
+        l2Normalize(base.map((v, i) => Math.max(0, (1 - alpha) * v + alpha * noise[i])));
+
+      const patUuid = '11111111-2222-4333-8444-555555555501';
+      const personA = makeRelu6(41);
+      const patientRowDb: Record<string, unknown> = {
+        id: patUuid,
+        hn: 'HN-CAL-9001',
+        full_name: 'สมชาย ตารางสด',
+        age: 66,
+        phone: '081-234-0890',
+        diagnosis: 'ฟื้นฟูข้อไหล่หลังผ่าตัด',
+        registration_status: 'active',
+        assigned_pt_id: null,
+        next_appointment_date: '',
+        face_biometric_status: 'VERIFIED',
+        face_frames_count: 120,
+        history: {
+          faceBiometricStatus: 'VERIFIED',
+          faceFramesCount: 120,
+          biometricEngine: 'human-faceres-1024d',
+          masterEmbedding: personA,
+          angleEmbeddings: {
+            center: personA,
+            left: personA,
+            right: personA,
+            up: personA,
+            down: personA,
+          },
+          rehabSchedules: [] as Record<string, unknown>[],
+        },
+        created_at: '2026-12-01T00:00:00.000Z',
+        updated_at: '2026-12-01T00:00:00.000Z',
+      };
+      const dbCourses: Record<string, unknown>[] = [
+        {
+          id: 'course-cal-1',
+          patient_id: patUuid,
+          title: 'คอร์สรายสัปดาห์เดิม',
+          weekly_schedule: [0, 1, 2, 3, 4, 5, 6].map((dayIndex) => ({
+            dayIndex,
+            dayType: 'rest',
+            activityType: 'minigame',
+            difficulty: 'easy',
+            label: 'พักฟื้น',
+            exercises: [],
+            cognitiveModpackId: 'modpack-core-99',
+          })),
+          cognitive_modpack_id: 'modpack-core-99',
+          updated_at: '2026-12-01T00:00:00.000Z',
+        },
+      ];
+      const dbSessions: Record<string, unknown>[] = [];
+      let patientLiveScheduleSelectCount = 0;
+      let patientDbPatchCount = 0;
+
+      const projectPatientRowForUrl = (urlStr: string): Record<string, unknown> => {
+        const hist = patientRowDb.history as Record<string, unknown>;
+        if (urlStr.includes('rehabSchedules')) {
+          return {
+            ...patientRowDb,
+            rehabSchedules: hist.rehabSchedules ?? [],
+            careGroup: hist.careGroup ?? 'ELDERLY_GENERAL',
+            affectedSide: hist.affectedSide ?? 'RIGHT',
+            maxSafeRomDeg: hist.maxSafeRomDeg ?? 150,
+            historyFaceStatus: hist.faceBiometricStatus ?? 'VERIFIED',
+            historyFaceFramesCount: hist.faceFramesCount ?? 120,
+            biometricEngine: hist.biometricEngine ?? 'human-faceres-1024d',
+          };
+        }
+        return { ...patientRowDb };
+      };
+
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url.includes('/rest/v1/rpc/')) {
+          return new Response(JSON.stringify({ code: 'PGRST202', message: 'not found' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (url.includes('/rest/v1/patients')) {
+          if (method === 'PATCH') {
+            const patchBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+            if (typeof patchBody.next_appointment_date === 'string' || patchBody.next_appointment_date === null) {
+              patientRowDb.next_appointment_date = patchBody.next_appointment_date ?? '';
+            }
+            if (patchBody.history && typeof patchBody.history === 'object') {
+              patientDbPatchCount += 1;
+              patientRowDb.history = patchBody.history;
+            }
+            patientRowDb.updated_at = String(patchBody.updated_at ?? new Date().toISOString());
+            return new Response(JSON.stringify([patientRowDb]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          if (method === 'GET') {
+            const isSingleIdLookup = url.includes(`id=eq.${patUuid}`);
+            if (isSingleIdLookup && url.includes('rehabSchedules')) {
+              patientLiveScheduleSelectCount += 1;
+            }
+            // Simulate cold-isolate PUT where initial hydration had NOT yet loaded patients
+            const isInitialFullListOnDoctorIsolate =
+              !isSingleIdLookup && url.includes('select=id%2Chn%2Cfull_name') && patientDbPatchCount === 0 && !url.includes('historyMasterEmbedding');
+            if (isInitialFullListOnDoctorIsolate) {
+              return new Response(JSON.stringify([]), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              });
+            }
+            return new Response(JSON.stringify([projectPatientRowForUrl(url)]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+        }
+        if (method === 'GET' && url.includes('/rest/v1/patient_biometrics')) {
+          return new Response(
+            JSON.stringify([
+              {
+                patient_id: patUuid,
+                hn: 'HN-CAL-9001',
+                master_embedding: personA,
+                angle_embeddings: {
+                  center: personA,
+                  left: personA,
+                  right: personA,
+                  up: personA,
+                  down: personA,
+                },
+                embedding_dim: 1024,
+                frames_captured: 120,
+                biometric_engine: 'human-faceres-1024d',
+              },
+            ]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (method === 'GET' && url.includes('/rest/v1/patient_courses')) {
+          return new Response(JSON.stringify(dbCourses), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (method === 'GET' && url.includes('/rest/v1/rehab_sessions')) {
+          return new Response(JSON.stringify(dbSessions), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const fakeJwtCal =
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signaturecaltestsafe9876543210';
+
+      // Isolate B (Kiosk): warms biometric RAM cache BEFORE the doctor adds any calendar course
+      const kioskIsolate = createCloudDelegatedRouter({
+        supabaseUrl: 'https://unit-test-cal.supabase.co',
+        supabaseServiceKey: fakeJwtCal,
+      });
+      const warmRes = await callRouter(kioskIsolate, '/api/biometrics/index');
+      expect(warmRes.status).toBe(200);
+
+      // Isolate A (Doctor Portal): separate Worker isolate whose in-memory list does NOT have patient yet
+      const doctorIsolate = createCloudDelegatedRouter({
+        supabaseUrl: 'https://unit-test-cal.supabase.co',
+        supabaseServiceKey: fakeJwtCal,
+      });
+      const loginRes = await callRouter(doctorIsolate, '/api/auth/login', {
+        method: 'POST',
+        body: { username: 'admin', password: 'Admin@2026' },
+      });
+      expect(loginRes.status).toBe(200);
+      const { token: adminToken } = (await loginRes.json()) as { token: string };
+
+      const targetDay1 = '2026-12-04';
+      const schedRound1Id = `sched-${Date.now()}-1`;
+      const putRes = await callRouter(doctorIsolate, `/api/patients/${patUuid}`, {
+        method: 'PUT',
+        token: adminToken,
+        body: {
+          nextAppointmentDate: targetDay1,
+          rehabSchedules: [
+            {
+              id: schedRound1Id,
+              patientId: patUuid,
+              ptId: 'user-pt-1',
+              exerciseId: 'ELDERLY_SH_FLEX_RIGHT',
+              exerciseCode: 'ELDERLY_SH_FLEX',
+              side: 'RIGHT',
+              effectiveCode: 'ELDERLY_SH_FLEX_RIGHT',
+              scheduledDate: targetDay1,
+              sets: 3,
+              reps: 10,
+              status: 'ACTIVE',
+              notes: 'คอร์สเพิ่มใหม่จากปฏิทินหมอ',
+            },
+          ],
+        },
+      });
+      expect(putRes.status).toBe(200);
+      const putJson = (await putRes.json()) as { ok: boolean; persisted: boolean };
+      expect(putJson.ok).toBe(true);
+      expect(putJson.persisted).toBe(true);
+      expect(patientDbPatchCount).toBe(1);
+      // Confirm biometrics stored in patients.history were preserved during non-biometric schedule update
+      const savedHistAfterPut = patientRowDb.history as Record<string, unknown>;
+      expect(Array.isArray(savedHistAfterPut.masterEmbedding)).toBe(true);
+      expect((savedHistAfterPut.masterEmbedding as number[]).length).toBe(1024);
+
+      // Now patient immediately scans face on warm Kiosk Isolate B (within 5-min LIVE_BIO_REFRESH_MS!)
+      const probeA = mixRelu6(personA, makeRelu6(41.7), 0.03);
+      const faceRes = await callRouter(kioskIsolate, '/api/biometric/verify', {
+        method: 'POST',
+        deviceId: 'KIOSK-CAL-SYNC-1',
+        body: {
+          probeVector: probeA,
+          engine: 'human-faceres-1024d',
+          clientTodayIso: targetDay1,
+          livenessEvidence: { biologicalVerified: true, blinkCount: 1, spoofRisk: 0.01 },
+        },
+      });
+      expect(faceRes.status).toBe(200);
+      const faceJson = (await faceRes.json()) as {
+        matched: boolean;
+        hasAppointmentToday: boolean;
+        completedToday: boolean;
+        rehabSchedules: Array<{ id: string; exerciseId: string; scheduledDate: string; status: string }>;
+        todayExercises: Array<{ id: string; effectiveCode?: string; status: string }>;
+      };
+      expect(faceJson.matched).toBe(true);
+      expect(patientLiveScheduleSelectCount).toBeGreaterThanOrEqual(1);
+      expect(faceJson.hasAppointmentToday).toBe(true);
+      expect(faceJson.completedToday).toBe(false);
+      expect(faceJson.rehabSchedules).toHaveLength(1);
+      expect(faceJson.rehabSchedules[0]?.id).toBe(schedRound1Id);
+      expect(faceJson.todayExercises).toHaveLength(1);
+      expect(faceJson.todayExercises[0]?.effectiveCode).toBe('ELDERLY_SH_FLEX_RIGHT');
+      expect(faceJson.todayExercises[0]?.status).toBe('ACTIVE');
+
+      // Doctor now adds a Round 2 course on the same day after Round 1 was completed, plus a next-day course
+      const targetDay2 = '2026-12-05';
+      const earlierSessionTs = new Date(Date.now() - 60_000).toISOString();
+      dbSessions.push({
+        id: 'sess-round1-done',
+        patient_id: patUuid,
+        exercise_id: 'ELDERLY_SH_FLEX_RIGHT',
+        completed_sets: 3,
+        completed_reps: 10,
+        accuracy_percent: 94,
+        max_rom_deg: 165,
+        pain_stop_triggered: false,
+        created_at: earlierSessionTs,
+      });
+      const round2CreatedMs = Date.now() + 10_000;
+      const putRound2Res = await callRouter(doctorIsolate, `/api/patients/${patUuid}`, {
+        method: 'PUT',
+        token: adminToken,
+        body: {
+          nextAppointmentDate: targetDay1,
+          rehabSchedules: [
+            {
+              id: schedRound1Id,
+              patientId: patUuid,
+              ptId: 'user-pt-1',
+              exerciseId: 'ELDERLY_SH_FLEX_RIGHT',
+              exerciseCode: 'ELDERLY_SH_FLEX',
+              side: 'RIGHT',
+              effectiveCode: 'ELDERLY_SH_FLEX_RIGHT',
+              scheduledDate: targetDay1,
+              sets: 3,
+              reps: 10,
+              status: 'COMPLETED',
+              notes: 'รอบแรกรายงานเสร็จแล้ว',
+            },
+            {
+              id: `sched-${round2CreatedMs}-2`,
+              patientId: patUuid,
+              ptId: 'user-pt-1',
+              exerciseId: 'ELDERLY_SH_ABD_RIGHT',
+              exerciseCode: 'ELDERLY_SH_ABD',
+              side: 'RIGHT',
+              effectiveCode: 'ELDERLY_SH_ABD_RIGHT',
+              scheduledDate: targetDay1,
+              sets: 2,
+              reps: 8,
+              status: 'ACTIVE',
+              notes: 'คอร์สรอบ 2 วันเดียวกัน',
+            },
+            {
+              id: `sched-${round2CreatedMs}-3`,
+              patientId: patUuid,
+              ptId: 'user-pt-1',
+              exerciseId: 'ELDERLY_ELB_FLEX_EXT_LEFT',
+              exerciseCode: 'ELDERLY_ELB_FLEX_EXT',
+              side: 'LEFT',
+              effectiveCode: 'ELDERLY_ELB_FLEX_EXT_LEFT',
+              scheduledDate: targetDay2,
+              sets: 3,
+              reps: 10,
+              status: 'ACTIVE',
+              notes: 'คอร์สวันถัดไป (ตรวจ clientTodayIso ข้ามวัน UTC/ICT)',
+            },
+          ],
+        },
+      });
+      expect(putRound2Res.status).toBe(200);
+
+      // Face scan on warm Isolate B sees Round 2 ACTIVE course (NOT locked as completedToday)
+      const faceRound2Res = await callRouter(kioskIsolate, '/api/biometric/verify', {
+        method: 'POST',
+        deviceId: 'KIOSK-CAL-SYNC-2',
+        body: {
+          probeVector: probeA,
+          engine: 'human-faceres-1024d',
+          clientTodayIso: targetDay1,
+          livenessEvidence: { biologicalVerified: true, blinkCount: 1, spoofRisk: 0.01 },
+        },
+      });
+      expect(faceRound2Res.status).toBe(200);
+      const faceRound2Json = (await faceRound2Res.json()) as {
+        matched: boolean;
+        hasAppointmentToday: boolean;
+        completedToday: boolean;
+        todayExercises: Array<{ effectiveCode?: string; status: string }>;
+      };
+      expect(faceRound2Json.matched).toBe(true);
+      expect(faceRound2Json.hasAppointmentToday).toBe(true);
+      expect(faceRound2Json.completedToday).toBe(false);
+      expect(faceRound2Json.todayExercises.some((e) => e.effectiveCode === 'ELDERLY_SH_ABD_RIGHT' && e.status === 'ACTIVE')).toBe(true);
+
+      // PIN login on warm Isolate B with clientTodayIso=targetDay2 also receives live schedule cleanly
+      const pinRes = await callRouter(kioskIsolate, '/api/kiosk/pin-login', {
+        method: 'POST',
+        body: { pin: '0890', clientTodayIso: targetDay2 },
+      });
+      expect(pinRes.status).toBe(200);
+      const pinJson = (await pinRes.json()) as {
+        matched: boolean;
+        hasAppointmentToday: boolean;
+        completedToday: boolean;
+        todayExercises: Array<{ effectiveCode?: string; status: string }>;
+      };
+      expect(pinJson.matched).toBe(true);
+      expect(pinJson.hasAppointmentToday).toBe(true);
+      expect(pinJson.completedToday).toBe(false);
+      expect(pinJson.todayExercises).toHaveLength(1);
+      expect(pinJson.todayExercises[0]?.effectiveCode).toBe('ELDERLY_ELB_FLEX_EXT_LEFT');
+    } finally {
+      globalThis.fetch = origFetchCal;
+      vi.restoreAllMocks();
+      resetHydrationCacheForTests();
+      resetSupabaseCircuitForTests();
+    }
+  });
 });
 

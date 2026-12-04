@@ -653,8 +653,10 @@ export function App() {
         !bypassDailyLimit && (completedTodaySession || authenticatedPatient.completedToday),
       ),
     });
-    const hasAppointmentToday =
-      authenticatedPatient.hasAppointmentToday ?? todaySchedule.hasAppointmentToday;
+    const hasExplicitSchedules = (authenticatedPatient.rehabSchedules?.length ?? 0) > 0;
+    const hasAppointmentToday = hasExplicitSchedules
+      ? todaySchedule.hasAppointmentToday
+      : Boolean(todaySchedule.hasAppointmentToday || authenticatedPatient.hasAppointmentToday);
     const allTodayExercises =
       todaySchedule.todayExercises.length > 0
         ? todaySchedule.todayExercises

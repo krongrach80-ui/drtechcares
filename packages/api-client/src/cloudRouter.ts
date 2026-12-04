@@ -67,6 +67,7 @@ import {
   isAdminRole,
   resolveNextAppointmentDate,
   resolveTodayPatientSchedule,
+  sanitizeAccidentalDefaultKneePrefix,
   type AffectedSide,
   type AngleEmbeddings5D,
   type AuditLogRecord,
@@ -595,6 +596,52 @@ function generateUniversalLinkCode(patientId: string): string {
 function clampScore(val: unknown, min: number, max: number, fallback: number): number {
   const num = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
   return Math.max(min, Math.min(max, Math.round(num)));
+}
+
+/**
+ * Resolves the authoritative clinic calendar date (`YYYY-MM-DD`) and weekday index (`0..6`).
+ * Prefers a valid `clientTodayIso` sent by the Kiosk/Staff browser; otherwise uses
+ * Asia/Bangkok (`UTC+7`) inside Cloudflare Workers (which run in UTC) so Thailand midnight
+ * schedules (`00:00–06:59` ICT) never mismatch the previous UTC calendar day.
+ */
+function resolveClinicTodayDateContext(clientTodayIso?: unknown): {
+  todayIso: string;
+  dayIndex: number;
+} {
+  if (typeof clientTodayIso === 'string') {
+    const trimmed = clientTodayIso.trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (match) {
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return {
+          todayIso: trimmed,
+          dayIndex: new Date(Date.UTC(y, m - 1, d)).getUTCDay(),
+        };
+      }
+    }
+  }
+  const isWorkersRuntime =
+    typeof navigator !== 'undefined' &&
+    typeof navigator.userAgent === 'string' &&
+    navigator.userAgent.includes('Cloudflare-Workers');
+  if (isWorkersRuntime) {
+    const ict = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const y = ict.getUTCFullYear();
+    const m = String(ict.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(ict.getUTCDate()).padStart(2, '0');
+    return {
+      todayIso: `${y}-${m}-${d}`,
+      dayIndex: ict.getUTCDay(),
+    };
+  }
+  const now = new Date();
+  return {
+    todayIso: formatLocalIsoDate(now),
+    dayIndex: now.getDay(),
+  };
 }
 
 function buildPatientHistoryPayload(patient: PatientRecord): Record<string, unknown> {
@@ -1419,6 +1466,241 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     hnswStatsCache = null;
     biometricStateRevision += 1;
     disposeRustTopKCache();
+  };
+
+  /**
+   * Loads a single patient row directly from Supabase by primary key (`id`) and merges it into
+   * `state.patients`. Used by write endpoints (`PUT /api/patients/:id`, `/api/schedules`) when a
+   * warm Cloudflare Worker isolate has not yet hydrated a newly registered patient.
+   */
+  const loadSinglePatientFromSupabaseById = async (
+    patientId: string,
+    timeoutMs = 3000,
+  ): Promise<PatientRecord | null> => {
+    const pid = patientId.trim();
+    if (!pid || !supabase || isSupabaseCircuitOpen(supabase)) {
+      return null;
+    }
+    let loadTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const res = (await Promise.race([
+        selectExplicitWithFallback(
+          'patients',
+          (cols) => supabase.from('patients').select(cols).eq('id', pid) as PromiseLike<unknown>,
+          PATIENTS_DIRECTORY_EGRESS_SAFE_COLS,
+          PATIENTS_MINIMAL_SAFE_COLS,
+          1,
+        ),
+        new Promise<null>((resolve) => {
+          loadTimer = setTimeout(() => resolve(null), timeoutMs);
+        }),
+      ])) as { data?: Record<string, unknown>[] | null; error?: unknown } | null | undefined;
+      if (!res || res.error || !Array.isArray(res.data) || !res.data[0]) {
+        return null;
+      }
+      const row = res.data[0];
+      const regLo = String(row.registration_status ?? '').trim().toLowerCase();
+      if (
+        Boolean(row.deleted_at) ||
+        regLo === 'deleted' ||
+        regLo === 'archived' ||
+        regLo === 'rejected' ||
+        regLo === 'inactive'
+      ) {
+        return null;
+      }
+      const prev = state.patients.find((p) => p.id === pid) ?? null;
+      const inspected = inspectPatientRecordHydration(row, {
+        prevPatient: prev,
+        requireRealVectorsForVerified: false,
+        applyClinicalDefaults: true,
+      });
+      const hydratedPatient = inspected.patient;
+      if (prev) {
+        Object.assign(prev, hydratedPatient);
+        return prev;
+      }
+      state.patients.push(hydratedPatient);
+      return hydratedPatient;
+    } catch {
+      return null;
+    } finally {
+      if (loadTimer !== undefined) clearTimeout(loadTimer);
+    }
+  };
+
+  /**
+   * Always fetches the matched patient's latest calendar schedules (`patients.history->rehabSchedules`
+   * + `next_appointment_date`), weekly course (`patient_courses`), and recent sessions (`rehab_sessions`)
+   * directly from Supabase via indexed single-patient queries before returning a Kiosk Face/PIN login
+   * response. Prevents stale 5-minute Worker isolate caches and HNSW candidate rows from hiding newly
+   * prescribed calendar courses added by a doctor in another Worker isolate or tab.
+   */
+  const hydrateMatchedPatientLiveSchedule = async (
+    targetPatient: PatientRecord,
+    timeoutMs = 2400,
+  ): Promise<{
+    course: PatientCourseRecord | null;
+    sessions: RehabSessionRecord[];
+  }> => {
+    const pid = targetPatient.id;
+    let course = state.patient_courses.find((c) => c.patientId === pid) ?? null;
+    let patientSessions = state.rehab_sessions.filter((s) => s.patientId === pid);
+    if (!supabase || isSupabaseCircuitOpen(supabase)) {
+      return { course, sessions: patientSessions };
+    }
+    let schedTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const singleFetch = Promise.allSettled([
+        selectExplicitWithFallback(
+          'patients',
+          (cols) => supabase.from('patients').select(cols).eq('id', pid) as PromiseLike<unknown>,
+          'id,next_appointment_date,rehabSchedules:history->rehabSchedules,careGroup:history->>careGroup,affectedSide:history->>affectedSide,motorAssessmentScore:history->motorAssessmentScore,adlDressingScore:history->adlDressingScore,maxSafeRomDeg:history->maxSafeRomDeg,universalHealthLinkCode:history->>universalHealthLinkCode',
+          'id,next_appointment_date,history',
+          1,
+        ),
+        supabase
+          .from('patient_courses')
+          .select('id,patient_id,title,weekly_schedule,cognitive_modpack_id,updated_at')
+          .eq('patient_id', pid)
+          .limit(1),
+        supabase
+          .from('rehab_sessions')
+          .select('id,patient_id,exercise_id,completed_sets,completed_reps,accuracy_percent,max_rom_deg,pain_stop_triggered,kinematics_replay,minigame_score,created_at')
+          .eq('patient_id', pid)
+          .order('created_at', { ascending: false })
+          .limit(20),
+      ]);
+      const resTuple = await Promise.race([
+        singleFetch,
+        new Promise<null>((resolve) => {
+          schedTimer = setTimeout(() => resolve(null), timeoutMs);
+        }),
+      ]);
+      if (Array.isArray(resTuple)) {
+        const [pRes, cRes, sRes] = resTuple;
+        if (pRes.status === 'fulfilled') {
+          const pVal = pRes.value as { data?: Record<string, unknown>[] | null; error?: unknown } | undefined;
+          const pRow = !pVal?.error && Array.isArray(pVal?.data) ? pVal.data[0] : null;
+          if (pRow) {
+            const pHist =
+              pRow.history && typeof pRow.history === 'object'
+                ? (pRow.history as Record<string, unknown>)
+                : null;
+            const rawFreshSchedules = Array.isArray(pRow.rehabSchedules)
+              ? (pRow.rehabSchedules as RehabScheduleItem[])
+              : Array.isArray(pHist?.rehabSchedules)
+                ? (pHist.rehabSchedules as RehabScheduleItem[])
+                : null;
+            const statePatient = state.patients.find((p) => p.id === pid) ?? null;
+            const applyPatientUpdate = (target: PatientRecord) => {
+              if (rawFreshSchedules !== null) {
+                target.rehabSchedules = sanitizeAccidentalDefaultKneePrefix(rawFreshSchedules);
+              }
+              if (typeof pRow.next_appointment_date === 'string') {
+                target.nextAppointmentDate = pRow.next_appointment_date;
+              }
+              const freshCareGroup =
+                typeof pRow.careGroup === 'string' && pRow.careGroup
+                  ? (pRow.careGroup as ElderlyCareGroup)
+                  : typeof pHist?.careGroup === 'string' && pHist.careGroup
+                    ? (pHist.careGroup as ElderlyCareGroup)
+                    : null;
+              if (freshCareGroup) target.careGroup = freshCareGroup;
+              const freshAffectedSide =
+                typeof pRow.affectedSide === 'string' && pRow.affectedSide
+                  ? (pRow.affectedSide as AffectedSide)
+                  : typeof pHist?.affectedSide === 'string' && pHist.affectedSide
+                    ? (pHist.affectedSide as AffectedSide)
+                    : null;
+              if (freshAffectedSide) target.affectedSide = freshAffectedSide;
+              if (typeof pRow.motorAssessmentScore === 'number') {
+                target.motorAssessmentScore = pRow.motorAssessmentScore;
+              } else if (typeof pHist?.motorAssessmentScore === 'number') {
+                target.motorAssessmentScore = pHist.motorAssessmentScore;
+              }
+              if (typeof pRow.adlDressingScore === 'number') {
+                target.adlDressingScore = pRow.adlDressingScore;
+              } else if (typeof pHist?.adlDressingScore === 'number') {
+                target.adlDressingScore = pHist.adlDressingScore;
+              }
+              if (typeof pRow.maxSafeRomDeg === 'number') {
+                target.maxSafeRomDeg = pRow.maxSafeRomDeg;
+              } else if (typeof pHist?.maxSafeRomDeg === 'number') {
+                target.maxSafeRomDeg = pHist.maxSafeRomDeg;
+              }
+              const freshLinkCode =
+                typeof pRow.universalHealthLinkCode === 'string' && pRow.universalHealthLinkCode
+                  ? pRow.universalHealthLinkCode
+                  : typeof pHist?.universalHealthLinkCode === 'string' && pHist.universalHealthLinkCode
+                    ? pHist.universalHealthLinkCode
+                    : null;
+              if (freshLinkCode) target.universalHealthLinkCode = freshLinkCode;
+            };
+            applyPatientUpdate(targetPatient);
+            if (statePatient && statePatient !== targetPatient) {
+              applyPatientUpdate(statePatient);
+            }
+          }
+        }
+
+        if (cRes.status === 'fulfilled' && !cRes.value.error && Array.isArray(cRes.value.data)) {
+          if (cRes.value.data[0]) {
+            const r = cRes.value.data[0] as Record<string, unknown>;
+            course = {
+              id: String(r.id),
+              patientId: String(r.patient_id),
+              title: String(r.title ?? ''),
+              weeklySchedule: Array.isArray(r.weekly_schedule) ? (r.weekly_schedule as DailyScheduleDay[]) : [],
+              cognitiveModpackId: String(r.cognitive_modpack_id ?? 'modpack-core-99'),
+              updatedAt: String(r.updated_at ?? new Date().toISOString()),
+            };
+            state.patient_courses = [
+              ...state.patient_courses.filter((c) => c.patientId !== pid),
+              course,
+            ];
+          }
+        }
+
+        if (sRes.status === 'fulfilled' && !sRes.value.error && Array.isArray(sRes.value.data)) {
+          const dbSessions: RehabSessionRecord[] = (sRes.value.data as Record<string, unknown>[]).map((s) => {
+            const exId = String(s.exercise_id ?? '');
+            const hasMinigameScore = s.minigame_score !== null && s.minigame_score !== undefined;
+            const isMinigame = hasMinigameScore || /minigame|cognitive-card-game|\bcard\b/i.test(exId);
+            return {
+              id: String(s.id),
+              patientId: String(s.patient_id),
+              activityType: (isMinigame ? 'minigame' : 'physio_exercise') as 'minigame' | 'physio_exercise',
+              exerciseId: exId,
+              exerciseName: isMinigame ? 'มินิเกมฝึกสมอง (การ์ดกายภาพ)' : exId,
+              completedSets: Number(s.completed_sets ?? 0),
+              completedReps: Number(s.completed_reps ?? 0),
+              accuracyPercent: Number(s.accuracy_percent ?? 0),
+              maxRomDeg: Number(s.max_rom_deg ?? 0),
+              painStopTriggered: Boolean(s.pain_stop_triggered),
+              aiFeedback: '',
+              kinematicsReplay: [],
+              minigameScore: hasMinigameScore
+                ? (s.minigame_score as RehabSessionRecord['minigameScore'])
+                : undefined,
+              createdAt: String(s.created_at ?? new Date().toISOString()),
+            };
+          });
+          if (dbSessions.length > 0) {
+            const seenIds = new Set(dbSessions.map((s) => s.id));
+            const memExtras = patientSessions.filter((s) => !seenIds.has(s.id));
+            patientSessions = [...dbSessions, ...memExtras].sort((a, b) =>
+              String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')),
+            );
+          }
+        }
+      }
+    } catch {
+      // Best-effort live schedule hydrate for matched patient
+    } finally {
+      if (schedTimer !== undefined) clearTimeout(schedTimer);
+    }
+    return { course, sessions: patientSessions };
   };
 
   const formatPgVectorLiteral = (vec: readonly number[]): string => {
@@ -4382,6 +4664,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         excludedPatientIds?: string[];
         forceRefresh?: boolean;
         crossDistanceProbe?: boolean;
+        clientTodayIso?: string;
         livenessEvidence?: {
           biologicalVerified?: boolean;
           blinkCount?: number;
@@ -5778,86 +6061,9 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
 
       failedBiometricVerifyLog.delete(verifyRateKey);
 
-      let course = state.patient_courses.find((c) => c.patientId === matchedPatientId) ?? null;
-      let patientSessions = state.rehab_sessions.filter((s) => s.patientId === patient.id);
-      if (supabase && !isSupabaseCircuitOpen(supabase) && !course) {
-        let schedTimer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const singleFetch = Promise.allSettled([
-            supabase
-              .from('patient_courses')
-              .select('id,patient_id,title,weekly_schedule,cognitive_modpack_id,updated_at')
-              .eq('patient_id', matchedPatientId)
-              .limit(1),
-            supabase
-              .from('rehab_sessions')
-              .select('id,patient_id,exercise_id,completed_sets,completed_reps,accuracy_percent,max_rom_deg,pain_stop_triggered,kinematics_replay,minigame_score,created_at')
-              .eq('patient_id', matchedPatientId)
-              .order('created_at', { ascending: false })
-              .limit(15),
-          ]);
-          const resTuple = await Promise.race([
-            singleFetch,
-            new Promise<null>((resolve) => {
-              schedTimer = setTimeout(() => resolve(null), 450);
-            }),
-          ]);
-          if (Array.isArray(resTuple)) {
-            const [cRes, sRes] = resTuple;
-            if (
-              cRes.status === 'fulfilled' &&
-              !cRes.value.error &&
-              Array.isArray(cRes.value.data) &&
-              cRes.value.data[0]
-            ) {
-              const r = cRes.value.data[0] as Record<string, unknown>;
-              course = {
-                id: String(r.id),
-                patientId: String(r.patient_id),
-                title: String(r.title ?? ''),
-                weeklySchedule: Array.isArray(r.weekly_schedule) ? (r.weekly_schedule as DailyScheduleDay[]) : [],
-                cognitiveModpackId: String(r.cognitive_modpack_id ?? 'modpack-core-99'),
-                updatedAt: String(r.updated_at ?? new Date().toISOString()),
-              };
-              state.patient_courses = [
-                ...state.patient_courses.filter((c) => c.patientId !== matchedPatientId),
-                course,
-              ];
-            }
-            if (sRes.status === 'fulfilled' && !sRes.value.error && Array.isArray(sRes.value.data)) {
-              patientSessions = (sRes.value.data as Record<string, unknown>[]).map((s) => {
-                const exId = String(s.exercise_id ?? '');
-                const hasMinigameScore = s.minigame_score !== null && s.minigame_score !== undefined;
-                const isMinigame = hasMinigameScore || /minigame|cognitive-card-game|\bcard\b/i.test(exId);
-                return {
-                  id: String(s.id),
-                  patientId: String(s.patient_id),
-                  activityType: (isMinigame ? 'minigame' : 'physio_exercise') as 'minigame' | 'physio_exercise',
-                  exerciseId: exId,
-                  exerciseName: isMinigame ? 'มินิเกมฝึกสมอง (การ์ดกายภาพ)' : exId,
-                  completedSets: Number(s.completed_sets ?? 0),
-                  completedReps: Number(s.completed_reps ?? 0),
-                  accuracyPercent: Number(s.accuracy_percent ?? 0),
-                  maxRomDeg: Number(s.max_rom_deg ?? 0),
-                  painStopTriggered: Boolean(s.pain_stop_triggered),
-                  aiFeedback: '',
-                  kinematicsReplay: [],
-                  minigameScore: hasMinigameScore
-                    ? (s.minigame_score as RehabSessionRecord['minigameScore'])
-                    : undefined,
-                  createdAt: String(s.created_at ?? new Date().toISOString()),
-                };
-              });
-            }
-          }
-        } catch {
-          // Best-effort schedule hydrate for matched patient
-        } finally {
-          if (schedTimer !== undefined) clearTimeout(schedTimer);
-        }
-      }
-      const todayIdx = new Date().getDay();
-      const todayRoutine = course?.weeklySchedule.find((d) => d.dayIndex === todayIdx) ?? null;
+      const { course, sessions: patientSessions } = await hydrateMatchedPatientLiveSchedule(patient, 2400);
+      const clinicDate = resolveClinicTodayDateContext(body.clientTodayIso);
+      const todayRoutine = course?.weeklySchedule.find((d) => d.dayIndex === clinicDate.dayIndex) ?? null;
       const todaySchedule = resolveTodayPatientSchedule({
         rehabSchedules: patient.rehabSchedules,
         rehabSessions: patientSessions,
@@ -5866,6 +6072,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         nextAppointmentDate: patient.nextAppointmentDate,
         fallbackNextAppointmentDate: patient.nextAppointmentDate,
         exercisesCatalog: state.exercises,
+        todayIso: clinicDate.todayIso,
       });
 
       recordAudit({
@@ -5924,7 +6131,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
 
     // Public Kiosk PIN Login (matches active patient server-side without exposing listPatients PHI)
     if (pathname === '/api/kiosk/pin-login' && method === 'POST') {
-      const body = await readJsonBody<{ pin?: string }>(request);
+      const body = await readJsonBody<{ pin?: string; clientTodayIso?: string }>(request);
       const rawPin = String(body?.pin ?? '').trim();
       const digits = rawPin.replace(/\D/g, '');
       const normalized = rawPin.toLowerCase();
@@ -5935,24 +6142,38 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         );
       }
 
-      const deletedSet = new Set((state.deleted_patient_ids ?? []).map((x) => x.trim().toLowerCase()));
-      const activeList = state.patients.filter(
-        (p) =>
-          (p.registrationStatus ?? 'active') === 'active' &&
-          !deletedSet.has(p.id.trim().toLowerCase()) &&
-          (!p.hn || !deletedSet.has(p.hn.trim().toLowerCase())),
-      );
+      const findActivePinMatch = (): PatientRecord | null => {
+        const deletedSet = new Set((state.deleted_patient_ids ?? []).map((x) => x.trim().toLowerCase()));
+        const activeList = state.patients.filter(
+          (p) =>
+            (p.registrationStatus ?? 'active') === 'active' &&
+            !deletedSet.has(p.id.trim().toLowerCase()) &&
+            (!p.hn || !deletedSet.has(p.hn.trim().toLowerCase())),
+        );
+        return (
+          activeList.find((p) => {
+            const cleanPhone = (p.phone ?? '').replace(/\D/g, '');
+            const cleanHn = (p.hn ?? '').replace(/\D/g, '');
+            return (
+              (digits.length >= 4 && cleanPhone.length >= 4 && cleanPhone.endsWith(digits)) ||
+              (digits.length >= 4 && cleanHn.length >= 4 && cleanHn.endsWith(digits)) ||
+              (p.hn ?? '').trim().toLowerCase() === normalized
+            );
+          }) ?? null
+        );
+      };
 
-      const matchedPatient =
-        activeList.find((p) => {
-          const cleanPhone = (p.phone ?? '').replace(/\D/g, '');
-          const cleanHn = (p.hn ?? '').replace(/\D/g, '');
-          return (
-            (digits.length >= 4 && cleanPhone.length >= 4 && cleanPhone.endsWith(digits)) ||
-            (digits.length >= 4 && cleanHn.length >= 4 && cleanHn.endsWith(digits)) ||
-            (p.hn ?? '').trim().toLowerCase() === normalized
-          );
-        }) ?? null;
+      let matchedPatient = findActivePinMatch();
+      if (!matchedPatient && supabase && !isSupabaseCircuitOpen(supabase)) {
+        const livePinSync = await hydrateBiometricsLiveFromSupabase(supabase, state, 3500, {
+          tripCircuitOnTimeout: false,
+          allowCircuitProbe: true,
+        });
+        if (livePinSync.ok) {
+          lastLiveBioHydratedAt = Date.now();
+          matchedPatient = findActivePinMatch();
+        }
+      }
 
       if (!matchedPatient) {
         return jsonResponse(
@@ -5961,10 +6182,12 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         );
       }
 
-      const course = state.patient_courses.find((c) => c.patientId === matchedPatient.id) ?? null;
-      const pinPatientSessions = state.rehab_sessions.filter((s) => s.patientId === matchedPatient.id);
-      const todayIdx = new Date().getDay();
-      const todayRoutine = course?.weeklySchedule.find((d) => d.dayIndex === todayIdx) ?? null;
+      const { course, sessions: pinPatientSessions } = await hydrateMatchedPatientLiveSchedule(
+        matchedPatient,
+        2400,
+      );
+      const pinClinicDate = resolveClinicTodayDateContext(body?.clientTodayIso);
+      const todayRoutine = course?.weeklySchedule.find((d) => d.dayIndex === pinClinicDate.dayIndex) ?? null;
       const todaySchedule = resolveTodayPatientSchedule({
         rehabSchedules: matchedPatient.rehabSchedules,
         rehabSessions: pinPatientSessions,
@@ -5973,6 +6196,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         nextAppointmentDate: matchedPatient.nextAppointmentDate,
         fallbackNextAppointmentDate: matchedPatient.nextAppointmentDate,
         exercisesCatalog: state.exercises,
+        todayIso: pinClinicDate.todayIso,
       });
 
       recordAudit({
@@ -7270,7 +7494,10 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     if (patientMatch && method === 'PUT') {
       const err = requireAuth(authUser);
       if (err) return err;
-      const patient = state.patients.find((p) => p.id === patientMatch[1]);
+      let patient = state.patients.find((p) => p.id === patientMatch[1]);
+      if (!patient && supabase) {
+        patient = (await loadSinglePatientFromSupabaseById(patientMatch[1], 3000)) ?? undefined;
+      }
       if (!patient) return jsonResponse({ error: 'PATIENT_NOT_FOUND' }, 404);
       const actor = authUser!;
       if (actor.role === 'pt' && patient.assignedPtId !== actor.id && patient.delegatedToPtId !== actor.id) {
@@ -7282,7 +7509,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       if (actor.role === 'patient' && patient.id !== actor.patientId) {
         return jsonResponse({ error: 'FORBIDDEN' }, 403);
       }
-      const body = (await readJsonBody<Partial<PatientRecord>>(request)) ?? {};
+      const body = (await readJsonBody<Partial<PatientRecord> & { clientTodayIso?: string }>(request)) ?? {};
       if (actor.role === 'patient') {
         if (body.phone !== undefined) patient.phone = body.phone;
       } else {
@@ -7339,7 +7566,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         }
         if (Array.isArray(body.rehabSchedules)) {
           patient.rehabSchedules = body.rehabSchedules as RehabScheduleItem[];
-          const todayStr = formatLocalIsoDate(new Date());
+          const todayStr = resolveClinicTodayDateContext(body.clientTodayIso).todayIso;
           patient.nextAppointmentDate = resolveNextAppointmentDate({
             rehabSchedules: patient.rehabSchedules,
             fallbackNextAppointmentDate:
@@ -7403,9 +7630,10 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           }
           return { error: null, persisted: true };
         },
-        4500,
+        6500,
         'update_patient',
         runWaitUntil,
+        { bypassCircuit: Array.isArray(body.rehabSchedules) },
       );
       recordAudit({
         eventType: 'PATIENT_UPDATED',
@@ -7858,43 +8086,60 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         patientId?: string;
         rehabSchedules?: unknown;
         nextAppointmentDate?: string;
+        clientTodayIso?: string;
       }>(request)) ?? {};
       const pid = (scheduleMatch?.[1] || body.patientId || '').trim();
-      const patient = state.patients.find((p) => p.id === pid || p.hn === pid);
+      let patient = state.patients.find((p) => p.id === pid || p.hn === pid);
+      if (!patient && pid && supabase) {
+        patient = (await loadSinglePatientFromSupabaseById(pid, 3000)) ?? undefined;
+      }
       const safeSchedules = normalizeInitialRehabSchedules(
         body.rehabSchedules,
         patient?.id ?? pid,
         toSafeUuidOrNull(authUser!.id, state.users) ?? authUser!.id,
       );
+      let schedulePersisted = !supabase;
       if (patient) {
         patient.rehabSchedules = safeSchedules;
         if (safeSchedules.length > 0 || body.nextAppointmentDate !== undefined) {
           patient.nextAppointmentDate = resolveNextAppointmentDate({
             rehabSchedules: safeSchedules,
             fallbackNextAppointmentDate: body.nextAppointmentDate ?? patient.nextAppointmentDate,
-            todayIso: formatLocalIsoDate(new Date()),
+            todayIso: resolveClinicTodayDateContext(body.clientTodayIso).todayIso,
           });
         }
-        await persistWithTimeoutBestEffort(
+        const schedPersistRes = await persistWithTimeoutBestEffort(
           supabase,
           async (db) => {
-            await writePatientRowWithFramesFallback(
+            const safeSchedHistory = await preserveExistingHistoryBiometricsIfEmpty(
+              db,
+              patient!,
+              buildPatientHistoryPayload(patient!),
+            );
+            const patWrite = await writePatientRowWithFramesFallback(
               db,
               'update',
               {
-                next_appointment_date: patient.nextAppointmentDate || null,
-                history: buildPatientHistoryPayload(patient),
+                next_appointment_date: patient!.nextAppointmentDate || null,
+                history: safeSchedHistory,
                 updated_at: new Date().toISOString(),
               },
-              patient.id,
+              patient!.id,
             );
-            return { error: null };
+            if (!patWrite.ok) {
+              return { error: { message: patWrite.errorMessage || 'save_schedules_failed' }, persisted: false };
+            }
+            return { error: null, persisted: true };
           },
-          2400,
+          5500,
           'save_schedules',
+          runWaitUntil,
+          { bypassCircuit: true },
         );
+        schedulePersisted = schedPersistRes.persisted;
+        invalidateBiometricCaches();
       }
-      return jsonResponse({ ok: true, patient: patient ?? null, schedules: safeSchedules, persisted: true });
+      return jsonResponse({ ok: true, patient: patient ?? null, schedules: safeSchedules, persisted: schedulePersisted });
     }
 
     if (pathname === '/api/sessions' && method === 'GET') {

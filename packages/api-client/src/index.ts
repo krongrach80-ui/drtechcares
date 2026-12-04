@@ -1439,9 +1439,10 @@ export class DrTechCaresApiClient {
                 ...(livenessEvidence.excludedPatientIds && livenessEvidence.excludedPatientIds.length > 0
                   ? { excludedPatientIds: livenessEvidence.excludedPatientIds }
                   : {}),
+                clientTodayIso: formatLocalIsoDate(),
                 livenessEvidence,
               }
-            : { probeVector },
+            : { probeVector, clientTodayIso: formatLocalIsoDate() },
         ),
       });
       const rawText = await res.text().catch(() => '');
@@ -1519,7 +1520,7 @@ export class DrTechCaresApiClient {
     const res = await fetch(`${this.baseUrl}/api/kiosk/pin-login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-device-id': this.deviceId },
-      body: JSON.stringify({ pin }),
+      body: JSON.stringify({ pin, clientTodayIso: formatLocalIsoDate() }),
     });
     const rawText = await res.text().catch(() => '');
     let data: Record<string, unknown> = {};
@@ -2997,6 +2998,7 @@ export function resolveTodayPatientSchedule(input: {
   exercisesCatalog?: readonly ExerciseConfig[];
   serverTodayExercises?: readonly TodayPrescribedExerciseItem[];
   completedTodayOverride?: boolean;
+  todayIso?: string;
   now?: Date;
 }): {
   todayIso: string;
@@ -3006,7 +3008,10 @@ export function resolveTodayPatientSchedule(input: {
   nextAppointmentDate: string;
   nextAppointmentAfterToday: string;
 } {
-  const todayIso = formatLocalIsoDate(input.now ?? new Date());
+  const todayIso =
+    typeof input.todayIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.todayIso.trim())
+      ? input.todayIso.trim()
+      : formatLocalIsoDate(input.now ?? new Date());
   const catalog =
     input.exercisesCatalog && input.exercisesCatalog.length > 0 ? input.exercisesCatalog : CLINICAL_EXERCISES;
   const fallbackById = new Map<string, TodayPrescribedExerciseItem>();
