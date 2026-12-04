@@ -73,7 +73,7 @@ describe('Touchless Kiosk Input & Cognitive Hand Verification', () => {
     expect(nod.update(2, 600).confirmed).toBe(true);
 
     const tts = new VoiceFeedbackController(3500);
-    expect(tts.speak('สวัสดีค่ะ', 'th', false, 1000)).toBe(true);
+    expect(tts.speak('สวัสดีครับ', 'th', false, 1000)).toBe(true);
     expect(tts.speak('ยกแขนขึ้น', 'th', false, 2000)).toBe(false);
     expect(tts.speak('ยกแขนขึ้น', 'th', false, 5000)).toBe(true);
   });

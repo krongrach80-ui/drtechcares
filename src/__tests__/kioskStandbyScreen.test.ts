@@ -94,8 +94,10 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(introHtml).toContain('Dr.Tech.Care');
     expect(introHtml).toContain(STANDBY_WELCOME_COPY.th.headline);
     expect(introHtml).toContain(STANDBY_WELCOME_COPY.th.subline);
-    expect(introHtml).toContain('ยินดีต้อนรับสู่ Dr.Tech.Care นะคะ');
-    expect(introHtml).toContain('ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขค่ะ');
+    expect(introHtml).toContain('ยินดีต้อนรับสู่ Dr.Tech.Care ครับ');
+    expect(introHtml).toContain('ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขครับ');
+    expect(introHtml).not.toContain('นะคะ');
+    expect(introHtml).not.toContain('ค่ะ');
     expect(EMOJI_RE.test(introHtml)).toBe(false);
 
     const clockHtml = renderToStaticMarkup(

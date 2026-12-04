@@ -50,10 +50,10 @@ export interface StandbyWelcomeCopy {
 
 export const STANDBY_WELCOME_COPY: Record<ClinicalLang, StandbyWelcomeCopy> = {
   th: {
-    headline: 'ยินดีต้อนรับสู่ Dr.Tech.Care นะคะ',
-    subline: 'ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขค่ะ',
-    spokenText: 'ยินดีต้อนรับสู่ ด็อกเตอร์เทคแคร์ นะคะ ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขค่ะ',
-    fullDisplay: 'ยินดีต้อนรับสู่ Dr.Tech.Care นะคะ ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขค่ะ',
+    headline: 'ยินดีต้อนรับสู่ Dr.Tech.Care ครับ',
+    subline: 'ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขครับ',
+    spokenText: 'ยินดีต้อนรับสู่ ด็อกเตอร์เทคแคร์ ครับ ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขครับ',
+    fullDisplay: 'ยินดีต้อนรับสู่ Dr.Tech.Care ครับ ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขครับ',
     badgeLabel: 'AI REHABILITATION KIOSK',
     skipLabel: 'เข้าสู่ระบบสแกนใบหน้าทันที',
   },
