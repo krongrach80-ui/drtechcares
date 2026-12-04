@@ -139,14 +139,12 @@ import {
 } from './CaregiverLineAlertPreview';
 import {
   OWNER_GUARD_UNAUTHORIZED_TTS_TH,
-  OWNER_GUARD_VOICE_COOLDOWN_MS,
   projectRawFaceBoxToMirroredCover,
   useAccountOwnerFaceGuard,
   type AccountOwnerIdentityStatus,
   type RehabPoseGuardTelemetry,
 } from '../hooks/useAccountOwnerFaceGuard';
 import {
-  VoiceCoachBanner,
   cancelAllKioskVoiceSpeech,
   readStoredKioskVoiceLang,
   readStoredKioskVoiceMuted,
@@ -158,6 +156,13 @@ import {
   writeStoredKioskVoiceMuted,
   type VoiceCoachLanguage,
 } from './VoiceCoachBanner';
+import {
+  REHAB_POST_SPEECH_COOLDOWN_SEC,
+  buildRehabExerciseBriefing,
+  isRehabExerciseLockedByBriefing,
+  playRehabBriefingSpeech,
+  type RehabBriefingPhase,
+} from '../utils/rehabExerciseBriefing';
 import {
   POSE_TEST_PATIENT,
   applyExerciseSideOverride,
@@ -2565,21 +2570,49 @@ export function SmartRehabKioskUI({
   const voiceMutedRef = useRef(voiceMuted);
   voiceMutedRef.current = voiceMuted;
   useEffect(() => subscribeKioskVoiceMuted(setVoiceMuted), []);
+  const [zone5VoiceLang, setZone5VoiceLang] = useState<VoiceCoachLanguage>(() =>
+    readStoredKioskVoiceLang(),
+  );
+  const zone5VoiceLangRef = useRef<VoiceCoachLanguage>(zone5VoiceLang);
+  zone5VoiceLangRef.current = zone5VoiceLang;
+  useEffect(() => subscribeKioskVoiceLang(setZone5VoiceLang), []);
+
+  // Strict per-exercise sequential gate: Speak [Name + Side + How-To] -> Wait until speech finishes -> 3s countdown -> Unlock exercise
+  const [rehabBriefingPhase, setRehabBriefingPhase] = useState<RehabBriefingPhase>(() =>
+    voiceMuted ? 'COUNTDOWN' : 'SPEAKING_BRIEFING',
+  );
+  const [briefingCountdownSec, setBriefingCountdownSec] = useState<number>(
+    REHAB_POST_SPEECH_COOLDOWN_SEC,
+  );
+  const [briefingReplayNonce, setBriefingReplayNonce] = useState<number>(0);
+  const rehabBriefingPhaseRef = useRef<RehabBriefingPhase>(rehabBriefingPhase);
+  rehabBriefingPhaseRef.current = rehabBriefingPhase;
+  const exercisePrepLocked = isRehabExerciseLockedByBriefing(rehabBriefingPhase);
+  const exercisePrepLockedRef = useRef<boolean>(exercisePrepLocked);
+  exercisePrepLockedRef.current = exercisePrepLocked;
+  const stopBriefingSpeechRef = useRef<(() => void) | null>(null);
+
   const handleToggleVoiceMute = () => {
     const next = writeStoredKioskVoiceMuted(!voiceMutedRef.current);
     voiceMutedRef.current = next;
     setVoiceMuted(next);
     if (next) {
+      stopBriefingSpeechRef.current?.();
+      stopBriefingSpeechRef.current = null;
       cancelAllKioskVoiceSpeech();
+      if (rehabBriefingPhaseRef.current === 'SPEAKING_BRIEFING') {
+        setBriefingCountdownSec(REHAB_POST_SPEECH_COOLDOWN_SEC);
+        setRehabBriefingPhase('COUNTDOWN');
+      }
     }
   };
-  const [zone5VoiceLang, setZone5VoiceLang] = useState<VoiceCoachLanguage>(() =>
-    readStoredKioskVoiceLang(),
-  );
-  useEffect(() => subscribeKioskVoiceLang(setZone5VoiceLang), []);
   const handleSelectZone5VoiceLang = (nextLang: VoiceCoachLanguage) => {
+    zone5VoiceLangRef.current = nextLang;
     setZone5VoiceLang(nextLang);
     writeStoredKioskVoiceLang(nextLang);
+    if (rehabBriefingPhaseRef.current === 'SPEAKING_BRIEFING') {
+      setBriefingReplayNonce((n) => n + 1);
+    }
   };
   const [toolsPopoverOpen, setToolsPopoverOpen] = useState<boolean>(false);
   const [showPipCoach, setShowPipCoach] = useState<boolean>(true);
@@ -2930,20 +2963,13 @@ export function SmartRehabKioskUI({
     effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON';
 
   const prevIdentityStatusRef = useRef<AccountOwnerIdentityStatus>(effectiveOwnerIdentityStatus);
-  const lastUnauthorizedVoiceAtRef = useRef<number>(0);
-  const unauthorizedUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const [isSpeakingUnauthorizedAlert, setIsSpeakingUnauthorizedAlert] = useState(false);
 
   useEffect(() => {
     const prevStatus = prevIdentityStatusRef.current;
     prevIdentityStatusRef.current = effectiveOwnerIdentityStatus;
-    if (effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON') {
-      if (prevStatus === 'UNAUTHORIZED_PERSON') {
-        setIsSpeakingUnauthorizedAlert(false);
-      }
+    if (effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' || prevStatus === 'UNAUTHORIZED_PERSON') {
       return;
     }
-    if (prevStatus === 'UNAUTHORIZED_PERSON') return;
     triggerCaregiverAlert({
       kind: 'OWNER_GUARD',
       titleTh: 'แจ้งเตือนความปลอดภัย: ตรวจพบบุคคลอื่นหน้ากล้อง',
@@ -2951,54 +2977,7 @@ export function SmartRehabKioskUI({
       patientName: ownerBiometricsProp?.fullName || patient?.name || patientProp?.name || 'ผู้ป่วย',
       metricBadgeTh: 'LOCKED',
     });
-    if (voiceMutedRef.current || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      return;
-    }
-    const nowMs = Date.now();
-    if (nowMs - lastUnauthorizedVoiceAtRef.current < OWNER_GUARD_VOICE_COOLDOWN_MS) {
-      return;
-    }
-    lastUnauthorizedVoiceAtRef.current = nowMs;
-    try {
-      const synth = window.speechSynthesis;
-      if (typeof SpeechSynthesisUtterance === 'undefined') return;
-      if (synth.speaking || synth.pending) {
-        synth.cancel();
-      }
-      const utterance = new SpeechSynthesisUtterance(OWNER_GUARD_UNAUTHORIZED_TTS_TH);
-      utterance.lang = 'th-TH';
-      utterance.rate = 1.05;
-      utterance.pitch = 1.0;
-      utterance.volume = 1.0;
-      unauthorizedUtteranceRef.current = utterance;
-      utterance.onstart = () => {
-        setIsSpeakingUnauthorizedAlert(true);
-      };
-      utterance.onend = () => {
-        if (unauthorizedUtteranceRef.current === utterance) {
-          unauthorizedUtteranceRef.current = null;
-        }
-        lastUnauthorizedVoiceAtRef.current = Date.now();
-        setIsSpeakingUnauthorizedAlert(false);
-      };
-      utterance.onerror = () => {
-        if (unauthorizedUtteranceRef.current === utterance) {
-          unauthorizedUtteranceRef.current = null;
-        }
-        lastUnauthorizedVoiceAtRef.current = Date.now();
-        setIsSpeakingUnauthorizedAlert(false);
-      };
-      synth.speak(utterance);
-    } catch {
-      setIsSpeakingUnauthorizedAlert(false);
-    }
   }, [effectiveOwnerIdentityStatus]);
-
-  useEffect(() => {
-    return () => {
-      unauthorizedUtteranceRef.current = null;
-    };
-  }, []);
 
   onExerciseCompletedRef.current = onExerciseCompleted;
   onAllExercisesCompletedRef.current = onAllExercisesCompleted;
@@ -3007,12 +2986,13 @@ export function SmartRehabKioskUI({
   demoPresetRef.current = demoPreset;
   formRulesRef.current = formRules;
   countingLockedRef.current =
-    !isPoseTestMode &&
-    isFormRuleActive(formRules, 'identity') &&
-    (!canExerciseByOwnerGuard ||
-      payload.kiosk_state === 'PAUSED_MULTI_PERSON' ||
-      payload.kiosk_state === 'PAUSED_IMPOSTOR' ||
-      payload.identity_guard?.is_counting_allowed === false);
+    exercisePrepLocked ||
+    (!isPoseTestMode &&
+      isFormRuleActive(formRules, 'identity') &&
+      (!canExerciseByOwnerGuard ||
+        payload.kiosk_state === 'PAUSED_MULTI_PERSON' ||
+        payload.kiosk_state === 'PAUSED_IMPOSTOR' ||
+        payload.identity_guard?.is_counting_allowed === false));
 
   useEffect(() => {
     try {
@@ -3071,6 +3051,15 @@ export function SmartRehabKioskUI({
   const wrongLimbAlert = isFormRuleActive(formRules, 'limb') && compensations.includes('WRONG_LIMB');
   const wrongPlaneAlert = isFormRuleActive(formRules, 'plane') && compensations.includes('WRONG_PLANE');
   const activeExpectedPlane = resolveExpectedPlaneForExercise(selectedExercise);
+  const briefingSide: ExerciseSideCode =
+    resolveExerciseSideFromMeta(selectedExercise, selectedExercise.target_joint, activeExpectedPlane) ??
+    'RIGHT';
+  const activeExerciseBriefing = useMemo(
+    () => buildRehabExerciseBriefing(selectedExercise, briefingSide, zone5VoiceLang),
+    [selectedExercise, briefingSide, zone5VoiceLang],
+  );
+  const activeExerciseBriefingRef = useRef(activeExerciseBriefing);
+  activeExerciseBriefingRef.current = activeExerciseBriefing;
   const isHoldPhase = kiosk_state === 'HOLD_PHASE';
   const isRepCelebration = kiosk_state === 'REP_COMPLETED' || kiosk_state === 'SET_FINISHED';
   const isEmergency = kiosk_state === 'EMERGENCY_HALT';
@@ -3144,8 +3133,9 @@ export function SmartRehabKioskUI({
     setCompletedRepAnglesDeg([]);
   }, [selectedExercise.exercise_id]);
 
-  // Only accumulate live session peak from genuine active movement frames (never synthetic SET_FINISHED/REP_COMPLETED 180 overrides)
+  // Only accumulate live session peak from genuine active movement frames (never during briefing/3s cooldown or synthetic SET_FINISHED/REP_COMPLETED 180 overrides)
   if (
+    !exercisePrepLocked &&
     canExerciseByOwnerGuard &&
     !isRepCelebration &&
     Number.isFinite(telemetry_analysis.current_rom_deg) &&
@@ -3361,6 +3351,87 @@ export function SmartRehabKioskUI({
     nextUncompletedExercise,
     setSelectedExercise,
   ]);
+
+  // Sequential per-exercise voice briefing -> 3-second cooldown -> unlock gate (ONLY spoken voice in rehab)
+  const exerciseBriefingKey = `${selectedExercise.exercise_id}|${briefingSide}|${briefingReplayNonce}`;
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    stopBriefingSpeechRef.current?.();
+    stopBriefingSpeechRef.current = null;
+
+    if (isEmergency || allExercisesCompleted || autoCycleDemo) {
+      setRehabBriefingPhase('READY');
+      setBriefingCountdownSec(0);
+      return;
+    }
+
+    holdElapsedSecRef.current = 0;
+    repPhaseRef.current = 'PHASE_1_HOLDING';
+    loweredFrameStreakRef.current = 0;
+    currentRepHoldSamplesRef.current = [];
+    setHoldElapsedUiSec(0);
+    setIsWaitLowerArmUi(false);
+
+    if (voiceMutedRef.current) {
+      cancelAllKioskVoiceSpeech();
+      setBriefingCountdownSec(REHAB_POST_SPEECH_COOLDOWN_SEC);
+      setRehabBriefingPhase('COUNTDOWN');
+      return;
+    }
+
+    let cancelled = false;
+    setBriefingCountdownSec(REHAB_POST_SPEECH_COOLDOWN_SEC);
+    setRehabBriefingPhase('SPEAKING_BRIEFING');
+    const stopHandle = playRehabBriefingSpeech(
+      activeExerciseBriefingRef.current.spokenText,
+      zone5VoiceLangRef.current,
+      () => {
+        if (cancelled) return;
+        stopBriefingSpeechRef.current = null;
+        setBriefingCountdownSec(REHAB_POST_SPEECH_COOLDOWN_SEC);
+        setRehabBriefingPhase('COUNTDOWN');
+      },
+    );
+    stopBriefingSpeechRef.current = stopHandle;
+
+    return () => {
+      cancelled = true;
+      stopHandle();
+      if (stopBriefingSpeechRef.current === stopHandle) {
+        stopBriefingSpeechRef.current = null;
+      }
+    };
+  }, [exerciseBriefingKey, isEmergency, allExercisesCompleted, autoCycleDemo]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (rehabBriefingPhase !== 'COUNTDOWN') return;
+
+    let remaining = REHAB_POST_SPEECH_COOLDOWN_SEC;
+    setBriefingCountdownSec(remaining);
+    playGameSfx('tap', { muted: voiceMutedRef.current });
+
+    const intervalId = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearInterval(intervalId);
+        holdElapsedSecRef.current = 0;
+        repPhaseRef.current = 'PHASE_1_HOLDING';
+        loweredFrameStreakRef.current = 0;
+        currentRepHoldSamplesRef.current = [];
+        setBriefingCountdownSec(0);
+        setRehabBriefingPhase('READY');
+        playGameSfx('unlock', { muted: voiceMutedRef.current });
+        return;
+      }
+      setBriefingCountdownSec(remaining);
+      playGameSfx('tap', { muted: voiceMutedRef.current });
+    }, 1000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [rehabBriefingPhase, exerciseBriefingKey]);
 
   // Live MediaPipe PoseLandmarker camera tracking (skip when Python Edge Vision owns the physical webcam)
   useEffect(() => {
@@ -4918,7 +4989,9 @@ export function SmartRehabKioskUI({
               }
             }
 
+            const prepGateLockedNow = exercisePrepLockedRef.current;
             const blockCounting =
+              prepGateLockedNow ||
               multiPersonConfirmed ||
               ownerGuardLockedNow ||
               (demoPresetRef.current === 'MULTI_PERSON' && checkIdentity) ||
@@ -4980,14 +5053,21 @@ export function SmartRehabKioskUI({
                     ? isSideWristClippedRaised('left') && isSideWristClippedRaised('right')
                     : false);
 
-            // Step Option A Rep Engine: freeze hold timer & reps cleanly while ownerGuardLockedNow is true
-            // so returning account owner resumes seamlessly from the exact paused hold/rep position.
-            const frozenHoldRatio = Math.min(1, Math.max(0, holdElapsedSecRef.current / holdTargetSec));
-            const repStep = ownerGuardLockedNow
+            // Step Option A Rep Engine: freeze cleanly during ownerGuardLockedNow OR per-exercise briefing/3s cooldown gate
+            if (prepGateLockedNow) {
+              holdElapsedSecRef.current = 0;
+              repPhaseRef.current = 'PHASE_1_HOLDING';
+              loweredFrameStreakRef.current = 0;
+              currentRepHoldSamplesRef.current = [];
+            }
+            const frozenHoldRatio = prepGateLockedNow
+              ? 0
+              : Math.min(1, Math.max(0, holdElapsedSecRef.current / holdTargetSec));
+            const repStep = ownerGuardLockedNow || prepGateLockedNow
               ? {
                   nextState: {
                     phase: repPhaseRef.current,
-                    holdElapsedSec: holdElapsedSecRef.current,
+                    holdElapsedSec: prepGateLockedNow ? 0 : holdElapsedSecRef.current,
                     completedReps: completedRepsRef.current,
                     cooldownStartedAtMs: cooldownStartedAtRef.current,
                     repCelebrateUntilMs: repCelebrateUntilRef.current,
@@ -4996,7 +5076,9 @@ export function SmartRehabKioskUI({
                     waitLowerStartedAtMs: waitLowerStartedAtRef.current,
                   },
                   holdProgressPct: Math.round(frozenHoldRatio * 100),
-                  holdRemainingSec: Number(Math.max(0, holdTargetSec - holdElapsedSecRef.current).toFixed(1)),
+                  holdRemainingSec: Number(
+                    Math.max(0, holdTargetSec - (prepGateLockedNow ? 0 : holdElapsedSecRef.current)).toFixed(1),
+                  ),
                   justCompletedRep: false,
                   unlockedToReady: false,
                   holdCompleteWaitLower: false,
@@ -5083,7 +5165,7 @@ export function SmartRehabKioskUI({
             }
 
             const liveSmoothedRom = smoothedRom ?? 0;
-            if (!ownerGuardLockedNow && targetRomDeg !== null && liveSmoothedRom > 0) {
+            if (!ownerGuardLockedNow && !prepGateLockedNow && targetRomDeg !== null && liveSmoothedRom > 0) {
               if (liveSmoothedRom > sessionPeakRomRef.current) {
                 sessionPeakRomRef.current = Number(liveSmoothedRom.toFixed(1));
               }
@@ -5095,6 +5177,7 @@ export function SmartRehabKioskUI({
             // Collect real smoothed ROM samples exclusively during this rep's active hold window
             if (
               !ownerGuardLockedNow &&
+              !prepGateLockedNow &&
               targetRomDeg !== null &&
               liveSmoothedRom > 0 &&
               (repStep.nextState.holdElapsedSec > 0 || repStep.statusKind === 'HOLD_PHASE' || repStep.justCompletedRep)
@@ -5568,7 +5651,16 @@ export function SmartRehabKioskUI({
       ? OWNER_GUARD_UNAUTHORIZED_TTS_TH
       : rehabSafetyAlert?.messageTh ?? telemetry_analysis.safety_guard_banner_th ?? tts_voice_th;
   const cleanSpeechText = sanitizeSpeechText(rawVoiceTextTh);
-  const displayedVoiceSubtitle = sanitizeSpeechText(translateVoiceCoachText(cleanSpeechText, zone5VoiceLang));
+  const displayedVoiceSubtitle =
+    rehabBriefingPhase === 'SPEAKING_BRIEFING'
+      ? activeExerciseBriefing.spokenText
+      : rehabBriefingPhase === 'COUNTDOWN'
+        ? zone5VoiceLang === 'en'
+          ? `Get ready... starting in ${briefingCountdownSec}s`
+          : zone5VoiceLang === 'zh'
+            ? `准备开始... ${briefingCountdownSec} 秒后开始训练`
+            : `เตรียมตัวให้พร้อม เริ่มฝึกได้ในอีก ${briefingCountdownSec} วินาที...`
+        : sanitizeSpeechText(translateVoiceCoachText(cleanSpeechText, zone5VoiceLang));
   const ownerDisplayName =
     ownerBiometricsProp?.fullName || patient?.name || patientProp?.name || 'ผู้ป่วย';
   const ownerDisplayHn =
@@ -5604,7 +5696,7 @@ export function SmartRehabKioskUI({
       ? liveCompletedRepSummary.avgRomDeg
       : Number(Math.max(peakRomInSetRef.current, sessionPeakRomRef.current, !isRepCelebration ? activeRom : 0).toFixed(1));
 
-  if (!isRepCelebration && activeRom > peakRomInSetRef.current) {
+  if (!exercisePrepLocked && !isRepCelebration && activeRom > peakRomInSetRef.current) {
     peakRomInSetRef.current = activeRom;
   }
   useEffect(() => {
@@ -5757,6 +5849,7 @@ export function SmartRehabKioskUI({
                 setVictoryModalOpen(false);
                 resetPoseTestProgress(selectedExercise.hold_sec);
                 resetDemoSession();
+                setBriefingReplayNonce((n) => n + 1);
               }}
               className="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 border-2 border-sky-300 text-blue-800 font-extrabold text-xs sm:text-sm md:text-base px-3 py-1.5 rounded-xl cursor-pointer active:scale-95 transition whitespace-nowrap"
             >
@@ -6107,7 +6200,7 @@ export function SmartRehabKioskUI({
                 <div className="flex items-center justify-center gap-3">
                   <DrTechCareMascot
                     pose="explaining"
-                    isSpeaking={isSpeakingUnauthorizedAlert}
+                    isSpeaking={false}
                     size="sm"
                   />
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-100 text-red-600 border border-red-200">
@@ -6138,6 +6231,97 @@ export function SmartRehabKioskUI({
               </div>
             </div>
           )}
+
+          {!isEmergency &&
+            !allExercisesCompleted &&
+            effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
+            exercisePrepLocked && (
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid="rehab-briefing-gate-overlay"
+                data-briefing-phase={rehabBriefingPhase}
+                className="pointer-events-none absolute inset-0 z-25 flex items-center justify-center bg-slate-950/52 p-4 backdrop-blur-[2px]"
+              >
+                <div className="w-full max-w-xl rounded-3xl border-[3px] border-emerald-400 bg-white/96 p-5 sm:p-6 text-center shadow-2xl animate-popup-spring">
+                  {rehabBriefingPhase === 'SPEAKING_BRIEFING' ? (
+                    <>
+                      <div className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-4 py-1 text-xs sm:text-sm font-black text-[#0F4C81]">
+                        <Volume2 className="h-4 w-4 text-[#0284C7] shrink-0" />
+                        <span>
+                          {zone5VoiceLang === 'en'
+                            ? 'Exercise Briefing — Please listen before starting'
+                            : zone5VoiceLang === 'zh'
+                              ? '动作语音讲解 — 请听完后开始训练'
+                              : 'กำลังแนะนำท่ากายภาพ — กรุณาฟังให้จบก่อนเริ่มทำ'}
+                        </span>
+                      </div>
+                      <h2
+                        data-testid="rehab-briefing-exercise-name"
+                        className="mt-3 text-2xl sm:text-3xl font-black text-[#0F4C81] leading-tight"
+                      >
+                        {activeExerciseBriefing.exerciseName}
+                      </h2>
+                      <div className="mt-2.5 flex justify-center">
+                        <span
+                          data-testid="rehab-briefing-side-pill"
+                          className="inline-flex items-center rounded-full bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-5 py-1.5 text-base sm:text-lg font-black text-white shadow-sm"
+                        >
+                          {zone5VoiceLang === 'en'
+                            ? `Side: ${activeExerciseBriefing.sideLabel}`
+                            : zone5VoiceLang === 'zh'
+                              ? `训练部位：${activeExerciseBriefing.sideLabel}`
+                              : `ทำด้วย: ${activeExerciseBriefing.sideLabel}`}
+                        </span>
+                      </div>
+                      <p
+                        data-testid="rehab-briefing-howto-text"
+                        className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/85 px-4 py-3 text-base sm:text-lg font-extrabold text-slate-800 leading-relaxed"
+                      >
+                        {activeExerciseBriefing.howTo}
+                      </p>
+                      <p className="mt-2.5 text-xs sm:text-sm font-bold text-slate-500">
+                        {zone5VoiceLang === 'en'
+                          ? 'A 3-second countdown will begin automatically once instructions finish.'
+                          : zone5VoiceLang === 'zh'
+                            ? '语音讲解结束后将自动开始 3 秒倒计时。'
+                            : 'เมื่อพูดแนะนำจบ ระบบจะนับถอยหลัง 3 วินาทีก่อนเริ่มนับท่าครับ'}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-4 py-1 text-xs sm:text-sm font-black text-emerald-800">
+                        <span>
+                          {zone5VoiceLang === 'en'
+                            ? `Get Ready • ${activeExerciseBriefing.exerciseName}`
+                            : zone5VoiceLang === 'zh'
+                              ? `准备开始 • ${activeExerciseBriefing.exerciseName}`
+                              : `เตรียมตัวให้พร้อม • ${activeExerciseBriefing.exerciseName}`}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex justify-center">
+                        <div className="flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border-[5px] border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-sky-50 shadow-xl">
+                          <span
+                            key={briefingCountdownSec}
+                            data-testid="rehab-briefing-countdown-number"
+                            className="font-mono text-6xl sm:text-7xl font-black text-[#0F4C81] tabular-mono leading-none game-combo-pop"
+                          >
+                            {Math.max(1, briefingCountdownSec)}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="mt-3 text-lg sm:text-xl font-black text-emerald-800">
+                        {zone5VoiceLang === 'en'
+                          ? `Use ${activeExerciseBriefing.sideLabel} — Starting in ${Math.max(1, briefingCountdownSec)}s`
+                          : zone5VoiceLang === 'zh'
+                            ? `请使用${activeExerciseBriefing.sideLabel} — ${Math.max(1, briefingCountdownSec)} 秒后开始`
+                            : `ทำด้วย${activeExerciseBriefing.sideLabel} • เริ่มทำได้ในอีก ${Math.max(1, briefingCountdownSec)} วินาที`}
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
           {isEmergency && (
             <motion.div
@@ -6519,7 +6703,7 @@ export function SmartRehabKioskUI({
           <div className="hidden sm:flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 border border-emerald-200">
             <DrTechCareMascot
               pose={ownerMascotPose}
-              isSpeaking={isSpeakingUnauthorizedAlert || !voiceMuted}
+              isSpeaking={rehabBriefingPhase === 'SPEAKING_BRIEFING' && !voiceMuted}
               size="sm"
               className="scale-[0.42] origin-center"
             />
@@ -6597,16 +6781,7 @@ export function SmartRehabKioskUI({
           </button>
         </div>
 
-        {/* Preserve live TTS & Speech Queue Engine invisibly without altering layout height or Tab focus order */}
-        <div className="sr-only" aria-hidden="true" {...({ inert: true } as Record<string, unknown>)}>
-          <VoiceCoachBanner
-            textTh={effectiveOwnerIdentityStatus === 'UNAUTHORIZED_PERSON' ? '' : cleanSpeechText}
-            kioskState={kiosk_state}
-            highlightColor={ui_directives.highlight_color}
-            muted={voiceMuted}
-            onToggleMute={handleToggleVoiceMute}
-          />
-        </div>
+        {/* Mid-exercise coaching TTS removed intentionally: only per-exercise intro briefing speaks before 3s cooldown */}
 
         {/* Floating Staff Utility & Demo Popover (Zero Impact on 100dvh Layout Height) */}
         {toolsPopoverOpen && (
@@ -6937,6 +7112,7 @@ export function SmartRehabKioskUI({
           setCompletedRepAnglesDeg([]);
           resetPoseTestProgress(selectedExercise.hold_sec);
           resetDemoSession();
+          setBriefingReplayNonce((n) => n + 1);
         }}
         onSendCaregiverAlert={() => {
           const achievedRom = displayedAchievedRomDeg;
