@@ -6235,114 +6235,6 @@ export function SmartRehabKioskUI({
             </div>
           )}
 
-          {!isEmergency &&
-            !allExercisesCompleted &&
-            effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
-            exercisePrepLocked && (
-              <div
-                role="status"
-                aria-live="polite"
-                data-testid="rehab-briefing-gate-overlay"
-                data-briefing-phase={rehabBriefingPhase}
-                className="pointer-events-none absolute inset-0 z-25 flex items-center justify-center bg-slate-950/52 p-4 backdrop-blur-[2px]"
-              >
-                <div className="w-full max-w-xl rounded-3xl border-[3px] border-emerald-400 bg-white/96 p-5 sm:p-6 text-center shadow-2xl animate-popup-spring">
-                  {rehabBriefingPhase === 'SPEAKING_BRIEFING' ? (
-                    <>
-                      <div className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-4 py-1 text-xs sm:text-sm font-black text-[#0F4C81]">
-                        <Volume2 className="h-4 w-4 text-[#0284C7] shrink-0" />
-                        <span>
-                          {zone5VoiceLang === 'en'
-                            ? 'Exercise Briefing — Please listen before starting'
-                            : zone5VoiceLang === 'zh'
-                              ? '动作语音讲解 — 请听完后开始训练'
-                              : 'กำลังแนะนำท่ากายภาพ — กรุณาฟังให้จบก่อนเริ่มทำ'}
-                        </span>
-                      </div>
-                      <h2
-                        data-testid="rehab-briefing-exercise-name"
-                        className="mt-3 text-2xl sm:text-3xl font-black text-[#0F4C81] leading-tight"
-                      >
-                        {activeExerciseBriefing.exerciseName}
-                      </h2>
-                      <div className="mt-2.5 flex justify-center">
-                        <span
-                          data-testid="rehab-briefing-side-pill"
-                          className="inline-flex items-center rounded-full bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-5 py-1.5 text-base sm:text-lg font-black text-white shadow-sm"
-                        >
-                          {zone5VoiceLang === 'en'
-                            ? `Side: ${activeExerciseBriefing.sideLabel}`
-                            : zone5VoiceLang === 'zh'
-                              ? `训练部位：${activeExerciseBriefing.sideLabel}`
-                              : `ทำด้วย: ${activeExerciseBriefing.sideLabel}`}
-                        </span>
-                      </div>
-                      <p
-                        data-testid="rehab-briefing-howto-text"
-                        className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/85 px-4 py-3 text-base sm:text-lg font-extrabold text-slate-800 leading-relaxed"
-                      >
-                        {activeExerciseBriefing.howTo}
-                      </p>
-                      <p className="mt-2.5 text-xs sm:text-sm font-bold text-slate-500">
-                        {zone5VoiceLang === 'en'
-                          ? 'A 3-second countdown will begin automatically once instructions finish.'
-                          : zone5VoiceLang === 'zh'
-                            ? '语音讲解结束后将自动开始 3 秒倒计时。'
-                            : 'เมื่อพูดแนะนำจบ ระบบจะนับถอยหลัง 3 วินาทีก่อนเริ่มนับท่าครับ'}
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-4 py-1 text-xs sm:text-sm font-black text-emerald-800">
-                        <span>
-                          {zone5VoiceLang === 'en'
-                            ? `Get Ready • ${activeExerciseBriefing.exerciseName}`
-                            : zone5VoiceLang === 'zh'
-                              ? `准备开始 • ${activeExerciseBriefing.exerciseName}`
-                              : `เตรียมตัวให้พร้อม • ${activeExerciseBriefing.exerciseName}`}
-                        </span>
-                      </div>
-                      <div className="mt-3 flex justify-center">
-                        <div className="flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border-[5px] border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-sky-50 shadow-xl">
-                          <span
-                            key={briefingCountdownSec}
-                            data-testid="rehab-briefing-countdown-number"
-                            className="font-mono text-6xl sm:text-7xl font-black text-[#0F4C81] tabular-mono leading-none game-combo-pop"
-                          >
-                            {Math.max(1, briefingCountdownSec)}
-                          </span>
-                        </div>
-                      </div>
-                      <p className="mt-3 text-lg sm:text-xl font-black text-emerald-800">
-                        {zone5VoiceLang === 'en'
-                          ? `Use ${activeExerciseBriefing.sideLabel} — Starting in ${Math.max(1, briefingCountdownSec)}s`
-                          : zone5VoiceLang === 'zh'
-                            ? `请使用${activeExerciseBriefing.sideLabel} — ${Math.max(1, briefingCountdownSec)} 秒后开始`
-                            : `ทำด้วย${activeExerciseBriefing.sideLabel} • เริ่มทำได้ในอีก ${Math.max(1, briefingCountdownSec)} วินาที`}
-                      </p>
-                      {voiceMuted && (
-                        <button
-                          type="button"
-                          data-testid="rehab-briefing-unmute-btn"
-                          onClick={handleToggleVoiceMute}
-                          className="pointer-events-auto mt-3 inline-flex items-center gap-2 rounded-2xl bg-amber-400 hover:bg-amber-300 px-5 py-2 text-sm sm:text-base font-black text-slate-950 shadow-md cursor-pointer transition"
-                        >
-                          <Volume2 className="h-4 w-4 shrink-0" />
-                          <span>
-                            {zone5VoiceLang === 'en'
-                              ? 'Voice Muted — Tap to Unmute & Hear Instructions'
-                              : zone5VoiceLang === 'zh'
-                                ? '已静音 — 点击开启语音讲解'
-                                : 'ปิดเสียงอยู่ — กดเพื่อเปิดเสียงแนะนำท่า'}
-                          </span>
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
-
           {isEmergency && (
             <motion.div
               initial={{ opacity: 0 }}
@@ -7166,6 +7058,128 @@ export function SmartRehabKioskUI({
         }}
         onClose={() => setVictoryModalOpen(false)}
       />
+
+      {!isEmergency &&
+        !allExercisesCompleted &&
+        effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
+        exercisePrepLocked && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="rehab-briefing-gate-overlay"
+            data-briefing-phase={rehabBriefingPhase}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/72 p-4 sm:p-8 backdrop-blur-md"
+          >
+            <div className="w-[94vw] max-w-5xl max-h-[92dvh] overflow-y-auto rounded-[40px] border-[5px] border-emerald-400 bg-white/98 px-6 py-8 sm:px-12 sm:py-12 md:px-16 md:py-14 text-center shadow-[0_32px_90px_rgba(2,6,23,0.62)] animate-popup-spring flex flex-col items-center justify-center">
+              {rehabBriefingPhase === 'SPEAKING_BRIEFING' ? (
+                <>
+                  <div className="inline-flex items-center gap-3 rounded-full border-2 border-sky-200 bg-sky-50 px-6 py-2.5 text-lg sm:text-2xl font-black text-[#0F4C81] shadow-xs">
+                    <Volume2 className="h-6 w-6 sm:h-7 sm:w-7 text-[#0284C7] shrink-0" />
+                    <span>
+                      {zone5VoiceLang === 'en'
+                        ? 'Exercise Briefing — Please listen before starting'
+                        : zone5VoiceLang === 'zh'
+                          ? '动作语音讲解 — 请听完后开始训练'
+                          : 'กำลังแนะนำท่ากายภาพ — กรุณาฟังให้จบก่อนเริ่มทำ'}
+                    </span>
+                  </div>
+
+                  <h2
+                    data-testid="rehab-briefing-exercise-name"
+                    className="mt-6 text-4xl sm:text-6xl md:text-7xl font-black text-[#0F4C81] leading-tight tracking-tight"
+                  >
+                    {activeExerciseBriefing.exerciseName}
+                  </h2>
+
+                  <div className="mt-5 flex justify-center">
+                    <span
+                      data-testid="rehab-briefing-side-pill"
+                      className="inline-flex items-center rounded-full bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-8 sm:px-12 py-3 sm:py-4 text-2xl sm:text-4xl md:text-5xl font-black text-white shadow-xl"
+                    >
+                      {zone5VoiceLang === 'en'
+                        ? `Side: ${activeExerciseBriefing.sideLabel}`
+                        : zone5VoiceLang === 'zh'
+                          ? `训练部位：${activeExerciseBriefing.sideLabel}`
+                          : `ทำด้วย: ${activeExerciseBriefing.sideLabel}`}
+                    </span>
+                  </div>
+
+                  <p
+                    data-testid="rehab-briefing-howto-text"
+                    className="mt-6 w-full rounded-3xl border-[3px] border-emerald-300 bg-emerald-50/90 px-6 py-5 sm:px-10 sm:py-7 text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 leading-relaxed shadow-inner"
+                  >
+                    {activeExerciseBriefing.howTo}
+                  </p>
+
+                  <p className="mt-6 text-lg sm:text-2xl font-bold text-slate-600">
+                    {zone5VoiceLang === 'en'
+                      ? 'A 3-second countdown will begin automatically once instructions finish.'
+                      : zone5VoiceLang === 'zh'
+                        ? '语音讲解结束后将自动开始 3 秒倒计时。'
+                        : 'เมื่อพูดแนะนำจบ ระบบจะนับถอยหลัง 3 วินาทีก่อนเริ่มนับท่าครับ'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="inline-flex items-center gap-3 rounded-full border-2 border-emerald-300 bg-emerald-50 px-7 py-2.5 text-xl sm:text-3xl font-black text-emerald-900 shadow-xs">
+                    <span>
+                      {zone5VoiceLang === 'en'
+                        ? 'Get Ready to Begin'
+                        : zone5VoiceLang === 'zh'
+                          ? '准备开始训练'
+                          : 'เตรียมตัวให้พร้อม'}
+                    </span>
+                  </div>
+
+                  <h2
+                    data-testid="rehab-briefing-exercise-name"
+                    className="mt-4 text-3xl sm:text-5xl md:text-6xl font-black text-[#0F4C81] leading-tight"
+                  >
+                    {activeExerciseBriefing.exerciseName}
+                  </h2>
+
+                  <div className="mt-6 flex justify-center">
+                    <div className="flex h-52 w-52 sm:h-64 sm:w-64 md:h-72 md:w-72 items-center justify-center rounded-full border-[10px] border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-sky-50 shadow-[0_24px_65px_rgba(16,185,129,0.35)]">
+                      <span
+                        key={briefingCountdownSec}
+                        data-testid="rehab-briefing-countdown-number"
+                        className="font-mono text-[8.5rem] sm:text-[10.5rem] md:text-[12rem] font-black text-[#0F4C81] tabular-mono leading-none game-combo-pop"
+                      >
+                        {Math.max(1, briefingCountdownSec)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="mt-6 text-2xl sm:text-4xl md:text-5xl font-black text-emerald-800 leading-snug">
+                    {zone5VoiceLang === 'en'
+                      ? `Use ${activeExerciseBriefing.sideLabel} — Starting in ${Math.max(1, briefingCountdownSec)}s`
+                      : zone5VoiceLang === 'zh'
+                        ? `请使用${activeExerciseBriefing.sideLabel} — ${Math.max(1, briefingCountdownSec)} 秒后开始`
+                        : `ทำด้วย${activeExerciseBriefing.sideLabel} • เริ่มทำได้ในอีก ${Math.max(1, briefingCountdownSec)} วินาที`}
+                  </p>
+
+                  {voiceMuted && (
+                    <button
+                      type="button"
+                      data-testid="rehab-briefing-unmute-btn"
+                      onClick={handleToggleVoiceMute}
+                      className="mt-6 inline-flex items-center gap-3 rounded-3xl bg-amber-400 hover:bg-amber-300 px-8 py-4 text-xl sm:text-2xl font-black text-slate-950 shadow-xl cursor-pointer transition"
+                    >
+                      <Volume2 className="h-7 w-7 shrink-0" />
+                      <span>
+                        {zone5VoiceLang === 'en'
+                          ? 'Voice Muted — Tap to Unmute & Hear Instructions'
+                          : zone5VoiceLang === 'zh'
+                            ? '已静音 — 点击开启语音讲解'
+                            : 'ปิดเสียงอยู่ — กดเพื่อเปิดเสียงแนะนำท่า'}
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
       <CaregiverLineAlertPreview
         alert={caregiverAlert}

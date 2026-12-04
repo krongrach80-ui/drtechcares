@@ -88,6 +88,8 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
     );
 
     expect(html).toContain('data-testid="rehab-briefing-gate-overlay"');
+    expect(html).toContain('fixed inset-0 z-50');
+    expect(html).toContain('max-w-5xl');
     expect(html).toContain('data-testid="rehab-briefing-exercise-name"');
     expect(html).toContain('data-testid="rehab-briefing-side-pill"');
     expect(html).toContain('data-testid="rehab-briefing-howto-text"');
