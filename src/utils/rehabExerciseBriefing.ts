@@ -128,20 +128,21 @@ const EXERCISE_HOW_TO_BY_CODE: Record<string, ExerciseHowToEntry> = {
 
 export function cleanSpokenExerciseName(rawName: string, lang: VoiceCoachLanguage): string {
   let clean = sanitizeSpeechText(rawName);
-  // Strip catalog prefixes like [ผู้สูงอายุ], [สธ. ผู้สูงอายุ], Elderly Care:, MOPH Elderly:, 老年康复训练：
+  // 1. Strip catalog prefixes like [ผู้สูงอายุ], [สธ. ผู้สูงอายุ], Elderly Care:, MOPH Elderly:, 老年康复训练：
   clean = clean
     .replace(/^\[[^\]]+\]\s*/g, '')
     .replace(/^(?:Elderly Care|MOPH Elderly)\s*:\s*/i, '')
     .replace(/^(?:老年康复训练|卫生部老年保健)\s*[：:]\s*/g, '');
-  // Strip trailing side tags ("— ข้างขวา", "- ข้างซ้าย", "(Left)", "(ขวา)") so side isn't repeated twice
-  clean = clean
-    .replace(/\s*[—–-]\s*(?:ข้างขวา|ข้างซ้าย|ทั้งสองข้าง|ซ้าย|ขวา|Left|Right|Both|左侧|右侧|双侧)\s*$/i, '')
-    .replace(/\s*\((?:ข้างขวา|ข้างซ้าย|ทั้งสองข้าง|ซ้าย|ขวา|Left|Right|Both|L|R|左侧|右侧|双侧)\)\s*$/i, '');
-  // Strip parenthetical ADL sub-notes for concise, easy-to-follow elderly speech
+  // 2. Strip parenthetical ADL sub-notes and side codes like (ฝึก...) / (R) / (L) / (Both) FIRST
   clean = clean
     .replace(/\s*\([^)]*\)/g, '')
     .replace(/\s*（[^）]*）/g, '');
-  // Replace '&' so TTS pronounces naturally
+  // 3. Then strip trailing side tags ("— ข้างขวา", "- ข้างซ้าย", "— ทั้งสองข้าง") so side is never repeated twice
+  clean = clean.replace(
+    /\s*[—–-]\s*(?:ข้างขวา|ข้างซ้าย|ทั้งสองข้าง|ซ้าย|ขวา|Left|Right|Both|左侧|右侧|双侧)\s*$/i,
+    '',
+  );
+  // 4. Replace '&' so TTS pronounces naturally
   if (lang === 'th') {
     clean = clean.replace(/\s*&\s*/g, 'และ');
   } else if (lang === 'en') {
@@ -316,9 +317,34 @@ export function isRehabExerciseLockedByBriefing(phase: RehabBriefingPhase): bool
   return phase !== 'READY';
 }
 
+function pickPreferredFemaleSpeechVoice(
+  voices: readonly SpeechSynthesisVoice[],
+  bcp47: string,
+): SpeechSynthesisVoice | null {
+  if (!voices.length) return null;
+  const targetPrefix = bcp47.toLowerCase().split('-')[0];
+  const langMatches = voices.filter((v) => v.lang.toLowerCase().startsWith(targetPrefix));
+  if (langMatches.length > 0) {
+    const femalePreferred = langMatches.find((v) => {
+      const n = v.name.toLowerCase();
+      return (
+        n.includes('premwadee') ||
+        n.includes('achara') ||
+        n.includes('kanya') ||
+        n.includes('female') ||
+        n.includes('aria') ||
+        n.includes('xiaoxiao') ||
+        n.includes('google')
+      );
+    });
+    if (femalePreferred) return femalePreferred;
+  }
+  return pickSpeechVoice(voices, bcp47);
+}
+
 /**
- * Plays a single exercise briefing via same-origin `/api/tts` with Web Speech API fallback,
- * invoking `onComplete` exactly once after speech finishes (or safe watchdog elapses).
+ * Plays a single exercise briefing via same-origin `/api/tts` with Web Speech API fallback
+ * (preferring natural Thai female voice), invoking `onComplete` exactly once after speech finishes.
  * Returns a cleanup stop handle that cancels active audio without invoking `onComplete`.
  */
 export function playRehabBriefingSpeech(
@@ -384,7 +410,7 @@ export function playRehabBriefingSpeech(
     if (disposed || completed) return;
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       // No speech backend available — give a short reading pause before starting 3s countdown
-      watchdogTimer = window.setTimeout(finishOnce, 1800);
+      watchdogTimer = window.setTimeout(finishOnce, 2200);
       return;
     }
     try {
@@ -392,21 +418,35 @@ export function playRehabBriefingSpeech(
       if (synth.speaking || synth.pending) {
         synth.cancel();
       }
+      if (synth.paused) {
+        synth.resume();
+      }
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = bcp47;
-      const matched = pickSpeechVoice(synth.getVoices(), bcp47);
+      const matched = pickPreferredFemaleSpeechVoice(synth.getVoices(), bcp47);
+      utter.lang = matched?.lang || bcp47;
       if (matched) utter.voice = matched;
-      utter.rate = lang === 'th' ? 0.98 : 0.96;
-      utter.pitch = 1.0;
+      utter.rate = lang === 'th' ? 0.96 : 0.96;
+      utter.pitch = 1.03;
       utter.volume = 1.0;
       activeUtterance = utter;
+      const startedAtMs = Date.now();
       utter.onend = () => finishOnce();
-      utter.onerror = () => finishOnce();
+      utter.onerror = () => {
+        // If browser autoplay rejected Web Speech immediately (<350ms), keep briefing readable briefly before countdown
+        const elapsed = Date.now() - startedAtMs;
+        if (elapsed < 350) {
+          clearTimers();
+          watchdogTimer = window.setTimeout(finishOnce, 2200);
+          return;
+        }
+        finishOnce();
+      };
       clearTimers();
       watchdogTimer = window.setTimeout(finishOnce, computeRehabBriefingWatchdogMs(clean));
       synth.speak(utter);
     } catch {
-      finishOnce();
+      clearTimers();
+      watchdogTimer = window.setTimeout(finishOnce, 2200);
     }
   };
 
@@ -420,6 +460,8 @@ export function playRehabBriefingSpeech(
       try {
         const audio = new Audio();
         audio.preload = 'auto';
+        audio.muted = false;
+        audio.volume = 1.0;
         audio.playbackRate = lang === 'zh' ? 0.98 : 1.0;
         audioEl = audio;
         let fallbackStarted = false;

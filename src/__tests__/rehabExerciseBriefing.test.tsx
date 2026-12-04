@@ -55,6 +55,9 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
       cleanSpokenExerciseName('[ผู้สูงอายุ] ยกแขนไปด้านหน้า (ฝึกเอื้อมหยิบของ/สวมเสื้อ) — ข้างขวา', 'th'),
     ).toBe('ยกแขนไปด้านหน้า');
     expect(
+      cleanSpokenExerciseName('[ผู้สูงอายุ] ยกแขนไปด้านหน้า (ฝึกเอื้อมหยิบของ/สวมเสื้อ) — ข้างขวา (R)', 'th'),
+    ).toBe('ยกแขนไปด้านหน้า');
+    expect(
       cleanSpokenExerciseName('[ผู้สูงอายุ] กระดกข้อมือ & กาง-กำนิ้วมือ (บริหารข้อมือและนิ้วมือ)', 'th'),
     ).toBe('กระดกข้อมือและกาง-กำนิ้วมือ');
   });
@@ -107,6 +110,8 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
     expect(rehabSrc).toContain('playRehabBriefingSpeech(');
     expect(rehabSrc).toContain('REHAB_POST_SPEECH_COOLDOWN_SEC');
     expect(rehabSrc).toContain('prepGateLockedNow');
+    expect(rehabSrc).toContain('rehab-briefing-replay-btn');
+    expect(rehabSrc).toContain('ปิดเสียงอยู่ (กดเปิด)');
 
     // Zero Unicode emojis across modified/added files
     expect(EMOJI_RE.test(rehabSrc)).toBe(false);

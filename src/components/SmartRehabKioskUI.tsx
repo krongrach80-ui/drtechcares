@@ -2604,6 +2604,9 @@ export function SmartRehabKioskUI({
         setBriefingCountdownSec(REHAB_POST_SPEECH_COOLDOWN_SEC);
         setRehabBriefingPhase('COUNTDOWN');
       }
+    } else {
+      // When user turns voice BACK ON, immediately play this exercise's briefing -> 3s cooldown
+      setBriefingReplayNonce((n) => n + 1);
     }
   };
   const handleSelectZone5VoiceLang = (nextLang: VoiceCoachLanguage) => {
@@ -6317,6 +6320,23 @@ export function SmartRehabKioskUI({
                             ? `请使用${activeExerciseBriefing.sideLabel} — ${Math.max(1, briefingCountdownSec)} 秒后开始`
                             : `ทำด้วย${activeExerciseBriefing.sideLabel} • เริ่มทำได้ในอีก ${Math.max(1, briefingCountdownSec)} วินาที`}
                       </p>
+                      {voiceMuted && (
+                        <button
+                          type="button"
+                          data-testid="rehab-briefing-unmute-btn"
+                          onClick={handleToggleVoiceMute}
+                          className="pointer-events-auto mt-3 inline-flex items-center gap-2 rounded-2xl bg-amber-400 hover:bg-amber-300 px-5 py-2 text-sm sm:text-base font-black text-slate-950 shadow-md cursor-pointer transition"
+                        >
+                          <Volume2 className="h-4 w-4 shrink-0" />
+                          <span>
+                            {zone5VoiceLang === 'en'
+                              ? 'Voice Muted — Tap to Unmute & Hear Instructions'
+                              : zone5VoiceLang === 'zh'
+                                ? '已静音 — 点击开启语音讲解'
+                                : 'ปิดเสียงอยู่ — กดเพื่อเปิดเสียงแนะนำท่า'}
+                          </span>
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -6740,7 +6760,25 @@ export function SmartRehabKioskUI({
             }`}
           >
             {voiceMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            <span>{voiceMuted ? 'ปิดเสียง' : 'เสียงพากย์'}</span>
+            <span>{voiceMuted ? 'ปิดเสียงอยู่ (กดเปิด)' : 'เสียงพากย์'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="rehab-briefing-replay-btn"
+            onClick={() => {
+              if (voiceMutedRef.current) {
+                const next = writeStoredKioskVoiceMuted(false);
+                voiceMutedRef.current = next;
+                setVoiceMuted(next);
+              }
+              setBriefingReplayNonce((n) => n + 1);
+            }}
+            title="ฟังเสียงแนะนำท่านี้ซ้ำ"
+            className="bg-white/15 hover:bg-white/25 text-white font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl cursor-pointer transition whitespace-nowrap inline-flex items-center gap-1.5"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">ฟังแนะนำซ้ำ</span>
           </button>
 
           <button
