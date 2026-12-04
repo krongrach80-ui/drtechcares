@@ -13,6 +13,11 @@ import {
   type HandLandmarkPoint,
 } from '../lib/touchlessHandActionController';
 import { KioskCompletedTodayScreen } from '../components/KioskCompletedTodayScreen';
+import {
+  KioskOverviewTouchlessStart,
+  getOverviewHandStartCopy,
+  pickRandomOverviewStartHand,
+} from '../components/KioskOverviewTouchlessStart';
 import { PatientProgressSummaryModal } from '../components/PatientProgressSummaryModal';
 import { resolvePostCompletionKioskMode } from '../App';
 import type { PatientProgressSummaryReport } from '../utils/unifiedRehabMinigameSummary';
@@ -300,6 +305,7 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
       'src/lib/touchlessHandActionController.ts',
       'src/components/TouchlessHandActionBar.tsx',
       'src/components/KioskCompletedTodayScreen.tsx',
+      'src/components/KioskOverviewTouchlessStart.tsx',
       'src/components/PatientProgressSummaryModal.tsx',
       'src/App.tsx',
       'src/__tests__/touchlessHandActions.test.tsx',
@@ -308,5 +314,45 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
       const content = fs.readFileSync(path.join(root, rel), 'utf8');
       expect(EMOJI_RE.test(content), `Unexpected Unicode emoji in ${rel}`).toBe(false);
     }
+  });
+
+  it('randomizes left/right touchless start hand on Kiosk daily rehab overview screen with zero emojis', () => {
+    expect(pickRandomOverviewStartHand(() => 0.12)).toBe('left');
+    expect(pickRandomOverviewStartHand(() => 0.88)).toBe('right');
+
+    const leftCopyTh = getOverviewHandStartCopy('left', 'th');
+    const rightCopyTh = getOverviewHandStartCopy('right', 'th');
+    expect(leftCopyTh.buttonLabel).toContain('ยกมือซ้าย');
+    expect(rightCopyTh.buttonLabel).toContain('ยกมือขวา');
+    expect(leftCopyTh.wrongHandWarning).toContain('กรุณายกมือซ้าย');
+    expect(rightCopyTh.wrongHandWarning).toContain('กรุณายกมือขวา');
+
+    const overviewStartHtml = renderToStaticMarkup(
+      <KioskOverviewTouchlessStart
+        lang="th"
+        targetSide="left"
+        onStartRehab={() => {}}
+        onReshuffleSide={() => {}}
+        renderStartButton={({ targetSide, copy }) => (
+          <button
+            type="button"
+            data-testid="kiosk-overview-start-rehab-btn"
+            data-hand-gesture={targetSide}
+          >
+            {copy.buttonLabel}
+          </button>
+        )}
+      />,
+    );
+    expect(overviewStartHtml).toContain('data-testid="kiosk-overview-touchless-start-zone"');
+    expect(overviewStartHtml).toContain('data-testid="kiosk-overview-hand-status-banner"');
+    expect(overviewStartHtml).toContain('data-testid="kiosk-overview-start-rehab-btn"');
+    expect(overviewStartHtml).toContain('data-hand-gesture="left"');
+    expect(overviewStartHtml).toContain('ยกมือซ้าย');
+    expect(EMOJI_RE.test(overviewStartHtml)).toBe(false);
+
+    const appSource = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSource).toContain('<KioskOverviewTouchlessStart');
+    expect(appSource).toContain('handSide: overviewStartHandSide');
   });
 });

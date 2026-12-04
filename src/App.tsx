@@ -39,6 +39,15 @@ import {
 import { initRustTurboRuntime } from './lib/rustTurboRuntime';
 import { ArrowRight, Calendar, CheckCircle2, Gamepad2, Leaf, RotateCcw, Volume2 } from 'lucide-react';
 import { type HandChallengeSide } from './components/RandomHandStartPrompt';
+import {
+  KioskOverviewTouchlessStart,
+  pickRandomOverviewStartHand,
+} from './components/KioskOverviewTouchlessStart';
+import {
+  TouchlessGestureBadge,
+  TouchlessGestureProgressFill,
+} from './components/TouchlessHandActionBar';
+import { getTouchlessGestureCopy } from './lib/touchlessHandActionController';
 import { DrTechCareMascot } from './components/DrTechCareMascot';
 import {
   GameCelebrationBurst,
@@ -567,6 +576,9 @@ export function App() {
   const [completedTodayExerciseIds, setCompletedTodayExerciseIds] = useState<string[]>([]);
   const [liveKioskSessions, setLiveKioskSessions] = useState<RehabSessionRecord[]>([]);
   const [showPatientSummaryModal, setShowPatientSummaryModal] = useState(false);
+  const [overviewStartHandSide, setOverviewStartHandSide] = useState<HandChallengeSide>(() =>
+    pickRandomOverviewStartHand(),
+  );
 
   const rehabPatientProp = useMemo(() => {
     if (!authenticatedPatient) return undefined;
@@ -591,7 +603,14 @@ export function App() {
     setCompletedTodayExerciseIds([]);
     setLiveKioskSessions(authenticatedPatient?.recentSessions ?? []);
     setShowPatientSummaryModal(false);
+    setOverviewStartHandSide(pickRandomOverviewStartHand());
   }, [authenticatedPatient?.patient.id]);
+
+  useEffect(() => {
+    if (trainingStage === 'overview') {
+      setOverviewStartHandSide(pickRandomOverviewStartHand());
+    }
+  }, [trainingStage]);
 
   const { kioskUnifiedProgress, kioskPatientSummaryReport } = useMemo(() => {
     if (!authenticatedPatient) {
@@ -682,6 +701,7 @@ export function App() {
       ? getKioskOverviewVoiceNarration(lang, {
           status: activeOverviewStatus,
           fullName: authenticatedPatient.patient.fullName,
+          handSide: activeOverviewStatus === 'scheduled_today' ? overviewStartHandSide : undefined,
         })
       : '';
 
@@ -1349,6 +1369,7 @@ export function App() {
                   getKioskOverviewVoiceNarration(next, {
                     status: 'scheduled_today',
                     fullName: authenticatedPatient.patient.fullName,
+                    handSide: overviewStartHandSide,
                   }),
                 )}
                 <button
@@ -1534,17 +1555,56 @@ export function App() {
                   })}
                 </div>
 
-                {/* Primary Start Action & Secondary Footer */}
+                {/* Primary Touchless Randomized Left/Right Hand-Raise Start Action & Secondary Footer */}
                 <div className="shrink-0 pt-3 border-t border-slate-100 space-y-3">
-                  <button
-                    type="button"
-                    data-testid="kiosk-overview-start-rehab-btn"
-                    onClick={() => setTrainingStage('rehab_exercises')}
-                    className="btn-game-3d-emerald btn-primary-sheen w-full py-5 sm:py-6 px-8 rounded-3xl bg-gradient-to-r from-[#059669] via-[#0D9488] to-[#0284C7] hover:brightness-105 text-white text-2xl sm:text-3xl font-black shadow-xl flex items-center justify-center gap-3 cursor-pointer"
-                  >
-                    <span>{kc.startRehabBtn}</span>
-                    <ArrowRight className="w-7 h-7 sm:w-8 sm:h-8" />
-                  </button>
+                  <KioskOverviewTouchlessStart
+                    lang={lang}
+                    targetSide={overviewStartHandSide}
+                    paused={showPatientSummaryModal}
+                    onStartRehab={() => {
+                      stopKioskOverviewSpeech();
+                      setTrainingStage('rehab_exercises');
+                    }}
+                    onReshuffleSide={() =>
+                      setOverviewStartHandSide((prev) => (prev === 'left' ? 'right' : 'left'))
+                    }
+                    renderStartButton={({ session, layerKey, targetSide, highlighted, copy }) => (
+                      <button
+                        type="button"
+                        data-testid="kiosk-overview-start-rehab-btn"
+                        data-hand-gesture={targetSide}
+                        onClick={() => {
+                          stopKioskOverviewSpeech();
+                          setTrainingStage('rehab_exercises');
+                        }}
+                        className={`relative overflow-hidden btn-game-3d-emerald btn-primary-sheen w-full py-5 sm:py-6 px-6 sm:px-8 rounded-3xl text-white text-xl sm:text-2xl md:text-3xl font-black shadow-xl cursor-pointer transition-all ${
+                          targetSide === 'left'
+                            ? 'bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] hover:brightness-105'
+                            : 'bg-gradient-to-r from-[#059669] via-[#0D9488] to-[#0284C7] hover:brightness-105'
+                        } ${highlighted ? getTouchlessGestureCopy(targetSide, lang).activeRingClass : ''}`}
+                      >
+                        <TouchlessGestureProgressFill
+                          gesture={targetSide}
+                          layerKey={layerKey}
+                          session={session}
+                          onDark
+                        />
+                        <span className="relative z-10 flex flex-wrap items-center justify-between gap-3 w-full">
+                          <span className="inline-flex items-center gap-3 min-w-0 text-left">
+                            <span>{copy.buttonLabel}</span>
+                            <ArrowRight className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+                          </span>
+                          <TouchlessGestureBadge
+                            gesture={targetSide}
+                            layerKey={layerKey}
+                            session={session}
+                            lang={lang}
+                            onDark
+                          />
+                        </span>
+                      </button>
+                    )}
+                  />
 
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex-1 min-w-0 rounded-2xl border-2 border-sky-200 bg-sky-50/85 px-4 py-2.5 text-sm sm:text-base font-extrabold text-sky-900">
