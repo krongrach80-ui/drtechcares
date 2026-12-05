@@ -3,7 +3,8 @@ import type {
   Hand21Biomechanics,
   RotationCycleEvaluation,
 } from '@drtechcares/pose-engine';
-import { Activity, CheckCircle2, Cpu, Hand, RotateCw, ShieldAlert, X } from 'lucide-react';
+import type { RustClinicalTelemetrySnapshot } from '../utils/rustClinicalMotionTelemetry';
+import { Activity, CheckCircle2, Cpu, Hand, RotateCw, Shield, ShieldAlert, X } from 'lucide-react';
 
 export interface ClinicalAiHudKinematics {
   elbowAngleDeg?: number | null;
@@ -29,6 +30,7 @@ export interface ClinicalAiTelemetryHudProps {
   wrongSideRaised: boolean;
   wrongPlaneRaised: boolean;
   trunkTiltDeg: number;
+  rustClinical?: RustClinicalTelemetrySnapshot | null;
 }
 
 const FINGER_LABELS_TH: ReadonlyArray<{
@@ -60,6 +62,7 @@ export function ClinicalAiTelemetryHud({
   wrongSideRaised,
   wrongPlaneRaised,
   trunkTiltDeg,
+  rustClinical,
 }: ClinicalAiTelemetryHudProps) {
   if (!visible) return null;
 
@@ -256,6 +259,69 @@ export function ClinicalAiTelemetryHud({
           ))}
         </div>
       </div>
+
+      {/* Rust SIMD Clinical Motion Quality (Tremor FFT 4-12Hz, Smoothness, Fatigue) & Fall Guard */}
+      {rustClinical && (
+        <div
+          data-testid="hud-rust-clinical-motion-section"
+          className="rounded-xl bg-slate-900/90 border border-emerald-500/40 p-2 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-black text-emerald-300">
+              <Shield className="h-3.5 w-3.5" />
+              <span>Rust SIMD Clinical &amp; Fall Guard</span>
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[9.5px] font-black ${
+                rustClinical.fallGuard?.rapidVerticalDropDetected
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
+              }`}
+            >
+              {rustClinical.fallGuard
+                ? `ความเสี่ยงล้ม ${Math.round(rustClinical.fallGuard.fallRisk01 * 100)}%`
+                : 'พร้อมเฝ้าระวัง'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1">
+            <div className="rounded-lg bg-slate-950/80 border border-slate-700/70 px-1.5 py-1 text-center">
+              <div className="text-[9px] font-bold text-slate-400">ความนิ่ง</div>
+              <div className="text-xs font-black text-emerald-300 tabular-nums">
+                {rustClinical.smoothness
+                  ? `${Math.round(rustClinical.smoothness.smoothnessScore0To100)}/100`
+                  : '--'}
+              </div>
+            </div>
+            <div className="rounded-lg bg-slate-950/80 border border-slate-700/70 px-1.5 py-1 text-center">
+              <div className="text-[9px] font-bold text-slate-400">Tremor FFT</div>
+              <div
+                className={`text-xs font-black tabular-nums ${
+                  rustClinical.tremor?.tremorDetected ? 'text-amber-300' : 'text-sky-300'
+                }`}
+              >
+                {rustClinical.tremor
+                  ? rustClinical.tremor.tremorDetected
+                    ? `${rustClinical.tremor.peakTremorHz.toFixed(1)}Hz`
+                    : 'ปกติ'
+                  : '--'}
+              </div>
+            </div>
+            <div className="rounded-lg bg-slate-950/80 border border-slate-700/70 px-1.5 py-1 text-center">
+              <div className="text-[9px] font-bold text-slate-400">ความล้า</div>
+              <div
+                className={`text-xs font-black tabular-nums ${
+                  rustClinical.fatigue?.restRecommended ? 'text-amber-300' : 'text-slate-200'
+                }`}
+              >
+                {rustClinical.fatigue
+                  ? `${Math.round(rustClinical.fatigue.fatigueDrift0To100)}/100`
+                  : '--'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

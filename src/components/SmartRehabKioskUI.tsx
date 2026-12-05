@@ -31,6 +31,8 @@ import {
   PHASE_2_LOWER_ARM_PROMPT_BANNER_TH,
   POSE_INDEX,
   RustByteTrackPatientLockHandle,
+  RustClinicalMotionTracker,
+  RustFallSafetyGuard,
   RustRealtimePoseTracker,
   computeDtNormalizedLerpAlpha,
   computeJointAngle3D,
@@ -50,6 +52,7 @@ import {
   wasmExtractRehabTorsoSig48,
   wasmStepClinicalRomSmoother,
   type RustByteTrackOwnerFaceBox,
+  type RustFallSafetyReport,
   type ExerciseSideCode,
   type ElderlyAnatomyBaseline,
   type ElderlyHoldRepState,
@@ -80,6 +83,14 @@ import {
   computeSingleRepAchievedRomDeg,
   summarizeCompletedRepRomMetrics,
 } from '../utils/rehabRepRomMetrics';
+import {
+  RUST_CLINICAL_TREMOR_MIN_RMS_DEG,
+  evaluateRustFallGuardFusion,
+  formatRustClinicalHandoverNoteTh,
+  resolvePassiveClinicalMotionCueTh,
+  type PassiveClinicalMotionCue,
+  type RustClinicalTelemetrySnapshot,
+} from '../utils/rustClinicalMotionTelemetry';
 import {
   HAND_OUT_OF_FRAME_BADGE_TH,
   SKELETON_JOINT_MIN_SCORE,
@@ -218,6 +229,7 @@ interface SmartRehabKioskUIProps {
       detailedScoreOutOf10?: number;
       completedReps?: number;
       sourceSessionId?: string;
+      clinicalMotion?: RustClinicalTelemetrySnapshot | null;
     },
   ) => void;
   onAllExercisesCompleted?: () => void;
@@ -2699,6 +2711,9 @@ export function SmartRehabKioskUI({
     isCoasting: boolean;
     acceleratedByRust: boolean;
   } | null>(null);
+  const [passiveClinicalMotionCue, setPassiveClinicalMotionCue] =
+    useState<PassiveClinicalMotionCue | null>(null);
+  const latestClinicalMotionRef = useRef<RustClinicalTelemetrySnapshot | null>(null);
   const isPoseTestModeRef = useRef<boolean>(isPoseTestMode);
   isPoseTestModeRef.current = isPoseTestMode;
   const ownerBiometricsRef = useRef<OwnerBiometricTemplate | null | undefined>(
@@ -2822,7 +2837,8 @@ export function SmartRehabKioskUI({
   const [liveAiHudSnap, setLiveAiHudSnap] = useState<{
     kinematics: LiveJointMeasurement | null;
     rotationEval: RotationCycleEvaluation | null;
-  }>({ kinematics: null, rotationEval: null });
+    rustClinical: RustClinicalTelemetrySnapshot | null;
+  }>({ kinematics: null, rotationEval: null, rustClinical: null });
   const lastAiHudEmitAtRef = useRef<number>(0);
   const [caregiverAlert, setCaregiverAlert] = useState<CaregiverAlertPayload | null>(null);
   const caregiverAlertTimerRef = useRef<number | null>(null);
@@ -3256,6 +3272,10 @@ export function SmartRehabKioskUI({
       });
       payload.clinical_handover_note = `${repSummary.repBreakdownTextTh} | ${payload.clinical_handover_note}`;
     }
+    const rustClinicalNoteTh = formatRustClinicalHandoverNoteTh(latestClinicalMotionRef.current);
+    if (rustClinicalNoteTh) {
+      payload.clinical_handover_note = `${payload.clinical_handover_note} | ${rustClinicalNoteTh}`;
+    }
     void upsertCourseAutoAssessment(payload);
   };
 
@@ -3290,6 +3310,7 @@ export function SmartRehabKioskUI({
         detailedScoreOutOf10: realMetrics.detailedScoreOutOf10,
         completedReps: realMetrics.completedReps,
         sourceSessionId,
+        clinicalMotion: latestClinicalMotionRef.current,
       });
       syncCompletedExerciseHistory(
         realMetrics.completedReps,
@@ -3343,6 +3364,7 @@ export function SmartRehabKioskUI({
       detailedScoreOutOf10: realMetrics.detailedScoreOutOf10,
       completedReps: realMetrics.completedReps,
       sourceSessionId,
+      clinicalMotion: latestClinicalMotionRef.current,
     });
     syncCompletedExerciseHistory(
       realMetrics.completedReps,
@@ -3551,6 +3573,10 @@ export function SmartRehabKioskUI({
     // Rust Pose WASM v10.0 SIMD128 Mini-ByteTrack Multi-Person Patient Lock + 48-D Torso Re-ID:
     // Isolates the verified patient cleanly when nurses/relatives walk through frame without false pause.
     const byteTrackPatientLock = new RustByteTrackPatientLockHandle();
+    // Rust Pose WASM v4.0/v5.0 SIMD128 Clinical Motion Quality (Tremor FFT 4-12Hz, Smoothness, Fatigue)
+    // and Shoulder-Normalized Elderly Rapid Vertical-Drop / Chair-Slip Safety Guard.
+    const rustFallSafetyGuard = new RustFallSafetyGuard();
+    const clinicalMotionTracker = new RustClinicalMotionTracker(180);
     let btTorsoCanvas: HTMLCanvasElement | null = null;
     let btTorsoCtx: CanvasRenderingContext2D | null = null;
     let lastBtSingleTorsoSampleAt = 0;
@@ -3560,6 +3586,15 @@ export function SmartRehabKioskUI({
     let latestBtCoastFrames = 0;
     let lastBtUiEmitAt = 0;
     let lastBtUiKey = '';
+    let rustFallStartAtMs = 0;
+    let latestFallReport: RustFallSafetyReport | null = null;
+    let lastClinicalEvalAt = 0;
+    let lastPassiveCueKey = '';
+    let repStartedAtMs = 0;
+    let leftRomSum = 0;
+    let leftRomCount = 0;
+    let rightRomSum = 0;
+    let rightRomCount = 0;
     let avgPoseInferMs = 18;
     let prevPoseDetectWallMs = 0;
     const boneBaselineCalibrator = new AutoBoneBaselineCalibrator();
@@ -3691,9 +3726,13 @@ export function SmartRehabKioskUI({
       realtimeMeasureTracker.dispose();
       realtimeWorldTracker.dispose();
       byteTrackPatientLock.dispose();
+      rustFallSafetyGuard.dispose();
+      clinicalMotionTracker.reset();
+      latestClinicalMotionRef.current = null;
       btTorsoCanvas = null;
       btTorsoCtx = null;
       setByteTrackShieldStatus(null);
+      setPassiveClinicalMotionCue(null);
       boneBaselineCalibrator.reset();
       prevStabilizedPose = null;
       prevKinematicPose = null;
@@ -3913,6 +3952,21 @@ export function SmartRehabKioskUI({
           realtimeRenderTracker.reset();
           realtimeMeasureTracker.reset();
           realtimeWorldTracker.reset();
+          rustFallSafetyGuard.reset();
+          clinicalMotionTracker.reset();
+          latestClinicalMotionRef.current = null;
+          rustFallStartAtMs = 0;
+          latestFallReport = null;
+          lastClinicalEvalAt = 0;
+          if (lastPassiveCueKey !== '') {
+            lastPassiveCueKey = '';
+            setPassiveClinicalMotionCue(null);
+          }
+          repStartedAtMs = 0;
+          leftRomSum = 0;
+          leftRomCount = 0;
+          rightRomSum = 0;
+          rightRomCount = 0;
           boneBaselineCalibrator.reset();
           rotationCycleTracker.reset();
           latestMeasureLandmarks = null;
@@ -4241,6 +4295,9 @@ export function SmartRehabKioskUI({
               realtimeRenderTracker.reset();
               realtimeMeasureTracker.reset();
               realtimeWorldTracker.reset();
+              rustFallSafetyGuard.reset();
+              rustFallStartAtMs = 0;
+              latestFallReport = null;
               prevPoseDetectWallMs = 0;
               latestMeasureLandmarks = null;
               latestHandLandmarksBySide = {};
@@ -4670,7 +4727,10 @@ export function SmartRehabKioskUI({
                           videoAspect: frameVideoAspect,
                         });
                         rawKeypointsRef.current = reAlignedVisual;
-                        allRawKeypointsRef.current = [reAlignedVisual, ...allLandmarks.slice(1)];
+                        const bystanderLandmarksHand = allLandmarks.filter(
+                          (_, idx) => idx !== chosenPoseIdx,
+                        );
+                        allRawKeypointsRef.current = [reAlignedVisual, ...bystanderLandmarksHand];
                       }
 
                       latestHandLandmarksBySide = nextHands;
@@ -4724,6 +4784,7 @@ export function SmartRehabKioskUI({
                   setLiveAiHudSnap({
                     kinematics: measured,
                     rotationEval: latestRotationEval,
+                    rustClinical: latestClinicalMotionRef.current,
                   });
                 }
                 latestOverlayHint = measured.overlayHint ?? null;
@@ -4781,7 +4842,79 @@ export function SmartRehabKioskUI({
                 latestLeftArmRom = measured.leftArmRom ?? null;
                 latestRightArmRom = measured.rightArmRom ?? null;
 
-                // Elderly Safety Guards in Browser AI Mode (time-debounced to prevent false triggers when sitting down)
+                // Rust SIMD128 Elderly Fall Safety Guard (shoulder-normalized drop velocity & collapse)
+                // plus Clinical Motion Quality Tracker (4-12 Hz Tremor FFT, LDLJ Smoothness, Fatigue Drift).
+                const suppressFallSafety =
+                  isPoseTestModeRef.current ||
+                  exercisePrepLockedRef.current ||
+                  isUnauthorizedOwner ||
+                  latestBtIsCoasting;
+                latestFallReport = suppressFallSafety
+                  ? null
+                  : rustFallSafetyGuard.step(measureLandmarks, now);
+                if (suppressFallSafety) {
+                  rustFallSafetyGuard.reset();
+                }
+                const rustFallFusion = evaluateRustFallGuardFusion({
+                  report: latestFallReport,
+                  headY: measured.headY ?? null,
+                  nowMs: now,
+                  prevStartAtMs: rustFallStartAtMs,
+                  suppressSafety: suppressFallSafety,
+                });
+                rustFallStartAtMs = rustFallFusion.nextStartAtMs;
+                if (rustFallFusion.confirmedEmergency && rustFallFusion.reasonTh) {
+                  swayStartedAtMs = 0;
+                  dropStartedAtMs = 0;
+                  dropStartHeadY = null;
+                  dropStartShY = null;
+                  rustFallSafetyGuard.reset();
+                  triggerBalanceEmergencyRef.current(rustFallFusion.reasonTh);
+                  return;
+                }
+
+                // Feed live ROM trajectory into RustClinicalMotionTracker (passive, never blocks reps/hold)
+                if (
+                  !isUnauthorizedOwner &&
+                  !exercisePrepLockedRef.current &&
+                  !latestBtIsCoasting &&
+                  latestRawPrimaryRomDeg !== null &&
+                  Number.isFinite(latestRawPrimaryRomDeg)
+                ) {
+                  if (repStartedAtMs === 0 && latestRawPrimaryRomDeg >= 15) {
+                    repStartedAtMs = now;
+                  }
+                  clinicalMotionTracker.pushAngleSample(latestRawPrimaryRomDeg, now);
+                  if (latestLeftArmRom !== null && latestLeftArmRom >= 15) {
+                    leftRomSum += latestLeftArmRom;
+                    leftRomCount += 1;
+                  }
+                  if (latestRightArmRom !== null && latestRightArmRom >= 15) {
+                    rightRomSum += latestRightArmRom;
+                    rightRomCount += 1;
+                  }
+                  if (isRustPoseWasmReady() && now - lastClinicalEvalAt >= 450) {
+                    lastClinicalEvalAt = now;
+                    const leftAvg = leftRomCount > 0 ? leftRomSum / leftRomCount : 0;
+                    const rightAvg = rightRomCount > 0 ? rightRomSum / rightRomCount : 0;
+                    const snapshot: RustClinicalTelemetrySnapshot = {
+                      smoothness: clinicalMotionTracker.evaluateSmoothness(),
+                      tremor: clinicalMotionTracker.evaluateTremor(RUST_CLINICAL_TREMOR_MIN_RMS_DEG),
+                      fatigue: clinicalMotionTracker.evaluateFatigue(leftAvg, rightAvg),
+                      fallGuard: latestFallReport,
+                      updatedAtMs: now,
+                    };
+                    latestClinicalMotionRef.current = snapshot;
+                    const nextCue = resolvePassiveClinicalMotionCueTh(snapshot);
+                    const nextCueKey = nextCue ? `${nextCue.kind}:${nextCue.labelTh}` : '';
+                    if (nextCueKey !== lastPassiveCueKey) {
+                      lastPassiveCueKey = nextCueKey;
+                      setPassiveClinicalMotionCue(nextCue);
+                    }
+                  }
+                }
+
+                // Elderly Safety Guards in Browser AI Mode (time-debounced sway guard + JS fallback when WASM inactive)
                 const safetyDtSec = prevSafetySampleAt > 0 ? Math.max(0.03, (now - prevSafetySampleAt) / 1000) : 0.1;
                 const headDropVel =
                   prevHeadY !== null && measured.headY !== null && measured.headY !== undefined
@@ -4827,15 +4960,17 @@ export function SmartRehabKioskUI({
                     : 0,
                 );
                 const sustainedDropEmergency =
+                  latestFallReport === null &&
                   dropStartedAtMs > 0 &&
                   now - dropStartedAtMs >= 600 &&
                   actualDropDisp >= 0.24 &&
                   (measured.headY ?? 0) > 0.55;
-                if (!isPoseTestModeRef.current && (sustainedSwayEmergency || sustainedDropEmergency)) {
+                if (!suppressFallSafety && (sustainedSwayEmergency || sustainedDropEmergency)) {
                   swayStartedAtMs = 0;
                   dropStartedAtMs = 0;
                   dropStartHeadY = null;
                   dropStartShY = null;
+                  rustFallSafetyGuard.reset();
                   triggerBalanceEmergencyRef.current('POSTURAL_SWAY_AND_FALL_GUARD: ตรวจพบการเสียสมดุล กรุณานั่งพักและจับราวจับ');
                   return;
                 }
@@ -4901,6 +5036,9 @@ export function SmartRehabKioskUI({
                 realtimeRenderTracker.reset();
                 realtimeMeasureTracker.reset();
                 realtimeWorldTracker.reset();
+                rustFallSafetyGuard.reset();
+                rustFallStartAtMs = 0;
+                latestFallReport = null;
                 prevPoseDetectWallMs = 0;
                 rotationCycleTracker.reset();
                 latestHandLandmarksBySide = {};
@@ -5366,6 +5504,35 @@ export function SmartRehabKioskUI({
               if (repAchievedDeg > 0 && completedRepAnglesRef.current.length < curEx.target_reps) {
                 completedRepAnglesRef.current = [...completedRepAnglesRef.current, repAchievedDeg];
                 setCompletedRepAnglesDeg(completedRepAnglesRef.current);
+              }
+              const repDurationSec =
+                repStartedAtMs > 0
+                  ? Math.max(0.5, Math.min(30, (now - repStartedAtMs) / 1000))
+                  : Math.max(1.5, holdTargetSec + 1.0);
+              repStartedAtMs = now;
+              clinicalMotionTracker.recordCompletedRep({
+                maxRomDeg: repAchievedDeg > 0 ? repAchievedDeg : Math.max(0, liveSmoothedRom),
+                durationSec: repDurationSec,
+                trunkTiltDeg: latestRawTiltDeg,
+              });
+              if (isRustPoseWasmReady()) {
+                const leftAvg = leftRomCount > 0 ? leftRomSum / leftRomCount : 0;
+                const rightAvg = rightRomCount > 0 ? rightRomSum / rightRomCount : 0;
+                const repClinicalSnap: RustClinicalTelemetrySnapshot = {
+                  smoothness: clinicalMotionTracker.evaluateSmoothness(),
+                  tremor: clinicalMotionTracker.evaluateTremor(RUST_CLINICAL_TREMOR_MIN_RMS_DEG),
+                  fatigue: clinicalMotionTracker.evaluateFatigue(leftAvg, rightAvg),
+                  fallGuard: latestFallReport,
+                  updatedAtMs: now,
+                };
+                latestClinicalMotionRef.current = repClinicalSnap;
+                lastClinicalEvalAt = now;
+                const nextCue = resolvePassiveClinicalMotionCueTh(repClinicalSnap);
+                const nextCueKey = nextCue ? `${nextCue.kind}:${nextCue.labelTh}` : '';
+                if (nextCueKey !== lastPassiveCueKey) {
+                  lastPassiveCueKey = nextCueKey;
+                  setPassiveClinicalMotionCue(nextCue);
+                }
               }
               const runningSummary = summarizeCompletedRepRomMetrics({
                 repAnglesDeg: completedRepAnglesRef.current,
@@ -6428,6 +6595,18 @@ export function SmartRehabKioskUI({
                   </span>
                 </div>
               )}
+            {!isEmergency &&
+              effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
+              passiveClinicalMotionCue && (
+                <div
+                  role="status"
+                  data-testid="rust-clinical-motion-cue"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-slate-950/88 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-amber-200 shadow-lg backdrop-blur-sm max-w-[340px]"
+                >
+                  <Activity className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span className="truncate">{passiveClinicalMotionCue.labelTh}</span>
+                </div>
+              )}
           </div>
 
           <ClinicalAiTelemetryHud
@@ -6438,6 +6617,7 @@ export function SmartRehabKioskUI({
             currentRomDeg={activeRom}
             kinematics={liveAiHudSnap.kinematics}
             rotationEval={liveAiHudSnap.rotationEval}
+            rustClinical={liveAiHudSnap.rustClinical}
             distanceM={displayedDistanceM}
             wrongSideRaised={wrongLimbAlert}
             wrongPlaneRaised={wrongPlaneAlert}
@@ -6945,6 +7125,7 @@ export function SmartRehabKioskUI({
                       setLiveAiHudSnap((cur) => ({
                         kinematics: latestKinematicsRef.current ?? cur.kinematics,
                         rotationEval: cur.rotationEval,
+                        rustClinical: latestClinicalMotionRef.current ?? cur.rustClinical,
                       }));
                     }
                     return next;

@@ -1111,11 +1111,16 @@ pub fn analyze_tremor_fft_core(
         return [0.0; 5];
     }
 
-    // High-pass subtract ~280ms centered moving average (strips slow voluntary rehab motion < 3 Hz)
+    // High-pass subtract ~280ms centered moving average (strips slow voluntary rehab motion < 3 Hz).
+    // Exclude asymmetric boundary windows when enough samples exist so steep voluntary ramp starts/ends
+    // never inject artificial moving-average edge spikes into the 4-12 Hz tremor band.
     let half_win = ((avg_fs * 0.14).round() as usize).clamp(2, 12);
-    let mut hp = Vec::with_capacity(n);
+    let trim = if n > half_win * 2 + 16 { half_win } else { 0 };
+    let interior_len = n - trim * 2;
+    let mut hp = Vec::with_capacity(interior_len);
+    let mut hp_times = Vec::with_capacity(interior_len);
     let mut sq_sum = 0.0_f64;
-    for i in 0..n {
+    for i in trim..(n - trim) {
         let lo = i.saturating_sub(half_win);
         let hi = (i + half_win + 1).min(n);
         let mut s = 0.0_f64;
@@ -1125,17 +1130,19 @@ pub fn analyze_tremor_fft_core(
         let baseline = s / (hi - lo) as f64;
         let r = vals[i] - baseline;
         hp.push(r);
+        hp_times.push(times[i]);
         sq_sum += r * r;
     }
-    let rms = (sq_sum / n as f64).sqrt();
+    let m = hp.len();
+    let rms = (sq_sum / m as f64).sqrt();
     if !rms.is_finite() || rms < 1e-6 {
         return [0.0; 5];
     }
 
-    let nf = n as f64;
-    let inv_n1 = 1.0 / (n - 1) as f64;
-    let mut windowed = Vec::with_capacity(n);
-    for i in 0..n {
+    let nf = m as f64;
+    let inv_n1 = 1.0 / (m - 1).max(1) as f64;
+    let mut windowed = Vec::with_capacity(m);
+    for i in 0..m {
         let hann = 0.5 * (1.0 - (2.0 * PI * (i as f64) * inv_n1).cos());
         windowed.push((hp[i] / rms) * hann);
     }
@@ -1157,8 +1164,8 @@ pub fn analyze_tremor_fft_core(
         let omega = 2.0 * PI * hz;
         let mut re = 0.0_f64;
         let mut im = 0.0_f64;
-        for i in 0..n {
-            let ph = omega * times[i];
+        for i in 0..m {
+            let ph = omega * hp_times[i];
             let x = windowed[i];
             re += x * ph.cos();
             im -= x * ph.sin();
@@ -1190,16 +1197,20 @@ pub fn analyze_tremor_fft_core(
     };
     let snr_db = clamp_f64(10.0 * (peak_power / noise_mean).log10(), -10.0, 40.0);
     let min_rms = (min_rms_threshold as f64).max(1e-4);
-    let detected = snr_db >= 5.0 && rms >= min_rms && (4.0..=12.0).contains(&peak_hz);
+    // True in-band sinusoidal RMS (Hann-normalized tone has peak_power ~= 0.125 -> sqrt(p * 8) ~= 1.0):
+    // strips slow 0.3-1.5 Hz voluntary arm-raise curvature leakage cleanly from 4-12 Hz pathological tremor.
+    let in_band_rms = rms * (peak_power * 8.0).min(1.0).sqrt();
+    let detected =
+        snr_db >= 5.0 && peak_power >= 0.025 && in_band_rms >= min_rms && (4.0..=12.0).contains(&peak_hz);
     let severity = if detected {
-        clamp_f64((rms / (min_rms * 4.0)) * 0.65 + (snr_db / 20.0) * 0.35, 0.1, 1.0)
+        clamp_f64((in_band_rms / (min_rms * 4.0)) * 0.65 + (snr_db / 20.0) * 0.35, 0.1, 1.0)
     } else {
-        clamp_f64((rms / (min_rms * 6.0)) * 0.25, 0.0, 0.25)
+        clamp_f64((in_band_rms / (min_rms * 6.0)) * 0.25, 0.0, 0.25)
     };
 
     [
         ((peak_hz * 100.0).round() / 100.0) as f32,
-        ((rms * 1000.0).round() / 1000.0) as f32,
+        ((in_band_rms * 1000.0).round() / 1000.0) as f32,
         ((snr_db * 100.0).round() / 100.0) as f32,
         ((severity * 1000.0).round() / 1000.0) as f32,
         if detected { 1.0 } else { 0.0 },
