@@ -836,7 +836,13 @@ export function playAppleFaceIdUnlockChime(enabled = true): void {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sharedTickAudioCtx || sharedTickAudioCtx.state === 'closed') {
+      sharedTickAudioCtx = new AudioCtx();
+    }
+    const ctx = sharedTickAudioCtx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
     const now = ctx.currentTime;
     const freqs = [987.77, 1318.51]; // B5 -> E6 clean Apple unlock interval
     freqs.forEach((f, idx) => {
@@ -852,9 +858,6 @@ export function playAppleFaceIdUnlockChime(enabled = true): void {
       osc.start(now + idx * 0.09);
       osc.stop(now + idx * 0.09 + 0.3);
     });
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 750);
   } catch {
     // Ignore autoplay restrictions
   }

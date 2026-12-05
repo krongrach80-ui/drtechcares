@@ -80,6 +80,7 @@ export function DynamicExerciseSessionView({
   const replayLogRef = useRef<{ tMs: number; angleDeg: number }[]>([]);
   const lastMultiPersonTtsAtRef = useRef<number>(0);
   const recordedSessionRef = useRef<boolean>(false);
+  const restartLoopRef = useRef<(() => void) | null>(null);
   const prevPoseRef = useRef<PoseLandmark[] | null>(null);
   const prevAngleRef = useRef<number | null>(null);
   const selectedExerciseRef = useRef<ExerciseConfig>(selectedExercise);
@@ -94,6 +95,7 @@ export function DynamicExerciseSessionView({
   }, [exercise]);
 
   useEffect(() => {
+    const wasFinished = recordedSessionRef.current;
     recordedSessionRef.current = false;
     prevPoseRef.current = null;
     prevAngleRef.current = null;
@@ -107,6 +109,9 @@ export function DynamicExerciseSessionView({
     setAiDecision(null);
     setRehabWarningTh(null);
     setRehabClinicalAngleDeg(null);
+    if (wasFinished) {
+      restartLoopRef.current?.();
+    }
   }, [selectedExercise]);
 
   useEffect(() => {
@@ -115,6 +120,7 @@ export function DynamicExerciseSessionView({
     let active = true;
     let stream: MediaStream | null = null;
     let rafId = 0;
+    let rafRunning = false;
     let poseLandmarker: PoseLandmarker | null = null;
     let poseDelegate: VisionDelegate = 'CPU';
     let cpuCanvas: HTMLCanvasElement | null = null;
@@ -192,6 +198,7 @@ export function DynamicExerciseSessionView({
 
         let lastVideoTime = -1;
         const loop = () => {
+          rafRunning = false;
           if (!active || !videoRef.current || !poseLandmarker) return;
           try {
             const vid = videoRef.current;
@@ -217,7 +224,10 @@ export function DynamicExerciseSessionView({
                     'th',
                   );
                 }
-                rafId = requestAnimationFrame(loop);
+                if (active) {
+                  rafRunning = true;
+                  rafId = requestAnimationFrame(loop);
+                }
                 return;
               }
 
@@ -398,9 +408,19 @@ export function DynamicExerciseSessionView({
             // Keep pose RAF loop resilient across transient frame failures
           }
           if (active && !recordedSessionRef.current) {
+            rafRunning = true;
             rafId = requestAnimationFrame(loop);
           }
         };
+        restartLoopRef.current = () => {
+          if (active && !rafRunning && !recordedSessionRef.current && videoRef.current && poseLandmarker) {
+            lastVideoTime = -1;
+            lastTickAt = performance.now();
+            rafRunning = true;
+            rafId = requestAnimationFrame(loop);
+          }
+        };
+        rafRunning = true;
         rafId = requestAnimationFrame(loop);
       } catch (err) {
         if (active) {
@@ -413,10 +433,19 @@ export function DynamicExerciseSessionView({
     initPoseCamera();
     return () => {
       active = false;
+      rafRunning = false;
+      restartLoopRef.current = null;
       cancelAnimationFrame(rafId);
       poseLandmarker = null;
       stream?.getTracks().forEach((tr) => tr.stop());
+      stream = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
       voiceRef.current.flush();
+      chimeRef.current.close();
+      (filterRef.current as { dispose?: () => void }).dispose?.();
+      (worldFilterRef.current as { dispose?: () => void }).dispose?.();
     };
   }, [painStopped, apiClient, patient.id]);
 
@@ -424,20 +453,28 @@ export function DynamicExerciseSessionView({
     setPainStopped(true);
     voiceRef.current.flush();
     chimeRef.current.playTone('alert');
-    await apiClient.recordRehabSession({
-      patientId: patient.id,
-      activityType: 'physio_exercise',
-      exerciseId: selectedExercise.id,
-      exerciseName: pick(selectedExercise.name),
-      completedSets: snapshot?.currentSet ?? 1,
-      completedReps: snapshot?.currentRep ?? 0,
-      accuracyPercent: snapshot?.accuracyPercent ?? 100,
-      maxRomDeg: snapshot?.maxRomDeg ?? 0,
-      painStopTriggered: true,
-      aiFeedback: 'Emergency Pain Stop triggered by patient',
-      kinematicsReplay: replayLogRef.current.slice(-180),
-    });
-    await apiClient.createStaffCall('KIOSK-OPD-01', `EMERGENCY PAIN STOP: ${patient.fullName}`, patient.id);
+    try {
+      await apiClient.recordRehabSession({
+        patientId: patient.id,
+        activityType: 'physio_exercise',
+        exerciseId: selectedExercise.id,
+        exerciseName: pick(selectedExercise.name),
+        completedSets: snapshot?.currentSet ?? 1,
+        completedReps: snapshot?.currentRep ?? 0,
+        accuracyPercent: snapshot?.accuracyPercent ?? 100,
+        maxRomDeg: snapshot?.maxRomDeg ?? 0,
+        painStopTriggered: true,
+        aiFeedback: 'Emergency Pain Stop triggered by patient',
+        kinematicsReplay: replayLogRef.current.slice(-180),
+      });
+    } catch {
+      // Keep emergency stop state active even when offline
+    }
+    try {
+      await apiClient.createStaffCall('KIOSK-OPD-01', `EMERGENCY PAIN STOP: ${patient.fullName}`, patient.id);
+    } catch {
+      // Ignore network failure during staff call
+    }
   };
 
   return (
@@ -645,7 +682,11 @@ export function DynamicExerciseSessionView({
               {t('painEmergencyStop')}
             </button>
             <button
-              onClick={() => apiClient.createStaffCall('KIOSK-OPD-01', `Assistance needed during ${selectedExercise.code}`, patient.id)}
+              onClick={() => {
+                void apiClient
+                  .createStaffCall('KIOSK-OPD-01', `Assistance needed during ${selectedExercise.code}`, patient.id)
+                  .catch(() => {});
+              }}
               className="w-full flex items-center justify-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 py-3 text-sm font-bold text-amber-800 hover:bg-amber-100"
             >
               <PhoneCall className="h-4 w-4" />
@@ -666,7 +707,7 @@ export function DynamicExerciseSessionView({
               maxLength={6}
               value={staffPin}
               onChange={(e) => setStaffPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Enter Staff Override PIN (e.g. 2026)"
+              placeholder="Enter Staff Override PIN"
               className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
             <div className="mt-4 flex gap-2">

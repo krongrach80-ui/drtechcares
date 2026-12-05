@@ -113,7 +113,9 @@ export function initRustTurboRuntime(options?: {
       bootDurationMs = Math.max(1, Math.round(endMs - startMs));
       notifyListeners();
 
-      if (options?.warmWorker !== false && typeof Worker !== 'undefined') {
+      // Lazy-spawn the biometric worker on first *OffThread call instead of eagerly spawning
+      // on idle boot; warm only when explicitly requested via `options.warmWorker === true`.
+      if (options?.warmWorker === true && typeof Worker !== 'undefined') {
         try {
           const workerClient = getRustBiometricWorkerClient();
           workerReadyFlag = await workerClient.warmup();
@@ -122,9 +124,16 @@ export function initRustTurboRuntime(options?: {
           workerReadyFlag = false;
         }
       }
-      return getRustTurboSnapshot();
+      const snap = getRustTurboSnapshot();
+      if (snap.loadedEngines < snap.totalEngines) {
+        bootPromise = null;
+      }
+      return snap;
     })
-    .catch(() => getRustTurboSnapshot());
+    .catch(() => {
+      bootPromise = null;
+      return getRustTurboSnapshot();
+    });
 
   return bootPromise;
 }

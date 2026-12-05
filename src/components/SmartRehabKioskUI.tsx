@@ -6,6 +6,7 @@ import {
   type PoseLandmarker,
   type NormalizedLandmark,
 } from '@mediapipe/tasks-vision';
+import { formatLocalIsoDate } from '@drtechcares/api-client';
 import {
   selectClinicalCameraDeviceId,
   selectPrimaryFace,
@@ -3285,7 +3286,7 @@ export function SmartRehabKioskUI({
       selectedExercise.effective_code || selectedExercise.base_code || selectedExercise.exercise_id,
       selectedExercise.prescribed_side,
     );
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = formatLocalIsoDate(new Date());
     return `kiosk-course-${pid}-${parsed.baseCode}-${todayIso}-${completedRepsCount}`;
   };
 
@@ -3392,6 +3393,7 @@ export function SmartRehabKioskUI({
     }, 1800);
     return () => window.clearTimeout(nextTimer);
   }, [
+    isPoseTestMode,
     completedIds,
     selectedExercise.exercise_id,
     allExercisesCompleted,
@@ -3718,10 +3720,16 @@ export function SmartRehabKioskUI({
       window.removeEventListener('keydown', handleSmoothingKeyDown);
       landmarkSmoother.reset();
       measureLandmarkSmoother.reset();
-      pose2dOneEuroFilter.reset();
-      measurePose2dOneEuroFilter.reset();
-      worldOneEuroFilter.reset();
-      handOneEuroFilter.reset();
+      for (const flt of [
+        pose2dOneEuroFilter,
+        measurePose2dOneEuroFilter,
+        worldOneEuroFilter,
+        handOneEuroFilter,
+        handWorldOneEuroFilter,
+      ]) {
+        flt.reset();
+        (flt as { dispose?: () => void }).dispose?.();
+      }
       realtimeRenderTracker.dispose();
       realtimeMeasureTracker.dispose();
       realtimeWorldTracker.dispose();
@@ -4292,6 +4300,7 @@ export function SmartRehabKioskUI({
               measurePose2dOneEuroFilter.reset();
               worldOneEuroFilter.reset();
               handOneEuroFilter.reset();
+              handWorldOneEuroFilter.reset();
               realtimeRenderTracker.reset();
               realtimeMeasureTracker.reset();
               realtimeWorldTracker.reset();
@@ -5766,6 +5775,11 @@ export function SmartRehabKioskUI({
     readyBannerUntilRef.current = 0;
     waitLowerStartedAtRef.current = 0;
     repSuccessToastRef.current = null;
+    sessionPeakRomRef.current = 0;
+    peakRomInSetRef.current = 0;
+    currentRepHoldSamplesRef.current = [];
+    completedRepAnglesRef.current = [];
+    setCompletedRepAnglesDeg([]);
     setDemoValidReps(0);
     setDemoHoldRemainingSec(nextHoldSec);
     setHoldElapsedUiSec(0);
@@ -6187,6 +6201,18 @@ export function SmartRehabKioskUI({
               </button>
             )}
 
+            {!isPoseTestMode && (
+              <button
+                type="button"
+                data-testid="rehab-header-emergency-stop-btn"
+                onClick={() => handleEmergencyStopClick()}
+                className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs sm:text-sm md:text-base px-4 py-1.5 rounded-xl shadow-sm cursor-pointer active:scale-95 transition whitespace-nowrap"
+              >
+                <AlertOctagon className="w-4 h-4 shrink-0" />
+                <span>หยุดฉุกเฉิน</span>
+              </button>
+            )}
+
             {onBackToAdminPortal ? (
               <button
                 type="button"
@@ -6214,15 +6240,7 @@ export function SmartRehabKioskUI({
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>กลับหน้า Admin Portal</span>
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleEmergencyStopClick()}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-black text-xs sm:text-sm md:text-base px-4 py-1.5 rounded-xl shadow-sm cursor-pointer active:scale-95 transition whitespace-nowrap"
-              >
-                หยุดฉุกเฉิน
-              </button>
-            )}
+            ) : null}
           </div>
         </div>
 

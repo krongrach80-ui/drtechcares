@@ -5994,10 +5994,11 @@ export function KioskBiometricLoginView({
                     latestAnyHandUp = false;
                     gestureHoldMs = 0;
                     lastAnyHandRaisedAt = -Infinity;
+                    const activeLangNow = langRef.current;
                     const alertStr =
-                      lang === 'en'
+                      activeLangNow === 'en'
                         ? handEval.alertBannerEn ?? handEval.alertBannerTh ?? ''
-                        : lang === 'cn'
+                        : activeLangNow === 'cn'
                           ? handEval.alertBannerCn ?? handEval.alertBannerTh ?? ''
                           : handEval.alertBannerTh ?? '';
                     const guardKey = `${handEval.status}:${alertStr}`;
@@ -6054,18 +6055,20 @@ export function KioskBiometricLoginView({
                   confirmProgressTextRef.current.textContent = `${heldSecStr} / ${totalSecStr} วิ (${pctInt}%)`;
                 }
                 if (holdStep.detected && confirmPillLabelRef.current) {
+                  const activeLangNow = langRef.current;
                   confirmPillLabelRef.current.textContent =
-                    lang === 'en'
+                    activeLangNow === 'en'
                       ? `Both hands detected! Hold ${heldSecStr}/${totalSecStr}s (${pctInt}%)`
-                      : lang === 'cn'
+                      : activeLangNow === 'cn'
                         ? `已检测到双手举起！保持 ${heldSecStr}/${totalSecStr} 秒 (${pctInt}%)`
                         : `ยกครบ 2 ข้าง! ค้างไว้ ${heldSecStr}/${totalSecStr} วิ (${pctInt}%)`;
                 }
                 if (nextProgress > 0 && confirmBtnLabelRef.current) {
+                  const activeLangNow = langRef.current;
                   confirmBtnLabelRef.current.textContent =
-                    lang === 'en'
+                    activeLangNow === 'en'
                       ? `Holding BOTH hands... ${heldSecStr}/${totalSecStr}s (${remainSecStr}s left)`
-                      : lang === 'cn'
+                      : activeLangNow === 'cn'
                         ? `正在加载确认... ${heldSecStr}/${totalSecStr} 秒（剩余 ${remainSecStr} 秒）`
                         : `กำลังโหลด 2 ข้าง... ${heldSecStr}/${totalSecStr} วิ (เหลือ ${remainSecStr} วิ)`;
                 }
@@ -7057,6 +7060,13 @@ export function KioskBiometricLoginView({
         );
       });
       if (matched) {
+        const [fallbackSessions, fallbackCourse] = await Promise.all([
+          apiClient.listRehabSessions(matched.id).catch(() => [] as RehabSessionRecord[]),
+          apiClient.getPatientCourse(matched.id).catch(() => null),
+        ]);
+        const todayDow = new Date().getDay();
+        const fallbackTodayRoutine =
+          fallbackCourse?.weeklySchedule?.find((d) => d.dayIndex === todayDow) ?? null;
         const matchedEntry =
           matched.masterEmbedding && matched.masterEmbedding.length > 0
             ? ({
@@ -7076,7 +7086,12 @@ export function KioskBiometricLoginView({
                   up: matched.masterEmbedding,
                   down: matched.masterEmbedding,
                 },
+                ...(Array.isArray(matched.exemplarEmbeddings) && matched.exemplarEmbeddings.length > 0
+                  ? { exemplarEmbeddings: matched.exemplarEmbeddings }
+                  : {}),
+                ...(matched.biometricEngine ? { biometricEngine: matched.biometricEngine } : {}),
                 geometricRatios: matched.geometricRatios,
+                rehabSchedules: matched.rehabSchedules,
               } as PatientBiometricIndexEntry)
             : null;
         const pinPayload = buildKioskLoginSuccessPayload({
@@ -7085,10 +7100,17 @@ export function KioskBiometricLoginView({
             hn: matched.hn,
             fullName: matched.fullName,
             nextAppointmentDate: matched.nextAppointmentDate,
+            careGroup: matched.careGroup,
+            affectedSide: matched.affectedSide,
+            motorAssessmentScore: matched.motorAssessmentScore,
+            adlDressingScore: matched.adlDressingScore,
+            maxSafeRomDeg: matched.maxSafeRomDeg,
+            universalHealthLinkCode: matched.universalHealthLinkCode,
           },
-          todayRoutine: null,
+          todayRoutine: fallbackTodayRoutine,
           confidencePercent: 100,
           rehabSchedules: matched.rehabSchedules,
+          recentSessions: fallbackSessions,
           indexEntry: matchedEntry,
         });
         setShowPinModal(false);

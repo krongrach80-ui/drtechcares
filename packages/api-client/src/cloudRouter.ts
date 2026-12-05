@@ -64,11 +64,12 @@ type RepCounterState = NonNullable<Parameters<typeof evaluateClinicalBiomechanic
 type FrameInspectionInput = Parameters<typeof inspectBiometricFrame3D>[0];
 import {
   clampMinigameQuestionCount,
-  formatLocalIsoDate,
   isAdminRole,
+  resolveClinicTodayDateContext,
   resolveNextAppointmentDate,
   resolveTodayPatientSchedule,
   sanitizeAccidentalDefaultKneePrefix,
+  type ActiveSessionRecord,
   type AffectedSide,
   type AngleEmbeddings5D,
   type AuditLogRecord,
@@ -189,9 +190,25 @@ interface SignedStaffTokenPayload {
 }
 
 async function signPayloadEdge(payloadB64: string, secret: string): Promise<string> {
-  const data = new TextEncoder().encode(`${payloadB64}.${secret}`);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  const enc = new TextEncoder();
+  const key = await globalThis.crypto.subtle.importKey(
+    'raw',
+    enc.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const sigBuf = await globalThis.crypto.subtle.sign('HMAC', key, enc.encode(payloadB64));
+  return Array.from(new Uint8Array(sigBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function verifyPayloadSignatureEdge(
+  payloadB64: string,
+  sigHex: string,
+  secret: string,
+): Promise<boolean> {
+  const expected = await signPayloadEdge(payloadB64, secret);
+  return timingSafeEqualStr(sigHex, expected);
 }
 
 async function createStaffToken(user: StoredUserAccount, secret: string): Promise<string> {
@@ -212,8 +229,7 @@ async function verifyStaffToken(token: string, secret: string): Promise<SignedSt
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [, payloadB64, sigHex] = parts;
-  const expected = await signPayloadEdge(payloadB64, secret);
-  if (!timingSafeEqualStr(sigHex, expected)) return null;
+  if (!(await verifyPayloadSignatureEdge(payloadB64, sigHex, secret))) return null;
   const bytes = base64UrlToBytes(payloadB64);
   if (!bytes) return null;
   try {
@@ -250,7 +266,11 @@ async function hashPasswordEdge(password: string): Promise<string> {
   return `pbkdf2:${salt}:${hex}`;
 }
 
-async function verifyPasswordEdge(password: string, storedHash: string): Promise<boolean> {
+async function verifyPasswordEdge(
+  password: string,
+  storedHash: string,
+  allowPlain = true,
+): Promise<boolean> {
   if (storedHash.startsWith('pbkdf2:')) {
     const parts = storedHash.split(':');
     if (parts.length !== 3) return false;
@@ -276,7 +296,7 @@ async function verifyPasswordEdge(password: string, storedHash: string): Promise
     const actualHex = Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, '0')).join('');
     return timingSafeEqualStr(actualHex, expectedHex);
   }
-  if (storedHash.startsWith('plain:')) {
+  if (allowPlain && storedHash.startsWith('plain:')) {
     return timingSafeEqualStr(password, storedHash.slice(6));
   }
   return false;
@@ -597,52 +617,6 @@ function generateUniversalLinkCode(patientId: string): string {
 function clampScore(val: unknown, min: number, max: number, fallback: number): number {
   const num = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
   return Math.max(min, Math.min(max, Math.round(num)));
-}
-
-/**
- * Resolves the authoritative clinic calendar date (`YYYY-MM-DD`) and weekday index (`0..6`).
- * Prefers a valid `clientTodayIso` sent by the Kiosk/Staff browser; otherwise uses
- * Asia/Bangkok (`UTC+7`) inside Cloudflare Workers (which run in UTC) so Thailand midnight
- * schedules (`00:00–06:59` ICT) never mismatch the previous UTC calendar day.
- */
-function resolveClinicTodayDateContext(clientTodayIso?: unknown): {
-  todayIso: string;
-  dayIndex: number;
-} {
-  if (typeof clientTodayIso === 'string') {
-    const trimmed = clientTodayIso.trim();
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-    if (match) {
-      const y = Number(match[1]);
-      const m = Number(match[2]);
-      const d = Number(match[3]);
-      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        return {
-          todayIso: trimmed,
-          dayIndex: new Date(Date.UTC(y, m - 1, d)).getUTCDay(),
-        };
-      }
-    }
-  }
-  const isWorkersRuntime =
-    typeof navigator !== 'undefined' &&
-    typeof navigator.userAgent === 'string' &&
-    navigator.userAgent.includes('Cloudflare-Workers');
-  if (isWorkersRuntime) {
-    const ict = new Date(Date.now() + 7 * 60 * 60 * 1000);
-    const y = ict.getUTCFullYear();
-    const m = String(ict.getUTCMonth() + 1).padStart(2, '0');
-    const d = String(ict.getUTCDate()).padStart(2, '0');
-    return {
-      todayIso: `${y}-${m}-${d}`,
-      dayIndex: ict.getUTCDay(),
-    };
-  }
-  const now = new Date();
-  return {
-    todayIso: formatLocalIsoDate(now),
-    dayIndex: now.getDay(),
-  };
 }
 
 function buildPatientHistoryPayload(patient: PatientRecord): Record<string, unknown> {
@@ -1101,9 +1075,6 @@ async function uploadMultiAngleFaceBundle(
     };
   };
 
-  if (!supabase) {
-    return runAll();
-  }
   let timerId: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -1321,6 +1292,8 @@ function createBoundedSupabaseFetch(
     }
   };
 
+  let consecutiveServerErrors = 0;
+
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (circuitHook?.isOpen()) {
       // Return HTTP 502 (not 503/520) so @supabase/postgrest-js fetchWithRetry fails fast in 0ms
@@ -1345,28 +1318,30 @@ function createBoundedSupabaseFetch(
       const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
       const isIdempotentRead = method === 'GET' || method === 'HEAD';
       const isAuthEndpoint = urlStr.includes('/auth/v1/');
+      let effectiveKey: string | undefined;
       let res = await runOnce(input, init);
       if (!isAuthEndpoint && res.status === 401 && anonFallbackKey && anonFallbackKey !== primaryKey) {
-        res = await runOnce(input, init, anonFallbackKey);
+        effectiveKey = anonFallbackKey;
+        res = await runOnce(input, init, effectiveKey);
       }
       // Fast single retry (150ms) on transient 503/520 for idempotent reads so cold Supabase wakeups
       // recover immediately instead of tripping the circuit breaker and triggering a 7s postgrest-js backoff loop.
       if (isIdempotentRead && (res.status === 503 || res.status === 520)) {
         await res.text().catch(() => {});
         await new Promise((resolve) => setTimeout(resolve, 150));
-        res = await runOnce(input, init);
+        res = await runOnce(input, init, effectiveKey);
       }
-      if (
+      const isUpstreamOutageStatus =
         (!isAuthEndpoint && res.status === 401) ||
-        res.status === 500 ||
         res.status === 502 ||
         res.status === 503 ||
         res.status === 504 ||
         res.status === 520 ||
         res.status === 522 ||
         res.status === 524 ||
-        res.status === 544
-      ) {
+        res.status === 544;
+      if (isUpstreamOutageStatus) {
+        consecutiveServerErrors += 1;
         circuitHook?.trip(`supabase_http_${res.status}`);
         // Translate terminal 503/520 on idempotent reads to 502 so postgrest-js fetchWithRetry does not
         // hang for 7+ seconds retrying against the newly tripped circuit breaker.
@@ -1380,10 +1355,18 @@ function createBoundedSupabaseFetch(
             },
           );
         }
+      } else if (res.status === 500) {
+        consecutiveServerErrors += 1;
+        if (consecutiveServerErrors >= 3) {
+          circuitHook?.trip('supabase_http_500_consecutive');
+        }
+      } else {
+        consecutiveServerErrors = 0;
       }
       return res;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      consecutiveServerErrors += 1;
       circuitHook?.trip(`supabase_fetch_error:${msg}`);
       return new Response(
         JSON.stringify({
@@ -1405,7 +1388,25 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     [config.supabaseAnonKey, config.viteSupabaseAnonKey].find(isUsableSupabaseKey)?.trim() ?? '';
   const key = resolvedServiceKey || resolvedAnonKey;
   const anonFallbackKey = resolvedAnonKey && resolvedAnonKey !== key ? resolvedAnonKey : '';
-  const tokenSecret = key || 'drtechcares-clinical-edge-token-secret-2026';
+  const resolvedAppEnv = (
+    config.appEnv ??
+    (typeof process !== 'undefined' ? process.env?.APP_ENV : '') ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const isProductionEnv = resolvedAppEnv === 'production';
+  const explicitAuthSecret = (
+    config.authTokenSecret ??
+    (typeof process !== 'undefined' ? process.env?.AUTH_TOKEN_SECRET : '') ??
+    ''
+  ).trim();
+  const tokenSecret = isProductionEnv
+    ? explicitAuthSecret || resolvedServiceKey || randomHex(32)
+    : explicitAuthSecret ||
+      resolvedServiceKey ||
+      resolvedAnonKey ||
+      'drtechcares-clinical-edge-token-secret-2026';
   const circuitHook = {
     isOpen: () => false,
     trip: (_reason: string) => {},
@@ -1429,7 +1430,15 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     circuitHook.isOpen = () => isSupabaseCircuitOpen(supabase);
     circuitHook.trip = (reason: string) => markSupabaseDown(reason, supabase);
   }
+  const allowPlainPasswords = !(isProductionEnv && Boolean(supabase));
   const state = createInitialState(Boolean(supabase));
+  const MAX_ACTIVE_SESSIONS = 500;
+  const pushActiveSession = (row: ActiveSessionRecord): void => {
+    state.active_sessions.unshift(row);
+    if (state.active_sessions.length > MAX_ACTIVE_SESSIONS) {
+      state.active_sessions.length = MAX_ACTIVE_SESSIONS;
+    }
+  };
 
   let hydrated = false;
   let lastHydratedAt = 0;
@@ -1998,6 +2007,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     centerEmbedding?: readonly number[];
     geometricRatios?: GeometricAnthropometricRatios | null;
     excludePatientId?: string;
+    waitUntil?: (p: Promise<unknown>) => void;
   }): Promise<{ id: string; hn: string; fullName: string; similarityPercent: number } | null> => {
     const probeMaster = l2Normalize(params.masterEmbedding);
     const probeCenter =
@@ -2041,7 +2051,9 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       !isSupabaseCircuitOpen(supabase) &&
       (lastLiveBioHydratedAt === 0 || Date.now() - lastLiveBioHydratedAt >= DUPLICATE_CHECK_REFRESH_MS)
     ) {
-      const syncRes = await hydrateBiometricsLiveFromSupabase(supabase, state, 4500);
+      const syncRes = await hydrateBiometricsLiveFromSupabase(supabase, state, 4500, {
+        waitUntil: params.waitUntil,
+      });
       if (syncRes.ok) {
         lastLiveBioHydratedAt = Date.now();
         disposeRustTopKCache();
@@ -2209,7 +2221,37 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     failedBiometricVerifyLog.set(rateKey, list);
     return list.length >= BIOMETRIC_VERIFY_MAX_FAILED_PER_WINDOW;
   };
-  const ensureHydrated = async (force = false, bypassTtl = false) => {
+  // Sliding-window per-IP rate limiter for Kiosk 4-digit PIN login (max 15 attempts / 5 min)
+  const PIN_LOGIN_RATE_WINDOW_MS = 5 * 60_000;
+  const PIN_LOGIN_MAX_ATTEMPTS_PER_WINDOW = 15;
+  const pinLoginAttemptsByIp = new Map<string, number[]>();
+  const checkAndRecordPinLoginAttempt = (
+    ipKey: string,
+    nowMs: number,
+  ): { limited: boolean; retryAfterSec: number } => {
+    const recent = (pinLoginAttemptsByIp.get(ipKey) ?? []).filter(
+      (ts) => nowMs - ts < PIN_LOGIN_RATE_WINDOW_MS,
+    );
+    if (recent.length >= PIN_LOGIN_MAX_ATTEMPTS_PER_WINDOW) {
+      pinLoginAttemptsByIp.set(ipKey, recent);
+      const oldest = recent[0] ?? nowMs;
+      const retryAfterSec = Math.max(1, Math.ceil((PIN_LOGIN_RATE_WINDOW_MS - (nowMs - oldest)) / 1000));
+      return { limited: true, retryAfterSec };
+    }
+    recent.push(nowMs);
+    pinLoginAttemptsByIp.set(ipKey, recent);
+    if (pinLoginAttemptsByIp.size > 1000) {
+      const oldestKey = pinLoginAttemptsByIp.keys().next().value;
+      if (oldestKey) pinLoginAttemptsByIp.delete(oldestKey);
+    }
+    return { limited: false, retryAfterSec: 0 };
+  };
+
+  const ensureHydrated = async (
+    force = false,
+    bypassTtl = false,
+    waitUntilFn?: (p: Promise<unknown>) => void,
+  ) => {
     if (!supabase || isSupabaseCircuitOpen(supabase)) return;
     const now = Date.now();
     const shouldHydrate =
@@ -2224,7 +2266,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        hydrateStateFromSupabase(supabase, state, { force: true }),
+        hydrateStateFromSupabase(supabase, state, { force: true, waitUntil: waitUntilFn }),
         new Promise<void>((resolve) => {
           timeoutId = setTimeout(() => {
             timedOut = true;
@@ -2248,17 +2290,10 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     }
   };
 
-  let latestWaitUntil: ((p: Promise<unknown>) => void) | undefined;
-  const runWaitUntil = (p: Promise<unknown>): void => {
-    try {
-      latestWaitUntil?.(p);
-    } catch {
-      // Ignore waitUntil outside Cloudflare Worker execution context
-    }
-    void p;
-  };
-
-  const recordAudit = (entry: Omit<AuditLogRecord, 'id' | 'createdAt'>): AuditLogRecord => {
+  const appendAuditLog = (
+    entry: Omit<AuditLogRecord, 'id' | 'createdAt'>,
+    waitUntilFn: (p: Promise<unknown>) => void,
+  ): AuditLogRecord => {
     const log: AuditLogRecord = {
       id: newRecordId(Boolean(supabase), 'audit'),
       ...entry,
@@ -2269,7 +2304,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       state.audit_logs.length = 1000;
     }
     if (supabase) {
-      runWaitUntil(
+      waitUntilFn(
         persistToSupabase(supabase, async (db) => {
           const res = (await db.from('audit_logs').insert(
             stripUnsupportedColumnsForWrite('audit_logs', {
@@ -2311,6 +2346,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     request: Request,
     clientIp = 'unknown',
     clientDeviceId = 'kiosk-browser',
+    waitUntilFn?: (p: Promise<unknown>) => void,
   ): Promise<{ user?: StoredUserAccount; token?: string }> => {
     const token = extractToken(request);
     if (!token) return {};
@@ -2321,7 +2357,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       if (session.revoked) return {};
       let user = state.users.find((u) => u.id === session.userId && u.active);
       if (!user && supabase) {
-        await ensureHydrated(true, true);
+        await ensureHydrated(true, true, waitUntilFn);
         user = state.users.find((u) => u.id === session.userId && u.active);
       }
       if (!user) return {};
@@ -2331,14 +2367,14 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       return { user, token };
     }
 
-    // 2. Stateless HMAC-like verification for stf.<payload>.<sig> tokens across edge isolates
+    // 2. Stateless HMAC-SHA256 verification for stf.<payload>.<sig> tokens across edge isolates
     const signed = await verifyStaffToken(token, tokenSecret);
     if (signed) {
       let user = state.users.find(
         (u) => (u.id === signed.uid || u.username.toLowerCase() === signed.usr.toLowerCase()) && u.active,
       );
       if (!user && supabase) {
-        await ensureHydrated(true, true);
+        await ensureHydrated(true, true, waitUntilFn);
         user = state.users.find(
           (u) => (u.id === signed.uid || u.username.toLowerCase() === signed.usr.toLowerCase()) && u.active,
         );
@@ -2347,7 +2383,39 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       const forcedBefore =
         user.forceLoggedOutAt && signed.iat <= new Date(user.forceLoggedOutAt).getTime();
       if (forcedBefore) return {};
-      state.active_sessions.unshift({
+      // Cross-isolate revocation check against Postgres active_sessions before accepting unknown token
+      if (supabase && !isSupabaseCircuitOpen(supabase)) {
+        let revTimer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const revRes = (await Promise.race([
+            supabase
+              .from('active_sessions')
+              .select('revoked')
+              .eq('token', token)
+              .maybeSingle(),
+            new Promise<null>((resolve) => {
+              revTimer = setTimeout(() => resolve(null), 1200);
+            }),
+          ])) as { data?: { revoked?: boolean } | null; error?: unknown } | null | undefined;
+          if (revRes && !revRes.error && revRes.data?.revoked === true) {
+            pushActiveSession({
+              token,
+              userId: user.id,
+              role: user.role,
+              ipAddress: clientIp,
+              deviceId: clientDeviceId,
+              createdAt: new Date(signed.iat).toISOString(),
+              revoked: true,
+            });
+            return {};
+          }
+        } catch {
+          // Best-effort revocation check
+        } finally {
+          if (revTimer !== undefined) clearTimeout(revTimer);
+        }
+      }
+      pushActiveSession({
         token,
         userId: user.id,
         role: user.role,
@@ -2359,31 +2427,43 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       return { user, token };
     }
 
-    // 3. Fallback: verify Supabase Auth JWT if a Supabase session token was sent directly
+    // 3. Fallback: verify Supabase Auth JWT strictly on verified sbUser.id === u.id (never user_metadata/email-prefix)
     if (supabase && !token.startsWith('stf.') && token.split('.').length === 3) {
       try {
         const { data } = await supabase.auth.getUser(token);
         const sbUser = data?.user;
-        if (sbUser) {
-          const emailPrefix = sbUser.email ? sbUser.email.split('@')[0]?.toLowerCase() : '';
-          const metaUsername =
-            typeof sbUser.user_metadata?.username === 'string'
-              ? sbUser.user_metadata.username.toLowerCase()
-              : emailPrefix;
-          let matched = state.users.find(
-            (u) =>
-              (u.id === sbUser.id || (metaUsername && u.username.toLowerCase() === metaUsername)) &&
-              u.active,
-          );
+        if (sbUser?.id) {
+          let matched = state.users.find((u) => u.id === sbUser.id && u.active);
           if (!matched) {
-            await ensureHydrated(true, true);
-            matched = state.users.find(
-              (u) =>
-                (u.id === sbUser.id || (metaUsername && u.username.toLowerCase() === metaUsername)) &&
-                u.active,
-            );
+            await ensureHydrated(true, true, waitUntilFn);
+            matched = state.users.find((u) => u.id === sbUser.id && u.active);
           }
-          if (matched) return { user: matched, token };
+          if (matched && matched.active) {
+            if (matched.forceLoggedOutAt) {
+              const forceOutMs = new Date(matched.forceLoggedOutAt).getTime();
+              let issuedAtMs: number | null = null;
+              const jwtParts = token.split('.');
+              const payloadBytes = jwtParts[1] ? base64UrlToBytes(jwtParts[1]) : null;
+              if (payloadBytes) {
+                try {
+                  const claims = JSON.parse(new TextDecoder().decode(payloadBytes)) as { iat?: unknown };
+                  if (typeof claims.iat === 'number' && Number.isFinite(claims.iat)) {
+                    issuedAtMs = claims.iat * 1000;
+                  }
+                } catch {
+                  // Ignore malformed JWT claims payload
+                }
+              }
+              if (issuedAtMs === null && typeof sbUser.last_sign_in_at === 'string') {
+                const parsedSignIn = Date.parse(sbUser.last_sign_in_at);
+                if (Number.isFinite(parsedSignIn)) issuedAtMs = parsedSignIn;
+              }
+              if (issuedAtMs === null || issuedAtMs <= forceOutMs) {
+                return {};
+              }
+            }
+            return { user: matched, token };
+          }
         }
       } catch {
         // Ignore invalid JWT
@@ -2507,9 +2587,21 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     request: Request,
     execCtx?: { waitUntil?: (promise: Promise<unknown>) => void },
   ): Promise<Response> {
-    if (execCtx?.waitUntil) {
-      latestWaitUntil = execCtx.waitUntil.bind(execCtx);
-    }
+    // Request-scoped ExecutionContext waitUntil so concurrent Worker requests never race
+    const boundWaitUntil = execCtx?.waitUntil ? execCtx.waitUntil.bind(execCtx) : undefined;
+    const runWaitUntil = (p: Promise<unknown>): void => {
+      const safePromise = p.catch(() => {});
+      try {
+        boundWaitUntil?.(safePromise);
+      } catch {
+        // Ignore waitUntil outside Cloudflare Worker execution context
+      }
+      void safePromise;
+    };
+    const requestWaitUntil = boundWaitUntil ? runWaitUntil : undefined;
+    const recordAudit = (entry: Omit<AuditLogRecord, 'id' | 'createdAt'>): AuditLogRecord =>
+      appendAuditLog(entry, runWaitUntil);
+
     if (request.method === 'OPTIONS') {
       return new Response(null, {
         status: 204,
@@ -2641,10 +2733,19 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       const normalizedUsername = rawUsername === 'director' ? 'admin' : rawUsername;
 
       const dbSynced = supabase ? await hydrateStaffUsersOnly(supabase, state, 2500) : false;
+      if (isProductionEnv && supabase && !dbSynced) {
+        return jsonResponse(
+          {
+            error: 'AUTH_DB_UNAVAILABLE',
+            message: 'Authentication database is temporarily unavailable; please retry shortly',
+          },
+          503,
+        );
+      }
       const user = state.users.find(
         (u) => u.username.toLowerCase() === normalizedUsername && u.active,
       );
-      if (!user || !(await verifyPasswordEdge(body.password, user.passwordHash))) {
+      if (!user || !(await verifyPasswordEdge(body.password, user.passwordHash, allowPlainPasswords))) {
         recordAudit({
           eventType: 'LOGIN_FAILED',
           actorRole: 'anonymous',
@@ -2670,7 +2771,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         createdAt: new Date().toISOString(),
         revoked: false,
       };
-      state.active_sessions.unshift(sessionRow);
+      pushActiveSession(sessionRow);
       if (supabase) {
         if (dbSynced) {
           let persistTimerId: ReturnType<typeof setTimeout> | undefined;
@@ -2743,12 +2844,17 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         (method === 'GET' && pathname !== '/api/exercises' && pathname !== '/api/health'));
 
     if (!isLightweightBiometricEndpoint && !isLightweightDirectoryGet) {
-      await ensureHydrated(shouldHydrateRequest, forceSupabaseProbe);
+      await ensureHydrated(shouldHydrateRequest, forceSupabaseProbe, requestWaitUntil);
     } else if (isLightweightDirectoryGet && supabase && state.users.length <= 3) {
       await hydrateStaffUsersOnly(supabase, state, 1500);
     }
 
-    const { user: authUser, token: authToken } = await authenticate(request, clientIp, clientDeviceId);
+    const { user: authUser, token: authToken } = await authenticate(
+      request,
+      clientIp,
+      clientDeviceId,
+      requestWaitUntil,
+    );
 
     // ========================
     // 1. AUTHENTICATION
@@ -2780,8 +2886,19 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       if (targetRole === 'patient') {
         return jsonResponse({ error: 'FORBIDDEN_ROLE', message: 'Invalid staff registration role' }, 400);
       }
+      if (targetRole === 'super_admin') {
+        if (!authUser || authUser.role !== 'super_admin') {
+          return jsonResponse(
+            {
+              error: 'FORBIDDEN',
+              message: 'Creating a Super Admin account requires an authenticated Super Admin session',
+            },
+            403,
+          );
+        }
+      }
       if (supabase) {
-        await ensureHydrated(true, true);
+        await ensureHydrated(true, true, requestWaitUntil);
       }
       if (state.users.some((u) => u.username.toLowerCase() === cleanUsername.toLowerCase())) {
         return jsonResponse(
@@ -2830,7 +2947,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         createdAt: new Date().toISOString(),
         revoked: false,
       };
-      state.active_sessions.unshift(sessionRow);
+      pushActiveSession(sessionRow);
       await persistToSupabase(supabase, (db) =>
         db.from('active_sessions').insert({
           token: sessionRow.token,
@@ -2863,7 +2980,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       if (existingSession) {
         existingSession.revoked = true;
       } else if (authToken) {
-        state.active_sessions.unshift({
+        pushActiveSession({
           token: authToken,
           userId: authUser!.id,
           role: authUser!.role,
@@ -2914,7 +3031,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           400,
         );
       }
-      if (!(await verifyPasswordEdge(body.currentPassword, authUser!.passwordHash))) {
+      if (!(await verifyPasswordEdge(body.currentPassword, authUser!.passwordHash, allowPlainPasswords))) {
         return jsonResponse(
           { error: 'WRONG_CURRENT_PASSWORD', message: 'รหัสผ่านเดิมไม่ถูกต้อง' },
           400,
@@ -3140,7 +3257,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         );
       }
       if (supabase) {
-        await ensureHydrated(true, true);
+        await ensureHydrated(true, true, requestWaitUntil);
       }
       if (state.users.some((u) => u.username.toLowerCase() === body.username!.trim().toLowerCase())) {
         return jsonResponse({ error: 'USERNAME_EXISTS', message: 'ชื่อผู้ใช้นี้มีอยู่ในระบบแล้ว' }, 409);
@@ -3180,6 +3297,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           ),
         2000,
         'create_user',
+        requestWaitUntil,
       );
       recordAudit({
         eventType: 'USER_CREATED',
@@ -3202,7 +3320,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         (u) => u.id === userResetMatch[1] || u.patientId === userResetMatch[1],
       );
       if (!target && supabase) {
-        await ensureHydrated(true, true);
+        await ensureHydrated(true, true, requestWaitUntil);
         target = state.users.find(
           (u) => u.id === userResetMatch[1] || u.patientId === userResetMatch[1],
         );
@@ -3251,37 +3369,42 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     if (userMatch && (method === 'PUT' || method === 'PATCH')) {
       const err = requireAuth(authUser);
       if (err) return err;
+      const actor = authUser!;
+      const actorIsAdmin = isAdminRole(actor.role);
       let target = state.users.find((u) => u.id === userMatch[1] || u.patientId === userMatch[1]);
       if (!target && supabase) {
-        await ensureHydrated(true, true);
+        await ensureHydrated(true, true, requestWaitUntil);
         target = state.users.find((u) => u.id === userMatch[1] || u.patientId === userMatch[1]);
       }
       const body =
         (await readJsonBody<
           Partial<UserAccount> & { license_number?: string; license_no?: string }
         >(request)) ?? {};
-      let materializedVirtualPatient = false;
-      if (!target) {
-        const linkedPat = findPatientLinkedToUserKey(userMatch[1]);
-        if (linkedPat) {
-          target = await upsertPatientMirrorInStateUsers(linkedPat, {
-            activeOverride: typeof body.active === 'boolean' ? body.active : undefined,
-          });
-          materializedVirtualPatient = true;
-        }
-      }
-      if (!target) return jsonResponse({ error: 'USER_NOT_FOUND' }, 404);
-      const actor = authUser!;
-      const actorIsAdmin = isAdminRole(actor.role);
-      if (!actorIsAdmin && target.id !== actor.id && target.role !== 'patient') {
+      const linkedPat = !target ? findPatientLinkedToUserKey(userMatch[1]) : undefined;
+      if (!target && !linkedPat) return jsonResponse({ error: 'USER_NOT_FOUND' }, 404);
+      const effectiveTargetId = target ? target.id : linkedPat!.id;
+      const effectiveTargetRole: UserRole = target ? target.role : 'patient';
+      if (!actorIsAdmin && effectiveTargetId !== actor.id && effectiveTargetRole !== 'patient') {
         return jsonResponse(
           { error: 'FORBIDDEN', message: 'PT cannot edit Admin or other PT accounts' },
           403,
         );
       }
-      if (actor.role === 'patient' && target.id !== actor.id) {
+      if (
+        actor.role === 'patient' &&
+        effectiveTargetId !== actor.id &&
+        effectiveTargetId !== actor.patientId
+      ) {
         return jsonResponse({ error: 'FORBIDDEN' }, 403);
       }
+      let materializedVirtualPatient = false;
+      if (!target && linkedPat) {
+        target = await upsertPatientMirrorInStateUsers(linkedPat, {
+          activeOverride: actorIsAdmin && typeof body.active === 'boolean' ? body.active : undefined,
+        });
+        materializedVirtualPatient = true;
+      }
+      if (!target) return jsonResponse({ error: 'USER_NOT_FOUND' }, 404);
       if (body.fullName !== undefined) target.fullName = body.fullName;
       if (body.phone !== undefined) target.phone = body.phone;
       if (body.specialty !== undefined && actor.role !== 'patient') target.specialty = body.specialty;
@@ -3502,6 +3625,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         centerEmbedding: validCenter ?? undefined,
         geometricRatios: body?.geometricRatios ?? null,
         excludePatientId: typeof body?.excludePatientId === 'string' ? body.excludePatientId : undefined,
+        waitUntil: runWaitUntil,
       });
 
       if (!duplicate) {
@@ -3616,7 +3740,9 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           ? resolveNextAppointmentDate({
               rehabSchedules: initialSchedules,
               fallbackNextAppointmentDate: body.nextAppointmentDate ?? '',
-              todayIso: formatLocalIsoDate(new Date()),
+              todayIso: resolveClinicTodayDateContext(
+                (body as { clientTodayIso?: string }).clientTodayIso,
+              ).todayIso,
             })
           : body.nextAppointmentDate ?? '';
 
@@ -3666,6 +3792,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           masterEmbedding: masterVec,
           centerEmbedding: resolvedAngles?.center ?? frontalVec,
           geometricRatios: body.geometricRatios ?? null,
+          waitUntil: runWaitUntil,
         });
         if (duplicate) {
           recordAudit({
@@ -3973,7 +4100,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         },
         9500,
         'biometric_enroll',
-        runWaitUntil,
+        requestWaitUntil,
       );
 
       if (!persistRes.persisted) {
@@ -4074,6 +4201,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           hydrateBiometricsLiveFromSupabase(supabase, state, 7000, {
             tripCircuitOnTimeout: false,
             allowCircuitProbe: forceSupabaseProbe,
+            waitUntil: runWaitUntil,
           })
             .then((syncRes) => {
               if (syncRes.ok) {
@@ -4195,12 +4323,14 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           let liveIdxSync = await hydrateBiometricsLiveFromSupabase(supabase, state, syncTimeoutMs, {
             tripCircuitOnTimeout: false,
             allowCircuitProbe: forceSupabaseProbe,
+            waitUntil: runWaitUntil,
           });
           if (!liveIdxSync.ok && liveIdxSync.errorCode !== 'PERMISSION_DENIED' && isColdIndex && !isSupabaseCircuitOpen(supabase)) {
             await new Promise((resolve) => setTimeout(resolve, 250));
             liveIdxSync = await hydrateBiometricsLiveFromSupabase(supabase, state, 5000, {
               tripCircuitOnTimeout: false,
               allowCircuitProbe: forceSupabaseProbe,
+              waitUntil: runWaitUntil,
             });
           }
           if (liveIdxSync.ok) {
@@ -4277,7 +4407,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
                     });
                     bioOk = bRes.ok;
                   }
-                  if (patRes.ok || bioOk) {
+                  if (patRes.ok && bioOk) {
                     delete (pp as { pendingDbFlushAt?: number }).pendingDbFlushAt;
                   }
                 }),
@@ -4286,7 +4416,10 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           }
         }
       }
-      const todayIdx = new Date().getDay();
+      const indexClinicDate = resolveClinicTodayDateContext(
+        reqUrl.searchParams.get('clientTodayIso') ?? undefined,
+      );
+      const todayIdx = indexClinicDate.dayIndex;
       const deletedPatientSet = new Set(state.deleted_patient_ids ?? []);
       const deletedPatientLower = new Set(
         (state.deleted_patient_ids ?? []).map((x) => x.trim().toLowerCase()).filter(Boolean),
@@ -4374,6 +4507,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           nextAppointmentDate: p.nextAppointmentDate,
           fallbackNextAppointmentDate: p.nextAppointmentDate,
           exercisesCatalog: state.exercises,
+          todayIso: indexClinicDate.todayIso,
         });
         const exemplarEmbeddings = (p.exemplarEmbeddings ?? [])
           .filter((v) => Array.isArray(v) && v.length === rawMaster.length)
@@ -4579,7 +4713,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         },
         9500,
         'upsert_biometrics',
-        runWaitUntil,
+        requestWaitUntil,
       );
 
       invalidateBiometricCaches();
@@ -4801,6 +4935,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           let liveSync = await hydrateBiometricsLiveFromSupabase(supabase, state, syncTimeoutMs, {
             tripCircuitOnTimeout: false,
             allowCircuitProbe: effectiveForceRefresh || !hasAnyCachedTemplateBeforeSync,
+            waitUntil: runWaitUntil,
           });
           if (
             !liveSync.ok &&
@@ -4811,6 +4946,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             liveSync = await hydrateBiometricsLiveFromSupabase(supabase, state, 4500, {
               tripCircuitOnTimeout: false,
               allowCircuitProbe: true,
+              waitUntil: runWaitUntil,
             });
           }
           if (liveSync.ok) {
@@ -4914,6 +5050,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           }
           const retrySync = await hydrateBiometricsLiveFromSupabase(supabase, state, 4500, {
             tripCircuitOnTimeout: false,
+            waitUntil: runWaitUntil,
           });
           if (!retrySync.ok) {
             break;
@@ -6142,6 +6279,27 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
 
     // Public Kiosk PIN Login (matches active patient server-side without exposing listPatients PHI)
     if (pathname === '/api/kiosk/pin-login' && method === 'POST') {
+      const pinRate = checkAndRecordPinLoginAttempt(clientIp, Date.now());
+      if (pinRate.limited) {
+        recordAudit({
+          eventType: 'KIOSK_PIN_RATE_LIMITED',
+          actorRole: 'patient_kiosk',
+          actorId: clientDeviceId,
+          actorName: 'Kiosk PIN Pad',
+          ipAddress: clientIp,
+          deviceId: clientDeviceId,
+          detail: `Rate limited PIN login attempts from ${clientIp} (retry after ${pinRate.retryAfterSec}s)`,
+        });
+        return jsonResponse(
+          {
+            matched: false,
+            error: 'RATE_LIMITED',
+            retryAfterSec: pinRate.retryAfterSec,
+            message: 'ลองกรอกรหัสเกินจำนวนครั้งที่กำหนด กรุณารอสักครู่แล้วลองใหม่อีกครั้ง',
+          },
+          429,
+        );
+      }
       const body = await readJsonBody<{ pin?: string; clientTodayIso?: string }>(request);
       const rawPin = String(body?.pin ?? '').trim();
       const digits = rawPin.replace(/\D/g, '');
@@ -6179,6 +6337,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         const livePinSync = await hydrateBiometricsLiveFromSupabase(supabase, state, 3500, {
           tripCircuitOnTimeout: false,
           allowCircuitProbe: true,
+          waitUntil: runWaitUntil,
         });
         if (livePinSync.ok) {
           lastLiveBioHydratedAt = Date.now();
@@ -6452,7 +6611,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       patient.delegatedToPtId = body.targetPtId || null;
       patient.delegationNote = body.targetPtId ? (body.note || null) : null;
       patient.delegationDate = body.targetPtId
-        ? (body.delegationDate || new Date().toISOString().slice(0, 10))
+        ? (body.delegationDate || resolveClinicTodayDateContext().todayIso)
         : null;
       const serializedDelegationNote = patient.delegatedToPtId
         ? patient.delegationDate
@@ -6576,7 +6735,13 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     if (notesMatch && method === 'GET') {
       const err = requireAuth(authUser);
       if (err) return err;
-      const notes = state.medical_notes.filter((n) => n.patientId === notesMatch[1]);
+      const requestedPid = decodePathSegment(notesMatch[1]);
+      const matchedPatient = state.patients.find((p) => p.id === requestedPid || p.hn === requestedPid);
+      const targetId = matchedPatient?.id ?? requestedPid;
+      if (authUser!.role === 'patient' && authUser!.patientId !== targetId) {
+        return jsonResponse({ error: 'FORBIDDEN' }, 403);
+      }
+      const notes = state.medical_notes.filter((n) => n.patientId === targetId || n.patientId === requestedPid);
       return jsonResponse({ notes });
     }
 
@@ -6672,16 +6837,32 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           if (isUuidString(assessmentId)) {
             await db.from('patient_clinical_assessments').delete().eq('id', assessmentId);
           }
+          const safeDeleteAssessmentHistory = await preserveExistingHistoryBiometricsIfEmpty(
+            db,
+            patient,
+            buildPatientHistoryPayload(patient),
+          );
           await writePatientRowWithFramesFallback(
             db,
             'update',
-            { history: buildPatientHistoryPayload(patient) },
+            {
+              face_biometric_status:
+                safeDeleteAssessmentHistory.faceBiometricStatus === 'VERIFIED'
+                  ? 'VERIFIED'
+                  : resolveProtectedBiometricStatus(patient),
+              face_frames_count: Math.max(
+                patient.faceFramesCount ?? 0,
+                Number(safeDeleteAssessmentHistory.faceFramesCount ?? 0),
+              ),
+              history: safeDeleteAssessmentHistory,
+            },
             patient.id,
           );
           return { error: null };
         },
         1500,
         'delete_clinical_assessment',
+        requestWaitUntil,
       );
 
       recordAudit({
@@ -7097,12 +7278,25 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             await db.from('patient_clinical_assessments').insert(legacyPayload);
           }
           // Guaranteed persistence inside patients.history JSONB + motor_assessment_score
+          const safeAssessmentHistory = await preserveExistingHistoryBiometricsIfEmpty(
+            db,
+            patient,
+            buildPatientHistoryPayload(patient),
+          );
           await writePatientRowWithFramesFallback(
             db,
             'update',
             {
               motor_assessment_score: patient.motorAssessmentScore,
-              history: buildPatientHistoryPayload(patient),
+              face_biometric_status:
+                safeAssessmentHistory.faceBiometricStatus === 'VERIFIED'
+                  ? 'VERIFIED'
+                  : resolveProtectedBiometricStatus(patient),
+              face_frames_count: Math.max(
+                patient.faceFramesCount ?? 0,
+                Number(safeAssessmentHistory.faceFramesCount ?? 0),
+              ),
+              history: safeAssessmentHistory,
             },
             patient.id,
           );
@@ -7110,6 +7304,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         },
         1500,
         'create_clinical_assessment',
+        requestWaitUntil,
       );
 
       recordAudit({
@@ -7202,6 +7397,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         centerEmbedding: resolvedAngles.center,
         geometricRatios: body.geometricRatios ?? null,
         excludePatientId: patient.id,
+        waitUntil: runWaitUntil,
       });
       if (duplicateOther) {
         recordAudit({
@@ -7386,7 +7582,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         },
         9500,
         'enroll_existing_face',
-        runWaitUntil,
+        requestWaitUntil,
       );
 
       recordAudit({
@@ -7414,7 +7610,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         typeof body?.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.scheduledDate.trim())
           ? body.scheduledDate.trim()
           : '';
-      const todayIso = clientDate || new Date().toISOString().slice(0, 10);
+      const todayIso = clientDate || resolveClinicTodayDateContext().todayIso;
       patient.nextAppointmentDate = todayIso;
 
       const existingSchedules = [...(patient.rehabSchedules ?? [])];
@@ -7436,7 +7632,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       patient.rehabSchedules = existingSchedules;
 
       const session: RehabSessionRecord = {
-        id: `sess-checkin-${Date.now()}`,
+        id: newRecordId(Boolean(supabase), 'sess-checkin'),
         patientId: patient.id,
         activityType: 'physio_exercise',
         exerciseId: 'CLINIC_CHECKIN',
@@ -7476,16 +7672,20 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           },
           patient.id,
         );
-        await db.from('rehab_sessions').insert({
-          patient_id: session.patientId,
-          exercise_id: session.exerciseId,
-          completed_sets: 0,
-          completed_reps: 0,
-          accuracy_percent: 100,
-          max_rom_deg: 0,
-          pain_stop_triggered: false,
-          kinematics_replay: [],
-        });
+        const safeCheckinPatientUuid = toSafeUuidOrNull(session.patientId);
+        if (safeCheckinPatientUuid) {
+          await db.from('rehab_sessions').insert({
+            id: session.id,
+            patient_id: safeCheckinPatientUuid,
+            exercise_id: session.exerciseId,
+            completed_sets: 0,
+            completed_reps: 0,
+            accuracy_percent: 100,
+            max_rom_deg: 0,
+            pain_stop_triggered: false,
+            kinematics_replay: [],
+          });
+        }
       });
 
       recordAudit({
@@ -7643,7 +7843,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         },
         6500,
         'update_patient',
-        runWaitUntil,
+        requestWaitUntil,
         { bypassCircuit: Array.isArray(body.rehabSchedules) },
       );
       recordAudit({
@@ -7687,17 +7887,64 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           matchedPatient.angleEmbeddings = undefined;
           matchedPatient.exemplarEmbeddings = undefined;
           matchedPatient.biometricHistory = undefined;
+          matchedPatient.geometricRatios = undefined;
+          matchedPatient.biometricEngine = undefined;
+          matchedPatient.biometricUpdatedAt = undefined;
         }
         let bioDelTimer: ReturnType<typeof setTimeout> | undefined;
         try {
           if (supabase && isUuidString(pid)) {
+            const clearPatientRowBiometrics = async () => {
+              let existingHistory: Record<string, unknown> = matchedPatient
+                ? buildPatientHistoryPayload(matchedPatient)
+                : {};
+              try {
+                const existingRow = (await supabase
+                  .from('patients')
+                  .select('history')
+                  .eq('id', pid)
+                  .maybeSingle()) as { data?: { history?: unknown } | null; error?: unknown } | undefined;
+                if (existingRow?.data?.history && typeof existingRow.data.history === 'object') {
+                  existingHistory = { ...(existingRow.data.history as Record<string, unknown>) };
+                }
+              } catch {
+                // Use in-memory history fallback
+              }
+              existingHistory.faceBiometricStatus = 'PENDING';
+              existingHistory.faceFramesCount = 0;
+              existingHistory.masterEmbedding = null;
+              existingHistory.angleEmbeddings = null;
+              existingHistory.exemplarEmbeddings = null;
+              existingHistory.biometricEngine = null;
+              existingHistory.geometricRatios = null;
+              delete existingHistory.biometricUpdatedAt;
+
+              await writePatientRowWithFramesFallback(
+                supabase,
+                'update',
+                {
+                  master_embedding: null,
+                  angle_embeddings: null,
+                  face_embedding: null,
+                  biometric_data: null,
+                  biometric_updated_at: null,
+                  face_biometric_status: 'PENDING',
+                  face_frames_count: 0,
+                  history: existingHistory,
+                  updated_at: new Date().toISOString(),
+                },
+                pid,
+              );
+            };
             await Promise.race([
               Promise.allSettled([
                 supabase.from('face_templates').delete().eq('patient_id', pid),
+                supabase.from('patient_biometric_vectors').delete().eq('patient_id', pid),
                 supabase.from('patient_biometrics').delete().eq('patient_id', pid),
+                clearPatientRowBiometrics(),
               ]),
               new Promise<void>((resolve) => {
-                bioDelTimer = setTimeout(resolve, 1500);
+                bioDelTimer = setTimeout(resolve, 3000);
               }),
             ]);
           }
@@ -7829,6 +8076,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           masterEmbedding: masterVec,
           centerEmbedding: resolvedAngles?.center,
           geometricRatios: body.geometricRatios ?? null,
+          waitUntil: runWaitUntil,
         });
         if (duplicate) {
           recordAudit({
@@ -7968,7 +8216,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         },
         6000,
         'create_patient',
-        runWaitUntil,
+        requestWaitUntil,
       );
       invalidateBiometricCaches();
       return jsonResponse({ ok: true, patient: created, persisted: persistRes.persisted }, 201);
@@ -7981,7 +8229,13 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     if (courseMatch && method === 'GET') {
       const err = requireAuth(authUser);
       if (err) return err;
-      const course = state.patient_courses.find((c) => c.patientId === courseMatch[1]);
+      const requestedPid = decodePathSegment(courseMatch[1]);
+      const matchedPatient = state.patients.find((p) => p.id === requestedPid || p.hn === requestedPid);
+      const targetId = matchedPatient?.id ?? requestedPid;
+      if (authUser!.role === 'patient' && authUser!.patientId !== targetId) {
+        return jsonResponse({ error: 'FORBIDDEN' }, 403);
+      }
+      const course = state.patient_courses.find((c) => c.patientId === targetId || c.patientId === requestedPid);
       if (!course) return jsonResponse({ error: 'COURSE_NOT_FOUND' }, 404);
       return jsonResponse({ course });
     }
@@ -8023,7 +8277,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         const persistRes = await persistWithTimeoutBestEffort(
           supabase,
           async (db) => {
-            await upsertCourseSafeToSupabase(db, {
+            const upsertRes = await upsertCourseSafeToSupabase(db, {
               id: existing.id,
               patient_id: existing.patientId,
               title: existing.title,
@@ -8031,10 +8285,17 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
               weekly_schedule: existing.weeklySchedule,
               updated_at: existing.updatedAt,
             });
-            return { error: null };
+            if (!upsertRes.ok) {
+              return {
+                error: { message: upsertRes.errorMessage || 'update_course_failed' },
+                persisted: false,
+              };
+            }
+            return { error: null, persisted: true };
           },
           2400,
           'update_course',
+          requestWaitUntil,
         );
         recordAudit({
           eventType: 'COURSE_SCHEDULE_UPDATED',
@@ -8060,7 +8321,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       const persistRes = await persistWithTimeoutBestEffort(
         supabase,
         async (db) => {
-          await upsertCourseSafeToSupabase(db, {
+          const upsertRes = await upsertCourseSafeToSupabase(db, {
             id: created.id,
             patient_id: created.patientId,
             title: created.title,
@@ -8068,10 +8329,17 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             cognitive_modpack_id: created.cognitiveModpackId,
             updated_at: created.updatedAt,
           });
-          return { error: null };
+          if (!upsertRes.ok) {
+            return {
+              error: { message: upsertRes.errorMessage || 'create_course_failed' },
+              persisted: false,
+            };
+          }
+          return { error: null, persisted: true };
         },
         2400,
         'create_course',
+        requestWaitUntil,
       );
       recordAudit({
         eventType: 'COURSE_SCHEDULE_UPDATED',
@@ -8144,7 +8412,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           },
           5500,
           'save_schedules',
-          runWaitUntil,
+          requestWaitUntil,
           { bypassCircuit: true },
         );
         schedulePersisted = schedPersistRes.persisted;
@@ -8156,7 +8424,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     if (pathname === '/api/sessions' && method === 'GET') {
       const err = requireAuth(authUser);
       if (err) return err;
-      await ensureHydrated();
+      await ensureHydrated(false, false, requestWaitUntil);
       const pid = reqUrl.searchParams.get('patientId') ?? undefined;
       let list = state.rehab_sessions;
       if (authUser!.role === 'patient') {
@@ -8168,7 +8436,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
     }
 
     if (pathname === '/api/sessions' && method === 'POST') {
-      await ensureHydrated();
+      await ensureHydrated(false, false, requestWaitUntil);
       const body = await readJsonBody<
         Partial<RehabSessionRecord> & {
           scheduledDate?: string;
@@ -8219,7 +8487,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       const facilityName = body.facilityName || 'Dr.Tech.Care Main Clinic';
 
       const session: RehabSessionRecord = {
-        id: `sess-${Date.now()}-${randomHex(2)}`,
+        id: newRecordId(Boolean(supabase), 'sess'),
         patientId: resolvedPatientId,
         activityType: body.activityType ?? 'minigame',
         exerciseId: body.exerciseId,
@@ -8441,10 +8709,9 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       }
 
       if (matchedPatient && session.exerciseId !== 'CLINIC_CHECKIN') {
-        const utcIso = new Date().toISOString().slice(0, 10);
-        const localIso = formatLocalIsoDate(new Date());
+        const clinicTodayIso = resolveClinicTodayDateContext(body.scheduledDate).todayIso;
         const targetDates = new Set<string>(
-          [body.scheduledDate, utcIso, localIso].filter((d): d is string => Boolean(d && d.trim())),
+          [body.scheduledDate?.trim(), clinicTodayIso].filter((d): d is string => Boolean(d)),
         );
         const existingSchedules = [...(matchedPatient.rehabSchedules ?? [])];
         let matchedAnyToday = false;
@@ -8482,7 +8749,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             id: `sched-done-${Date.now()}`,
             patientId: matchedPatient.id,
             ptId: matchedPatient.delegatedToPtId || matchedPatient.assignedPtId,
-            scheduledDate: body.scheduledDate || localIso || utcIso,
+            scheduledDate: body.scheduledDate?.trim() || clinicTodayIso,
             exerciseId: session.exerciseId,
             sets: Math.max(1, session.completedSets || 1),
             reps: Math.max(1, session.completedReps || 1),
@@ -8491,7 +8758,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           });
         }
         matchedPatient.rehabSchedules = updatedSchedules;
-        const referenceTodayIso = body.scheduledDate?.trim() || localIso || utcIso;
+        const referenceTodayIso = body.scheduledDate?.trim() || clinicTodayIso;
         const anyActiveLeftToday = updatedSchedules.some(
           (item) => targetDates.has(item.scheduledDate) && item.status === 'ACTIVE',
         );
@@ -8504,17 +8771,21 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       }
 
       await persistToSupabase(supabase, async (db) => {
-        await db.from('rehab_sessions').insert({
-          patient_id: session.patientId,
-          exercise_id: session.exerciseId,
-          completed_sets: session.completedSets,
-          completed_reps: session.completedReps,
-          accuracy_percent: session.accuracyPercent,
-          max_rom_deg: session.maxRomDeg,
-          pain_stop_triggered: session.painStopTriggered,
-          kinematics_replay: session.kinematicsReplay,
-          minigame_score: session.minigameScore ?? null,
-        });
+        const safeSessionPatientUuid = toSafeUuidOrNull(session.patientId);
+        if (safeSessionPatientUuid) {
+          await db.from('rehab_sessions').insert({
+            id: session.id,
+            patient_id: safeSessionPatientUuid,
+            exercise_id: session.exerciseId,
+            completed_sets: session.completedSets,
+            completed_reps: session.completedReps,
+            accuracy_percent: session.accuracyPercent,
+            max_rom_deg: session.maxRomDeg,
+            pain_stop_triggered: session.painStopTriggered,
+            kinematics_replay: session.kinematicsReplay,
+            minigame_score: session.minigameScore ?? null,
+          });
+        }
         if (historyEntry) {
           try {
             await db.from('rehab_session_history').insert({
@@ -8579,15 +8850,26 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           }
         }
         if (matchedPatient && session.exerciseId !== 'CLINIC_CHECKIN') {
+          const safeSessionHistory = await preserveExistingHistoryBiometricsIfEmpty(
+            db,
+            matchedPatient,
+            buildPatientHistoryPayload(matchedPatient),
+          );
           await writePatientRowWithFramesFallback(
             db,
             'update',
             {
               next_appointment_date: matchedPatient.nextAppointmentDate || null,
               motor_assessment_score: matchedPatient.motorAssessmentScore,
-              face_biometric_status: resolveProtectedBiometricStatus(matchedPatient),
-              face_frames_count: matchedPatient.faceFramesCount ?? 0,
-              history: buildPatientHistoryPayload(matchedPatient),
+              face_biometric_status:
+                safeSessionHistory.faceBiometricStatus === 'VERIFIED'
+                  ? 'VERIFIED'
+                  : resolveProtectedBiometricStatus(matchedPatient),
+              face_frames_count: Math.max(
+                matchedPatient.faceFramesCount ?? 0,
+                Number(safeSessionHistory.faceFramesCount ?? 0),
+              ),
+              history: safeSessionHistory,
               updated_at: new Date().toISOString(),
             },
             matchedPatient.id,
@@ -8823,6 +9105,11 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             // Fallback already stored inside patient.history JSONB
           }
         }
+        const safeEhrHistory = await preserveExistingHistoryBiometricsIfEmpty(
+          db,
+          patient,
+          buildPatientHistoryPayload(patient),
+        );
         await writePatientRowWithFramesFallback(
           db,
           'update',
@@ -8832,9 +9119,15 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             motor_assessment_score: patient.motorAssessmentScore ?? 3,
             max_safe_rom_deg: patient.maxSafeRomDeg ?? 150,
             universal_health_link_code: patient.universalHealthLinkCode,
-            face_biometric_status: resolveProtectedBiometricStatus(patient),
-            face_frames_count: patient.faceFramesCount ?? 0,
-            history: buildPatientHistoryPayload(patient),
+            face_biometric_status:
+              safeEhrHistory.faceBiometricStatus === 'VERIFIED'
+                ? 'VERIFIED'
+                : resolveProtectedBiometricStatus(patient),
+            face_frames_count: Math.max(
+              patient.faceFramesCount ?? 0,
+              Number(safeEhrHistory.faceFramesCount ?? 0),
+            ),
+            history: safeEhrHistory,
             updated_at: new Date().toISOString(),
           },
           patient.id,
@@ -9527,7 +9820,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             : state.system_settings.aiFaceScanEnabled,
         aiFaceThreshold:
           typeof patch.aiFaceThreshold === 'number' && Number.isFinite(patch.aiFaceThreshold)
-            ? Math.max(0.5, Math.min(0.99, patch.aiFaceThreshold))
+            ? Math.max(0.55, Math.min(0.98, patch.aiFaceThreshold))
             : state.system_settings.aiFaceThreshold,
         aiPoseDetectionEnabled:
           typeof patch.aiPoseDetectionEnabled === 'boolean'

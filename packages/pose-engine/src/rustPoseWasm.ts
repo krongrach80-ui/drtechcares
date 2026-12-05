@@ -371,7 +371,10 @@ export async function initRustPoseWasm(
     poseInitPromise = (async () => {
       try {
         const resp = await fetch(wasmUrl);
-        if (!resp.ok) return false;
+        if (!resp.ok) {
+          poseInitPromise = null;
+          return false;
+        }
         if (typeof WebAssembly.instantiateStreaming === 'function') {
           try {
             const { instance } = await WebAssembly.instantiateStreaming(resp.clone(), {});
@@ -382,8 +385,13 @@ export async function initRustPoseWasm(
         }
         const ab = await resp.arrayBuffer();
         const { instance } = await WebAssembly.instantiate(ab, {});
-        return bindPoseInstance(instance);
+        const ok = bindPoseInstance(instance);
+        if (!ok) {
+          poseInitPromise = null;
+        }
+        return ok;
       } catch {
+        poseInitPromise = null;
         return false;
       }
     })();
@@ -566,6 +574,7 @@ export function wasmSelectLockedSubject(
   const ptr = rt.exports.alloc_f32(total);
   try {
     const view = new Float32Array(rt.exports.memory.buffer, ptr, total);
+    view.fill(0);
     for (let p = 0; p < poses.length; p += 1) {
       const lms = poses[p];
       const baseP = p * stride;
@@ -637,7 +646,7 @@ export class RustPoseKalmanPredictor {
   ): PoseLandmark[] | null {
     const rt = this.ensureHandle();
     const fn = rt?.exports.pose_kalman_step_wasm;
-    const count = Math.min(landmarks.length, MAX_POSE_LANDMARKS);
+    const count = Math.min(landmarks.length, this.landmarkCount, MAX_POSE_LANDMARKS);
     if (!rt || typeof fn !== 'function' || this.handle === 0 || count === 0) return null;
 
     const inView = new Float32Array(rt.exports.memory.buffer, rt.inPtr, count * 4);
@@ -834,9 +843,10 @@ export function wasmAnalyzeTremorFft(
   const ptr = rt.exports.alloc_f32(count * 2);
   try {
     const view = new Float32Array(rt.exports.memory.buffer, ptr, count * 2);
+    const t0 = samples[0].timestampMs;
     for (let i = 0; i < count; i += 1) {
       view[i * 2] = samples[i].value;
-      view[i * 2 + 1] = samples[i].timestampMs;
+      view[i * 2 + 1] = samples[i].timestampMs - t0;
     }
     fn(ptr, count, minRmsThreshold, rt.metricsPtr);
     const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 5);
@@ -866,9 +876,10 @@ export function wasmAnalyzeMotionSmoothness(
   const ptr = rt.exports.alloc_f32(count * 2);
   try {
     const view = new Float32Array(rt.exports.memory.buffer, ptr, count * 2);
+    const t0 = samples[0].timestampMs;
     for (let i = 0; i < count; i += 1) {
       view[i * 2] = samples[i].angleDeg;
-      view[i * 2 + 1] = samples[i].timestampMs;
+      view[i * 2 + 1] = samples[i].timestampMs - t0;
     }
     fn(ptr, count, rt.metricsPtr);
     const out = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 5);
@@ -1010,6 +1021,11 @@ export class RustFallSafetyGuard {
       poseRuntime.exports.fall_guard_free(this.handle);
       this.handle = 0;
     }
+  }
+
+  getRawHandle(): number {
+    this.ensureHandle();
+    return this.handle;
   }
 
   step(landmarks: readonly PoseLandmark[], timestampMs: number): RustFallSafetyReport | null {
@@ -1158,6 +1174,11 @@ export class RustRealtimePoseTracker {
     }
     this.lastCount = 0;
     this.fbAnyInit = false;
+  }
+
+  getRawHandle(): number {
+    this.ensureHandle();
+    return this.handle;
   }
 
   private projectFb(j: FallbackRealtimeJoint, effLeadSec: number, maxDisp: number): PoseLandmark {
@@ -1354,31 +1375,49 @@ export class RustRealtimePoseTracker {
 
 export interface RustUnifiedRehabFrameResult {
   filteredLandmarks: PoseLandmark[];
-  exerciseMetricDeg: number;
-  exerciseSecondaryDeg: number;
-  exerciseLeftDeg: number;
-  exerciseRightDeg: number;
-  isArm180Exercise: boolean;
+  measuredDeg: number;
+  targetRomDeg: number;
+  completionPct: number;
+  trunkTiltDeg: number;
+  isArm180: boolean;
   formValid: boolean;
+  /** Backward-compatible alias for `measuredDeg`. */
+  exerciseMetricDeg: number;
+  /** Backward-compatible alias for `targetRomDeg`. */
+  exerciseSecondaryDeg: number;
+  /** Backward-compatible alias for `armBiomechanics.leftArmDeg`. */
+  exerciseLeftDeg: number;
+  /** Backward-compatible alias for `armBiomechanics.rightArmDeg`. */
+  exerciseRightDeg: number;
+  /** Backward-compatible alias for `isArm180`. */
+  isArm180Exercise: boolean;
   armBiomechanics: RustArmBiomechanicsReport;
   hand21: RustHand21Report | null;
+  torsoDropVelSpansPerSec: number;
+  headDropVelSpansPerSec: number;
+  totalDropSpans: number;
+  fallRisk01: number;
   fallDetected: boolean;
   severeVerticalDrop: boolean;
+  fallSafety: RustFallSafetyReport;
   armSwapMask: number;
 }
 
 /**
  * Single-Call Unified Rust SIMD128 60-120FPS Rehab Frame Pipeline (`drtech-pose-wasm` v7.0).
- * Runs Arm Anti-Swap + 15-Exercise Solver + 3D Biomechanics + 21-pt Hand in ONE zero-copy WASM call.
+ * Runs Arm Anti-Swap + Realtime Phase-Lead Filter + 15-Exercise Solver + 3D Biomechanics +
+ * 21-pt Hand + Elderly Fall Safety Guard in ONE zero-copy WASM call.
  */
 export function wasmProcessRehabFrameUnified(params: {
   landmarks: readonly PoseLandmark[];
   previousLandmarks?: readonly PoseLandmark[] | null;
   handLandmarks21?: readonly PoseLandmark[] | null;
   exerciseCodeOrId: string | number;
-  side: BodySide;
+  side: BodySide | 'both';
   timestampMs: number;
   leadMs?: number;
+  trackerHandle?: number | RustRealtimePoseTracker | null;
+  fallHandle?: number | RustFallSafetyGuard | null;
 }): RustUnifiedRehabFrameResult | null {
   const rt = poseRuntime;
   const fn = rt?.exports.process_rehab_frame_unified_wasm;
@@ -1387,11 +1426,12 @@ export function wasmProcessRehabFrameUnified(params: {
 
   let exerciseId = 0;
   if (typeof params.exerciseCodeOrId === 'number') {
-    exerciseId = params.exerciseCodeOrId;
+    exerciseId = Math.max(0, Math.min(14, Math.floor(params.exerciseCodeOrId)));
   } else {
     const clean = params.exerciseCodeOrId
+      .trim()
       .toUpperCase()
-      .replace(/_(LEFT|RIGHT|BOTH)$/, '');
+      .replace(/_(LEFT|RIGHT|BOTH|BILATERAL|L|R)$/i, '');
     exerciseId = ELDERLY_EXERCISE_15_IDS[clean] ?? 0;
   }
   const sideCode = params.side === 'left' ? 0 : params.side === 'right' ? 1 : 2;
@@ -1434,9 +1474,22 @@ export function wasmProcessRehabFrameUnified(params: {
     handLen = 21 * 3;
   }
 
+  const rawTrackerHandle =
+    typeof params.trackerHandle === 'number'
+      ? params.trackerHandle
+      : params.trackerHandle
+        ? params.trackerHandle.getRawHandle()
+        : 0;
+  const rawFallHandle =
+    typeof params.fallHandle === 'number'
+      ? params.fallHandle
+      : params.fallHandle
+        ? params.fallHandle.getRawHandle()
+        : 0;
+
   const ok = fn(
-    0,
-    0,
+    rawTrackerHandle,
+    rawFallHandle,
     rt.inPtr,
     prevPtr,
     count,
@@ -1464,14 +1517,31 @@ export function wasmProcessRehabFrameUnified(params: {
   }
 
   const m = new Float32Array(rt.exports.memory.buffer, rt.metricsPtr, 28);
+  const measuredDeg = m[0];
+  const targetRomDeg = m[1];
+  const completionPct = m[2];
+  const trunkTiltDeg = m[3];
+  const isArm180 = m[4] >= 0.5;
+  const formValid = m[5] >= 0.5;
+  const torsoDropVelSpansPerSec = m[22];
+  const headDropVelSpansPerSec = m[23];
+  const totalDropSpans = m[24];
+  const fallRisk01 = m[25];
+  const fallDetected = m[26] >= 0.5;
+
   return {
     filteredLandmarks,
-    exerciseMetricDeg: m[0],
-    exerciseSecondaryDeg: m[1],
-    exerciseLeftDeg: m[2],
-    exerciseRightDeg: m[3],
-    isArm180Exercise: m[4] >= 0.5,
-    formValid: m[5] >= 0.5,
+    measuredDeg,
+    targetRomDeg,
+    completionPct,
+    trunkTiltDeg,
+    isArm180,
+    formValid,
+    exerciseMetricDeg: measuredDeg,
+    exerciseSecondaryDeg: targetRomDeg,
+    exerciseLeftDeg: m[7],
+    exerciseRightDeg: m[8],
+    isArm180Exercise: isArm180,
     armBiomechanics: {
       armElevationDeg: m[6],
       leftArmDeg: m[7],
@@ -1495,8 +1565,19 @@ export function wasmProcessRehabFrameUnified(params: {
             isHandOpen: m[21] >= 0.5,
           }
         : null,
-    fallDetected: m[22] >= 0.5,
-    severeVerticalDrop: m[23] >= 0.5,
+    torsoDropVelSpansPerSec,
+    headDropVelSpansPerSec,
+    totalDropSpans,
+    fallRisk01,
+    fallDetected,
+    severeVerticalDrop: fallDetected,
+    fallSafety: {
+      torsoDropVelSpansPerSec,
+      headDropVelSpansPerSec,
+      totalDropSpans,
+      fallRisk01,
+      rapidVerticalDropDetected: fallDetected,
+    },
     armSwapMask: Math.round(m[27]),
   };
 }

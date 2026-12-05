@@ -8,6 +8,7 @@ import {
   POSE_INDEX,
   RehabExercisePipeline,
   analyzeHand21Biomechanics,
+  evaluateActiveWristsLowered,
   evaluateArmKinematics,
   solveElderlyClinicalJointBiomechanics,
   stepElderlyHoldAndRepStateMachine,
@@ -607,6 +608,129 @@ describe('Clinical Pose Estimation Engine', () => {
     });
     expect(exactElbowRes.romDeg!).toBeGreaterThanOrEqual(85);
     expect(exactElbowRes.romDeg!).toBeLessThanOrEqual(95);
+  });
+
+  it('corrects 9:16 portrait neck tilt aspect scale, live shoulder roll swing, exerciseSide hike ratio, fail-closed wrist gate, and wrist/ankle rep pipeline', () => {
+    // 1. 9:16 Portrait (0.5625) true 30-deg eye/ear neck tilt:
+    //    With aspect=0.5625, metric dx = (lEye.x - rEye.x) * 0.5625.
+    //    For exact 30 deg: dy / (dx * 0.5625) = tan(30 deg) = 0.57735
+    const portraitAspect = 0.5625;
+    const dxEye = 0.12;
+    const dyEye = dxEye * portraitAspect * Math.tan((30 * Math.PI) / 180);
+    const portraitNeckPose = makeStandingPose({
+      [POSE_INDEX.NOSE]: { x: 0.50, y: 0.24, z: 0, visibility: 0.99 },
+      [POSE_INDEX.LEFT_EYE]: { x: 0.50 + dxEye * 0.5, y: 0.20 + dyEye * 0.5, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_EYE]: { x: 0.50 - dxEye * 0.5, y: 0.20 - dyEye * 0.5, z: 0, visibility: 0.99 },
+      [POSE_INDEX.LEFT_EAR]: { x: 0.50 + dxEye, y: 0.20 + dyEye, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_EAR]: { x: 0.50 - dxEye, y: 0.20 - dyEye, z: 0, visibility: 0.99 },
+    });
+    const neckPortrait = solveElderlyClinicalJointBiomechanics({
+      landmarks: portraitNeckPose,
+      targetJoint: 'spine',
+      exerciseSide: 'BOTH',
+      jointMode: 'neck',
+      targetRomDeg: 35,
+      videoAspect: portraitAspect,
+    });
+    expect(neckPortrait.romDeg!).toBeGreaterThanOrEqual(28.5);
+    expect(neckPortrait.romDeg!).toBeLessThanOrEqual(31.5);
+
+    // 2. Shoulder shrug live shoulder width swing produces non-zero rollWidthSwing
+    const restPose = makeStandingPose();
+    const rolledNarrowPose = makeStandingPose({
+      [POSE_INDEX.LEFT_SHOULDER]: { x: 0.55, y: 0.31, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: 0.45, y: 0.31, z: 0, visibility: 0.99 },
+    });
+    const shrugBaseline = {
+      shoulderWidth: 0.16,
+      upperArmLen: 0.17,
+      forearmLen: 0.16,
+      restingSpineAngleDeg: 0,
+      restingShoulderDeltaY: 0,
+      restingMidShoulderY: 0.35,
+      restingMidShoulderZ: 0,
+      restingEarShoulderGapRatio: 0.65,
+      restingNeckLen: 0.15,
+      sampleCount: 10,
+    };
+    const shrugRes = solveElderlyClinicalJointBiomechanics({
+      landmarks: rolledNarrowPose,
+      targetJoint: 'right_shoulder',
+      exerciseSide: 'BOTH',
+      jointMode: 'shoulder_shrug',
+      baseline: shrugBaseline,
+      targetRomDeg: 35,
+    });
+    expect(shrugRes.rotationTelemetry).not.toBeNull();
+    expect(Math.abs(shrugRes.rotationTelemetry!.secondaryRollSignal ?? 0)).toBeGreaterThan(0.1);
+
+    // 3. evaluateActiveWristsLowered fails closed on short landmark list or invisible active shoulder
+    expect(
+      evaluateActiveWristsLowered({
+        landmarks: restPose.slice(0, 12),
+        exerciseSide: 'RIGHT',
+      }),
+    ).toBe(false);
+    const invisibleRightShoulder = makeStandingPose({
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: 0.42, y: 0.35, z: 0, visibility: 0.1 },
+    });
+    expect(
+      evaluateActiveWristsLowered({
+        landmarks: invisibleRightShoulder,
+        exerciseSide: 'RIGHT',
+      }),
+    ).toBe(false);
+
+    // 4. shoulderHikeRatio respects resolved exerciseSide (BOTH takes max(leftHike, rightHike))
+    const leftHikePose = makeStandingPose({
+      [POSE_INDEX.LEFT_SHOULDER]: { x: 0.58, y: 0.30, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_SHOULDER]: { x: 0.42, y: 0.35, z: 0, visibility: 0.99 },
+    });
+    const hikeBoth = solveElderlyClinicalJointBiomechanics({
+      landmarks: leftHikePose,
+      targetJoint: 'right_shoulder',
+      exerciseSide: 'BOTH',
+      jointMode: 'default',
+      targetRomDeg: 180,
+    });
+    expect(hikeBoth.shoulderHikeRatio).toBeGreaterThan(0.25);
+
+    // 5. RehabExercisePipeline handles wrist without falling into neck tilt, and ankle with positive sign
+    const wristEx = CLINICAL_EXERCISES.find((e) => e.code === 'ELDERLY_WRIST_FINGER')!;
+    const wristPipe = new RehabExercisePipeline(wristEx, 'right', 1, 2, 1);
+    const wristExtendedPose = makeStandingPose({
+      [POSE_INDEX.RIGHT_ELBOW]: { x: 0.40, y: 0.52, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_WRIST]: { x: 0.30, y: 0.52, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_INDEX]: { x: 0.28, y: 0.44, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_PINKY]: { x: 0.28, y: 0.45, z: 0, visibility: 0.99 },
+    });
+    const wristSnap = wristPipe.step(wristExtendedPose, 100);
+    expect(wristSnap.currentAngleDeg).not.toBeNull();
+    expect(wristSnap.currentAngleDeg!).toBeGreaterThan(45);
+
+    const ankleEx = {
+      ...wristEx,
+      id: 'TEST_ANKLE',
+      code: 'TEST_ANKLE',
+      detection: {
+        ...wristEx.detection,
+        mode: 'heel_raise' as const,
+        jointGroup: 'ankle' as const,
+        targetMinDeg: 20,
+        targetMaxDeg: 160,
+        startRestMaxDeg: 10,
+      },
+    };
+    const anklePipe = new RehabExercisePipeline(ankleEx, 'right', 1, 2, 1);
+    const standingAnklePose = makeStandingPose({
+      [POSE_INDEX.RIGHT_HIP]: { x: 0.44, y: 0.55, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_KNEE]: { x: 0.44, y: 0.72, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_ANKLE]: { x: 0.44, y: 0.90, z: 0, visibility: 0.99 },
+      [POSE_INDEX.RIGHT_FOOT_INDEX]: { x: 0.52, y: 0.92, z: 0, visibility: 0.99 },
+    });
+    const ankleSnap = anklePipe.step(standingAnklePose, 100);
+    expect(ankleSnap.currentAngleDeg).not.toBeNull();
+    expect(ankleSnap.currentAngleDeg!).toBeGreaterThan(30);
   });
 });
 

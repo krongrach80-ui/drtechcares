@@ -53,11 +53,10 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
       if (!mountedRef.current) return;
       const own =
         pts.find((p) => p.id === currentUser.patientId || p.hn === currentUser.username) ??
-        pts[0] ??
         null;
       setPatient(own);
-      setSessions(sess);
-      setReports(reps);
+      setSessions(own ? sess.filter((s) => s.patientId === own.id) : []);
+      setReports(own ? reps.filter((r) => r.patientId === own.id) : []);
       if (own) {
         setPhone(own.phone ?? '');
         const c = await apiClient.getPatientCourse(own.id).catch(() => null);
@@ -130,13 +129,21 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
     return CLINICAL_EXERCISES[0];
   }, [patient, course]);
 
+  const ownSessions = useMemo(
+    () => (patient ? sessions.filter((s) => s.patientId === patient.id) : []),
+    [patient, sessions],
+  );
+  const ownReports = useMemo(
+    () => (patient ? reports.filter((r) => r.patientId === patient.id) : []),
+    [patient, reports],
+  );
+
   const { personalUnifiedSummary, personalSummaryReport } = useMemo(() => {
     if (!patient) {
       return { personalUnifiedSummary: null, personalSummaryReport: null };
     }
     const derivedAssessments: PatientClinicalAssessmentRecord[] = [];
-    for (const s of sessions) {
-      if (s.patientId !== patient.id) continue;
+    for (const s of ownSessions) {
       const converted = convertRehabSessionToAssessment(s, patient);
       if (converted) derivedAssessments.push(converted);
     }
@@ -144,7 +151,7 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
     const unified = buildUnifiedRehabMinigameSummary({
       patientId: patient.id,
       longitudinalSummary,
-      sessions,
+      sessions: ownSessions,
     });
     const report = buildPatientProgressSummaryReport({
       patientName: patient.fullName,
@@ -153,7 +160,7 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
       assessments: derivedAssessments,
     });
     return { personalUnifiedSummary: unified, personalSummaryReport: report };
-  }, [patient, sessions]);
+  }, [patient, ownSessions]);
 
   if (cameraActive && patient) {
     return (
@@ -418,9 +425,9 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
           </div>
         )}
 
-        {sessions.length === 0 && <p className="text-xs text-slate-500">ยังไม่มีผลคะแนนการฝึก</p>}
+        {ownSessions.length === 0 && <p className="text-xs text-slate-500">ยังไม่มีผลคะแนนการฝึก</p>}
         <div className="space-y-2">
-          {sessions.map((s) => (
+          {ownSessions.map((s) => (
             <div key={s.id} className="rounded-2xl border border-slate-200 p-4 text-xs">
               <div className="flex justify-between font-bold text-slate-900">
                 <span>{s.exerciseName}</span>
@@ -433,10 +440,10 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
             </div>
           ))}
         </div>
-        {reports.length > 0 && (
+        {ownReports.length > 0 && (
           <div className="pt-3 border-t border-slate-100 space-y-2">
             <p className="text-xs font-bold text-slate-700">รายงานจากนักกายภาพบำบัด</p>
-            {reports.map((r) => (
+            {ownReports.map((r) => (
               <div key={r.id} className="rounded-xl bg-slate-50 p-3 text-xs">
                 <p className="font-bold text-slate-900">{r.summary}</p>
                 <p className="text-slate-600">{r.aiRecommendation}</p>

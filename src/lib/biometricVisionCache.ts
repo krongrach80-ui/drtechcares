@@ -96,28 +96,36 @@ function createBlankWarmupCanvas(width: number, height: number): HTMLCanvasEleme
  * `KioskBiometricLoginView` unmounts and re-mounts against a shared cached `FaceLandmarker`.
  */
 export function getNextMonotonicVideoDetectTs(candidateMs: number): number {
-  const rounded = Number.isFinite(candidateMs) ? Math.round(candidateMs) : Date.now();
+  const rounded = Number.isFinite(candidateMs)
+    ? Math.round(candidateMs)
+    : lastCachedVideoDetectTs + 16;
   const next = Math.max(lastCachedVideoDetectTs + 1, rounded);
   lastCachedVideoDetectTs = next;
   return next;
 }
 
 export function getNextMonotonicPoseDetectTs(candidateMs: number): number {
-  const rounded = Number.isFinite(candidateMs) ? Math.round(candidateMs) : Date.now();
+  const rounded = Number.isFinite(candidateMs)
+    ? Math.round(candidateMs)
+    : lastCachedPoseDetectTs + 16;
   const next = Math.max(lastCachedPoseDetectTs + 1, rounded);
   lastCachedPoseDetectTs = next;
   return next;
 }
 
 export function getNextMonotonicHandDetectTs(candidateMs: number): number {
-  const rounded = Number.isFinite(candidateMs) ? Math.round(candidateMs) : Date.now();
+  const rounded = Number.isFinite(candidateMs)
+    ? Math.round(candidateMs)
+    : lastCachedHandDetectTs + 16;
   const next = Math.max(lastCachedHandDetectTs + 1, rounded);
   lastCachedHandDetectTs = next;
   return next;
 }
 
 export function getNextMonotonicRehabFaceDetectTs(candidateMs: number): number {
-  const rounded = Number.isFinite(candidateMs) ? Math.round(candidateMs) : Date.now();
+  const rounded = Number.isFinite(candidateMs)
+    ? Math.round(candidateMs)
+    : lastCachedRehabFaceDetectTs + 16;
   const next = Math.max(lastCachedRehabFaceDetectTs + 1, rounded);
   lastCachedRehabFaceDetectTs = next;
   return next;
@@ -150,8 +158,9 @@ export async function getCachedPrimaryFaceLandmarker(): Promise<FaceLandmarker> 
     cachedPrimaryLandmarkerPromise = (async () => {
       const vision = await getCachedVisionResolver();
       for (const delegate of ['GPU', 'CPU'] as const) {
+        let instance: FaceLandmarker | null = null;
         try {
-          const instance = await FaceLandmarker.createFromOptions(vision, {
+          instance = await FaceLandmarker.createFromOptions(vision, {
             baseOptions: { modelAssetPath: '/models/face_landmarker.task', delegate },
             runningMode: 'VIDEO',
             numFaces: 2,
@@ -161,25 +170,34 @@ export async function getCachedPrimaryFaceLandmarker(): Promise<FaceLandmarker> 
             minFacePresenceConfidence: 0.32,
             minTrackingConfidence: 0.32,
           });
-          primaryFaceDelegate = delegate;
-          // Pre-compile WebGL/WASM shaders once on mount using a lightweight 64x64 dummy canvas
-          // so the first real camera frame does not stall or freeze the screen.
+          // Pre-compile WebGL/WASM shaders once on mount using a lightweight 64x64 dummy canvas.
+          // If GPU warmup inference fails (e.g. WebGL context contention), close the broken GPU
+          // instance and fall back to CPU rather than caching a broken delegate.
           const blank = createBlankWarmupCanvas(64, 64);
           if (blank) {
             try {
               const warmTs = getNextMonotonicVideoDetectTs(
-                typeof performance !== 'undefined' ? performance.now() : Date.now(),
+                typeof performance !== 'undefined' ? performance.now() : lastCachedVideoDetectTs + 16,
               );
               instance.detectForVideo(blank, warmTs);
               primaryFaceShaderCompiled = true;
-            } catch {
-              // Shader warmup best-effort; ignore in headless/mock contexts
+            } catch (warmupErr) {
+              if (delegate === 'GPU') {
+                throw warmupErr;
+              }
+              primaryFaceShaderCompiled = false;
             }
           }
+          primaryFaceDelegate = delegate;
           const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
           primaryFaceWarmupMs = Number(Math.max(0, endMs - startMs).toFixed(1));
           return instance;
         } catch {
+          try {
+            instance?.close();
+          } catch {
+            // Ignore close error on broken delegate
+          }
           // Fall back to CPU delegate
         }
       }
@@ -197,8 +215,9 @@ export async function getCachedRoiFaceLandmarker(): Promise<FaceLandmarker | nul
     cachedRoiLandmarkerPromise = (async () => {
       const vision = await getCachedVisionResolver();
       for (const delegate of ['GPU', 'CPU'] as const) {
+        let instance: FaceLandmarker | null = null;
         try {
-          const instance = await FaceLandmarker.createFromOptions(vision, {
+          instance = await FaceLandmarker.createFromOptions(vision, {
             baseOptions: { modelAssetPath: '/models/face_landmarker.task', delegate },
             runningMode: 'IMAGE',
             numFaces: 1,
@@ -210,12 +229,19 @@ export async function getCachedRoiFaceLandmarker(): Promise<FaceLandmarker | nul
           if (blank) {
             try {
               instance.detect(blank);
-            } catch {
-              // Best-effort shader warmup
+            } catch (warmupErr) {
+              if (delegate === 'GPU') {
+                throw warmupErr;
+              }
             }
           }
           return instance;
         } catch {
+          try {
+            instance?.close();
+          } catch {
+            // Ignore close error on broken delegate
+          }
           // Try next delegate
         }
       }
@@ -270,8 +296,9 @@ export async function getCachedHandLandmarker(options?: {
 }): Promise<CachedVisionTaskHandle<HandLandmarker>> {
   const numHands: 2 | 4 = options?.numHands === 4 ? 4 : 2;
   const forceCpu = Boolean(options?.forceCpu);
-  const cacheKey = `${numHands}_${forceCpu ? 'cpu' : 'auto'}`;
   const minConfidence = options?.minConfidence ?? 0.36;
+  const confKey = Number.isFinite(minConfidence) ? minConfidence.toFixed(2) : '0.36';
+  const cacheKey = `${numHands}_${forceCpu ? 'cpu' : 'auto'}_${confKey}`;
   const minTrackingConfidence = Math.min(minConfidence, 0.32);
   if (!cachedHandLandmarkerPromises[cacheKey]) {
     cachedHandLandmarkerPromises[cacheKey] = (async () => {
@@ -331,8 +358,9 @@ export async function getCachedRoiHandLandmarker(options?: {
   forceCpu?: boolean;
 }): Promise<CachedVisionTaskHandle<HandLandmarker>> {
   const forceCpu = Boolean(options?.forceCpu);
-  const cacheKey = forceCpu ? 'roi_cpu' : 'roi_auto';
   const minConfidence = options?.minConfidence ?? 0.28;
+  const confKey = Number.isFinite(minConfidence) ? minConfidence.toFixed(2) : '0.28';
+  const cacheKey = `${forceCpu ? 'roi_cpu' : 'roi_auto'}_${confKey}`;
   if (!cachedRoiHandLandmarkerPromises[cacheKey]) {
     cachedRoiHandLandmarkerPromises[cacheKey] = (async () => {
       const vision = await getCachedVisionResolver();
@@ -481,6 +509,58 @@ export async function preloadKioskBiometricPipeline(
   });
 
   return inflightPreloadPromise;
+}
+
+/**
+ * Evicts and closes all cached MediaPipe vision task instances (e.g., on WebGL context loss)
+ * so subsequent camera frames cleanly re-initialize healthy GPU/CPU delegates.
+ */
+export function invalidateVisionCache(): void {
+  const closeTask = (p: Promise<{ close?: () => void } | null> | null | undefined) => {
+    if (!p) return;
+    void p
+      .then((inst) => {
+        try {
+          inst?.close?.();
+        } catch {
+          // ignore close errors
+        }
+      })
+      .catch(() => {});
+  };
+  const closeHandle = (
+    p: Promise<CachedVisionTaskHandle<{ close?: () => void }> | null> | null | undefined,
+  ) => {
+    if (!p) return;
+    void p
+      .then((h) => {
+        try {
+          h?.instance?.close?.();
+        } catch {
+          // ignore close errors
+        }
+      })
+      .catch(() => {});
+  };
+
+  closeTask(cachedPrimaryLandmarkerPromise);
+  closeTask(cachedRoiLandmarkerPromise);
+  closeHandle(cachedRehabFaceLandmarkerPromise);
+  for (const p of Object.values(cachedPoseLandmarkerPromises)) closeHandle(p);
+  for (const p of Object.values(cachedHandLandmarkerPromises)) closeHandle(p);
+  for (const p of Object.values(cachedRoiHandLandmarkerPromises)) closeHandle(p);
+
+  cachedPrimaryLandmarkerPromise = null;
+  cachedRoiLandmarkerPromise = null;
+  cachedPoseLandmarkerPromises = {};
+  cachedHandLandmarkerPromises = {};
+  cachedRoiHandLandmarkerPromises = {};
+  cachedRehabFaceLandmarkerPromise = null;
+  cachedVaultResult = null;
+  primaryFaceDelegate = 'unknown';
+  primaryFaceWarmupMs = 0;
+  primaryFaceShaderCompiled = false;
+  prewarmCompleted = false;
 }
 
 export function resetBiometricVisionCacheForTests(): void {

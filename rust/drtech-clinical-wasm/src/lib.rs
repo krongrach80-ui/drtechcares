@@ -66,6 +66,25 @@ pub unsafe extern "C" fn free_u32(ptr: *mut u32, len: usize) {
 }
 
 #[inline]
+fn checked_slice_len<T>(count: usize, elem_stride: usize) -> Option<usize> {
+    let len = count.checked_mul(elem_stride)?;
+    let byte_len = len.checked_mul(core::mem::size_of::<T>())?;
+    if byte_len > isize::MAX as usize {
+        return None;
+    }
+    Some(len)
+}
+
+#[inline]
+fn checked_rgba_len(width: usize, height: usize) -> Option<usize> {
+    let byte_len = width.checked_mul(height)?.checked_mul(4)?;
+    if byte_len > isize::MAX as usize {
+        return None;
+    }
+    Some(byte_len)
+}
+
+#[inline]
 fn clamp_f64(v: f64, lo: f64, hi: f64) -> f64 {
     if !v.is_finite() {
         lo
@@ -230,10 +249,20 @@ pub unsafe extern "C" fn compute_rehab_stock_series_wasm(
     {
         return 0;
     }
-    let smart = slice::from_raw_parts(smart_earned_ptr, count);
-    let raw = slice::from_raw_parts(raw_earned_ptr, count);
-    let maxs = slice::from_raw_parts(max_scores_ptr, count);
-    let out = slice::from_raw_parts_mut(out_ptr, 6 + count * 11);
+    let Some(out_len) = count
+        .checked_mul(11)
+        .and_then(|v| v.checked_add(6))
+        .and_then(|v| checked_slice_len::<f32>(v, 1))
+    else {
+        return 0;
+    };
+    let Some(in_len) = checked_slice_len::<f32>(count, 1) else {
+        return 0;
+    };
+    let smart = slice::from_raw_parts(smart_earned_ptr, in_len);
+    let raw = slice::from_raw_parts(raw_earned_ptr, in_len);
+    let maxs = slice::from_raw_parts(max_scores_ptr, in_len);
+    let out = slice::from_raw_parts_mut(out_ptr, out_len);
     compute_rehab_stock_series_core(smart, raw, maxs, out)
 }
 
@@ -292,8 +321,14 @@ pub unsafe extern "C" fn compute_svg_chart_coords_wasm(
     if values_ptr.is_null() || out_xy_ptr.is_null() || count == 0 {
         return 0;
     }
-    let vals = slice::from_raw_parts(values_ptr, count);
-    let out = slice::from_raw_parts_mut(out_xy_ptr, count * 2);
+    let (Some(in_len), Some(out_len)) = (
+        checked_slice_len::<f32>(count, 1),
+        checked_slice_len::<f32>(count, 2),
+    ) else {
+        return 0;
+    };
+    let vals = slice::from_raw_parts(values_ptr, in_len);
+    let out = slice::from_raw_parts_mut(out_xy_ptr, out_len);
     compute_svg_chart_coords_core(vals, pad_left, pad_top, plot_w, plot_h, min_val, max_val, out)
 }
 
@@ -406,12 +441,18 @@ pub unsafe extern "C" fn batch_score_clinical_sessions_wasm(
     {
         return 0;
     }
-    let r = slice::from_raw_parts(rom_ptr, count);
-    let tr = slice::from_raw_parts(target_rom_ptr, count);
-    let reps = slice::from_raw_parts(reps_ptr, count);
-    let treps = slice::from_raw_parts(target_reps_ptr, count);
-    let acc = slice::from_raw_parts(acc_ptr, count);
-    let out = slice::from_raw_parts_mut(out_ptr, count * 6);
+    let (Some(in_len), Some(out_len)) = (
+        checked_slice_len::<f32>(count, 1),
+        checked_slice_len::<f32>(count, 6),
+    ) else {
+        return 0;
+    };
+    let r = slice::from_raw_parts(rom_ptr, in_len);
+    let tr = slice::from_raw_parts(target_rom_ptr, in_len);
+    let reps = slice::from_raw_parts(reps_ptr, in_len);
+    let treps = slice::from_raw_parts(target_reps_ptr, in_len);
+    let acc = slice::from_raw_parts(acc_ptr, in_len);
+    let out = slice::from_raw_parts_mut(out_ptr, out_len);
     batch_score_clinical_sessions_core(r, tr, reps, treps, acc, out)
 }
 
@@ -606,8 +647,10 @@ pub fn compute_rgba_motion_energy_core(
     width: usize,
     height: usize,
 ) -> [f32; 4] {
-    let total_pixels = width.saturating_mul(height);
-    let n_bytes = total_pixels.saturating_mul(4).min(prev.len()).min(curr.len());
+    let Some(req_bytes) = checked_rgba_len(width, height) else {
+        return [0.0, 128.0, 0.0, 1.0];
+    };
+    let n_bytes = req_bytes.min(prev.len()).min(curr.len());
     if n_bytes < 4 {
         return [0.0, 128.0, 0.0, 1.0];
     }
@@ -665,7 +708,9 @@ pub unsafe extern "C" fn compute_rgba_motion_energy_wasm(
     if prev_ptr.is_null() || curr_ptr.is_null() || out_ptr.is_null() || width == 0 || height == 0 {
         return;
     }
-    let len = width.saturating_mul(height).saturating_mul(4);
+    let Some(len) = checked_rgba_len(width, height) else {
+        return;
+    };
     let prev = slice::from_raw_parts(prev_ptr, len);
     let curr = slice::from_raw_parts(curr_ptr, len);
     let res = compute_rgba_motion_energy_core(prev, curr, width, height);
@@ -709,7 +754,7 @@ pub fn fast_search_rank_core(
     for i in 0..n {
         let off = offsets[i] as usize;
         let len = lengths[i] as usize;
-        if off + len > haystack.len() || len < qlen {
+        if off.checked_add(len).map_or(true, |end| end > haystack.len()) || len < qlen {
             out_scores[i] = 0.0;
             continue;
         }
@@ -760,7 +805,19 @@ pub unsafe extern "C" fn fast_search_rank_wasm(
         || lengths_ptr.is_null()
         || out_scores_ptr.is_null()
         || item_count == 0
+        || (offsets_ptr as usize) % core::mem::align_of::<u32>() != 0
+        || (lengths_ptr as usize) % core::mem::align_of::<u32>() != 0
+        || (out_scores_ptr as usize) % core::mem::align_of::<f32>() != 0
     {
+        return 0;
+    }
+    let (Some(u32_len), Some(f32_len)) = (
+        checked_slice_len::<u32>(item_count, 1),
+        checked_slice_len::<f32>(item_count, 1),
+    ) else {
+        return 0;
+    };
+    if query_len > isize::MAX as usize || haystack_len > isize::MAX as usize {
         return 0;
     }
     let query = if query_ptr.is_null() || query_len == 0 {
@@ -769,9 +826,9 @@ pub unsafe extern "C" fn fast_search_rank_wasm(
         slice::from_raw_parts(query_ptr, query_len)
     };
     let haystack = slice::from_raw_parts(haystack_ptr, haystack_len);
-    let offsets = slice::from_raw_parts(offsets_ptr, item_count);
-    let lengths = slice::from_raw_parts(lengths_ptr, item_count);
-    let out = slice::from_raw_parts_mut(out_scores_ptr, item_count);
+    let offsets = slice::from_raw_parts(offsets_ptr, u32_len);
+    let lengths = slice::from_raw_parts(lengths_ptr, u32_len);
+    let out = slice::from_raw_parts_mut(out_scores_ptr, f32_len);
     fast_search_rank_core(query, haystack, offsets, lengths, out)
 }
 

@@ -30,22 +30,27 @@ export async function executeStaffAuthSubmission(params: {
   setError: (msg: string | null) => void;
   onSuccess: (user: UserAccount) => void;
   scheduleTimer: (fn: () => void, ms: number) => number;
+  isStale?: () => boolean;
   redirectDelayMs?: number;
   treatErrorAsNotFound?: boolean;
   fallbackErrorMsg?: string;
 }): Promise<StaffLoginAnimStatus> {
+  const isStale = () => Boolean(params.isStale?.());
   params.setError(null);
   params.setLoading(true);
   params.setAnimStatus('checking');
   try {
     const user = await params.runRequest();
+    if (isStale()) return 'idle';
     params.setLoading(false);
     params.setAnimStatus('success');
     params.scheduleTimer(() => {
+      if (isStale()) return;
       params.onSuccess(user);
     }, params.redirectDelayMs ?? KINETIC_AUTH_HOLD_DELAY_MS);
     return 'success';
   } catch (err) {
+    if (isStale()) return 'idle';
     params.setLoading(false);
     if (params.treatErrorAsNotFound !== false) {
       params.setAnimStatus('not_found');
@@ -359,6 +364,8 @@ export function StaffLoginModalOrPage({
   const [successStage, setSuccessStage] = useState<StaffSuccessStage>(initialSuccessStage);
   const [isLeavingKinetic, setIsLeavingKinetic] = useState(false);
   const [authenticatedStaff, setAuthenticatedStaff] = useState<UserAccount | null>(null);
+  const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
   const successTimerRef = useRef<number | null>(null);
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -369,7 +376,14 @@ export function StaffLoginModalOrPage({
     }
   }, []);
 
-  useEffect(() => () => clearPendingSuccessTimer(), [clearPendingSuccessTimer]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestSeqRef.current += 1;
+      clearPendingSuccessTimer();
+    };
+  }, [clearPendingSuccessTimer]);
 
   useEffect(() => {
     if (loginAnimStatus === 'success') {
@@ -401,6 +415,7 @@ export function StaffLoginModalOrPage({
   }, [loginAnimStatus, initialSuccessStage]);
 
   const handleReturn = useCallback(() => {
+    requestSeqRef.current += 1;
     clearPendingSuccessTimer();
     if (onReturnToKiosk) {
       onReturnToKiosk();
@@ -424,6 +439,7 @@ export function StaffLoginModalOrPage({
   }, [asModal, handleReturn, loginAnimStatus]);
 
   const switchMode = (nextMode: 'login' | 'register') => {
+    requestSeqRef.current += 1;
     clearPendingSuccessTimer();
     setMode(nextMode);
     setError(null);
@@ -440,6 +456,9 @@ export function StaffLoginModalOrPage({
         setError(copy.registerRequiredFields);
         return;
       }
+      requestSeqRef.current += 1;
+      const reqSeq = requestSeqRef.current;
+      const isStale = () => !mountedRef.current || requestSeqRef.current !== reqSeq;
       await executeStaffAuthSubmission({
         runRequest: async () => {
           const res = await apiClient.registerStaff({
@@ -451,17 +470,25 @@ export function StaffLoginModalOrPage({
             specialty: regSpecialty.trim() || undefined,
             licenseNo: regLicenseNo.trim() || undefined,
           });
-          setAuthenticatedStaff(res.user);
+          if (!isStale()) {
+            setAuthenticatedStaff(res.user);
+          }
           return res.user;
         },
         setAnimStatus: setLoginAnimStatus,
         setLoading,
         setError,
         onSuccess,
+        isStale,
         redirectDelayMs: STAFF_SUCCESS_TOTAL_REDIRECT_MS,
         scheduleTimer: (fn, ms) => {
           clearPendingSuccessTimer();
-          const tid = window.setTimeout(fn, ms);
+          if (isStale()) return -1;
+          const tid = window.setTimeout(() => {
+            successTimerRef.current = null;
+            if (isStale()) return;
+            fn();
+          }, ms);
           successTimerRef.current = tid;
           return tid;
         },
@@ -476,20 +503,31 @@ export function StaffLoginModalOrPage({
       return;
     }
 
+    requestSeqRef.current += 1;
+    const reqSeq = requestSeqRef.current;
+    const isStale = () => !mountedRef.current || requestSeqRef.current !== reqSeq;
     await executeStaffAuthSubmission({
       runRequest: async () => {
         const res = await apiClient.login(username.trim(), password);
-        setAuthenticatedStaff(res.user);
+        if (!isStale()) {
+          setAuthenticatedStaff(res.user);
+        }
         return res.user;
       },
       setAnimStatus: setLoginAnimStatus,
       setLoading,
       setError,
       onSuccess,
+      isStale,
       redirectDelayMs: STAFF_SUCCESS_TOTAL_REDIRECT_MS,
       scheduleTimer: (fn, ms) => {
         clearPendingSuccessTimer();
-        const tid = window.setTimeout(fn, ms);
+        if (isStale()) return -1;
+        const tid = window.setTimeout(() => {
+          successTimerRef.current = null;
+          if (isStale()) return;
+          fn();
+        }, ms);
         successTimerRef.current = tid;
         return tid;
       },

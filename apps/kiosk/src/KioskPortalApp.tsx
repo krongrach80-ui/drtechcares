@@ -105,13 +105,22 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
   const presenceRef = useRef(new FacePresenceTracker());
   const loginCtrlRef = useRef(new SingleScanLoginController());
   const raiseTrackerRef = useRef(new RaiseBothHandsTracker());
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
+    let cancelled = false;
     purgeLegacyBiometricCache();
     apiClient
       .getSystemSettings()
-      .then((res) => setSettings(res.settings))
+      .then((res) => {
+        if (!cancelled) setSettings(res.settings);
+      })
       .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+    };
   }, [apiClient]);
 
   const resetToStandby = () => {
@@ -138,30 +147,36 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
     let prevLandmarks: { x: number; y: number; z?: number }[] | null = null;
     let authStartedAt: number | null = null;
 
+    const releaseFaceStream = () => {
+      stream?.getTracks().forEach((tr) => tr.stop());
+      stream = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
+
     async function runFacePipeline() {
       try {
         const deviceId = await selectClinicalCameraDeviceId();
+        if (!active) return;
         stream = await navigator.mediaDevices.getUserMedia({
           video: deviceId ? { deviceId: { exact: deviceId }, width: 640, height: 480 } : { width: 640, height: 480 },
           audio: false,
         });
         if (!active || !videoRef.current) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          releaseFaceStream();
           return;
         }
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
         if (!active) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          releaseFaceStream();
           return;
         }
 
         const cachedFace = await getCachedRehabFaceLandmarker();
         if (!cachedFace || !active) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          releaseFaceStream();
           return;
         }
         landmarker = cachedFace.instance;
@@ -284,7 +299,10 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
         };
         rafId = requestAnimationFrame(loop);
       } catch (err) {
-        setScanHint(err instanceof Error ? err.message : 'ไม่พบกล้องเว็บแคม');
+        releaseFaceStream();
+        if (active) {
+          setScanHint(err instanceof Error ? err.message : 'ไม่พบกล้องเว็บแคม');
+        }
       }
     }
 
@@ -293,10 +311,7 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
       active = false;
       cancelAnimationFrame(rafId);
       landmarker = null;
-      stream?.getTracks().forEach((tr) => tr.stop());
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
+      releaseFaceStream();
     };
   }, [flowState, apiClient]);
 
@@ -319,9 +334,19 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
     let latestBothHandsUp = false;
     const HAND_HOLD_MS = 350;
 
+    const releaseGestureStream = () => {
+      stream?.getTracks().forEach((tr) => tr.stop());
+      stream = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
+
     async function runRaiseBothHands() {
       try {
+        setGestureCameraError(null);
         const deviceId = await selectClinicalCameraDeviceId();
+        if (!active) return;
         const constraints: MediaStreamConstraints = {
           video: deviceId ? { deviceId: { exact: deviceId }, width: 640, height: 480 } : { width: 640, height: 480 },
           audio: false,
@@ -334,15 +359,13 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
           stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
         }
         if (!active || !videoRef.current) {
-          stream?.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          releaseGestureStream();
           return;
         }
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
         if (!active) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          releaseGestureStream();
           return;
         }
 
@@ -351,12 +374,16 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
           getCachedPoseLandmarker({ numPoses: 1 }).catch(() => null),
         ]);
         if (!active) {
-          stream?.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          releaseGestureStream();
           return;
         }
         handLandmarker = handHandle?.instance ?? null;
         poseLandmarker = poseHandle?.instance ?? null;
+        if (!handLandmarker && !poseLandmarker) {
+          releaseGestureStream();
+          setGestureCameraError('ระบบตรวจจับการยกมือไม่พร้อมใช้งาน กรุณาแตะปุ่มเริ่มฝึกทันที');
+          return;
+        }
 
         const loop = () => {
           if (!active || !videoRef.current || (!poseLandmarker && !handLandmarker)) return;
@@ -437,7 +464,10 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
         };
         rafId = requestAnimationFrame(loop);
       } catch {
-        // Camera error handled gracefully
+        releaseGestureStream();
+        if (active) {
+          setGestureCameraError('ไม่สามารถเปิดกล้องตรวจจับมือได้ กรุณาแตะปุ่มเริ่มฝึกทันที');
+        }
       }
     }
 
@@ -447,10 +477,7 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
       cancelAnimationFrame(rafId);
       poseLandmarker = null;
       handLandmarker = null;
-      stream?.getTracks().forEach((tr) => tr.stop());
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
+      releaseGestureStream();
     };
   }, [flowState]);
 
@@ -460,17 +487,18 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
     const isPhysio = todayRoutine?.activityType === 'physio_exercise';
     if (!isPhysio || settings.aiPoseDetectionEnabled) return;
 
-    setPhysioWaitLeft(4);
+    let remaining = 4;
+    setPhysioWaitLeft(remaining);
     const interval = setInterval(() => {
-      setPhysioWaitLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setSummaryText('วันนี้คุณทำได้ดีมาก! (บันทึกการเข้ารับบริการเรียบร้อย)');
-          setFlowState('SUMMARY_AND_RESET');
-          return 0;
-        }
-        return prev - 1;
-      });
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(interval);
+        setPhysioWaitLeft(0);
+        setSummaryText('วันนี้คุณทำได้ดีมาก! (บันทึกการเข้ารับบริการเรียบร้อย)');
+        setFlowState('SUMMARY_AND_RESET');
+        return;
+      }
+      setPhysioWaitLeft(remaining);
     }, 1000);
     return () => clearInterval(interval);
   }, [flowState, todayRoutine, settings.aiPoseDetectionEnabled]);
@@ -479,27 +507,40 @@ export function KioskPortalApp({ apiClient }: KioskPortalAppProps) {
   useEffect(() => {
     if (flowState !== 'SUMMARY_AND_RESET') return;
     const initialSec = Math.max(3, settings.kioskAutoResetSec || 6);
-    setAutoResetLeft(initialSec);
+    let remaining = initialSec;
+    setAutoResetLeft(remaining);
     const interval = setInterval(() => {
-      setAutoResetLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          resetToStandby();
-          return 0;
-        }
-        return prev - 1;
-      });
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(interval);
+        setAutoResetLeft(0);
+        resetToStandby();
+        return;
+      }
+      setAutoResetLeft(remaining);
     }, 1000);
     return () => clearInterval(interval);
   }, [flowState, settings.kioskAutoResetSec]);
 
   const handleCallStaff = async () => {
-    await apiClient.createStaffCall(
-      'KIOSK-OPD-01',
-      'ไม่พบบัญชีผู้ป่วยระหว่างสแกนใบหน้า ต้องการเจ้าหน้าที่ช่วยเหลือ',
-      verifiedPatient?.id ?? null,
-    );
-    setStaffCalled(true);
+    if (staffCalling) return;
+    setStaffCalling(true);
+    try {
+      await apiClient.createStaffCall(
+        'KIOSK-OPD-01',
+        'ไม่พบบัญชีผู้ป่วยระหว่างสแกนใบหน้า ต้องการเจ้าหน้าที่ช่วยเหลือ',
+        verifiedPatient?.id ?? null,
+      );
+      if (mountedRef.current) {
+        setStaffCalled(true);
+      }
+    } catch {
+      // Avoid unhandled rejection if staff call endpoint is offline
+    } finally {
+      if (mountedRef.current) {
+        setStaffCalling(false);
+      }
+    }
   };
 
   return (

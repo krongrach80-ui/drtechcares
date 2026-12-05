@@ -206,6 +206,14 @@ export function RandomHandStartPrompt({
         stream.getTracks().forEach((track) => track.stop());
         stream = null;
       }
+      if (videoRef.current) {
+        try {
+          videoRef.current.pause();
+        } catch {
+          // Ignore video pause errors
+        }
+        videoRef.current.srcObject = null;
+      }
       // Shared cached landmarkers stay warm across screens; only release local refs and camera stream.
       handLandmarker = null;
       poseLandmarker = null;
@@ -286,6 +294,9 @@ export function RandomHandStartPrompt({
         if (handLandmarker || poseLandmarker) {
           setDetectorReady(true);
         } else {
+          cleanupMedia();
+          setCameraReady(false);
+          setCameraErrorKey('open_failed');
           return;
         }
 
@@ -401,7 +412,10 @@ export function RandomHandStartPrompt({
 
         rafId = requestAnimationFrame(loop);
       } catch {
-        if (active) {
+        const wasActive = active;
+        cleanupMedia();
+        if (wasActive) {
+          setCameraReady(false);
           setCameraErrorKey('open_failed');
         }
       }

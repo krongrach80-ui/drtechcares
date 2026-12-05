@@ -33,6 +33,7 @@ import {
 } from '../../../packages/api-client/src/ttsProxy';
 import {
   isAdminRole,
+  resolveClinicTodayDateContext,
   resolveTodayPatientSchedule,
   type BiometricLibraryStatsResponse,
   type BiometricVerifyDiagnostics,
@@ -470,6 +471,15 @@ export function createDrTechCaresApiApp(
     if (targetRole === 'patient') {
       res.status(400).json({ error: 'FORBIDDEN_ROLE', message: 'Invalid staff registration role' });
       return;
+    }
+    if (targetRole === 'super_admin') {
+      if (!req.authUser || req.authUser.role !== 'super_admin') {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Creating a Super Admin account requires an authenticated Super Admin session',
+        });
+        return;
+      }
     }
     if (db.state.users.some((u) => u.username.toLowerCase() === cleanUsername.toLowerCase())) {
       res.status(409).json({
@@ -1238,8 +1248,47 @@ export function createDrTechCaresApiApp(
     });
   });
 
+  // Sliding-window per-IP rate limiter for Kiosk 4-digit PIN login (max 15 attempts / 5 min)
+  const PIN_LOGIN_RATE_WINDOW_MS = 5 * 60_000;
+  const PIN_LOGIN_MAX_ATTEMPTS_PER_WINDOW = 15;
+  const pinLoginAttemptsByIp = new Map<string, number[]>();
+
   app.post('/api/kiosk/pin-login', (req: AuthenticatedRequest, res: Response) => {
-    const rawPin = String((req.body as { pin?: string } | undefined)?.pin ?? '').trim();
+    const ipKey = req.clientIp ?? '127.0.0.1';
+    const nowMs = Date.now();
+    const recent = (pinLoginAttemptsByIp.get(ipKey) ?? []).filter(
+      (ts) => nowMs - ts < PIN_LOGIN_RATE_WINDOW_MS,
+    );
+    if (recent.length >= PIN_LOGIN_MAX_ATTEMPTS_PER_WINDOW) {
+      pinLoginAttemptsByIp.set(ipKey, recent);
+      const oldest = recent[0] ?? nowMs;
+      const retryAfterSec = Math.max(1, Math.ceil((PIN_LOGIN_RATE_WINDOW_MS - (nowMs - oldest)) / 1000));
+      db.recordAudit({
+        eventType: 'KIOSK_PIN_RATE_LIMITED',
+        actorRole: 'patient_kiosk',
+        actorId: req.clientDeviceId ?? 'kiosk-browser',
+        actorName: 'Kiosk PIN Pad',
+        ipAddress: ipKey,
+        deviceId: req.clientDeviceId ?? 'kiosk-browser',
+        detail: `Rate limited PIN login attempts from ${ipKey} (retry after ${retryAfterSec}s)`,
+      });
+      res.status(429).json({
+        matched: false,
+        error: 'RATE_LIMITED',
+        retryAfterSec,
+        message: 'ลองกรอกรหัสเกินจำนวนครั้งที่กำหนด กรุณารอสักครู่แล้วลองใหม่อีกครั้ง',
+      });
+      return;
+    }
+    recent.push(nowMs);
+    pinLoginAttemptsByIp.set(ipKey, recent);
+    if (pinLoginAttemptsByIp.size > 1000) {
+      const oldestKey = pinLoginAttemptsByIp.keys().next().value;
+      if (oldestKey) pinLoginAttemptsByIp.delete(oldestKey);
+    }
+
+    const bodyPin = (req.body as { pin?: string; clientTodayIso?: string } | undefined) ?? {};
+    const rawPin = String(bodyPin.pin ?? '').trim();
     const digits = rawPin.replace(/\D/g, '');
     const normalized = rawPin.toLowerCase();
     if (rawPin.length < 4 && digits.length < 4) {
@@ -1265,8 +1314,8 @@ export function createDrTechCaresApiApp(
     }
 
     const course = db.state.patient_courses.find((c) => c.patientId === matchedPatient.id) ?? null;
-    const todayIdx = new Date().getDay();
-    const todayRoutine = course?.weeklySchedule.find((d) => d.dayIndex === todayIdx) ?? null;
+    const clinicDate = resolveClinicTodayDateContext(bodyPin.clientTodayIso);
+    const todayRoutine = course?.weeklySchedule.find((d) => d.dayIndex === clinicDate.dayIndex) ?? null;
     const todaySchedule = resolveTodayPatientSchedule({
       rehabSchedules: (matchedPatient as unknown as { rehabSchedules?: [] }).rehabSchedules,
       rehabSessions: db.state.rehab_sessions.filter((s) => s.patientId === matchedPatient.id),
@@ -1275,6 +1324,7 @@ export function createDrTechCaresApiApp(
       nextAppointmentDate: matchedPatient.nextAppointmentDate,
       fallbackNextAppointmentDate: matchedPatient.nextAppointmentDate,
       exercisesCatalog: db.state.exercises as never[],
+      todayIso: clinicDate.todayIso,
     });
 
     db.recordAudit({
@@ -1441,7 +1491,7 @@ export function createDrTechCaresApiApp(
     patient.delegatedToPtId = targetPtId || null;
     patient.delegationNote = targetPtId ? (note || null) : null;
     patient.delegationDate = targetPtId
-      ? (delegationDate || new Date().toISOString().slice(0, 10))
+      ? (delegationDate || resolveClinicTodayDateContext().todayIso)
       : null;
     db.save();
 
@@ -1462,7 +1512,14 @@ export function createDrTechCaresApiApp(
 
   // Append-Only Medical Notes
   app.get('/api/patients/:id/notes', requireAuth(), (req: AuthenticatedRequest, res: Response) => {
-    const notes = db.state.medical_notes.filter((n) => n.patientId === req.params.id);
+    const requestedPid = String(req.params.id ?? '').trim();
+    const matchedPatient = db.state.patients.find((p) => p.id === requestedPid || p.hn === requestedPid);
+    const targetId = matchedPatient?.id ?? requestedPid;
+    if (req.authUser!.role === 'patient' && req.authUser!.patientId !== targetId) {
+      res.status(403).json({ error: 'FORBIDDEN' });
+      return;
+    }
+    const notes = db.state.medical_notes.filter((n) => n.patientId === targetId || n.patientId === requestedPid);
     res.json({ notes });
   });
 
@@ -1637,7 +1694,14 @@ export function createDrTechCaresApiApp(
   // 5. COURSES, SESSIONS & REPORTS
   // ========================
   app.get('/api/courses/:patientId', requireAuth(), (req: AuthenticatedRequest, res: Response) => {
-    const course = db.state.patient_courses.find((c) => c.patientId === req.params.patientId);
+    const requestedPid = String(req.params.patientId ?? '').trim();
+    const matchedPatient = db.state.patients.find((p) => p.id === requestedPid || p.hn === requestedPid);
+    const targetId = matchedPatient?.id ?? requestedPid;
+    if (req.authUser!.role === 'patient' && req.authUser!.patientId !== targetId) {
+      res.status(403).json({ error: 'FORBIDDEN' });
+      return;
+    }
+    const course = db.state.patient_courses.find((c) => c.patientId === targetId || c.patientId === requestedPid);
     if (!course) {
       res.status(404).json({ error: 'COURSE_NOT_FOUND' });
       return;
@@ -2033,10 +2097,29 @@ export function createDrTechCaresApiApp(
   });
 
   app.put('/api/settings', requireAuth(['super_admin']), (req: AuthenticatedRequest, res: Response) => {
-    const patch = req.body as Partial<typeof db.state.system_settings>;
+    const rawBody = req.body;
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+      res.status(400).json({ error: 'VALIDATION_ERROR' });
+      return;
+    }
+    const patch = rawBody as Partial<typeof db.state.system_settings>;
     db.state.system_settings = {
-      ...db.state.system_settings,
-      ...patch,
+      aiFaceScanEnabled:
+        typeof patch.aiFaceScanEnabled === 'boolean'
+          ? patch.aiFaceScanEnabled
+          : db.state.system_settings.aiFaceScanEnabled,
+      aiFaceThreshold:
+        typeof patch.aiFaceThreshold === 'number' && Number.isFinite(patch.aiFaceThreshold)
+          ? Math.max(0.55, Math.min(0.98, patch.aiFaceThreshold))
+          : db.state.system_settings.aiFaceThreshold,
+      aiPoseDetectionEnabled:
+        typeof patch.aiPoseDetectionEnabled === 'boolean'
+          ? patch.aiPoseDetectionEnabled
+          : db.state.system_settings.aiPoseDetectionEnabled,
+      kioskAutoResetSec:
+        typeof patch.kioskAutoResetSec === 'number' && Number.isFinite(patch.kioskAutoResetSec)
+          ? Math.max(5, Math.min(300, Math.round(patch.kioskAutoResetSec)))
+          : db.state.system_settings.kioskAutoResetSec,
     };
     db.save();
     db.recordAudit({

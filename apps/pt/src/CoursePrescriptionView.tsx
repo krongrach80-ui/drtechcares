@@ -40,7 +40,18 @@ export function CoursePrescriptionView({
   const isLockedForPt = currentUser.role === 'pt' && !aiPoseDetectionEnabled;
 
   useEffect(() => {
-    apiClient.listModpacks().then(setModpacks);
+    let cancelled = false;
+    apiClient
+      .listModpacks()
+      .then((list) => {
+        if (!cancelled) setModpacks(list);
+      })
+      .catch(() => {
+        if (!cancelled) setNotice('ไม่สามารถโหลดชุดมินิเกมได้');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [apiClient]);
 
   useEffect(() => {
@@ -49,12 +60,22 @@ export function CoursePrescriptionView({
       return;
     }
     if (!selectedPatientId) return;
-    apiClient.getPatientCourse(selectedPatientId).then((course) => {
-      if (course) {
-        setSchedule(course.weeklySchedule);
-        setSelectedModpackId(course.cognitiveModpackId);
-      }
-    });
+    let cancelled = false;
+    apiClient
+      .getPatientCourse(selectedPatientId)
+      .then((course) => {
+        if (cancelled) return;
+        if (course) {
+          setSchedule(course.weeklySchedule);
+          setSelectedModpackId(course.cognitiveModpackId);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setNotice('ไม่สามารถโหลดตารางฝึกของผู้ป่วยได้');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedPatientId, patients, apiClient]);
 
   const updateDay = (dayIndex: number, patch: Partial<DailyScheduleDay>) => {
@@ -78,16 +99,24 @@ export function CoursePrescriptionView({
 
   const handleDelegateCase = async () => {
     if (!selectedPatientId || !delegateTargetPtId) return;
-    await apiClient.delegatePatientCase(selectedPatientId, delegateTargetPtId, delegateNote);
-    setNotice('ฝากเคสชั่วคราวให้เพื่อนนักกายภาพบำบัดเรียบร้อยแล้ว');
-    onRefresh();
+    try {
+      await apiClient.delegatePatientCase(selectedPatientId, delegateTargetPtId, delegateNote);
+      setNotice('ฝากเคสชั่วคราวให้เพื่อนนักกายภาพบำบัดเรียบร้อยแล้ว');
+      onRefresh();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'ฝากเคสชั่วคราวไม่สำเร็จ');
+    }
   };
 
   const handleReclaimCase = async () => {
     if (!selectedPatientId) return;
-    await apiClient.delegatePatientCase(selectedPatientId, null);
-    setNotice('ดึงสิทธิ์ดูแลเคสกลับมาที่ตนเองเรียบร้อยแล้ว');
-    onRefresh();
+    try {
+      await apiClient.delegatePatientCase(selectedPatientId, null);
+      setNotice('ดึงสิทธิ์ดูแลเคสกลับมาที่ตนเองเรียบร้อยแล้ว');
+      onRefresh();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'ดึงเคสกลับไม่สำเร็จ');
+    }
   };
 
   return (

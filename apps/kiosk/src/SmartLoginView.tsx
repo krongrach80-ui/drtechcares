@@ -36,6 +36,7 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const alignCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mountedRef = useRef(true);
   const loginCtrlRef = useRef(new SingleScanLoginController());
   const presenceRef = useRef(new FacePresenceTracker());
   const statusRef = useRef(status);
@@ -43,8 +44,12 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
   const isNotFound = status === 'not_found';
 
   useEffect(() => {
+    mountedRef.current = true;
     // Zero Ghost Cache: wipe any stale biometric entries on Kiosk mount
     purgeLegacyBiometricCache();
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -57,23 +62,30 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
     let prevLandmarks: { x: number; y: number; z?: number }[] | null = null;
     let countdownStartedAt: number | null = null;
 
+    const stopCamera = () => {
+      stream?.getTracks().forEach((tr) => tr.stop());
+      stream = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
+
     async function startCamera() {
       try {
         const deviceId = await selectClinicalCameraDeviceId();
+        if (!active) return;
         stream = await navigator.mediaDevices.getUserMedia({
           video: deviceId ? { deviceId: { exact: deviceId }, width: 640, height: 480 } : { width: 640, height: 480 },
           audio: false,
         });
         if (!active || !videoRef.current) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          stopCamera();
           return;
         }
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
         if (!active) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          stopCamera();
           return;
         }
 
@@ -91,8 +103,7 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
           }
         }
         if (!vision || !active) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          stopCamera();
           return;
         }
         let createdLandmarker: FaceLandmarker | null = null;
@@ -110,16 +121,21 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
         }
         if (!createdLandmarker || !active) {
           createdLandmarker?.close();
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          stopCamera();
           return;
         }
         landmarker = createdLandmarker;
 
         let lastDetectTs = 0;
         let lastVideoTime = -1;
+        let tickBusy = false;
         const tick = async () => {
           if (!active || !videoRef.current || !landmarker) return;
+          if (tickBusy) {
+            rafId = requestAnimationFrame(tick);
+            return;
+          }
+          tickBusy = true;
           try {
             if (
               videoRef.current.readyState >= 2 &&
@@ -195,7 +211,16 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
                       if (push.readyToVerify) {
                         setStatus('verifying');
                         const probe = loginCtrlRef.current.buildProbeCentroid();
-                        const verifyRes = await apiClient.verifyFaceLogin(probe);
+                        let verifyRes;
+                        try {
+                          verifyRes = await apiClient.verifyFaceLogin(probe);
+                        } catch {
+                          if (!active) return;
+                          loginCtrlRef.current.reset();
+                          setBurstCount(0);
+                          setStatus('idle');
+                          return;
+                        }
                         if (!active) return;
                         if (verifyRes.matched && verifyRes.patientId) {
                           const matchedPat = verifyRes.patient;
@@ -227,7 +252,7 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
                         const miss = loginCtrlRef.current.recordUnmatchedRound();
                         if (miss.shouldShowNotFoundModal) {
                           setStatus('not_found');
-                          stream?.getTracks().forEach((tr) => tr.stop());
+                          stopCamera();
                           return;
                         }
                       }
@@ -240,14 +265,19 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
             }
           } catch {
             // Keep RAF alive across transient frame errors
-          }
-          if (active) {
-            rafId = requestAnimationFrame(tick);
+          } finally {
+            tickBusy = false;
+            if (active && statusRef.current !== 'not_found') {
+              rafId = requestAnimationFrame(tick);
+            }
           }
         };
         rafId = requestAnimationFrame(tick);
       } catch {
-        setQualityMsg('__CAMERA_STANDBY__');
+        stopCamera();
+        if (active) {
+          setQualityMsg('__CAMERA_STANDBY__');
+        }
       }
     }
 
@@ -256,13 +286,19 @@ export function SmartLoginView({ apiClient, onAuthenticated, onNavigateEnroll }:
       active = false;
       cancelAnimationFrame(rafId);
       landmarker?.close();
-      stream?.getTracks().forEach((tr) => tr.stop());
+      stopCamera();
     };
   }, [isNotFound, apiClient, onAuthenticated]);
 
   const handleCallStaff = async () => {
-    await apiClient.createStaffCall('KIOSK-OPD-01', 'Patient needs assistance on Face Login');
-    setStaffCalled(true);
+    try {
+      await apiClient.createStaffCall('KIOSK-OPD-01', 'Patient needs assistance on Face Login');
+      if (mountedRef.current) {
+        setStaffCalled(true);
+      }
+    } catch {
+      // Ignore transient staff call failure without unhandled rejection
+    }
   };
 
   return (

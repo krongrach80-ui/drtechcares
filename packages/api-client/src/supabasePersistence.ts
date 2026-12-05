@@ -14,6 +14,7 @@ import {
   type GeometricAnthropometricRatios,
 } from '@drtechcares/smart-biometric-core';
 import {
+  resolveClinicTodayDateContext,
   resolveTodayPatientSchedule,
   sanitizeAccidentalDefaultKneePrefix,
   type ActiveSessionRecord,
@@ -110,16 +111,43 @@ export function newRecordId(useUuid: boolean, prefix: string): string {
 export const SUPABASE_CIRCUIT_COOLDOWN_MS = 20 * 1000;
 export const MAX_DB_IMAGE_STRING_LENGTH = 4000;
 export const HYDRATE_TTL_MS = 60_000;
+export const UNSUPPORTED_COLUMNS_TTL_MS = 5 * 60_000;
 
 /**
- * Permanent per-table cache of unmigrated columns that returned Postgres 42703 / PostgREST PGRST204.
- * Once a missing column is observed, ALL subsequent SELECT / INSERT / UPDATE / UPSERT calls for
- * that table strip it BEFORE executing the query so 42703 retry storms never repeat.
+ * Per-table cache (5-minute TTL) of unmigrated columns that returned Postgres 42703 / PostgREST PGRST204.
+ * Once a missing column is observed, subsequent SELECT / INSERT / UPDATE / UPSERT calls for
+ * that table strip it BEFORE executing the query until the TTL expires so newly applied migrations
+ * are automatically picked up by warm isolates without redeploying.
  */
 export const unsupportedColumnsByTable = new Map<string, Set<string>>();
+const unsupportedColumnObservedAt = new Map<string, Map<string, number>>();
+
+function pruneExpiredUnsupportedColumns(table: string, now = Date.now()): Set<string> | undefined {
+  const set = unsupportedColumnsByTable.get(table);
+  if (!set || set.size === 0) return set;
+  const timestamps = unsupportedColumnObservedAt.get(table);
+  if (timestamps) {
+    for (const col of Array.from(set)) {
+      const observedAt = timestamps.get(col);
+      if (observedAt !== undefined && now - observedAt >= UNSUPPORTED_COLUMNS_TTL_MS) {
+        set.delete(col);
+        timestamps.delete(col);
+      }
+    }
+    if (timestamps.size === 0) {
+      unsupportedColumnObservedAt.delete(table);
+    }
+  }
+  if (set.size === 0) {
+    unsupportedColumnsByTable.delete(table);
+    return undefined;
+  }
+  return set;
+}
 
 export function resetUnsupportedColumnsForTests(): void {
   unsupportedColumnsByTable.clear();
+  unsupportedColumnObservedAt.clear();
 }
 
 export function parseUndefinedColumnError(error: unknown): string | null {
@@ -141,12 +169,20 @@ export function parseUndefinedColumnError(error: unknown): string | null {
 export function markUnsupportedColumnForTable(table: string, column: string): void {
   const cleanCol = column.trim();
   if (!table || !cleanCol) return;
+  const now = Date.now();
+  pruneExpiredUnsupportedColumns(table, now);
   let set = unsupportedColumnsByTable.get(table);
   if (!set) {
     set = new Set<string>();
     unsupportedColumnsByTable.set(table, set);
   }
   set.add(cleanCol);
+  let timestamps = unsupportedColumnObservedAt.get(table);
+  if (!timestamps) {
+    timestamps = new Map<string, number>();
+    unsupportedColumnObservedAt.set(table, timestamps);
+  }
+  timestamps.set(cleanCol, now);
 }
 
 export function recordUnsupportedColumn(table: string, error: unknown): string | null {
@@ -160,7 +196,7 @@ export function stripUnsupportedColumnsForWrite<T extends Record<string, unknown
   table: string,
   payload: T,
 ): Record<string, unknown> {
-  const unsupported = unsupportedColumnsByTable.get(table);
+  const unsupported = pruneExpiredUnsupportedColumns(table);
   if (!unsupported || unsupported.size === 0) return payload;
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(payload)) {
@@ -175,7 +211,7 @@ export function stripUnsupportedColumnsForWriteRows(
   table: string,
   rows: ReadonlyArray<Record<string, unknown>>,
 ): Record<string, unknown>[] {
-  const unsupported = unsupportedColumnsByTable.get(table);
+  const unsupported = pruneExpiredUnsupportedColumns(table);
   if (!unsupported || unsupported.size === 0) return rows.map((row) => ({ ...row }));
   return rows.map((row) => stripUnsupportedColumnsForWrite(table, row));
 }
@@ -185,7 +221,7 @@ export function filterSelectColsForTable(table: string, colsCsv: string): string
     .split(',')
     .map((c) => c.trim())
     .filter(Boolean);
-  const unsupported = unsupportedColumnsByTable.get(table);
+  const unsupported = pruneExpiredUnsupportedColumns(table);
   if (!unsupported || unsupported.size === 0) return cols.join(',');
   const filtered = cols.filter((colExpr) => {
     if (unsupported.has(colExpr)) return false;
@@ -1261,15 +1297,15 @@ const backfilledBiometricsByClient = new WeakMap<object, Set<string>>();
 function schedulePatientBiometricsBackfillInBackground(
   supabase: SupabaseClient,
   payload: Record<string, unknown>,
-): void {
+): Promise<void> {
   const pid = String(payload.patient_id ?? '').trim();
-  if (!pid || isSupabaseCircuitOpen(supabase)) return;
+  if (!pid || isSupabaseCircuitOpen(supabase)) return Promise.resolve();
   let seen = backfilledBiometricsByClient.get(supabase);
   if (!seen) {
     seen = new Set<string>();
     backfilledBiometricsByClient.set(supabase, seen);
   }
-  if (seen.has(pid)) return;
+  if (seen.has(pid)) return Promise.resolve();
   seen.add(pid);
 
   const tableRef = supabase.from('patient_biometrics') as unknown as {
@@ -1278,9 +1314,9 @@ function schedulePatientBiometricsBackfillInBackground(
       opts?: { onConflict?: string },
     ) => PromiseLike<{ error?: { code?: string; message?: string } | null }>;
   };
-  if (typeof tableRef?.upsert !== 'function') return;
+  if (typeof tableRef?.upsert !== 'function') return Promise.resolve();
 
-  void (async () => {
+  return (async () => {
     const protectedCols = new Set(['patient_id', 'hn', 'master_embedding', 'angle_embeddings']);
     const working = stripUnsupportedColumnsForWrite('patient_biometrics', { ...payload });
     for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -1305,6 +1341,8 @@ export interface LiveBiometricHydrationOptions {
   tripCircuitOnTimeout?: boolean;
   /** When true, clears an open circuit breaker once to allow a half-open recovery probe (e.g. cold foreground verify). */
   allowCircuitProbe?: boolean;
+  /** Optional request-scoped waitUntil callback for Cloudflare Worker background repair/backfill tasks. */
+  waitUntil?: (p: Promise<unknown>) => void;
 }
 
 /**
@@ -1740,7 +1778,16 @@ export async function hydrateBiometricsLiveFromSupabase(
           requireRealVectorsForVerified: true,
         });
         if (inspected.needsTopLevelRepair && inspected.topLevelRepairPatch) {
-          void schedulePatientTopLevelRepairInBackground(supabase, pid, inspected.topLevelRepairPatch);
+          const repairPromise = schedulePatientTopLevelRepairInBackground(
+            supabase,
+            pid,
+            inspected.topLevelRepairPatch,
+          );
+          if (options?.waitUntil) {
+            options.waitUntil(repairPromise);
+          } else {
+            void repairPromise;
+          }
         }
         // Self-healing backfill: when a patient has real vectors in `patients.history` or top-level
         // columns but no `patient_biometrics` row yet, repair `patient_biometrics` in the background.
@@ -1751,7 +1798,7 @@ export async function hydrateBiometricsLiveFromSupabase(
           isUuidString(pid) &&
           !isSupabaseCircuitOpen(supabase)
         ) {
-          schedulePatientBiometricsBackfillInBackground(supabase, {
+          const backfillPromise = schedulePatientBiometricsBackfillInBackground(supabase, {
             patient_id: pid,
             hn: String(r.hn ?? ''),
             master_embedding: mergedMaster,
@@ -1773,6 +1820,11 @@ export async function hydrateBiometricsLiveFromSupabase(
             avatar_url: inspected.patient.faceImageUrl ?? null,
             updated_at: new Date().toISOString(),
           });
+          if (options?.waitUntil) {
+            options.waitUntil(backfillPromise);
+          } else {
+            void backfillPromise;
+          }
         }
         const hasRealVector = Boolean(mergedMaster && mergedMaster.length >= 128);
         const embeddingDim = mergedMaster?.length ?? 0;
@@ -1943,7 +1995,7 @@ export async function hydrateBiometricsLiveFromSupabase(
 export async function hydrateStateFromSupabase(
   supabase: SupabaseClient,
   state: CloudRouterState,
-  options?: { force?: boolean },
+  options?: { force?: boolean; waitUntil?: (p: Promise<unknown>) => void },
 ): Promise<void> {
   if (isSupabaseCircuitOpen(supabase)) {
     return;
@@ -1956,14 +2008,14 @@ export async function hydrateStateFromSupabase(
   // Never share in-flight I/O Promises across Cloudflare Worker requests (workerd throws
   // "Cannot perform I/O on behalf of a different request" if request B awaits request A's fetch).
   if (isCloudflareWorkerRuntime()) {
-    await runHydrateStateFromSupabaseInternal(supabase, state);
+    await runHydrateStateFromSupabaseInternal(supabase, state, options?.waitUntil);
     return;
   }
   const existingFlight = hydrationInFlightByState.get(state);
   if (existingFlight) {
     return existingFlight;
   }
-  const runPromise = runHydrateStateFromSupabaseInternal(supabase, state).finally(() => {
+  const runPromise = runHydrateStateFromSupabaseInternal(supabase, state, options?.waitUntil).finally(() => {
     if (hydrationInFlightByState.get(state) === runPromise) {
       hydrationInFlightByState.delete(state);
     }
@@ -1975,6 +2027,7 @@ export async function hydrateStateFromSupabase(
 async function runHydrateStateFromSupabaseInternal(
   supabase: SupabaseClient,
   state: CloudRouterState,
+  waitUntil?: (p: Promise<unknown>) => void,
 ): Promise<void> {
   if (isSupabaseCircuitOpen(supabase)) {
     return;
@@ -2654,7 +2707,16 @@ async function runHydrateStateFromSupabaseInternal(
         applyClinicalDefaults: true,
       });
       if (inspectedFull.needsTopLevelRepair && inspectedFull.topLevelRepairPatch) {
-        void schedulePatientTopLevelRepairInBackground(supabase, pid, inspectedFull.topLevelRepairPatch);
+        const repairPromise = schedulePatientTopLevelRepairInBackground(
+          supabase,
+          pid,
+          inspectedFull.topLevelRepairPatch,
+        );
+        if (waitUntil) {
+          waitUntil(repairPromise);
+        } else {
+          void repairPromise;
+        }
       }
 
       return {
@@ -3019,6 +3081,7 @@ async function runHydrateStateFromSupabaseInternal(
     (a, b) => new Date(a.assessed_at).getTime() - new Date(b.assessed_at).getTime(),
   );
 
+  const clinicTodayIso = resolveClinicTodayDateContext().todayIso;
   for (const patient of state.patients) {
     if ((patient.rehabSchedules ?? []).length > 0) {
       const course = state.patient_courses.find((c) => c.patientId === patient.id);
@@ -3027,6 +3090,7 @@ async function runHydrateStateFromSupabaseInternal(
         rehabSessions: state.rehab_sessions.filter((s) => s.patientId === patient.id),
         weeklySchedule: course?.weeklySchedule,
         fallbackNextAppointmentDate: patient.nextAppointmentDate,
+        todayIso: clinicTodayIso,
       });
       patient.nextAppointmentDate = todaySchedule.nextAppointmentDate;
     }
@@ -3281,8 +3345,10 @@ export async function persistToSupabase(
   if (!supabase || isSupabaseCircuitOpen(supabase)) return false;
   try {
     const res = (await task(supabase)) as { error?: unknown } | undefined;
-    if (res && typeof res === 'object' && res.error && isSupabaseTransientFailure(res.error)) {
-      markSupabaseDown('persist_transient_error', supabase);
+    if (res && typeof res === 'object' && res.error) {
+      if (isSupabaseTransientFailure(res.error)) {
+        markSupabaseDown('persist_transient_error', supabase);
+      }
       return false;
     }
     return true;
@@ -3481,9 +3547,9 @@ export async function upsertCourseSafeToSupabase(
     cognitive_modpack_id?: string | null;
     updated_at?: string;
   },
-): Promise<void> {
+): Promise<{ ok: boolean; errorMessage?: string }> {
   const safePatientUuid = toSafeUuidOrNull(row.patient_id);
-  if (!safePatientUuid) return;
+  if (!safePatientUuid) return { ok: false, errorMessage: 'invalid_patient_uuid' };
   const safeId = isUuidString(row.id) ? row.id.trim() : newRecordId(true, 'course');
   const working: Record<string, unknown> = stripOversizedBase64ForDb({
     id: safeId,
@@ -3493,12 +3559,14 @@ export async function upsertCourseSafeToSupabase(
     cognitive_modpack_id: row.cognitive_modpack_id || null,
     updated_at: row.updated_at || new Date().toISOString(),
   });
+  let lastErrorMessage = 'course_upsert_failed';
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const res = (await db.from('patient_courses').upsert(working, { onConflict: 'id' })) as
       | { error?: { code?: string; message?: string } | null }
       | undefined;
-    if (!res?.error) return;
+    if (!res?.error) return { ok: true };
     const msg = String(res.error.message ?? '');
+    lastErrorMessage = msg || String(res.error.code ?? 'course_upsert_failed');
     if (
       res.error.code === '23503' ||
       msg.toLowerCase().includes('foreign key') ||
@@ -3512,8 +3580,9 @@ export async function upsertCourseSafeToSupabase(
       delete working[missing];
       continue;
     }
-    return;
+    return { ok: false, errorMessage: lastErrorMessage };
   }
+  return { ok: false, errorMessage: lastErrorMessage };
 }
 
 async function settleDeleteWithTimeout(
@@ -3692,8 +3761,6 @@ export async function purgeUserInSupabaseBestEffort(
         () => supabase.from('active_sessions').delete().eq('user_id', uid),
         () => supabase.from('patients').update({ assigned_pt_id: null }).eq('assigned_pt_id', uid),
         () => supabase.from('patients').update({ delegated_to_pt_id: null }).eq('delegated_to_pt_id', uid),
-        () => supabase.from('medical_notes').update({ author_id: null }).eq('author_id', uid),
-        () => supabase.from('treatment_reports').update({ pt_id: null }).eq('pt_id', uid),
         () => supabase.from('face_enrollments').update({ enrolled_by: null }).eq('enrolled_by', uid),
       );
     }

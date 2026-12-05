@@ -483,6 +483,10 @@ export function solveElderlyClinicalJointBiomechanics(
   } = input;
   const baseline = input.baseline ?? computeDefaultAnatomyBaseline(landmarks);
   const aspectScale = clamp(input.videoAspect ?? 1.22, 0.45, 2.5);
+  const tiltAspectScale =
+    typeof input.videoAspect === 'number' && Number.isFinite(input.videoAspect)
+      ? aspectScale
+      : 1;
   const UPPER_MIN_VIS = 0.02;
 
   // High-precision Rust WASM f64 0-90-180 deg clinical arm goniometer (zero-copy per frame)
@@ -519,7 +523,7 @@ export function solveElderlyClinicalJointBiomechanics(
     lSh && rSh && (lSh.visibility ?? 0) >= 0.35 && (rSh.visibility ?? 0) >= 0.35
       ? Number(
           Math.abs(
-            (Math.atan2(rSh.y - lSh.y, Math.max(0.10, Math.abs(lSh.x - rSh.x))) * 180) / Math.PI,
+            (Math.atan2(rSh.y - lSh.y, Math.max(0.06, Math.abs(lSh.x - rSh.x) * tiltAspectScale)) * 180) / Math.PI,
           ).toFixed(1),
         )
       : 0;
@@ -1627,9 +1631,9 @@ export function solveElderlyClinicalJointBiomechanics(
     if (lSh && rSh && (lSh.visibility ?? 0) >= UPPER_MIN_VIS && (rSh.visibility ?? 0) >= UPPER_MIN_VIS) {
       let tiltDeg = 0;
       let eyeTiltDeg = 0;
-      const shRad = Math.atan2(rSh.y - lSh.y, lSh.x - rSh.x);
+      const shRad = Math.atan2(rSh.y - lSh.y, (lSh.x - rSh.x) * tiltAspectScale);
       if (lEye && rEye && (lEye.visibility ?? 0) >= 0.25 && (rEye.visibility ?? 0) >= 0.25) {
-        const eyeRad = Math.atan2(rEye.y - lEye.y, lEye.x - rEye.x);
+        const eyeRad = Math.atan2(rEye.y - lEye.y, (lEye.x - rEye.x) * tiltAspectScale);
         let diffDeg = ((eyeRad - shRad) * 180) / Math.PI;
         while (diffDeg > 180) diffDeg -= 360;
         while (diffDeg < -180) diffDeg += 360;
@@ -1637,7 +1641,7 @@ export function solveElderlyClinicalJointBiomechanics(
         tiltDeg = eyeTiltDeg;
       }
       if (lEar && rEar && (lEar.visibility ?? 0) >= 0.25 && (rEar.visibility ?? 0) >= 0.25) {
-        const earRad = Math.atan2(rEar.y - lEar.y, lEar.x - rEar.x);
+        const earRad = Math.atan2(rEar.y - lEar.y, (lEar.x - rEar.x) * tiltAspectScale);
         let earDiff = ((earRad - shRad) * 180) / Math.PI;
         while (earDiff > 180) earDiff -= 360;
         while (earDiff < -180) earDiff += 360;
@@ -1798,8 +1802,9 @@ export function solveElderlyClinicalJointBiomechanics(
       // Real-world clavicle elevation angle (normal human shrug lifts shoulders 10-18% of shoulder width -> 24-39 deg)
       const exactShrugDeg = (Math.atan(Math.max(liftVsBaseline, earLift) * 4.4) * 180) / Math.PI;
       const rollDepthZ = curMidShZ - (baseline.restingMidShoulderZ ?? 0);
+      const liveShoulderSpanX = Math.abs(lSh.x - rSh.x);
       const rollWidthSwing =
-        (shoulderSpanX - baseline.shoulderWidth) / Math.max(0.08, baseline.shoulderWidth);
+        (liveShoulderSpanX - baseline.shoulderWidth) / Math.max(0.08, baseline.shoulderWidth);
       const rollAsymSwing = Math.abs(lSh.y - rSh.y) / Math.max(0.08, baseline.shoulderWidth);
       const rollCombinedSignal = rollDepthZ + rollWidthSwing * 1.15 + rollAsymSwing * 0.25;
       rawPrimaryRomDeg = Number(clamp(exactShrugDeg, 0, 65).toFixed(1));
@@ -2184,12 +2189,20 @@ export function solveElderlyClinicalJointBiomechanics(
     const netDeltaY = input.baseline ? rawDeltaY - baseline.restingShoulderDeltaY : rawDeltaY;
     // Left arm lifted -> check if left shoulder shifted significantly upward (lower y => netDeltaY negative)
     // Right arm lifted -> check if right shoulder shifted significantly upward (lower y => netDeltaY positive)
+    const leftHike = Math.max(0, -netDeltaY);
+    const rightHike = Math.max(0, netDeltaY);
     const activeHikePx =
-      targetJoint === 'left_shoulder'
-        ? Math.max(0, -netDeltaY)
-        : targetJoint === 'right_shoulder'
-          ? Math.max(0, netDeltaY)
-          : Math.abs(netDeltaY);
+      exerciseSide === 'LEFT'
+        ? leftHike
+        : exerciseSide === 'RIGHT'
+          ? rightHike
+          : exerciseSide === 'BOTH'
+            ? Math.max(leftHike, rightHike)
+            : targetJoint === 'left_shoulder'
+              ? leftHike
+              : targetJoint === 'right_shoulder'
+                ? rightHike
+                : Math.max(leftHike, rightHike);
     shoulderHikeRatio = Number((activeHikePx / Math.max(0.08, shoulderSpanX)).toFixed(3));
   }
 
@@ -2314,20 +2327,9 @@ export function evaluateActiveWristsLowered(params: {
 }): boolean {
   if (params.isSmallRomOrKnee) return true;
   const lms = params.landmarks;
-  if (!lms || lms.length < 17) return true;
+  if (!lms || lms.length < 17) return false;
   const lSh = lms[POSE_INDEX.LEFT_SHOULDER];
   const rSh = lms[POSE_INDEX.RIGHT_SHOULDER];
-  if (!lSh || !rSh || (lSh.visibility ?? 0) < 0.25 || (rSh.visibility ?? 0) < 0.25) {
-    return true;
-  }
-  const shoulderWidth = Math.max(0.12, Math.hypot(rSh.x - lSh.x, rSh.y - lSh.y));
-  const checkSide = (side: 'left' | 'right'): boolean => {
-    const sh = side === 'left' ? lSh : rSh;
-    const wrist = lms[side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
-    if (!wrist || (wrist.visibility ?? 0) < 0.30) return false;
-    const thresholdY = sh.y + 0.15 * shoulderWidth;
-    return wrist.y > thresholdY || wrist.y >= 0.88;
-  };
   const side =
     params.exerciseSide ??
     (params.targetJoint === 'left_shoulder'
@@ -2335,10 +2337,31 @@ export function evaluateActiveWristsLowered(params: {
       : params.targetJoint === 'right_shoulder'
         ? 'RIGHT'
         : undefined);
+  const isShoulderVisible = (sh: PoseLandmark | undefined): sh is PoseLandmark =>
+    Boolean(sh && Number.isFinite(sh.x) && Number.isFinite(sh.y) && (sh.visibility ?? 0) >= 0.25);
+
+  if (side === 'LEFT' && !isShoulderVisible(lSh)) return false;
+  if (side === 'RIGHT' && !isShoulderVisible(rSh)) return false;
+  if ((side === 'BOTH' || !side) && (!isShoulderVisible(lSh) || !isShoulderVisible(rSh))) {
+    return false;
+  }
+
+  const shoulderWidth =
+    isShoulderVisible(lSh) && isShoulderVisible(rSh)
+      ? Math.max(0.12, Math.hypot(rSh.x - lSh.x, rSh.y - lSh.y))
+      : 0.2;
+  const checkSide = (s: 'left' | 'right'): boolean => {
+    const sh = s === 'left' ? lSh : rSh;
+    if (!isShoulderVisible(sh)) return false;
+    const wrist = lms[s === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
+    if (!wrist || (wrist.visibility ?? 0) < 0.30) return false;
+    const thresholdY = sh.y + 0.15 * shoulderWidth;
+    return wrist.y > thresholdY || wrist.y >= 0.88;
+  };
   if (side === 'BOTH') return checkSide('left') && checkSide('right');
   if (side === 'LEFT') return checkSide('left');
   if (side === 'RIGHT') return checkSide('right');
-  return true;
+  return checkSide('left') && checkSide('right');
 }
 
 /**

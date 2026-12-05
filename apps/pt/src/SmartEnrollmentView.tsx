@@ -75,28 +75,38 @@ export function SmartEnrollmentView({
     let prevLandmarks: { x: number; y: number; z?: number }[] | null = null;
     let lastShotAt = 0;
 
+    const releaseCaptureCamera = () => {
+      stream?.getTracks().forEach((tr) => tr.stop());
+      stream = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
+
     async function runCapture() {
       try {
         const deviceId = await selectClinicalCameraDeviceId();
+        if (!active) return;
         stream = await navigator.mediaDevices.getUserMedia({
           video: deviceId ? { deviceId: { ideal: deviceId }, width: 640, height: 480 } : { width: 640, height: 480 },
           audio: false,
         });
         if (!active || !videoRef.current) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          releaseCaptureCamera();
           return;
         }
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
         if (!active) {
-          stream.getTracks().forEach((tr) => tr.stop());
-          stream = null;
+          releaseCaptureCamera();
           return;
         }
 
         const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
-        if (!active) return;
+        if (!active) {
+          releaseCaptureCamera();
+          return;
+        }
         const createdLm = await FaceLandmarker.createFromOptions(vision, {
           baseOptions: { modelAssetPath: '/models/face_landmarker.task' },
           runningMode: 'VIDEO',
@@ -104,73 +114,95 @@ export function SmartEnrollmentView({
         });
         if (!active) {
           createdLm.close();
+          releaseCaptureCamera();
           return;
         }
         landmarker = createdLm;
 
+        let lastDetectTs = 0;
+        let tickBusy = false;
         const tick = async () => {
           if (!active || !videoRef.current || !landmarker || enrollRef.current.isComplete) return;
-          if (videoRef.current.readyState >= 2) {
-            const now = performance.now();
-            const res = landmarker.detectForVideo(videoRef.current, now);
-            const faceCount = res.faceLandmarks?.length ?? 0;
-            const landmarks = res.faceLandmarks?.[0] ?? [];
-            const priorLandmarks = prevLandmarks;
-            const liveness = evaluateLivenessAndPose(landmarks, priorLandmarks, faceCount);
+          if (tickBusy) {
+            rafId = requestAnimationFrame(tick);
+            return;
+          }
+          tickBusy = true;
+          try {
+            if (videoRef.current.readyState >= 2) {
+              const now = performance.now();
+              const detectTs = Math.max(lastDetectTs + 1, Math.round(now));
+              lastDetectTs = detectTs;
+              const res = landmarker.detectForVideo(videoRef.current, detectTs);
+              const faceCount = res.faceLandmarks?.length ?? 0;
+              const landmarks = res.faceLandmarks?.[0] ?? [];
+              const priorLandmarks = prevLandmarks;
+              const liveness = evaluateLivenessAndPose(landmarks, priorLandmarks, faceCount);
 
-            if (!canvasRef.current) canvasRef.current = document.createElement('canvas');
-            const crop =
-              landmarks.length >= 300 ? alignFaceTo112(videoRef.current, landmarks, canvasRef.current) : null;
+              if (!canvasRef.current) canvasRef.current = document.createElement('canvas');
+              const crop =
+                landmarks.length >= 300 ? alignFaceTo112(videoRef.current, landmarks, canvasRef.current) : null;
 
-            const poseNeeded = enrollRef.current.expectedPose;
-            const requested3DPose = enrollRef.current.expected3DPose;
-            const inspection = inspectBiometricFrame3D({
-              landmarks3D: landmarks,
-              prevLandmarks3D: priorLandmarks,
-              faceCount,
-              image: crop,
-              requestedPose: requested3DPose,
-            });
-            prevLandmarks = landmarks;
-            setLiveInspection(inspection);
+              const poseNeeded = enrollRef.current.expectedPose;
+              const requested3DPose = enrollRef.current.expected3DPose;
+              const inspection = inspectBiometricFrame3D({
+                landmarks3D: landmarks,
+                prevLandmarks3D: priorLandmarks,
+                faceCount,
+                image: crop,
+                requestedPose: requested3DPose,
+              });
+              prevLandmarks = landmarks;
+              setLiveInspection(inspection);
 
-            if (inspection.scan_status === 'SPOOF_DETECTED') {
-              setStatusNote(inspection.user_instruction_th);
-            } else if (!liveness.isLive || !inspection.checks.framing_ok || !inspection.checks.lighting_ok || !inspection.checks.no_obstruction) {
-              setStatusNote(inspection.user_instruction_th);
-            } else if (poseNeeded && now - lastShotAt > 600) {
-              const poseOk =
-                (poseNeeded === 'front' && Math.abs(liveness.yawDeg) <= 15 && Math.abs(liveness.pitchDeg) <= 15) ||
-                (poseNeeded === 'left' && liveness.yawDeg <= -10) ||
-                (poseNeeded === 'right' && liveness.yawDeg >= 10) ||
-                (poseNeeded === 'nod' && (Math.abs(liveness.pitchDeg) >= 8 || inspection.detected_pose === 'TILT_UP' || inspection.detected_pose === 'TILT_DOWN'));
+              if (inspection.scan_status === 'SPOOF_DETECTED') {
+                setStatusNote(inspection.user_instruction_th);
+              } else if (!liveness.isLive || !inspection.checks.framing_ok || !inspection.checks.lighting_ok || !inspection.checks.no_obstruction) {
+                setStatusNote(inspection.user_instruction_th);
+              } else if (poseNeeded && now - lastShotAt > 600) {
+                const poseOk =
+                  (poseNeeded === 'front' && Math.abs(liveness.yawDeg) <= 15 && Math.abs(liveness.pitchDeg) <= 15) ||
+                  (poseNeeded === 'left' && liveness.yawDeg <= -10) ||
+                  (poseNeeded === 'right' && liveness.yawDeg >= 10) ||
+                  (poseNeeded === 'nod' && (Math.abs(liveness.pitchDeg) >= 8 || inspection.detected_pose === 'TILT_UP' || inspection.detected_pose === 'TILT_DOWN'));
 
-              setStatusNote(poseOk ? `กำลังบันทึกช็อต 3D (${poseNeeded})...` : inspection.user_instruction_th || POSE_PROMPT[poseNeeded]);
+                setStatusNote(poseOk ? `กำลังบันทึกช็อต 3D (${poseNeeded})...` : inspection.user_instruction_th || POSE_PROMPT[poseNeeded]);
 
-              if (poseOk && crop) {
-                const q = evaluateFrameQuality(crop, liveness, 35, 35);
-                if (q.sharpness >= 4.0) {
-                  const snap = captureCanonicalFaceSnapshot(videoRef.current, null, undefined, landmarks);
-                  const extracted = snap ? await extractCanonicalFaceDescriptor(snap) : null;
-                  if (
-                    extracted?.embedding &&
-                    enrollRef.current.acceptShot(poseNeeded, extracted.embedding, q.sharpness)
-                  ) {
-                    lastShotAt = now;
-                    setShotsCount(enrollRef.current.currentStepIndex);
+                if (poseOk && crop) {
+                  const q = evaluateFrameQuality(crop, liveness, 35, 35);
+                  if (q.sharpness >= 4.0) {
+                    const snap = captureCanonicalFaceSnapshot(videoRef.current, null, undefined, landmarks);
+                    const extracted = snap ? await extractCanonicalFaceDescriptor(snap) : null;
+                    if (!active) return;
+                    if (
+                      extracted?.embedding &&
+                      enrollRef.current.acceptShot(poseNeeded, extracted.embedding, q.sharpness)
+                    ) {
+                      lastShotAt = now;
+                      setShotsCount(enrollRef.current.currentStepIndex);
+                    }
+                  } else {
+                    setStatusNote('ภาพไม่คมชัด กรุณาหยุดนิ่งสักครู่');
                   }
-                } else {
-                  setStatusNote('ภาพไม่คมชัด กรุณาหยุดนิ่งสักครู่');
                 }
               }
             }
+          } catch {
+            // Keep enrollment camera tick alive across transient inference errors
+          } finally {
+            tickBusy = false;
+            if (active && !enrollRef.current.isComplete) {
+              rafId = requestAnimationFrame(tick);
+            }
           }
-          rafId = requestAnimationFrame(tick);
         };
         rafId = requestAnimationFrame(tick);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'ไม่สามารถเปิดกล้องเว็บแคมได้');
-        setCapturing(false);
+        releaseCaptureCamera();
+        if (active) {
+          setErrorMsg(err instanceof Error ? err.message : 'ไม่สามารถเปิดกล้องเว็บแคมได้');
+          setCapturing(false);
+        }
       }
     }
 
@@ -179,7 +211,7 @@ export function SmartEnrollmentView({
       active = false;
       cancelAnimationFrame(rafId);
       landmarker?.close();
-      stream?.getTracks().forEach((tr) => tr.stop());
+      releaseCaptureCamera();
     };
   }, [capturing]);
 

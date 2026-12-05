@@ -2682,22 +2682,31 @@ export function ScheduleCreatorAndDayModal({
   const [saving, setSaving] = useState(false);
   const [scheduleErrMsg, setScheduleErrMsg] = useState<string | null>(null);
 
+  const activePatient = patients.find((p) => p.id === targetPatientId) || patient;
+
   useEffect(() => {
     if (!mode) return;
     setScheduleErrMsg(null);
     const anchorIso = selectedDateIso || todayIso;
     const parsed = parseIsoYmd(anchorIso);
-    if (patient?.id) setTargetPatientId(patient.id);
-    if (patient?.assignedPtId) setPtId(patient.assignedPtId);
+    const initialPatientId = patient?.id || patients[0]?.id || '';
+    setTargetPatientId(initialPatientId);
     setViewMonthDate({ year: parsed.year, month: parsed.month });
     setManualDates([anchorIso]);
     setSelectedWeekdays([new Date(parsed.year, parsed.month, parsed.day).getDay()]);
     setMonthSpan(1);
     setStartFromAnchorOnly(false);
     setWeeklyExcludedDates([]);
-    const defaultPatientSide = normalizeSideValue(patient?.affectedSide) ?? 'RIGHT';
+  }, [patient?.id, selectedDateIso, mode, todayIso]);
+
+  useEffect(() => {
+    if (!mode) return;
+    const anchorIso = selectedDateIso || todayIso;
+    const hydratedPatient = patients.find((p) => p.id === targetPatientId) || patient;
+    setPtId(hydratedPatient?.assignedPtId || ptUsers[0]?.id || '');
+    const defaultPatientSide = normalizeSideValue(hydratedPatient?.affectedSide) ?? 'RIGHT';
     setGlobalQuickSide(defaultPatientSide);
-    const sanitizedSchedules = sanitizeAccidentalDefaultKneePrefix(patient?.rehabSchedules ?? []);
+    const sanitizedSchedules = sanitizeAccidentalDefaultKneePrefix(hydratedPatient?.rehabSchedules ?? []);
     const nextSideMap: Record<string, ExerciseSideCode> = {};
     let existingActiveModpackId: string | null = null;
     let existingActiveQuestionCount: number | null = null;
@@ -2721,16 +2730,14 @@ export function ScheduleCreatorAndDayModal({
       }
       const rawCode = item.exerciseCode || item.effectiveCode || item.exerciseId;
       if (!rawCode) continue;
-      const parsed = parseExerciseCodeAndSide(rawCode, item.side);
-      nextSideMap[parsed.baseCode] = parsed.side;
+      const parsedCode = parseExerciseCodeAndSide(rawCode, item.side);
+      nextSideMap[parsedCode.baseCode] = parsedCode.side;
     }
     setSelectedSideByBaseCode(nextSideMap);
     setModpackId(existingActiveModpackId ?? (modpacks[0]?.id || ''));
     setMinigameQuestionCount(existingActiveQuestionCount ?? DEFAULT_MINIGAME_QUESTION_COUNT);
     setMinigameOnlyMode(hasActiveMinigameOnlyItem && Object.keys(nextSideMap).length === 0);
-  }, [patient?.id, selectedDateIso, mode, todayIso]);
-
-  const activePatient = patients.find((p) => p.id === targetPatientId) || patient;
+  }, [mode, targetPatientId, activePatient, selectedDateIso, todayIso]);
   const existingScheduleDatesSet = useMemo(() => {
     const map = new Map<string, RehabScheduleItem[]>();
     for (const item of activePatient?.rehabSchedules ?? []) {
@@ -3009,17 +3016,29 @@ export function ScheduleCreatorAndDayModal({
               {dayItems.length > 1 && (
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={async () => {
-                    const nextList = (activePatient.rehabSchedules ?? []).filter(
-                      (s) => s.scheduledDate !== selectedDateIso,
-                    );
-                    await apiClient.updatePatient(activePatient.id, {
-                      nextAppointmentDate: computeNextAppointmentDate(nextList, todayIso),
-                      rehabSchedules: nextList,
-                    });
-                    await onSaved(`ลบรายการฝึกทั้งหมดของวันที่ ${selectedDateIso} แล้ว`);
+                    if (saving) return;
+                    setSaving(true);
+                    setScheduleErrMsg(null);
+                    try {
+                      const nextList = (activePatient.rehabSchedules ?? []).filter(
+                        (s) => s.scheduledDate !== selectedDateIso,
+                      );
+                      await apiClient.updatePatient(activePatient.id, {
+                        nextAppointmentDate: computeNextAppointmentDate(nextList, todayIso),
+                        rehabSchedules: nextList,
+                      });
+                      await onSaved(`ลบรายการฝึกทั้งหมดของวันที่ ${selectedDateIso} แล้ว`);
+                    } catch (err) {
+                      setScheduleErrMsg(
+                        err instanceof Error ? err.message : 'ลบรายการฝึกทั้งหมดของวันนี้ไม่สำเร็จ',
+                      );
+                    } finally {
+                      setSaving(false);
+                    }
                   }}
-                  className="whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                  className="whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
                 >
                   <Trash2 className="inline h-3 w-3 mr-1" /> ลบทั้งหมดของวันนี้ ({dayItems.length})
                 </button>

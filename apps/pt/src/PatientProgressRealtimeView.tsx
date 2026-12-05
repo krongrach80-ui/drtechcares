@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   DrTechCaresApiClient,
   MedicalNoteRecord,
@@ -28,6 +28,17 @@ export function PatientProgressRealtimeView({
   const [calls, setCalls] = useState<StaffCallRecord[]>([]);
   const [reportSummary, setReportSummary] = useState('');
   const [reportAiRec, setReportAiRec] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     if (!selectedPatientId && patients[0]) {
@@ -35,45 +46,73 @@ export function PatientProgressRealtimeView({
     }
   }, [patients, selectedPatientId]);
 
-  const loadData = async () => {
-    const [s, r, c] = await Promise.all([
-      apiClient.listRehabSessions(selectedPatientId || undefined),
-      apiClient.listTreatmentReports(),
-      apiClient.listStaffCalls(),
-    ]);
-    setSessions(s);
-    setReports(r.filter((rep) => !selectedPatientId || rep.patientId === selectedPatientId));
-    setCalls(c);
-    if (selectedPatientId) {
-      const n = await apiClient.listMedicalNotes(selectedPatientId);
-      setNotes(n);
+  const loadData = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    try {
+      setErrorMsg(null);
+      const [s, r, c] = await Promise.all([
+        apiClient.listRehabSessions(selectedPatientId || undefined),
+        apiClient.listTreatmentReports(),
+        apiClient.listStaffCalls(),
+      ]);
+      if (!mountedRef.current || loadSeqRef.current !== seq) return;
+      setSessions(s);
+      setReports(r.filter((rep) => !selectedPatientId || rep.patientId === selectedPatientId));
+      setCalls(c);
+      if (selectedPatientId) {
+        const n = await apiClient.listMedicalNotes(selectedPatientId);
+        if (!mountedRef.current || loadSeqRef.current !== seq) return;
+        setNotes(n);
+      } else {
+        setNotes([]);
+      }
+    } catch (err) {
+      if (mountedRef.current && loadSeqRef.current === seq) {
+        setErrorMsg(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลความคืบหน้าได้');
+      }
     }
-  };
+  }, [apiClient, selectedPatientId]);
 
   useEffect(() => {
-    loadData();
-  }, [selectedPatientId]);
+    void loadData();
+  }, [loadData]);
 
   const handleAppendNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPatientId || !newNote.trim()) return;
-    await apiClient.appendMedicalNote(selectedPatientId, newNote.trim());
-    setNewNote('');
-    loadData();
+    try {
+      setErrorMsg(null);
+      await apiClient.appendMedicalNote(selectedPatientId, newNote.trim());
+      if (!mountedRef.current) return;
+      setNewNote('');
+      await loadData();
+    } catch (err) {
+      if (mountedRef.current) {
+        setErrorMsg(err instanceof Error ? err.message : 'ไม่สามารถเพิ่มบันทึกเวชระเบียนได้');
+      }
+    }
   };
 
   const handleCreateReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPatientId || !reportSummary.trim()) return;
-    await apiClient.createTreatmentReport({
-      patientId: selectedPatientId,
-      summary: reportSummary.trim(),
-      aiRecommendation: reportAiRec.trim() || 'ติดตามฝึกต่อเนื่องตามตารางนัด',
-      scoreSummary: `${sessions.length} sessions recorded`,
-    });
-    setReportSummary('');
-    setReportAiRec('');
-    loadData();
+    try {
+      setErrorMsg(null);
+      await apiClient.createTreatmentReport({
+        patientId: selectedPatientId,
+        summary: reportSummary.trim(),
+        aiRecommendation: reportAiRec.trim() || 'ติดตามฝึกต่อเนื่องตามตารางนัด',
+        scoreSummary: `${sessions.length} sessions recorded`,
+      });
+      if (!mountedRef.current) return;
+      setReportSummary('');
+      setReportAiRec('');
+      await loadData();
+    } catch (err) {
+      if (mountedRef.current) {
+        setErrorMsg(err instanceof Error ? err.message : 'ไม่สามารถบันทึกรายงานผลการรักษาได้');
+      }
+    }
   };
 
   return (
@@ -93,6 +132,12 @@ export function PatientProgressRealtimeView({
           ))}
         </select>
       </div>
+
+      {errorMsg && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 animate-toast-in">
+          {errorMsg}
+        </div>
+      )}
 
       {mode === 'notes' && (
         <div className="rounded-3xl bg-white p-6 shadow-md border border-slate-200 space-y-4">
@@ -163,7 +208,18 @@ export function PatientProgressRealtimeView({
                   </div>
                   {call.status === 'open' ? (
                     <button
-                      onClick={() => apiClient.resolveStaffCall(call.id).then(loadData)}
+                      onClick={() => {
+                        void apiClient
+                          .resolveStaffCall(call.id)
+                          .then(() => loadData())
+                          .catch((err) => {
+                            if (mountedRef.current) {
+                              setErrorMsg(
+                                err instanceof Error ? err.message : 'ไม่สามารถรับเรื่องเรียกเจ้าหน้าที่ได้',
+                              );
+                            }
+                          });
+                      }}
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 font-bold text-white"
                     >
                       <Check className="h-3.5 w-3.5" /> รับเรื่องแล้ว

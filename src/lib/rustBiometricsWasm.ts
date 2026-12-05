@@ -407,7 +407,12 @@ export async function initRustBiometricsWasm(
       } catch {
         return false;
       }
-    })();
+    })().then((ok) => {
+      if (!ok) {
+        initPromise = null;
+      }
+      return ok;
+    });
   }
   return initPromise;
 }
@@ -733,6 +738,11 @@ export function wasmBatchMatch1ToN(
   const dim = probe.length;
   const count = galleryVectors.length;
   if (!rt || dim === 0 || count === 0 || dim > MAX_VEC_DIM) return null;
+  for (let i = 0; i < count; i += 1) {
+    if (!galleryVectors[i] || galleryVectors[i].length !== dim) {
+      return null;
+    }
+  }
 
   const totalFloats = count * dim;
   const galPtr = rt.exports.alloc_f32(totalFloats);
@@ -831,6 +841,11 @@ export function wasmFuseQualityWeightedTemplate(
   if (!rt || count === 0) return null;
   const dim = vectors[0]?.length ?? 0;
   if (dim === 0 || dim > MAX_VEC_DIM) return null;
+  for (let i = 0; i < count; i += 1) {
+    if (!vectors[i] || vectors[i].length !== dim) {
+      return null;
+    }
+  }
 
   const totalFloats = count * dim;
   const vecsPtr = rt.exports.alloc_f32(totalFloats);
@@ -1041,11 +1056,14 @@ export function wasmAnalyzeRppgHeartbeat(
   if (!rt || typeof fn !== 'function' || count < 24) return null;
 
   const start = samples.length - count;
+  // Subtract t0 in JS f64 BEFORE packing into Float32Array so epoch timestamps (Date.now() ~1.7e12)
+  // preserve sub-millisecond delta precision instead of quantizing to ~131s f32 ULP steps.
+  const t0 = samples[start].timestampMs;
   const view = new Float32Array(rt.exports.memory.buffer, rt.rppgPtr, count * 2);
   for (let i = 0; i < count; i += 1) {
     const s = samples[start + i];
     view[i * 2] = s.greenSignal;
-    view[i * 2 + 1] = s.timestampMs;
+    view[i * 2 + 1] = s.timestampMs - t0;
   }
   fn(rt.rppgPtr, count, rt.outPtr);
   const out = new Float32Array(rt.exports.memory.buffer, rt.outPtr, 4);
@@ -1391,7 +1409,8 @@ export function wasmVaultAeadEncryptJson(
   } else if (typeof globalThis.crypto?.getRandomValues === 'function') {
     globalThis.crypto.getRandomValues(nonce);
   } else {
-    for (let i = 0; i < 12; i += 1) nonce[i] = (Date.now() + i * 31) & 0xff;
+    // Fail closed: never generate predictable or repeating ChaCha20-Poly1305 nonces.
+    return null;
   }
 
   const enc = new TextEncoder();
@@ -1722,7 +1741,8 @@ export class RustHospitalVectorIndex {
       return [];
     }
     const k = Math.max(1, Math.min(64, Math.floor(topK)));
-    const idsPtr = rt.exports.alloc_u8(k * 4);
+    // Use alloc_f32(k) (4-byte aligned Vec<f32>) to guarantee valid Uint32Array alignment.
+    const idsPtr = rt.exports.alloc_f32(k);
     const scoresPtr = rt.exports.alloc_f32(k);
     try {
       new Float32Array(rt.exports.memory.buffer, rt.vecAPtr, this.dim).set(probe);
@@ -1742,7 +1762,7 @@ export class RustHospitalVectorIndex {
       }
       return results;
     } finally {
-      rt.exports.free_u8(idsPtr, k * 4);
+      rt.exports.free_f32(idsPtr, k);
       rt.exports.free_f32(scoresPtr, k);
     }
   }

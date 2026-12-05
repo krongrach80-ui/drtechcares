@@ -51,55 +51,54 @@ if (existsSync(humanModelsSrc)) {
 }
 
 const envCacheDir = process.env.DRTECH_MODEL_CACHE_DIR?.trim();
+const repoModelCacheDir = path.join(root, 'models-cache');
+
+const buildCacheSources = (...fileNames) => {
+  const dirs = [
+    ...(envCacheDir ? [envCacheDir] : []),
+    repoModelCacheDir,
+  ];
+  const out = [];
+  for (const dir of dirs) {
+    for (const fileName of fileNames) {
+      out.push(path.join(dir, fileName));
+    }
+  }
+  return out;
+};
 
 const candidateAssets = [
   {
     name: 'w600k_r50.onnx',
-    sources: [
-      ...(envCacheDir ? [path.join(envCacheDir, 'w600k_r50.onnx')] : []),
-      'C:\\Users\\Administrator\\drtech-kiosk\\public\\models\\w600k_r50.onnx',
-    ],
+    sources: buildCacheSources('w600k_r50.onnx'),
     dest: path.join(modelsDest, 'w600k_r50.onnx'),
   },
   {
     name: 'det_10g.onnx',
-    sources: [
-      ...(envCacheDir ? [path.join(envCacheDir, 'det_10g.onnx')] : []),
-      'C:\\Users\\Administrator\\drtech-kiosk\\public\\models\\det_10g.onnx',
-    ],
+    sources: buildCacheSources('det_10g.onnx'),
     dest: path.join(modelsDest, 'det_10g.onnx'),
   },
   {
     name: 'pose_landmarker_full.task',
-    sources: [
-      ...(envCacheDir ? [path.join(envCacheDir, 'pose_landmarker_full.task')] : []),
-      'C:\\Users\\Administrator\\drtech-kiosk\\public\\models\\pose_landmarker_full.task',
-    ],
+    sources: buildCacheSources('pose_landmarker_full.task'),
     dest: path.join(modelsDest, 'pose_landmarker_full.task'),
   },
   {
     name: 'pose_landmarker.task',
     sources: [
-      ...(envCacheDir ? [path.join(envCacheDir, 'pose_landmarker.task'), path.join(envCacheDir, 'pose_landmarker_full.task')] : []),
-      'C:\\Users\\Administrator\\drtech-kiosk\\public\\models\\pose_landmarker.task',
-      'C:\\Users\\Administrator\\drtech-kiosk\\public\\models\\pose_landmarker_full.task',
+      ...buildCacheSources('pose_landmarker.task', 'pose_landmarker_full.task'),
+      path.join(modelsDest, 'pose_landmarker_full.task'),
     ],
     dest: path.join(modelsDest, 'pose_landmarker.task'),
   },
   {
     name: 'face_landmarker.task',
-    sources: [
-      ...(envCacheDir ? [path.join(envCacheDir, 'face_landmarker.task')] : []),
-      'C:\\Users\\Administrator\\touchless-face-login\\frontend\\public\\mediapipe\\face_landmarker.task',
-    ],
+    sources: buildCacheSources('face_landmarker.task'),
     dest: path.join(modelsDest, 'face_landmarker.task'),
   },
   {
     name: 'hand_landmarker.task',
-    sources: [
-      ...(envCacheDir ? [path.join(envCacheDir, 'hand_landmarker.task')] : []),
-      'C:\\Users\\Administrator\\drtech-kiosk\\public\\models\\hand_landmarker.task',
-    ],
+    sources: buildCacheSources('hand_landmarker.task'),
     dest: path.join(modelsDest, 'hand_landmarker.task'),
   },
 ];

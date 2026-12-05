@@ -6,6 +6,8 @@ import {
   POSE_INDEX,
   RustRealtimePoseTracker,
   initRustPoseWasm,
+  normalizeElderlyExerciseId,
+  parseExerciseCodeAndSide,
   stabilizeArmIdentity,
 } from '@drtechcares/pose-engine';
 import { Camera, CheckCircle2, Lock, RefreshCw, Unlock, X } from 'lucide-react';
@@ -15,6 +17,11 @@ import {
   getNextMonotonicHandDetectTs,
   getNextMonotonicPoseDetectTs,
 } from '../lib/biometricVisionCache';
+import { filterAndAssignDetectedHands } from '../lib/poseSkeletonSafety';
+import {
+  resolveExpectedPlaneForExercise,
+  type ExpectedMovementPlane,
+} from '../hooks/useKioskSocket';
 import { deriveScore0To6FromRomRatio } from '../lib/clinicalAssessmentStore';
 import {
   computeTargetAchievementPct,
@@ -64,27 +71,64 @@ const UPPER_SKELETON_EDGES: readonly [number, number][] = [
   [POSE_INDEX.LEFT_HIP, POSE_INDEX.RIGHT_HIP],
 ];
 
-function inferExpectedPlane(exerciseCode: string): 'flexion' | 'abduction' | 'any' {
-  const upper = exerciseCode.toUpperCase();
-  if (upper.includes('FLEXION') || upper.includes('OVERHEAD') || upper.includes('FORWARD')) {
-    return 'flexion';
-  }
-  if (upper.includes('ABDUCTION')) {
-    return 'abduction';
-  }
-  return 'any';
+function findClinicalExerciseCatalogMatch(exerciseCode: string) {
+  const parsed = parseExerciseCodeAndSide(exerciseCode);
+  const canonicalId = normalizeElderlyExerciseId(parsed.baseCode || exerciseCode);
+  return CLINICAL_EXERCISES.find(
+    (e) =>
+      e.code === exerciseCode ||
+      e.id === exerciseCode ||
+      e.code === parsed.baseCode ||
+      e.id === parsed.baseCode ||
+      e.code === canonicalId ||
+      e.id === canonicalId,
+  );
 }
 
-function inferTargetJoint(
+export function inferClinicalRomExpectedPlane(exerciseCode: string): ExpectedMovementPlane {
+  const matched = findClinicalExerciseCatalogMatch(exerciseCode);
+  if (matched?.detection.expectedPlane) {
+    return matched.detection.expectedPlane as ExpectedMovementPlane;
+  }
+  const upper = exerciseCode.toUpperCase();
+  if (upper.includes('FORWARD_PUSH')) {
+    return 'bilateral_push';
+  }
+  if (upper.includes('CLASPED_ARM_RAISE') || upper.includes('BILATERAL')) {
+    return 'bilateral';
+  }
+  if (
+    upper.includes('SH_FLEX') ||
+    upper.includes('FLEXION') ||
+    upper.includes('OVERHEAD') ||
+    upper.includes('FORWARD')
+  ) {
+    return 'flexion';
+  }
+  if (upper.includes('SH_ABD') || upper.includes('ABDUCTION')) {
+    return 'abduction';
+  }
+  return resolveExpectedPlaneForExercise({ exercise_id: exerciseCode });
+}
+
+export function inferClinicalRomTargetJoint(
   exerciseCode: string,
   targetSide: AssessmentTargetSide,
 ): 'left_shoulder' | 'right_shoulder' | 'spine' {
+  const matched = findClinicalExerciseCatalogMatch(exerciseCode);
   const upper = exerciseCode.toUpperCase();
-  if (upper.includes('NECK') || upper.includes('TRUNK') || upper.includes('SHRUG')) {
+  if (
+    matched?.detection.jointGroup === 'neck' ||
+    matched?.detection.jointGroup === 'trunk' ||
+    upper.includes('NECK') ||
+    upper.includes('TRUNK') ||
+    upper.includes('SHRUG')
+  ) {
     return 'spine';
   }
   if (targetSide === 'LEFT') return 'left_shoulder';
-  if (targetSide === 'BOTH') return 'spine';
+  // Bilateral shoulder / upper-limb exercises use shoulder targetJoint so bilateral biomechanics
+  // evaluates both arms cleanly rather than routing through the spine/neck solver.
   return 'right_shoulder';
 }
 
@@ -121,7 +165,7 @@ export function ClinicalRomLiveMeasureModal({
   const lockedRef = useRef<boolean>(false);
 
   const exerciseMeta = useMemo(() => {
-    const matched = CLINICAL_EXERCISES.find((e) => e.code === exerciseCode || e.id === exerciseCode);
+    const matched = findClinicalExerciseCatalogMatch(exerciseCode);
     return {
       exercise_id: matched?.code || exerciseCode,
       catalog_exercise_id: matched?.code || exerciseCode,
@@ -134,9 +178,9 @@ export function ClinicalRomLiveMeasureModal({
   const jointMode = useMemo(() => classifyExerciseJointMode(exerciseMeta), [exerciseMeta]);
   const needsHandDetector =
     jointMode === 'wrist_finger' || jointMode === 'thumb_pinch' || jointMode === 'forearm_turn';
-  const expectedPlane = useMemo(() => inferExpectedPlane(exerciseCode), [exerciseCode]);
+  const expectedPlane = useMemo(() => inferClinicalRomExpectedPlane(exerciseCode), [exerciseCode]);
   const targetJoint = useMemo(
-    () => inferTargetJoint(exerciseCode, targetSide),
+    () => inferClinicalRomTargetJoint(exerciseCode, targetSide),
     [exerciseCode, targetSide],
   );
 
@@ -169,6 +213,7 @@ export function ClinicalRomLiveMeasureModal({
     let lastRafAt = 0;
     let avgPoseInferMs = 18;
     let prevStabilizedPose: NormalizedLandmark[] | null = null;
+    let latestSmoothedLandmarks: NormalizedLandmark[] | null = null;
     let hasVisiblePose = false;
     const renderTracker = new RustRealtimePoseTracker(33, 3.6, 48.0, 0.036);
     const measureTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
@@ -229,7 +274,12 @@ export function ClinicalRomLiveMeasureModal({
         }
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
-        if (!active) return;
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          stream = null;
+          if (videoRef.current) videoRef.current.srcObject = null;
+          return;
+        }
         setCameraReady(true);
 
         const [poseHandle, handHandle] = await Promise.all([
@@ -238,7 +288,12 @@ export function ClinicalRomLiveMeasureModal({
             ? getCachedHandLandmarker({ numHands: 2, minConfidence: 0.35 }).catch(() => null)
             : Promise.resolve(null),
         ]);
-        if (!active) return;
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          stream = null;
+          if (videoRef.current) videoRef.current.srcObject = null;
+          return;
+        }
         poseLandmarker = poseHandle.instance;
         handLandmarker = handHandle?.instance ?? null;
         setDetectorReady(true);
@@ -363,6 +418,7 @@ export function ClinicalRomLiveMeasureModal({
               if (!rawLandmarks || rawLandmarks.length < 25) {
                 hasVisiblePose = false;
                 prevStabilizedPose = null;
+                latestSmoothedLandmarks = null;
                 renderTracker.reset();
                 measureTracker.reset();
                 worldTracker.reset();
@@ -385,12 +441,17 @@ export function ClinicalRomLiveMeasureModal({
                 const dynamicLeadMs = Math.min(34, Math.max(14, avgPoseInferMs + 12));
                 renderTracker.update(stabilized, now, dynamicLeadMs);
                 const landmarks = measureTracker.update(stabilized, now, 0) as NormalizedLandmark[];
+                latestSmoothedLandmarks = landmarks;
                 const worldLandmarks = rawWorldLandmarks
                   ? (worldTracker.update(rawWorldLandmarks, now, 0) as NormalizedLandmark[])
                   : rawWorldLandmarks;
                 hasVisiblePose = true;
 
+                const videoAspect = (video.videoWidth || 1280) / Math.max(1, video.videoHeight || 720);
                 let handLandmarksBySide:
+                  | { left?: readonly NormalizedLandmark[]; right?: readonly NormalizedLandmark[] }
+                  | undefined;
+                let handWorldLandmarksBySide:
                   | { left?: readonly NormalizedLandmark[]; right?: readonly NormalizedLandmark[] }
                   | undefined;
                 if (handLandmarker) {
@@ -398,15 +459,23 @@ export function ClinicalRomLiveMeasureModal({
                     const handTs = getNextMonotonicHandDetectTs(now);
                     const handRes = handLandmarker.detectForVideo(video, handTs);
                     if (handRes.landmarks && handRes.landmarks.length > 0) {
-                      handLandmarksBySide = {};
-                      handRes.landmarks.forEach((hlms, idx) => {
-                        const handed = handRes.handedness?.[idx]?.[0]?.categoryName?.toLowerCase() ?? '';
-                        if (handed.includes('left')) {
-                          handLandmarksBySide!.left = hlms;
-                        } else if (handed.includes('right')) {
-                          handLandmarksBySide!.right = hlms;
-                        }
+                      const assigned = filterAndAssignDetectedHands({
+                        candidates: handRes.landmarks.map((hlms, idx) => ({
+                          landmarks: hlms,
+                          worldLandmarks: handRes.worldLandmarks?.[idx],
+                          handednessCategory: handRes.handedness?.[idx]?.[0]?.categoryName,
+                          handednessScore: handRes.handedness?.[idx]?.[0]?.score,
+                        })),
+                        poseLandmarks: landmarks,
+                        videoAspect,
+                        minConfidence: 0.28,
                       });
+                      if (assigned.handsBySide.left || assigned.handsBySide.right) {
+                        handLandmarksBySide = assigned.handsBySide;
+                      }
+                      if (assigned.worldHandsBySide.left || assigned.worldHandsBySide.right) {
+                        handWorldLandmarksBySide = assigned.worldHandsBySide;
+                      }
                     }
                   } catch {
                     // Hand detector optional fallback
@@ -421,8 +490,9 @@ export function ClinicalRomLiveMeasureModal({
                   exerciseMeta,
                   {
                     handLandmarksBySide,
+                    handWorldLandmarksBySide,
                     targetRomDeg,
-                    videoAspect: (video.videoWidth || 1280) / Math.max(1, video.videoHeight || 720),
+                    videoAspect,
                   },
                 );
 
@@ -494,7 +564,9 @@ export function ClinicalRomLiveMeasureModal({
 
             // 60-120FPS sub-frame zero-lag skeleton draw on EVERY rAF frame (even between camera captures)
             if (hasVisiblePose) {
-              const liveRenderLms = renderTracker.extrapolate(now) as NormalizedLandmark[] | null;
+              const liveRenderLms =
+                (renderTracker.extrapolate(now) as NormalizedLandmark[] | null) ??
+                latestSmoothedLandmarks;
               if (liveRenderLms && liveRenderLms.length >= 25) {
                 drawOverlay(liveRenderLms, smoothedAngleRef.current);
               }
@@ -509,6 +581,11 @@ export function ClinicalRomLiveMeasureModal({
 
         rafId = requestAnimationFrame(loop);
       } catch (err) {
+        stream?.getTracks().forEach((t) => t.stop());
+        stream = null;
+        if (videoRef.current) {
+          videoRef.current.srcObject = null;
+        }
         if (active) {
           setCameraError(
             err instanceof Error

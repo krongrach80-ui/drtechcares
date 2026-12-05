@@ -12,7 +12,6 @@ import {
   getCachedPoseLandmarker,
   getNextMonotonicHandDetectTs,
   getNextMonotonicPoseDetectTs,
-  type VisionDelegate,
 } from '../lib/biometricVisionCache';
 import { playGameSfx } from '../lib/gameUiSfx';
 import {
@@ -160,9 +159,7 @@ export function useTouchlessHandActionSession({
     let offscreenCanvas: HTMLCanvasElement | null = null;
     let rafId = 0;
     let handLandmarker: HandLandmarker | null = null;
-    let handDelegate: VisionDelegate = 'CPU';
     let poseLandmarker: PoseLandmarker | null = null;
-    let poseDelegate: VisionDelegate = 'CPU';
     let inferInFlight = false;
     let lastHandInferAt = 0;
     let lastPoseInferAt = 0;
@@ -291,13 +288,14 @@ export function useTouchlessHandActionSession({
         }
         if (handRes.status === 'fulfilled') {
           handLandmarker = handRes.value.instance;
-          handDelegate = handRes.value.delegate;
         }
         if (poseRes.status === 'fulfilled') {
           poseLandmarker = poseRes.value.instance;
-          poseDelegate = poseRes.value.delegate;
         }
         if (!handLandmarker && !poseLandmarker) {
+          cleanup();
+          setStream(null);
+          setCameraReady(false);
           setCameraUnavailable(true);
           return;
         }
@@ -339,8 +337,7 @@ export function useTouchlessHandActionSession({
               if (handLandmarker) {
                 try {
                   const handTs = getNextMonotonicHandDetectTs(performance.now());
-                  const src = handDelegate === 'GPU' && downscaled ? downscaled : downscaled;
-                  hands = handLandmarker.detectForVideo(src, handTs).landmarks ?? [];
+                  hands = handLandmarker.detectForVideo(downscaled, handTs).landmarks ?? [];
                 } catch {
                   hands = [];
                 }
@@ -356,8 +353,7 @@ export function useTouchlessHandActionSession({
                 lastPoseInferAt = nowMs;
                 try {
                   const poseTs = getNextMonotonicPoseDetectTs(performance.now());
-                  const poseSrc = poseDelegate === 'GPU' ? downscaled : downscaled;
-                  const pRes = poseLandmarker.detectForVideo(poseSrc, poseTs);
+                  const pRes = poseLandmarker.detectForVideo(downscaled, poseTs);
                   pose = pRes.landmarks?.[0] ?? null;
                 } catch {
                   pose = null;
@@ -432,7 +428,13 @@ export function useTouchlessHandActionSession({
 
         rafId = requestAnimationFrame(loop);
       } catch {
-        if (active) setCameraUnavailable(true);
+        const wasActive = active;
+        cleanup();
+        if (wasActive) {
+          setStream(null);
+          setCameraReady(false);
+          setCameraUnavailable(true);
+        }
       }
     };
 
@@ -528,11 +530,18 @@ export function TouchlessHandStatusBanner({
 
   useEffect(() => {
     const v = previewVideoRef.current;
-    if (!v || !session.stream) return;
+    if (!v) return;
+    if (!session.stream) {
+      v.srcObject = null;
+      return;
+    }
     if (v.srcObject !== session.stream) {
       v.srcObject = session.stream;
     }
     void v.play().catch(() => undefined);
+    return () => {
+      v.srcObject = null;
+    };
   }, [session.stream]);
 
   const statusText = (() => {

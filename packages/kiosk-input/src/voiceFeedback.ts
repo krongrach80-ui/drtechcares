@@ -105,5 +105,18 @@ export class AudioChimeSynthesizer {
       // Ignore AudioContext restriction errors
     }
   }
+
+  close(): void {
+    if (this.ctx) {
+      try {
+        if (this.ctx.state !== 'closed') {
+          void this.ctx.close().catch(() => {});
+        }
+      } catch {
+        // Ignore AudioContext close errors
+      }
+      this.ctx = null;
+    }
+  }
 }
 

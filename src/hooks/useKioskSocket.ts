@@ -639,10 +639,10 @@ export function mapTodayExercisesToPrescriptions(
       !item.exerciseId.includes('card') &&
       !item.exerciseId.includes('minigame'),
   );
-  const sourceItems = physioItems.length > 0 ? physioItems : items;
-  if (sourceItems.length === 0) {
-    return EXERCISE_OPTIONS;
+  if (physioItems.length === 0) {
+    return items.length > 0 ? [] : EXERCISE_OPTIONS;
   }
+  const sourceItems = physioItems;
 
   return sourceItems.map((item) => {
     const parsed = parseExerciseCodeAndSide(
@@ -726,6 +726,7 @@ export interface DemoSynthesisParams {
   holdRemainingSec: number;
   faceMatched?: boolean;
   patientOverride?: PatientSummary | null;
+  isDemoMode?: boolean;
 }
 
 export function synthesizeDemoPayload({
@@ -739,6 +740,7 @@ export function synthesizeDemoPayload({
   holdRemainingSec,
   faceMatched = false,
   patientOverride,
+  isDemoMode = true,
 }: DemoSynthesisParams): KioskDecisionPayload {
   const activePatient = patientOverride ?? DEMO_PATIENT;
   const targetRom = exercise.target_rom_deg;
@@ -1024,9 +1026,10 @@ export function synthesizeDemoPayload({
   }
 
   const trunkLeaning =
-    preset === 'TRUNK_LEAN' ||
-    (preset !== 'HOLD_PHASE' && Math.abs(trunkTiltDeg) > 10.0) ||
-    (preset === 'HOLD_PHASE' && Math.abs(trunkTiltDeg) > 18.0);
+    isDemoMode &&
+    (preset === 'TRUNK_LEAN' ||
+      (preset !== 'HOLD_PHASE' && Math.abs(trunkTiltDeg) > 10.0) ||
+      (preset === 'HOLD_PHASE' && Math.abs(trunkTiltDeg) > 18.0));
   if (trunkLeaning) {
     const compensations: CompensationCode[] =
       clampedRom < targetRom * 0.95 ? ['TRUNK_LEAN', 'INCOMPLETE_ROM'] : ['TRUNK_LEAN'];
@@ -1099,6 +1102,7 @@ export function synthesizeDemoPayload({
       current_rom_deg: clampedRom,
       target_rom_deg: targetRom,
       rom_completion_pct: romPct,
+      trunk_tilt_deg: Number(trunkTiltDeg.toFixed(1)),
       is_form_valid: true,
       compensation_detected: ['NONE'],
       pain_alert: false,
@@ -1206,6 +1210,8 @@ export function useKioskSocket(
   const [demoTrunkTiltDeg, setDemoTrunkTiltDeg] = useState<number>(0);
   const [demoDistanceM, setDemoDistanceM] = useState<number>(0);
   const [demoValidReps, setDemoValidReps] = useState<number>(() => (hasExplicitContext ? 0 : 4));
+  const demoValidRepsRef = useRef<number>(demoValidReps);
+  demoValidRepsRef.current = demoValidReps;
   const [demoInvalidReps, setDemoInvalidReps] = useState<number>(0);
   const [demoHoldRemainingSec, setDemoHoldRemainingSec] = useState<number>(
     () => exerciseOptions[0].hold_sec,
@@ -1463,18 +1469,19 @@ export function useKioskSocket(
   // Face scan animated streak in FACE_SCAN preset
   useEffect(() => {
     if (!isDemoMode || demoPreset !== 'FACE_SCAN') return;
+    let currentStreak = 1;
     setDemoFaceMatched(false);
     setDemoStreakFrames(1);
     const timer = window.setInterval(() => {
-      setDemoStreakFrames((prev) => {
-        if (prev >= 5) {
-          setDemoFaceMatched(true);
-          return 5;
-        }
-        const next = prev + 1;
-        if (next >= 5) setDemoFaceMatched(true);
-        return next;
-      });
+      if (currentStreak >= 5) {
+        setDemoFaceMatched(true);
+        return;
+      }
+      currentStreak += 1;
+      setDemoStreakFrames(currentStreak);
+      if (currentStreak >= 5) {
+        setDemoFaceMatched(true);
+      }
     }, 550);
     return () => window.clearInterval(timer);
   }, [isDemoMode, demoPreset]);
@@ -1492,13 +1499,12 @@ export function useKioskSocket(
       if (remaining <= 0) {
         window.clearInterval(interval);
         setManualHoldCountdown(false);
-        setDemoValidReps((r) => {
-          const next = Math.min(selectedExercise.target_reps, r + 1);
-          setRawDemoPresetState(
-            next >= selectedExercise.target_reps ? 'SET_FINISHED' : 'REP_COMPLETED',
-          );
-          return next;
-        });
+        const nextReps = Math.min(selectedExercise.target_reps, demoValidRepsRef.current + 1);
+        demoValidRepsRef.current = nextReps;
+        setDemoValidReps(nextReps);
+        setRawDemoPresetState(
+          nextReps >= selectedExercise.target_reps ? 'SET_FINISHED' : 'REP_COMPLETED',
+        );
       }
     }, 50);
     return () => window.clearInterval(interval);
@@ -1550,16 +1556,15 @@ export function useKioskSocket(
           phaseT = 0;
           repCelebrateRemainingSec = 3.5;
           setDemoHoldRemainingSec(0);
-          setDemoValidReps((r) => {
-            const next = Math.min(selectedExercise.target_reps, r + 1);
-            if (next >= selectedExercise.target_reps) {
-              setDemoPresetState('SET_FINISHED');
-              setAutoCycleDemo(false);
-            } else {
-              setDemoPresetState('REP_COMPLETED');
-            }
-            return next;
-          });
+          const nextReps = Math.min(selectedExercise.target_reps, demoValidRepsRef.current + 1);
+          demoValidRepsRef.current = nextReps;
+          setDemoValidReps(nextReps);
+          if (nextReps >= selectedExercise.target_reps) {
+            setDemoPresetState('SET_FINISHED');
+            setAutoCycleDemo(false);
+          } else {
+            setDemoPresetState('REP_COMPLETED');
+          }
         }
       } else {
         holdAccumSec = 0;
@@ -1675,22 +1680,30 @@ export function useKioskSocket(
       ws.send(JSON.stringify({ type: 'reset_session', return_to_auth: false }));
       return;
     }
+    demoValidRepsRef.current = 0;
     setDemoValidReps(0);
     setDemoInvalidReps(0);
-    setDemoTrunkTiltDeg(1.8);
-    setDemoRomDeg(Math.round(selectedExercise.target_rom_deg * 0.65));
+    setDemoHoldRemainingSec(selectedExercise.hold_sec);
+    if (isDemoMode) {
+      setDemoTrunkTiltDeg(1.8);
+      setDemoRomDeg(Math.round(selectedExercise.target_rom_deg * 0.65));
+    } else {
+      setDemoTrunkTiltDeg(0);
+      setDemoRomDeg(0);
+    }
     setDemoPresetState('ACTIVE_REP');
-  }, [isDemoMode, selectedExercise.target_rom_deg]);
+  }, [isDemoMode, selectedExercise.hold_sec, selectedExercise.target_rom_deg, setDemoPresetState]);
 
   const completeCurrentExercise = useCallback(() => {
     setAutoCycleDemo(false);
     setDemoTrunkTiltDeg(1.2);
     // Preserve actual measured live ROM instead of overwriting to fake 180 deg target
     setDemoRomDeg((prev) => (prev > 0 ? prev : 0));
+    demoValidRepsRef.current = selectedExercise.target_reps;
     setDemoValidReps(selectedExercise.target_reps);
     setDemoHoldRemainingSec(0);
     setDemoPresetState('SET_FINISHED');
-  }, [selectedExercise.target_reps]);
+  }, [selectedExercise.target_reps, setDemoPresetState]);
 
   const demoPayload = synthesizeDemoPayload({
     preset: demoPreset,
@@ -1703,6 +1716,7 @@ export function useKioskSocket(
     holdRemainingSec: demoHoldRemainingSec,
     faceMatched: demoFaceMatched,
     patientOverride: options?.patientOverride,
+    isDemoMode,
   });
 
   const sendClientLandmarks = useCallback(

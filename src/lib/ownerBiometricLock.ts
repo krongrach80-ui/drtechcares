@@ -309,8 +309,7 @@ export function verifyOwnerFace1to1(input: {
   if (
     !template ||
     !Array.isArray(template.masterEmbedding) ||
-    template.masterEmbedding.length === 0 ||
-    input.probeVector.length !== template.masterEmbedding.length
+    template.masterEmbedding.length === 0
   ) {
     return {
       hasTemplate: false,
@@ -321,9 +320,62 @@ export function verifyOwnerFace1to1(input: {
     };
   }
 
+  const targetDim = template.masterEmbedding.length;
   const normMaster = l2Normalize(template.masterEmbedding);
   const ownerEngine = detectBiometricVectorEngine(normMaster, template.biometricEngine);
-  const probeEngine = detectBiometricVectorEngine(input.probeVector, input.probeEngine);
+  const ownerIsLegacyV1 = ownerEngine === 'legacy-v1' || isLegacyV1HybridVector(normMaster);
+
+  // Select the matching-dimension probe vector BEFORE checking length !== template.masterEmbedding.length
+  // so 1024-D primary probes paired with 512-D hybridV2/legacyV1 fallbacks verify 512-D owners cleanly.
+  let activePrimaryProbe: readonly number[] | undefined;
+  let activeMirroredProbe: readonly number[] | undefined;
+  let selectedFromFallback = false;
+
+  if (ownerEngine === 'human-faceres-1024d' || ownerEngine === 'arcface-onnx') {
+    if (input.probeVector.length === targetDim) {
+      activePrimaryProbe = input.probeVector;
+      activeMirroredProbe = input.mirroredProbeVector;
+    }
+  } else if (ownerIsLegacyV1) {
+    if (input.legacyV1ProbeVector && input.legacyV1ProbeVector.length === targetDim) {
+      activePrimaryProbe = input.legacyV1ProbeVector;
+      activeMirroredProbe = input.mirroredLegacyV1ProbeVector;
+      selectedFromFallback = true;
+    } else if (input.probeVector.length === targetDim) {
+      activePrimaryProbe = input.probeVector;
+      activeMirroredProbe = input.mirroredProbeVector;
+    } else if (input.hybridV2ProbeVector && input.hybridV2ProbeVector.length === targetDim) {
+      activePrimaryProbe = input.hybridV2ProbeVector;
+      activeMirroredProbe = input.mirroredHybridV2ProbeVector;
+      selectedFromFallback = true;
+    }
+  } else if (input.hybridV2ProbeVector && input.hybridV2ProbeVector.length === targetDim) {
+    activePrimaryProbe = input.hybridV2ProbeVector;
+    activeMirroredProbe = input.mirroredHybridV2ProbeVector;
+    selectedFromFallback = true;
+  } else if (input.probeVector.length === targetDim) {
+    activePrimaryProbe = input.probeVector;
+    activeMirroredProbe = input.mirroredProbeVector;
+  } else if (input.legacyV1ProbeVector && input.legacyV1ProbeVector.length === targetDim) {
+    activePrimaryProbe = input.legacyV1ProbeVector;
+    activeMirroredProbe = input.mirroredLegacyV1ProbeVector;
+    selectedFromFallback = true;
+  }
+
+  if (!activePrimaryProbe || activePrimaryProbe.length !== targetDim) {
+    return {
+      hasTemplate: false,
+      matched: false,
+      similarity: 0,
+      livePoseZone,
+      bestAngle: 'none',
+    };
+  }
+
+  const probeEngine = detectBiometricVectorEngine(
+    activePrimaryProbe,
+    selectedFromFallback ? 'hybrid-512d' : input.probeEngine,
+  );
   const mirroredZone = mirrorPoseZone(livePoseZone);
   const isAngled =
     livePoseZone !== 'center' ||
@@ -332,7 +384,7 @@ export function verifyOwnerFace1to1(input: {
     Math.abs(input.rollDeg ?? 0) > 10;
 
   if (ownerEngine === 'human-faceres-1024d') {
-    const probeNorm = l2Normalize(input.probeVector);
+    const probeNorm = l2Normalize(activePrimaryProbe);
     let bestSim = cosineSimilarity(probeNorm, normMaster);
     let bestMatchVec: readonly number[] = normMaster;
     let bestAngle: 'master' | FacePoseZone5 = 'master';
@@ -384,34 +436,14 @@ export function verifyOwnerFace1to1(input: {
     };
   }
 
-  const ownerIsLegacyV1 = ownerEngine === 'legacy-v1' || isLegacyV1HybridVector(normMaster);
-
-  let activePrimaryProbe: readonly number[] | undefined = input.probeVector;
-  let activeMirroredProbe: readonly number[] | undefined = input.mirroredProbeVector;
-  if (ownerEngine === 'arcface-onnx') {
-    if (probeEngine !== 'arcface-onnx') {
-      return {
-        hasTemplate: true,
-        matched: false,
-        similarity: 0,
-        livePoseZone,
-        bestAngle: 'none',
-      };
-    }
-  } else if (ownerIsLegacyV1) {
-    if (
-      input.legacyV1ProbeVector &&
-      input.legacyV1ProbeVector.length === template.masterEmbedding.length
-    ) {
-      activePrimaryProbe = input.legacyV1ProbeVector;
-      activeMirroredProbe = input.mirroredLegacyV1ProbeVector;
-    }
-  } else if (
-    input.hybridV2ProbeVector &&
-    input.hybridV2ProbeVector.length === template.masterEmbedding.length
-  ) {
-    activePrimaryProbe = input.hybridV2ProbeVector;
-    activeMirroredProbe = input.mirroredHybridV2ProbeVector;
+  if (ownerEngine === 'arcface-onnx' && probeEngine !== 'arcface-onnx') {
+    return {
+      hasTemplate: true,
+      matched: false,
+      similarity: 0,
+      livePoseZone,
+      bestAngle: 'none',
+    };
   }
 
   const variants: { zone: FacePoseZone5; vec: number[] }[] = [

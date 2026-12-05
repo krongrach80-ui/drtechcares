@@ -2,11 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PoseLandmarker } from '@mediapipe/tasks-vision';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import { selectClinicalCameraDeviceId } from '@drtechcares/face-client';
-import {
-  getGlobalRustPerfGovernor,
-  wasmComputeStandbyWaveMesh,
-  wasmEvaluateStandbyTwoHands,
-} from '@drtechcares/pose-engine';
 import { Check } from 'lucide-react';
 import {
   getCachedPoseLandmarker,
@@ -1409,12 +1404,20 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         let prevMotionRgba: Uint8ClampedArray | null = null;
         let lastPoseInferAtMs = 0;
         let activeMotionUntilMs = 0;
-        const perfGovernor = getGlobalRustPerfGovernor();
+        let emaInferMs = 16;
+        const getStandbyPerfSnapshot = () => {
+          const eco = emaInferMs >= 38;
+          return {
+            tier: eco ? ('ECO_SAVER' as const) : ('BALANCED' as const),
+            standbyPollMs: eco ? 170 : 115,
+            recommendedDpr: eco ? 1.0 : 1.25,
+          };
+        };
 
         const detectStep = () => {
           if (cancelled || introStartedRef.current) return;
           const v = hiddenVideoRef.current;
-          let nextPollMs = perfGovernor.getSnapshot().standbyPollMs;
+          let nextPollMs = getStandbyPerfSnapshot().standbyPollMs;
           if (
             v &&
             poseLandmarker &&
@@ -1468,29 +1471,14 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
                 const inferMs =
                   (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
                 lastPoseInferAtMs = nowMs;
-                const snap = perfGovernor.step(inferMs, 5);
+                emaInferMs = emaInferMs * 0.8 + Math.min(120, Math.max(4, inferMs)) * 0.2;
+                const snap = getStandbyPerfSnapshot();
                 nextPollMs = handsCurrentlyActive
                   ? Math.min(72, snap.standbyPollMs)
                   : snap.standbyPollMs;
 
                 const landmarks = res.landmarks?.[0];
-                const rustHands = landmarks
-                  ? wasmEvaluateStandbyTwoHands(
-                      landmarks,
-                      prevSample.leftRaised,
-                      prevSample.rightRaised,
-                    )
-                  : null;
-                const nextSample = rustHands
-                  ? {
-                      personDetected: rustHands.shoulderSpan > 0.01,
-                      leftRaised: rustHands.leftRaised,
-                      rightRaised: rustHands.rightRaised,
-                      bothRaised: rustHands.bothRaised,
-                      raisedCount: ((rustHands.leftRaised ? 1 : 0) +
-                        (rustHands.rightRaised ? 1 : 0)) as 0 | 1 | 2,
-                    }
-                  : evaluateTwoHandsRaised(landmarks, prevSample);
+                const nextSample = evaluateTwoHandsRaised(landmarks, prevSample);
                 handSampleRef.current = nextSample;
 
                 if (
@@ -1507,7 +1495,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
                 }
               } else {
                 // Static room: sleep gently at ~220ms so CPU/GPU drops near zero
-                nextPollMs = Math.max(190, perfGovernor.getSnapshot().standbyPollMs + 50);
+                nextPollMs = Math.max(190, getStandbyPerfSnapshot().standbyPollMs + 50);
               }
             } catch {
               // Ignore single-frame detection errors cleanly
@@ -1602,8 +1590,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     let rafId = 0;
     let width = Math.max(1, window.innerWidth);
     let height = Math.max(1, window.innerHeight);
-    const perfGovernor = getGlobalRustPerfGovernor();
-    const waveMeshScratch = new Float32Array(2560);
+    const hwCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+    const isEcoDevice = hwCores <= 4;
+    const standbyDprCap = isEcoDevice ? 1.0 : 1.25;
     let lastWaveDrawMs = 0;
 
     const resizeCanvas = () => {
@@ -1611,8 +1600,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       if (!canvas) return;
       width = Math.max(1, window.innerWidth);
       height = Math.max(1, window.innerHeight);
-      // Cap Standby decorative canvas DPR via Rust Governor (1.0 - 1.25x saves >60% GPU fill rate!)
-      const dpr = Math.min(window.devicePixelRatio || 1, perfGovernor.getSnapshot().recommendedDpr, 1.25);
+      // Cap Standby decorative canvas DPR (1.0 - 1.25x saves >60% GPU fill rate)
+      const dpr = Math.min(window.devicePixelRatio || 1, standbyDprCap, 1.25);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       const ctx = canvas.getContext('2d');
@@ -1735,11 +1724,10 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       }
 
       const activeProg = visualProgressRef.current;
-      const govSnap = perfGovernor.getSnapshot();
       // Pace decorative silk wave canvas at ~30FPS while idle (full 60FPS while actively holding hands!)
-      const waveIntervalMs = activeProg > 0.02 ? 16 : govSnap.tier === 'ECO_SAVER' ? 42 : 30;
+      const waveIntervalMs = activeProg > 0.02 ? 16 : isEcoDevice ? 42 : 30;
 
-      // 1. Canvas Liquid-Silk Multi-Strand Ribbons powered by Rust SIMD128 Batch Vertex Engine
+      // 1. Canvas Liquid-Silk Multi-Strand Ribbons
       const canvas = waveCanvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx && nowMs - lastWaveDrawMs >= waveIntervalMs) {
@@ -1748,18 +1736,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
         const bandCenterY = height * 0.51;
         const bandHeight = Math.max(170, height * 0.3) * (1 + activeProg * 0.14);
-        const cols = govSnap.tier === 'ECO_SAVER' ? 36 : 52;
-        const primaryCount = govSnap.tier === 'ECO_SAVER' ? 10 : 14;
-        const secondaryCount = govSnap.tier === 'ECO_SAVER' ? 5 : 8;
-        const rustMesh = wasmComputeStandbyWaveMesh(
-          t,
-          bandCenterY,
-          bandHeight,
-          cols,
-          primaryCount,
-          secondaryCount,
-          waveMeshScratch,
-        );
+        const cols = isEcoDevice ? 36 : 52;
+        const primaryCount = isEcoDevice ? 10 : 14;
+        const secondaryCount = isEcoDevice ? 5 : 8;
 
         const primaryGrad = ctx.createLinearGradient(0, bandCenterY - bandHeight, width, bandCenterY + bandHeight);
         primaryGrad.addColorStop(0, 'rgba(147, 197, 253, 0.25)');
@@ -1773,12 +1752,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           const bell = 1 - Math.abs(s / (primaryCount - 1) - 0.5) * 2;
           ctx.globalAlpha = 0.08 + bell * (0.28 + activeProg * 0.12);
           ctx.beginPath();
-          const rowOff = s * cols;
           for (let c = 0; c < cols; c++) {
             const x = c * dx;
-            const y = rustMesh
-              ? rustMesh[rowOff + c]
-              : sampleStandbySilkWaveY(c / (cols - 1), s, primaryCount, t, bandCenterY, bandHeight, false);
+            const y = sampleStandbySilkWaveY(c / (cols - 1), s, primaryCount, t, bandCenterY, bandHeight, false);
             if (c === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
@@ -1791,20 +1767,17 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           const bell = 1 - Math.abs(s / (secondaryCount - 1) - 0.5) * 2;
           ctx.globalAlpha = 0.06 + bell * 0.19;
           ctx.beginPath();
-          const rowOff = (primaryCount + s) * cols;
           for (let c = 0; c < cols; c++) {
             const x = c * dx;
-            const y = rustMesh
-              ? rustMesh[rowOff + c]
-              : sampleStandbySilkWaveY(
-                  c / (cols - 1),
-                  s,
-                  secondaryCount,
-                  t,
-                  bandCenterY + height * 0.025,
-                  bandHeight * 0.92,
-                  true,
-                );
+            const y = sampleStandbySilkWaveY(
+              c / (cols - 1),
+              s,
+              secondaryCount,
+              t,
+              bandCenterY + height * 0.025,
+              bandHeight * 0.92,
+              true,
+            );
             if (c === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
@@ -1812,7 +1785,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         }
 
         // Drifting glowing cyan-white micro bokeh (capped in Eco mode)
-        const bokehLimit = govSnap.tier === 'ECO_SAVER' ? Math.min(12, BOKEH_SEEDS.length) : BOKEH_SEEDS.length;
+        const bokehLimit = isEcoDevice ? Math.min(12, BOKEH_SEEDS.length) : BOKEH_SEEDS.length;
         for (let i = 0; i < bokehLimit; i++) {
           const b = BOKEH_SEEDS[i];
           const pyNorm = (((b.yOffset - t * b.speedY) % 1) + 1) % 1;

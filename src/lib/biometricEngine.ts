@@ -528,7 +528,9 @@ export async function extractCanonicalFaceDescriptor(
   input: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas | ImageData,
 ): Promise<CanonicalFaceExtraction> {
   const human = await getSharedHuman();
-  const task = detectRunQueue.then(() => human.detect(input));
+  const task = detectRunQueue.then(() =>
+    human.detect(input, { face: { detector: { maxDetected: 1 } } }),
+  );
   detectRunQueue = task.catch(() => {});
   const result = await task;
 
@@ -597,6 +599,7 @@ export interface DetectedCanonicalFaceEntry {
   embeddingDim: number;
   score: number;
   box: { x: number; y: number; width: number; height: number } | null;
+  appearancePatch384?: number[] | null;
 }
 
 /**
@@ -607,7 +610,9 @@ export async function extractAllCanonicalFaceDescriptors(
   input: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas | ImageData,
 ): Promise<DetectedCanonicalFaceEntry[]> {
   const human = await getSharedHuman();
-  const task = detectRunQueue.then(() => human.detect(input));
+  const task = detectRunQueue.then(() =>
+    human.detect(input, { face: { detector: { maxDetected: 4 } } }),
+  );
   detectRunQueue = task.catch(() => {});
   const result = await task;
 
@@ -2110,17 +2115,32 @@ export function saveProfileToLocalBiometricVault(profile: BiometricProfile): voi
         JSON.stringify(compactVault),
       );
     }
-    // Mirror into Rust ChaCha20-Poly1305 AEAD encrypted PDPA Vault when WASM v6.0+ is active
+    // Mirror into Rust ChaCha20-Poly1305 AEAD encrypted PDPA Vault when WASM v6.0+ is active.
+    // If AEAD encryption/storage fails (e.g. QuotaExceededError), immediately remove any stale AEAD
+    // envelope so readLocalBiometricVault() never shadows the freshly written plaintext vault.
     const vaultKey = deriveBrowserVaultKey32();
+    let aeadWritten = false;
     if (vaultKey) {
       const compactForAead = trimmedVault.map((p) => compressProfileToQ8(p));
       const envelope = wasmVaultAeadEncryptJson(vaultKey, BIOMETRIC_VAULT_AEAD_AAD, compactForAead);
       if (envelope) {
         try {
           globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, envelope);
+          aeadWritten = true;
         } catch {
-          // IndexedDB already holds the permanent encrypted copy
+          try {
+            globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+          } catch {
+            // IndexedDB already holds the permanent encrypted copy
+          }
         }
+      }
+    }
+    if (!aeadWritten) {
+      try {
+        globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+      } catch {
+        // Ignore removal errors
       }
     }
 
@@ -2197,28 +2217,79 @@ export function saveProfileToLocalBiometricVault(profile: BiometricProfile): voi
 
 export function removeProfileFromLocalBiometricVault(patientIdOrHn: string): void {
   if (!patientIdOrHn) return;
+  const targetLo = patientIdOrHn.trim().toLowerCase();
   void deleteProfileFromPermanentIdb(patientIdOrHn);
   if (typeof globalThis.localStorage === 'undefined') return;
   try {
     const existing = readLocalBiometricVault();
-    const next = existing.filter(
-      (item) => item.patientId !== patientIdOrHn && item.hn !== patientIdOrHn,
-    );
+    const next = existing.filter((item) => {
+      const pidLo = (item.patientId ?? '').trim().toLowerCase();
+      const hnLo = (item.hn ?? '').trim().toLowerCase();
+      return pidLo !== targetLo && (!hnLo || hnLo !== targetLo);
+    });
     if (next.length === 0) {
       globalThis.localStorage.removeItem(BIOMETRIC_VAULT_STORAGE_KEY);
       globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
     } else {
-      globalThis.localStorage.setItem(BIOMETRIC_VAULT_STORAGE_KEY, JSON.stringify(next));
+      try {
+        globalThis.localStorage.setItem(BIOMETRIC_VAULT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        globalThis.localStorage.setItem(
+          BIOMETRIC_VAULT_STORAGE_KEY,
+          JSON.stringify(next.map((p) => compressProfileToQ8(p))),
+        );
+      }
       const vaultKey = deriveBrowserVaultKey32();
+      let aeadWritten = false;
       if (vaultKey) {
-        const env = wasmVaultAeadEncryptJson(vaultKey, BIOMETRIC_VAULT_AEAD_AAD, next);
-        if (env) globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
-      } else {
-        globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+        const env = wasmVaultAeadEncryptJson(
+          vaultKey,
+          BIOMETRIC_VAULT_AEAD_AAD,
+          next.map((p) => compressProfileToQ8(p)),
+        );
+        if (env) {
+          try {
+            globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
+            aeadWritten = true;
+          } catch {
+            // Fall through to remove stale AEAD envelope
+          }
+        }
+      }
+      if (!aeadWritten) {
+        try {
+          globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+        } catch {
+          // Ignore removal errors
+        }
       }
     }
   } catch {
     // Ignore storage errors
+  }
+
+  // Also remove the deleted patient from `drtech_patients` localStorage mirror
+  try {
+    const rawPatients = globalThis.localStorage.getItem('drtech_patients');
+    if (rawPatients) {
+      const parsedPatients = JSON.parse(rawPatients) as unknown;
+      if (Array.isArray(parsedPatients)) {
+        const keptPatients = parsedPatients.filter((rec) => {
+          if (!rec || typeof rec !== 'object') return false;
+          const r = rec as Record<string, unknown>;
+          const rId = String(r.id ?? r.patientId ?? '').trim().toLowerCase();
+          const rHn = String(r.hn ?? '').trim().toLowerCase();
+          return rId !== targetLo && (!rHn || rHn !== targetLo);
+        });
+        if (keptPatients.length === 0) {
+          globalThis.localStorage.removeItem('drtech_patients');
+        } else if (keptPatients.length !== parsedPatients.length) {
+          globalThis.localStorage.setItem('drtech_patients', JSON.stringify(keptPatients));
+        }
+      }
+    }
+  } catch {
+    // Ignore secondary mirror cleanup errors
   }
 }
 
@@ -2264,12 +2335,32 @@ export async function reconcileLocalBiometricCachesWithCloud(
           globalThis.localStorage.removeItem(BIOMETRIC_VAULT_STORAGE_KEY);
           globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
         } else {
-          globalThis.localStorage.setItem(BIOMETRIC_VAULT_STORAGE_KEY, JSON.stringify(kept));
+          try {
+            globalThis.localStorage.setItem(BIOMETRIC_VAULT_STORAGE_KEY, JSON.stringify(kept));
+          } catch {
+            globalThis.localStorage.setItem(
+              BIOMETRIC_VAULT_STORAGE_KEY,
+              JSON.stringify(kept.map((p) => compressProfileToQ8(p))),
+            );
+          }
           const vaultKey = deriveBrowserVaultKey32();
+          let aeadWritten = false;
           if (vaultKey) {
-            const env = wasmVaultAeadEncryptJson(vaultKey, BIOMETRIC_VAULT_AEAD_AAD, kept);
-            if (env) globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
-          } else {
+            const env = wasmVaultAeadEncryptJson(
+              vaultKey,
+              BIOMETRIC_VAULT_AEAD_AAD,
+              kept.map((p) => compressProfileToQ8(p)),
+            );
+            if (env) {
+              try {
+                globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
+                aeadWritten = true;
+              } catch {
+                // Remove stale AEAD envelope below
+              }
+            }
+          }
+          if (!aeadWritten) {
             globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
           }
         }
@@ -2369,14 +2460,23 @@ export function replaceLocalBiometricVaultFromSupabase(
       );
     }
     const vaultKey = deriveBrowserVaultKey32();
+    let aeadWritten = false;
     if (vaultKey && trimmed.length > 0) {
       const env = wasmVaultAeadEncryptJson(
         vaultKey,
         BIOMETRIC_VAULT_AEAD_AAD,
         trimmed.map((p) => compressProfileToQ8(p)),
       );
-      if (env) globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
-    } else {
+      if (env) {
+        try {
+          globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
+          aeadWritten = true;
+        } catch {
+          // Remove stale AEAD envelope below
+        }
+      }
+    }
+    if (!aeadWritten) {
       globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
     }
   } catch {
@@ -2789,6 +2889,7 @@ export async function loadEnrolledPatientsWithBiometrics(
   expectedDim: number = BIOMETRIC_EXPECTED_DIM,
 ): Promise<LoadedBiometricVaultResult> {
   const byPatientId = new Map<string, EnrolledBiometricCandidate>();
+  const byPatientSource = new Map<string, { source: 'cloud' | 'local'; updatedAtMs: number }>();
   const deletedLowerSet = DrTechCaresApiClient.readDeletedTombstones
     ? DrTechCaresApiClient.readDeletedTombstones()
     : new Set<string>();
@@ -2796,18 +2897,46 @@ export async function loadEnrolledPatientsWithBiometrics(
   let authoritativeActivePatients: ActivePatientRosterItem[] | null = null;
   let serverIndexEntries: PatientBiometricIndexEntry[] = [];
 
-  const applyCandidate = (cand: EnrolledBiometricCandidate, preferIfExpectedDim = false) => {
+  const applyCandidate = (
+    cand: EnrolledBiometricCandidate,
+    preferIfExpectedDim = false,
+    source: 'cloud' | 'local' = 'cloud',
+    updatedAt?: string,
+  ) => {
     const pidLo = cand.patientId.trim().toLowerCase();
     const hnLo = cand.hn.trim().toLowerCase();
     if (deletedLowerSet.has(pidLo) || (hnLo && deletedLowerSet.has(hnLo))) return;
 
+    const nextUpdatedAtMs = updatedAt ? (Date.parse(updatedAt) || 0) : 0;
     const prev = byPatientId.get(cand.patientId);
     if (!prev) {
       byPatientId.set(cand.patientId, cand);
+      byPatientSource.set(cand.patientId, { source, updatedAtMs: nextUpdatedAtMs });
       return;
     }
+    const prevMeta = byPatientSource.get(cand.patientId) ?? { source: 'cloud', updatedAtMs: 0 };
     const prevMatches = prev.dimension === expectedDim;
     const nextMatches = cand.dimension === expectedDim;
+
+    // Cloud embeddings ALWAYS take precedence over older local IndexedDB/localStorage vectors
+    // whenever the cloud candidate already matches the expected embedding dimension.
+    if (prevMeta.source === 'cloud' && source === 'local' && prevMatches) {
+      return;
+    }
+
+    // Between two local candidates of the same dimension, never let an older local copy overwrite a newer one.
+    if (
+      prevMeta.source === 'local' &&
+      source === 'local' &&
+      prevMatches &&
+      nextMatches &&
+      prevMeta.updatedAtMs > 0 &&
+      nextUpdatedAtMs > 0 &&
+      nextUpdatedAtMs < prevMeta.updatedAtMs
+    ) {
+      return;
+    }
+
     const pickBestRatios = (
       a?: GeometricAnthropometricRatios,
       b?: GeometricAnthropometricRatios,
@@ -2849,7 +2978,16 @@ export async function loadEnrolledPatientsWithBiometrics(
       cand.geometricRatios ?? cand.sourceEntry?.geometricRatios,
       prev.geometricRatios ?? prev.sourceEntry?.geometricRatios,
     );
-    if ((!prevMatches && nextMatches) || (preferIfExpectedDim && nextMatches)) {
+    const shouldReplaceWithNext =
+      (!prevMatches && nextMatches) ||
+      (source === 'cloud' && prevMeta.source === 'local' && nextMatches) ||
+      (preferIfExpectedDim && nextMatches) ||
+      (source === 'local' &&
+        prevMeta.source === 'local' &&
+        nextMatches &&
+        nextUpdatedAtMs > prevMeta.updatedAtMs);
+
+    if (shouldReplaceWithNext) {
       byPatientId.set(cand.patientId, {
         ...cand,
         ...(mergedRatios ? { geometricRatios: mergedRatios } : {}),
@@ -2874,6 +3012,7 @@ export async function loadEnrolledPatientsWithBiometrics(
             prev.sourceEntry.hasAppointmentToday ?? cand.sourceEntry.hasAppointmentToday,
         },
       });
+      byPatientSource.set(cand.patientId, { source, updatedAtMs: nextUpdatedAtMs });
     } else if (prevMatches && nextMatches) {
       const nextExemplars =
         cand.exemplar_embeddings.length > prev.exemplar_embeddings.length
@@ -2975,6 +3114,9 @@ export async function loadEnrolledPatientsWithBiometrics(
                     | undefined),
                 },
               ),
+              false,
+              'cloud',
+              String(p.updatedAt ?? p.updated_at ?? p.enrolledAt ?? ''),
             );
           }
         }
@@ -3005,6 +3147,9 @@ export async function loadEnrolledPatientsWithBiometrics(
             sourceEntry: entry,
           },
         ),
+        true,
+        'cloud',
+        (entry as { updatedAt?: string }).updatedAt,
       );
     }
   } catch {
@@ -3061,6 +3206,7 @@ export async function loadEnrolledPatientsWithBiometrics(
         const supabaseActiveRoster: ActivePatientRosterItem[] = [];
         const prevCloudByPid = new Map(byPatientId.entries());
         byPatientId.clear();
+        byPatientSource.clear();
 
         for (const r of patientRows) {
           const pid = String(r.id);
@@ -3217,7 +3363,12 @@ export async function loadEnrolledPatientsWithBiometrics(
             };
           }
           supabaseCandidates.push(cand);
-          applyCandidate(cand, true);
+          applyCandidate(
+            cand,
+            true,
+            'cloud',
+            typeof bio?.updated_at === 'string' ? bio.updated_at : undefined,
+          );
         }
 
         authoritativeActivePatients = supabaseActiveRoster;
@@ -3240,23 +3391,107 @@ export async function loadEnrolledPatientsWithBiometrics(
     );
   }
 
+  // Reconcile Permanent IndexedDB against the authoritative cloud active roster BEFORE reading
+  // local entries so patients deleted on another kiosk or in Supabase NEVER resurrect from IDB.
+  let authoritativeActiveIds: Set<string> | null = null;
+  if (authoritativeActivePatients !== null) {
+    authoritativeActiveIds = new Set<string>();
+    for (const activePat of authoritativeActivePatients) {
+      const status = String(activePat.registrationStatus ?? 'active').toLowerCase();
+      if (status === 'deleted' || status === 'rejected' || status === 'inactive') continue;
+      const pidLo = (activePat.id ?? '').trim().toLowerCase();
+      const hnLo = (activePat.hn ?? '').trim().toLowerCase();
+      if (pidLo && !deletedLowerSet.has(pidLo)) authoritativeActiveIds.add(pidLo);
+      if (hnLo && !deletedLowerSet.has(hnLo)) authoritativeActiveIds.add(hnLo);
+    }
+    if (typeof DrTechCaresApiClient.getPendingBiometricOutboxIds === 'function') {
+      for (const pendingId of DrTechCaresApiClient.getPendingBiometricOutboxIds()) {
+        const clean = String(pendingId ?? '').trim().toLowerCase();
+        if (clean && !deletedLowerSet.has(clean)) {
+          authoritativeActiveIds.add(clean);
+        }
+      }
+    }
+    try {
+      await reconcilePermanentIdbWithCloudIds(authoritativeActiveIds);
+    } catch {
+      // Best-effort IndexedDB reconciliation
+    }
+  }
+
   // Remove any explicitly tombstoned records from in-memory candidate map
   for (const [pid, cand] of Array.from(byPatientId.entries())) {
     const pidLo = pid.trim().toLowerCase();
     const hnLo = cand.hn.trim().toLowerCase();
     if (deletedLowerSet.has(pidLo) || (hnLo && deletedLowerSet.has(hnLo))) {
       byPatientId.delete(pid);
+      byPatientSource.delete(pid);
     }
   }
 
-  // Always merge active, non-deleted local candidates from Permanent IndexedDB, drtech_biometric_vault_v3,
-  // and drtech_patients so enrolled 120-frame accounts NEVER vanish after deploy, restart, or Supabase outage.
+  // Merge active, non-deleted local candidates from Permanent IndexedDB, drtech_biometric_vault_v3,
+  // and drtech_patients without ever overwriting fresh cloud embeddings of matching dimension.
+  const isAuthorizedByCloudRoster = (pidLo: string, hnLo: string): boolean => {
+    if (authoritativeActiveIds === null) return true;
+    return (
+      (Boolean(pidLo) && authoritativeActiveIds.has(pidLo)) ||
+      (Boolean(hnLo) && authoritativeActiveIds.has(hnLo))
+    );
+  };
+
   const idbEntries = await loadAllProfilesFromPermanentIdb();
-  const vaultEntries = [...idbEntries, ...readLocalBiometricVault()];
+  const localVaultEntries = readLocalBiometricVault();
+  if (
+    authoritativeActiveIds !== null &&
+    typeof globalThis.localStorage !== 'undefined' &&
+    localVaultEntries.some((v) => !isAuthorizedByCloudRoster(v.patientId.trim().toLowerCase(), v.hn.trim().toLowerCase()))
+  ) {
+    // Also scrub stale ghosts that existed only in the AEAD vault envelope
+    try {
+      const keptVault = localVaultEntries.filter((v) =>
+        isAuthorizedByCloudRoster(v.patientId.trim().toLowerCase(), v.hn.trim().toLowerCase()),
+      );
+      if (keptVault.length === 0) {
+        globalThis.localStorage.removeItem(BIOMETRIC_VAULT_STORAGE_KEY);
+        globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+      } else {
+        try {
+          globalThis.localStorage.setItem(BIOMETRIC_VAULT_STORAGE_KEY, JSON.stringify(keptVault));
+        } catch {
+          globalThis.localStorage.setItem(
+            BIOMETRIC_VAULT_STORAGE_KEY,
+            JSON.stringify(keptVault.map((p) => compressProfileToQ8(p))),
+          );
+        }
+        const vaultKey = deriveBrowserVaultKey32();
+        const env = vaultKey
+          ? wasmVaultAeadEncryptJson(
+              vaultKey,
+              BIOMETRIC_VAULT_AEAD_AAD,
+              keptVault.map((p) => compressProfileToQ8(p)),
+            )
+          : null;
+        if (env) {
+          try {
+            globalThis.localStorage.setItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY, env);
+          } catch {
+            globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+          }
+        } else {
+          globalThis.localStorage.removeItem(BIOMETRIC_VAULT_AEAD_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  const vaultEntries = [...idbEntries, ...localVaultEntries];
   for (const v of vaultEntries) {
     const pidLo = v.patientId.trim().toLowerCase();
     const hnLo = v.hn.trim().toLowerCase();
     if (deletedLowerSet.has(pidLo) || (hnLo && deletedLowerSet.has(hnLo))) continue;
+    if (!isAuthorizedByCloudRoster(pidLo, hnLo)) continue;
     if (!isValidNeuralEmbedding(v.master_embedding)) continue;
     applyCandidate(
       buildCandidateFromSource(
@@ -3277,7 +3512,9 @@ export async function loadEnrolledPatientsWithBiometrics(
           geometricRatios: v.geometricRatios,
         },
       ),
-      true,
+      false,
+      'local',
+      v.updatedAt,
     );
   }
 
@@ -3300,7 +3537,8 @@ export async function loadEnrolledPatientsWithBiometrics(
             status === 'rejected' ||
             status === 'inactive' ||
             deletedLowerSet.has(pidLo) ||
-            (hnLo && deletedLowerSet.has(hnLo))
+            (hnLo && deletedLowerSet.has(hnLo)) ||
+            !isAuthorizedByCloudRoster(pidLo, hnLo)
           ) {
             continue;
           }
@@ -3342,7 +3580,9 @@ export async function loadEnrolledPatientsWithBiometrics(
                 geometricRatios: (p.geometricRatios as PatientRecord['geometricRatios']) ?? undefined,
               },
             ),
-            true,
+            false,
+            'local',
+            String(p.updatedAt ?? p.updated_at ?? p.enrolledAt ?? ''),
           );
         }
       }
@@ -3510,8 +3750,16 @@ export function computePatientMatchScore(
   };
 }
 
-function normalizeNameForIdentity(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+function isSamePatientIdentityRecord(
+  a: Pick<EnrolledBiometricCandidate, 'patientId' | 'hn'>,
+  b: Pick<EnrolledBiometricCandidate, 'patientId' | 'hn'>,
+): boolean {
+  const pidA = (a.patientId ?? '').trim().toLowerCase();
+  const pidB = (b.patientId ?? '').trim().toLowerCase();
+  if (pidA && pidB && pidA === pidB) return true;
+  const hnA = (a.hn ?? '').trim().toLowerCase();
+  const hnB = (b.hn ?? '').trim().toLowerCase();
+  return Boolean(hnA && hnB && hnA === hnB);
 }
 
 /**
@@ -3629,10 +3877,9 @@ export function evaluateLiveMatch1toN(
     );
 
   const top = scored[0];
-  const topName = normalizeNameForIdentity(top.candidate.fullName);
   const distinctRunners = scored
     .slice(1)
-    .filter((s) => !(topName && normalizeNameForIdentity(s.candidate.fullName) === topName));
+    .filter((s) => !isSamePatientIdentityRecord(top.candidate, s.candidate));
   const runnerUp = distinctRunners[0] ?? null;
 
   const runnerUpSim = runnerUp ? runnerUp.bestSim : 0;
@@ -3697,7 +3944,7 @@ export function evaluateLiveMatch1toN(
 
 /**
  * Gate 4: Enforces 6/6 consecutive matching frames for the exact same `patientId`
- * with low score variance (`< 0.025`). Any frame below `0.74`, failed gate, spoof,
+ * with low score variance (`< 0.08`). Any frame below `0.84`, failed gate, spoof,
  * or identity switch immediately resets streak to `0/6`.
  */
 export class LiveIdentityStreakTracker {

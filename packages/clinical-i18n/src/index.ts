@@ -185,8 +185,12 @@ export function ClinicalI18nProvider({
 }) {
   const [lang, setLangState] = useState<ClinicalLang>(() => {
     if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem('drtechcares_lang');
-      if (saved === 'th' || saved === 'en' || saved === 'cn') return saved;
+      try {
+        const saved = window.localStorage.getItem('drtechcares_lang');
+        if (saved === 'th' || saved === 'en' || saved === 'cn') return saved;
+      } catch {
+        // Ignore restricted storage environments (e.g. Safari Private Mode / sandboxed iframes)
+      }
     }
     return initialLang;
   });
@@ -194,7 +198,11 @@ export function ClinicalI18nProvider({
   const setLang = (next: ClinicalLang) => {
     setLangState(next);
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem('drtechcares_lang', next);
+      try {
+        window.localStorage.setItem('drtechcares_lang', next);
+      } catch {
+        // Ignore restricted storage environments
+      }
     }
   };
 

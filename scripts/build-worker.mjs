@@ -11,10 +11,14 @@ await mkdir(outDir, { recursive: true });
 
 const wasmSrc = path.join(root, 'public', 'wasm', 'drtech_face_wasm.wasm');
 const wasmDest = path.join(outDir, 'drtech_face_wasm.wasm');
-if (existsSync(wasmSrc)) {
-  await copyFile(wasmSrc, wasmDest);
-  console.log(`[build-worker] Copied Rust SIMD128 WASM module -> ${wasmDest}`);
+if (!existsSync(wasmSrc)) {
+  console.error(
+    `[build-worker] FATAL: Missing Rust SIMD128 WASM binary at ${wasmSrc}. Run "npm run build:rust" first.`,
+  );
+  process.exit(1);
 }
+await copyFile(wasmSrc, wasmDest);
+console.log(`[build-worker] Copied Rust SIMD128 WASM module -> ${wasmDest}`);
 
 await build({
   entryPoints: [path.join(root, 'scripts', 'worker.js')],

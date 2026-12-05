@@ -491,4 +491,106 @@ describe('DRTECHCARES Production API, Auth, RBAC & Biometric Lifecycle', () => {
     const adminAfter = (await adminEditRes.json()) as { user: { licenseNo?: string } };
     expect(adminAfter.user.licenseNo).toBe('PT-99123');
   });
+
+  it('hardens Express register (403), PIN login rate limit (429), patient notes/courses IDOR (403), and PUT /api/settings validation', async () => {
+    // 1. Unauthenticated super_admin / ADMIN / DIRECTOR registration must return 403
+    for (const role of ['super_admin', 'ADMIN', 'DIRECTOR']) {
+      const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: `unauth_exp_${role.toLowerCase()}`,
+          password: 'Password123',
+          role,
+          fullName: 'Escalation Test',
+        }),
+      });
+      expect(regRes.status).toBe(403);
+    }
+
+    // 2. PIN login per-IP sliding-window rate limiter returns 429 on 16th attempt
+    for (let i = 0; i < 15; i += 1) {
+      const pinTry = await fetch(`${baseUrl}/api/kiosk/pin-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.77' },
+        body: JSON.stringify({ pin: String(2000 + i) }),
+      });
+      expect(pinTry.status).toBe(404);
+    }
+    const pinLimited = await fetch(`${baseUrl}/api/kiosk/pin-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.77' },
+      body: JSON.stringify({ pin: '9999' }),
+    });
+    expect(pinLimited.status).toBe(429);
+
+    // 3. Patient IDOR enforcement on notes and courses
+    const createPatUser = await fetch(`${baseUrl}/api/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        username: 'patient_idor_other',
+        password: 'Password123',
+        role: 'patient',
+        fullName: 'Other Patient',
+        patientId: 'pat-other-9999',
+      }),
+    });
+    expect(createPatUser.status).toBe(201);
+    const patLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'patient_idor_other', password: 'Password123' }),
+    });
+    expect(patLoginRes.status).toBe(200);
+    const { token: otherPatToken } = (await patLoginRes.json()) as { token: string };
+
+    const idorNotesRes = await fetch(`${baseUrl}/api/patients/${enrolledPatientId}/notes`, {
+      headers: { Authorization: `Bearer ${otherPatToken}` },
+    });
+    expect(idorNotesRes.status).toBe(403);
+
+    const idorCourseRes = await fetch(`${baseUrl}/api/courses/${enrolledPatientId}`, {
+      headers: { Authorization: `Bearer ${otherPatToken}` },
+    });
+    expect(idorCourseRes.status).toBe(403);
+
+    // 4. PUT /api/settings whitelists allowed fields and clamps aiFaceThreshold to [0.55, 0.98]
+    const clampHighRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        aiFaceThreshold: 1.5,
+        kioskAutoResetSec: 1,
+        maliciousInjectedField: 'should_be_stripped',
+      }),
+    });
+    expect(clampHighRes.status).toBe(200);
+    const clampHighJson = (await clampHighRes.json()) as {
+      settings: Record<string, unknown>;
+    };
+    expect(clampHighJson.settings.aiFaceThreshold).toBe(0.98);
+    expect(clampHighJson.settings.kioskAutoResetSec).toBe(5);
+    expect('maliciousInjectedField' in clampHighJson.settings).toBe(false);
+
+    const clampLowRes = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ aiFaceThreshold: 0.1 }),
+    });
+    expect(clampLowRes.status).toBe(200);
+    const clampLowJson = (await clampLowRes.json()) as {
+      settings: { aiFaceThreshold: number };
+    };
+    expect(clampLowJson.settings.aiFaceThreshold).toBe(0.55);
+  });
 });

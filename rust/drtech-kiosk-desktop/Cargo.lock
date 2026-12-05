@@ -754,7 +754,7 @@ dependencies = [
 
 [[package]]
 name = "drtech-face-wasm"
-version = "7.0.0"
+version = "11.0.0"
 
 [[package]]
 name = "drtech-kiosk-desktop"

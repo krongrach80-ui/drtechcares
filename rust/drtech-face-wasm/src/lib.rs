@@ -71,6 +71,25 @@ pub unsafe extern "C" fn free_u8(ptr: *mut u8, len: usize) {
 }
 
 #[inline]
+fn checked_slice_len<T>(count: usize, elem_stride: usize) -> Option<usize> {
+    let len = count.checked_mul(elem_stride)?;
+    let byte_len = len.checked_mul(core::mem::size_of::<T>())?;
+    if byte_len > isize::MAX as usize {
+        return None;
+    }
+    Some(len)
+}
+
+#[inline]
+fn checked_rgba_len(width: usize, height: usize) -> Option<usize> {
+    let byte_len = width.checked_mul(height)?.checked_mul(4)?;
+    if byte_len > isize::MAX as usize {
+        return None;
+    }
+    Some(byte_len)
+}
+
+#[inline]
 fn clamp_f64(v: f64, lo: f64, hi: f64) -> f64 {
     if !v.is_finite() {
         lo
@@ -433,7 +452,11 @@ pub unsafe extern "C" fn evaluate_parallax_3d_wasm(
     if samples_ptr.is_null() || out_ptr.is_null() {
         return;
     }
-    let samples = slice::from_raw_parts(samples_ptr, frame_count * 4);
+    let Some(sample_len) = checked_slice_len::<f32>(frame_count, 4) else {
+        slice::from_raw_parts_mut(out_ptr, 5).copy_from_slice(&[0.0; 5]);
+        return;
+    };
+    let samples = slice::from_raw_parts(samples_ptr, sample_len);
     let res = evaluate_parallax_3d_core(samples, frame_count);
     slice::from_raw_parts_mut(out_ptr, 5).copy_from_slice(&res);
 }
@@ -589,7 +612,10 @@ pub unsafe extern "C" fn match_skeletal_32d_wasm(
 /// Analyzes an RGBA face-crop buffer (`width * height * 4` bytes) in pure Rust WASM.
 /// Returns `[liveness_score_01, sharpness_01, moire_risk_01, glare_ratio_01, skin_gamut_01, rppg_green_signal, screen_spoof_suspected]`.
 pub fn analyze_rgba_liveness_core(rgba: &[u8], width: usize, height: usize) -> [f32; 7] {
-    if width < 16 || height < 16 || rgba.len() < width * height * 4 {
+    let Some(req_bytes) = checked_rgba_len(width, height) else {
+        return [0.0; 7];
+    };
+    if width < 16 || height < 16 || rgba.len() < req_bytes {
         return [0.0; 7];
     }
 
@@ -706,7 +732,11 @@ pub unsafe extern "C" fn analyze_rgba_liveness_wasm(
     if rgba_ptr.is_null() || out_ptr.is_null() {
         return;
     }
-    let rgba = slice::from_raw_parts(rgba_ptr, width * height * 4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        slice::from_raw_parts_mut(out_ptr, 7).copy_from_slice(&[0.0; 7]);
+        return;
+    };
+    let rgba = slice::from_raw_parts(rgba_ptr, byte_len);
     let res = analyze_rgba_liveness_core(rgba, width, height);
     slice::from_raw_parts_mut(out_ptr, 7).copy_from_slice(&res);
 }
@@ -893,8 +923,16 @@ pub unsafe extern "C" fn batch_match_1_to_n_wasm(
         }
         return;
     }
-    let probe = slice::from_raw_parts(probe_ptr, dim);
-    let gallery = slice::from_raw_parts(gallery_ptr, count * dim);
+    let (Some(probe_len), Some(gallery_len)) = (
+        checked_slice_len::<f32>(dim, 1),
+        checked_slice_len::<f32>(count, dim),
+    ) else {
+        slice::from_raw_parts_mut(out_ptr, 6)
+            .copy_from_slice(&[-1.0, 0.0, 0.0, 99.0, 0.0, 0.0]);
+        return;
+    };
+    let probe = slice::from_raw_parts(probe_ptr, probe_len);
+    let gallery = slice::from_raw_parts(gallery_ptr, gallery_len);
 
     let mut best_idx: i32 = -1;
     let mut best_cos = -2.0_f32;
@@ -1121,10 +1159,17 @@ pub unsafe extern "C" fn fuse_quality_weighted_template_wasm(
     {
         return 0.0;
     }
-    let vecs = slice::from_raw_parts(vectors_ptr, count * dim);
-    let w = slice::from_raw_parts(weights_ptr, count);
+    let (Some(vecs_len), Some(w_len), Some(out_len)) = (
+        checked_slice_len::<f32>(count, dim),
+        checked_slice_len::<f32>(count, 1),
+        checked_slice_len::<f32>(dim, 1),
+    ) else {
+        return 0.0;
+    };
+    let vecs = slice::from_raw_parts(vectors_ptr, vecs_len);
+    let w = slice::from_raw_parts(weights_ptr, w_len);
     let (fused, coh) = fuse_quality_weighted_template_core(vecs, w, count, dim);
-    slice::from_raw_parts_mut(out_ptr, dim).copy_from_slice(&fused);
+    slice::from_raw_parts_mut(out_ptr, out_len).copy_from_slice(&fused);
     coh
 }
 
@@ -1723,7 +1768,9 @@ pub unsafe extern "C" fn enhance_backlight_rgba_wasm(
     if rgba_ptr.is_null() || width == 0 || height == 0 {
         return 0.0;
     }
-    let len = width.saturating_mul(height).saturating_mul(4);
+    let Some(len) = checked_rgba_len(width, height) else {
+        return 0.0;
+    };
     let rgba = slice::from_raw_parts_mut(rgba_ptr, len);
     enhance_backlight_rgba_core(rgba, width, height, target_mean, target_std)
 }
@@ -1734,7 +1781,10 @@ pub unsafe extern "C" fn enhance_backlight_rgba_wasm(
 
 /// Fast inner-face `[15%..85%]` 4-neighbor Laplacian variance sharpness matching `computeImageDataSharpness`.
 pub fn compute_rgba_sharpness_core(rgba: &[u8], width: usize, height: usize) -> f32 {
-    if width < 24 || height < 24 || rgba.len() < width.saturating_mul(height).saturating_mul(4) {
+    let Some(req_bytes) = checked_rgba_len(width, height) else {
+        return 0.0;
+    };
+    if width < 24 || height < 24 || rgba.len() < req_bytes {
         return 0.0;
     }
     let luma = |x: usize, y: usize| -> f64 {
@@ -1786,7 +1836,9 @@ pub unsafe extern "C" fn compute_rgba_sharpness_wasm(
     if rgba_ptr.is_null() || width < 24 || height < 24 {
         return 0.0;
     }
-    let len = width.saturating_mul(height).saturating_mul(4);
+    let Some(len) = checked_rgba_len(width, height) else {
+        return 0.0;
+    };
     let rgba = slice::from_raw_parts(rgba_ptr, len);
     compute_rgba_sharpness_core(rgba, width, height)
 }
@@ -1825,7 +1877,8 @@ pub fn extract_patch_384_from_rgba_core(
     width: usize,
     height: usize,
 ) -> Option<[f32; 384]> {
-    if width < 16 || height < 16 || rgba.len() < width.saturating_mul(height).saturating_mul(4) {
+    let req_bytes = checked_rgba_len(width, height)?;
+    if width < 16 || height < 16 || rgba.len() < req_bytes {
         return None;
     }
 
@@ -1917,7 +1970,9 @@ pub unsafe extern "C" fn extract_patch_384_from_rgba_wasm(
     if rgba_ptr.is_null() || out_ptr.is_null() || width < 16 || height < 16 {
         return 0;
     }
-    let len = width.saturating_mul(height).saturating_mul(4);
+    let Some(len) = checked_rgba_len(width, height) else {
+        return 0;
+    };
     let rgba = slice::from_raw_parts(rgba_ptr, len);
     match extract_patch_384_from_rgba_core(rgba, width, height) {
         Some(patch) => {
@@ -2091,7 +2146,10 @@ pub unsafe extern "C" fn analyze_rppg_heartbeat_wasm(
     if samples_ptr.is_null() || out_ptr.is_null() || sample_count < 24 {
         return;
     }
-    let flat = slice::from_raw_parts(samples_ptr, sample_count * 2);
+    let Some(flat_len) = checked_slice_len::<f32>(sample_count, 2) else {
+        return;
+    };
+    let flat = slice::from_raw_parts(samples_ptr, flat_len);
     let res = analyze_rppg_heartbeat_core(flat, sample_count);
     slice::from_raw_parts_mut(out_ptr, 4).copy_from_slice(&res);
 }
@@ -2121,9 +2179,12 @@ pub fn align_face_umeyama_112_nchw_core(
     src_5pts_px: &[f32; 10],
     out_nchw: &mut [f32],
 ) -> bool {
+    let Some(req_bytes) = checked_rgba_len(width, height) else {
+        return false;
+    };
     if width < 16
         || height < 16
-        || rgba.len() < width.saturating_mul(height).saturating_mul(4)
+        || rgba.len() < req_bytes
         || out_nchw.len() < 3 * 112 * 112
     {
         return false;
@@ -2234,7 +2295,10 @@ pub unsafe extern "C" fn align_face_umeyama_112_nchw_wasm(
     {
         return 0;
     }
-    let rgba = slice::from_raw_parts(rgba_ptr, width.saturating_mul(height).saturating_mul(4));
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return 0;
+    };
+    let rgba = slice::from_raw_parts(rgba_ptr, byte_len);
     let pts_slice = slice::from_raw_parts(pts5_ptr, 10);
     let mut pts = [0.0_f32; 10];
     pts.copy_from_slice(pts_slice);
@@ -2258,7 +2322,8 @@ pub fn extract_single_eye_ocular_128_core(
     width: usize,
     height: usize,
 ) -> Option<[f32; 128]> {
-    if width < 16 || height < 12 || rgba.len() < width.saturating_mul(height).saturating_mul(4) {
+    let req_bytes = checked_rgba_len(width, height)?;
+    if width < 16 || height < 12 || rgba.len() < req_bytes {
         return None;
     }
     let luma_at = |px: usize, py: usize| -> f64 {
@@ -2445,7 +2510,10 @@ pub unsafe extern "C" fn extract_ocular_eye_128_from_rgba_wasm(
     if rgba_ptr.is_null() || out_ptr.is_null() || width < 16 || height < 12 {
         return 0;
     }
-    let rgba = slice::from_raw_parts(rgba_ptr, width.saturating_mul(height).saturating_mul(4));
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return 0;
+    };
+    let rgba = slice::from_raw_parts(rgba_ptr, byte_len);
     match extract_single_eye_ocular_128_core(rgba, width, height) {
         Some(desc) => {
             slice::from_raw_parts_mut(out_ptr, 128).copy_from_slice(&desc);
@@ -2673,8 +2741,14 @@ pub unsafe extern "C" fn compute_max_imposter_cohort_wasm(
     if probe_ptr.is_null() || cohort_ptr.is_null() || count == 0 || dim == 0 {
         return 0.0;
     }
-    let probe = slice::from_raw_parts(probe_ptr, dim);
-    let cohort = slice::from_raw_parts(cohort_ptr, count * dim);
+    let (Some(probe_len), Some(cohort_len)) = (
+        checked_slice_len::<f32>(dim, 1),
+        checked_slice_len::<f32>(count, dim),
+    ) else {
+        return 0.0;
+    };
+    let probe = slice::from_raw_parts(probe_ptr, probe_len);
+    let cohort = slice::from_raw_parts(cohort_ptr, cohort_len);
     compute_max_imposter_cohort_core(probe, cohort, count, dim)
 }
 
@@ -2990,18 +3064,20 @@ fn poly1305_mac(key32: &[u8; 32], msg: &[u8]) -> [u8; 16] {
     let mut g3 = h3.wrapping_add(c);
     c = g3 >> 26;
     g3 &= 0x3ffffff;
-    let g4 = h4.wrapping_add(c).wrapping_sub(1 << 26);
+    let mut g4 = h4.wrapping_add(c).wrapping_sub(1 << 26);
 
     let mask = (g4 >> 63).wrapping_sub(1);
     g0 &= mask;
     g1 &= mask;
     g2 &= mask;
     g3 &= mask;
+    g4 &= mask;
     let nmask = !mask;
     h0 = (h0 & nmask) | g0;
     h1 = (h1 & nmask) | g1;
     h2 = (h2 & nmask) | g2;
     h3 = (h3 & nmask) | g3;
+    h4 = (h4 & nmask) | g4;
 
     let mut f0 = ((h0) | (h1 << 26)) & 0xffffffff;
     let mut f1 = ((h1 >> 6) | (h2 << 20)) & 0xffffffff;
@@ -3119,7 +3195,10 @@ pub unsafe extern "C" fn vault_aead_encrypt_wasm(
     } else {
         slice::from_raw_parts(plain_ptr, plain_len)
     };
-    let out = slice::from_raw_parts_mut(out_ptr, plain_len + 16);
+    let Some(out_len) = plain_len.checked_add(16).filter(|&n| n <= isize::MAX as usize) else {
+        return 0;
+    };
+    let out = slice::from_raw_parts_mut(out_ptr, out_len);
     if vault_aead_encrypt_core(&key, &nonce, aad, plain, out) {
         1
     } else {
@@ -3306,8 +3385,14 @@ pub unsafe extern "C" fn pack_embedding_q8_wasm(
     if vec_ptr.is_null() || out_bytes_ptr.is_null() || dim == 0 {
         return 0;
     }
-    let vec = slice::from_raw_parts(vec_ptr, dim);
-    let out = slice::from_raw_parts_mut(out_bytes_ptr, dim + 8);
+    let (Some(vec_len), Some(out_len)) = (
+        checked_slice_len::<f32>(dim, 1),
+        dim.checked_add(8).filter(|&n| n <= isize::MAX as usize),
+    ) else {
+        return 0;
+    };
+    let vec = slice::from_raw_parts(vec_ptr, vec_len);
+    let out = slice::from_raw_parts_mut(out_bytes_ptr, out_len);
     pack_embedding_q8_core(vec, out)
 }
 
@@ -3709,11 +3794,22 @@ pub unsafe extern "C" fn vector_index_search_topk_f32(
     let Some(idx) = handle.as_ref() else {
         return 0;
     };
-    if probe_ptr.is_null() || out_ids_ptr.is_null() || out_scores_ptr.is_null() || dim == 0 || top_k == 0 {
+    if probe_ptr.is_null()
+        || out_ids_ptr.is_null()
+        || out_scores_ptr.is_null()
+        || dim == 0
+        || top_k == 0
+        || (out_ids_ptr as usize) % core::mem::align_of::<u32>() != 0
+        || (probe_ptr as usize) % core::mem::align_of::<f32>() != 0
+        || (out_scores_ptr as usize) % core::mem::align_of::<f32>() != 0
+    {
         return 0;
     }
+    let Some(probe_len) = checked_slice_len::<f32>(dim, 1) else {
+        return 0;
+    };
     let k = top_k.min(64);
-    let probe = slice::from_raw_parts(probe_ptr, dim);
+    let probe = slice::from_raw_parts(probe_ptr, probe_len);
     let out_ids = slice::from_raw_parts_mut(out_ids_ptr, k);
     let out_scores = slice::from_raw_parts_mut(out_scores_ptr, k);
     idx.search_topk_f32(probe, k, out_ids, out_scores)
@@ -4251,8 +4347,14 @@ pub unsafe extern "C" fn super_resolve_face_rgba_wasm(
     if src_ptr.is_null() || dst_ptr.is_null() || src_w < 8 || src_h < 8 || dst_w < 8 || dst_h < 8 {
         return 0;
     }
-    let src = slice::from_raw_parts(src_ptr, src_w * src_h * 4);
-    let dst = slice::from_raw_parts_mut(dst_ptr, dst_w * dst_h * 4);
+    let (Some(src_len), Some(dst_len)) = (
+        checked_rgba_len(src_w, src_h),
+        checked_rgba_len(dst_w, dst_h),
+    ) else {
+        return 0;
+    };
+    let src = slice::from_raw_parts(src_ptr, src_len);
+    let dst = slice::from_raw_parts_mut(dst_ptr, dst_len);
     if super_resolve_face_rgba_core(src, src_w, src_h, dst, dst_w, dst_h, zoom_factor) {
         1
     } else {
@@ -4278,8 +4380,10 @@ pub fn compute_frame_motion_gate_core(
     pixel_diff_threshold: f64,
     min_changed_ratio: f64,
 ) -> [f32; 4] {
-    let pixel_count = width.saturating_mul(height);
-    let byte_len = pixel_count.saturating_mul(4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return [0.0, 0.0, 0.0, 1.0];
+    };
+    let pixel_count = width * height;
     if pixel_count == 0 || prev_rgba.len() < byte_len || curr_rgba.len() < byte_len {
         return [0.0, 0.0, 0.0, 1.0];
     }
@@ -4334,10 +4438,9 @@ pub unsafe extern "C" fn compute_frame_motion_gate_wasm(
     if prev_ptr.is_null() || curr_ptr.is_null() || out_ptr.is_null() {
         return;
     }
-    let byte_len = width.saturating_mul(height).saturating_mul(4);
-    if byte_len == 0 {
+    let Some(byte_len) = checked_rgba_len(width, height).filter(|&n| n > 0) else {
         return;
-    }
+    };
     let prev = slice::from_raw_parts(prev_ptr, byte_len);
     let curr = slice::from_raw_parts(curr_ptr, byte_len);
     let res = compute_frame_motion_gate_core(
@@ -4368,8 +4471,10 @@ pub fn fused_luma_norm_and_sharpness_core(
     height: usize,
     target_mean: f64,
 ) -> [f32; 4] {
-    let pixel_count = width.saturating_mul(height);
-    let byte_len = pixel_count.saturating_mul(4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return [0.0, 0.0, 1.0, 0.0];
+    };
+    let pixel_count = width * height;
     if width < 8 || height < 8 || rgba.len() < byte_len {
         return [0.0, 0.0, 1.0, 0.0];
     }
@@ -4437,10 +4542,9 @@ pub unsafe extern "C" fn fused_luma_norm_and_sharpness_wasm(
     if rgba_ptr.is_null() || out_ptr.is_null() {
         return;
     }
-    let byte_len = width.saturating_mul(height).saturating_mul(4);
-    if byte_len == 0 {
+    let Some(byte_len) = checked_rgba_len(width, height).filter(|&n| n > 0) else {
         return;
-    }
+    };
     let rgba = slice::from_raw_parts_mut(rgba_ptr, byte_len);
     let res = fused_luma_norm_and_sharpness_core(rgba, width, height, target_mean as f64);
     let out = slice::from_raw_parts_mut(out_ptr, 4);
@@ -4546,7 +4650,9 @@ pub fn canonicalize_cross_distance_face_rgba_core(
     native_face_span_px: f32,
     face_height_ratio: f32,
 ) -> [f32; 4] {
-    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return [0.0; 4];
+    };
     if width < 24 || height < 24 || rgba.len() < byte_len {
         return [0.0; 4];
     }
@@ -4677,7 +4783,9 @@ pub unsafe extern "C" fn canonicalize_cross_distance_face_rgba_wasm(
     if rgba_ptr.is_null() || out_ptr.is_null() || width < 24 || height < 24 {
         return;
     }
-    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return;
+    };
     let rgba = slice::from_raw_parts_mut(rgba_ptr, byte_len);
     let res = canonicalize_cross_distance_face_rgba_core(
         rgba,
@@ -4787,7 +4895,9 @@ pub fn synthesize_cross_distance_variant_rgba_core(
     dst: &mut [u8],
     target_mode: i32,
 ) -> bool {
-    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return false;
+    };
     if width < 32 || height < 32 || width > 512 || height > 512 || src.len() < byte_len || dst.len() < byte_len {
         return false;
     }
@@ -4892,7 +5002,9 @@ pub unsafe extern "C" fn synthesize_cross_distance_variant_rgba_wasm(
     if src_ptr.is_null() || dst_ptr.is_null() || width < 32 || height < 32 {
         return 0;
     }
-    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return 0;
+    };
     let src = slice::from_raw_parts(src_ptr, byte_len);
     let dst = slice::from_raw_parts_mut(dst_ptr, byte_len);
     if synthesize_cross_distance_variant_rgba_core(src, width, height, dst, target_mode) {
@@ -4919,8 +5031,13 @@ pub fn fuse_far_face_burst_rgba_core(
     dst: &mut [u8],
 ) -> f32 {
     let n = frame_count.clamp(0, 6);
-    let frame_bytes = width.saturating_mul(height).saturating_mul(4);
-    if n < 2 || width < 24 || height < 24 || frames_rgba.len() < frame_bytes * n || dst.len() < frame_bytes {
+    let Some(frame_bytes) = checked_rgba_len(width, height) else {
+        return 0.0;
+    };
+    let Some(total_frames_bytes) = frame_bytes.checked_mul(n) else {
+        return 0.0;
+    };
+    if n < 2 || width < 24 || height < 24 || frames_rgba.len() < total_frames_bytes || dst.len() < frame_bytes {
         return 0.0;
     }
 
@@ -5017,8 +5134,13 @@ pub unsafe extern "C" fn fuse_far_face_burst_rgba_wasm(
     if frames_ptr.is_null() || dst_ptr.is_null() || n < 2 || width < 24 || height < 24 {
         return 0.0;
     }
-    let frame_bytes = width.saturating_mul(height).saturating_mul(4);
-    let frames = slice::from_raw_parts(frames_ptr, frame_bytes * n);
+    let Some(frame_bytes) = checked_rgba_len(width, height) else {
+        return 0.0;
+    };
+    let Some(total_frames_bytes) = frame_bytes.checked_mul(n).filter(|&b| b <= isize::MAX as usize) else {
+        return 0.0;
+    };
+    let frames = slice::from_raw_parts(frames_ptr, total_frames_bytes);
     let dst = slice::from_raw_parts_mut(dst_ptr, frame_bytes);
     fuse_far_face_burst_rgba_core(frames, n, width, height, dst)
 }
@@ -6010,5 +6132,72 @@ mod tests {
                 assert_ne!(out_ids[i], out_ids[j], "duplicate patient id in Top-K output");
             }
         }
+    }
+
+    #[test]
+    fn rfc8439_poly1305_test_vectors_and_h4_modular_reduction() {
+        // 1. Official RFC-8439 Section 2.5.2 Poly1305 test vector
+        let key: [u8; 32] = [
+            0x85, 0xd6, 0xbe, 0x78, 0x57, 0x55, 0x6d, 0x33,
+            0x7f, 0x44, 0x52, 0xfe, 0x42, 0xd5, 0x06, 0xa8,
+            0x01, 0x03, 0x80, 0x8a, 0xfb, 0x0d, 0xb2, 0xfd,
+            0x4a, 0xbf, 0xf6, 0xaf, 0x41, 0x49, 0xf5, 0x1b,
+        ];
+        let msg = b"Cryptographic Forum Research Group";
+        let expected_tag: [u8; 16] = [
+            0xa8, 0x06, 0x1d, 0xc1, 0x30, 0x51, 0x36, 0xc6,
+            0xc2, 0x2b, 0x8b, 0xaf, 0x0c, 0x01, 0x27, 0xa9,
+        ];
+        assert_eq!(poly1305_mac(&key, msg), expected_tag);
+
+        // 2. Boundary case triggering h >= 2^130 - 5 reduction (h4 carry/mask):
+        //    r = 1, s = 0, two 16-byte blocks of 0xff => h = 2 * (2^129 - 1) = 2^130 - 2.
+        //    Exact mod (2^130 - 5) is 3 (little-endian [3, 0, ..., 0]).
+        let mut unit_key = [0_u8; 32];
+        unit_key[0] = 1;
+        let two_max_blocks = [0xff_u8; 32];
+        let expected_reduced: [u8; 16] = [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(
+            poly1305_mac(&unit_key, &two_max_blocks),
+            expected_reduced,
+            "h4 must be masked/selected when h >= 2^130 - 5"
+        );
+
+        // 3. Official RFC-8439 Section 2.8.2 ChaCha20-Poly1305 AEAD test vector
+        let aead_key: [u8; 32] = [
+            0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
+            0x88, 0x89, 0x8a, 0x8b, 0x8c, 0x8d, 0x8e, 0x8f,
+            0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97,
+            0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9d, 0x9e, 0x9f,
+        ];
+        let aead_nonce: [u8; 12] = [
+            0x07, 0x00, 0x00, 0x00, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47,
+        ];
+        let aead_aad: [u8; 12] = [
+            0x50, 0x51, 0x52, 0x53, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7,
+        ];
+        let aead_plain = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
+        let expected_aead_tag: [u8; 16] = [
+            0x1a, 0xe1, 0x0b, 0x59, 0x4f, 0x09, 0xe2, 0x6a,
+            0x7e, 0x90, 0x2e, 0xcb, 0xd0, 0x60, 0x06, 0x91,
+        ];
+        let mut ct_and_tag = vec![0_u8; aead_plain.len() + 16];
+        assert!(vault_aead_encrypt_core(
+            &aead_key,
+            &aead_nonce,
+            &aead_aad,
+            aead_plain,
+            &mut ct_and_tag
+        ));
+        assert_eq!(&ct_and_tag[aead_plain.len()..], &expected_aead_tag);
+        let mut decrypted = vec![0_u8; aead_plain.len()];
+        assert!(vault_aead_decrypt_core(
+            &aead_key,
+            &aead_nonce,
+            &aead_aad,
+            &ct_and_tag,
+            &mut decrypted
+        ));
+        assert_eq!(decrypted.as_slice(), aead_plain.as_slice());
     }
 }

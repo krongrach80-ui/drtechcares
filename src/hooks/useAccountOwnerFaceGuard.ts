@@ -19,6 +19,7 @@ import {
   createMirroredCanvasSnapshot,
   extractAllCanonicalFaceDescriptors,
   extractCanonicalFaceDescriptor,
+  extractFacePatchSignature384,
   isValidNeuralEmbedding,
   normalizeImageDataLuminance,
   normalizeVector,
@@ -129,6 +130,7 @@ export const OWNER_GUARD_MIN_FOREGROUND_BOX_W = 0.08;
 export const OWNER_GUARD_MIN_FOREGROUND_BOX_H = 0.09;
 export const OWNER_GUARD_MAX_SESSION_ANCHORS = 8;
 export const OWNER_GUARD_VOICE_COOLDOWN_MS = 6000;
+export const OWNER_GUARD_MAX_JS_ARM_SHIELD_MS = 7000;
 
 /**
  * Strict ReLU6 non-negative 1024-D thresholds (`@vladmandic/human` faceres):
@@ -228,7 +230,7 @@ export function collectOwnerReferenceEmbeddings(
  * optional verified in-session room-lighting anchors.
  *
  * Anti-false-lockout safeguards during physical therapy:
- * - Low-confidence/motion-blurred detections (`score < 0.62`) and tiny distant background
+ * - Low-confidence/motion-blurred detections (`score < 0.50`) and tiny distant background
  *   faces (`width < 0.08` or `height < 0.09`) never falsely trigger `UNAUTHORIZED_PERSON`.
  * - Reports `keepAliveMatched` (`>= max(0.54, threshold - 0.12)`) so an already verified
  *   owner experiencing brief backlight/head-turn dips stays smoothly verified, while real
@@ -290,21 +292,18 @@ export function evaluateDetectedFacesAgainstOwner(params: {
 
   const targetDim = ownerEmbeddings[0].length;
   const ownerIsRelu6 = isNonNegativeRelu6Vector(ownerEmbeddings[0]);
-  const hasPatchPair = Boolean(
-    ownerAppearancePatch384 &&
-      probeAppearancePatch384 &&
-      ownerAppearancePatch384.length === 384 &&
-      probeAppearancePatch384.length === 384,
-  );
-  const patchZncc = hasPatchPair
-    ? Math.max(
-        computePatchZnccScore(probeAppearancePatch384!, ownerAppearancePatch384!),
-        computePatchZnccScore(
-          flipPatch384Horizontally(probeAppearancePatch384!),
-          ownerAppearancePatch384!,
-        ),
-      )
-    : null;
+  const hasOwnerPatch = Boolean(ownerAppearancePatch384 && ownerAppearancePatch384.length === 384);
+  const scorePatchAgainstOwner = (probePatch: readonly number[] | null | undefined): number | null => {
+    if (!hasOwnerPatch || !probePatch || probePatch.length !== 384) return null;
+    return Math.max(
+      computePatchZnccScore(probePatch, ownerAppearancePatch384!),
+      computePatchZnccScore(
+        flipPatch384Horizontally(probePatch),
+        ownerAppearancePatch384!,
+      ),
+    );
+  };
+  const fallbackPatchZncc = scorePatchAgainstOwner(probeAppearancePatch384);
 
   let bestOwnerMatch: {
     similarity: number;
@@ -313,6 +312,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
     enrolledCentered: number;
     enrolledL2: number;
     isRelu6: boolean;
+    patchZncc: number | null;
     box: NormalizedFaceBox | null;
     embedding: number[];
   } | null = null;
@@ -323,12 +323,14 @@ export function evaluateDetectedFacesAgainstOwner(params: {
     enrolledCentered: number;
     enrolledL2: number;
     isRelu6: boolean;
+    patchZncc: number | null;
     box: NormalizedFaceBox | null;
   } | null = null;
   let highestForegroundSim = -1;
   let highestForegroundCentered = -1;
   let highestForegroundClearImpostor = false;
   let highestForegroundIsRelu6 = ownerIsRelu6;
+  let highestForegroundPatchZncc: number | null = fallbackPatchZncc;
   let highestEnrolledSim = -1;
   let highestEnrolledCentered = -1;
   let lowestEnrolledL2 = Number.POSITIVE_INFINITY;
@@ -452,6 +454,11 @@ export function evaluateDetectedFacesAgainstOwner(params: {
     let faceMatchedOwner = false;
     let faceKeepAliveMatched = false;
     let faceClearImpostor = false;
+    const facePatchZncc =
+      face.appearancePatch384 && face.appearancePatch384.length === 384
+        ? scorePatchAgainstOwner(face.appearancePatch384)
+        : fallbackPatchZncc;
+    const faceHasPatchPair = facePatchZncc !== null;
 
     if (isRelu6Face) {
       const strongNeural =
@@ -459,12 +466,12 @@ export function evaluateDetectedFacesAgainstOwner(params: {
         faceBestCentered >= OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD &&
         faceBestL2 <= OWNER_GUARD_RELU6_MAX_L2_DIST;
       const patchMatchOk =
-        !hasPatchPair ||
+        !faceHasPatchPair ||
         (strongNeural
-          ? patchZncc! >= OWNER_GUARD_PATCH384_STRONG_NEURAL_MIN_ZNCC
-          : patchZncc! >= OWNER_GUARD_PATCH384_MIN_ZNCC);
+          ? facePatchZncc! >= OWNER_GUARD_PATCH384_STRONG_NEURAL_MIN_ZNCC
+          : facePatchZncc! >= OWNER_GUARD_PATCH384_MIN_ZNCC);
       const patchKeepAliveOk =
-        !hasPatchPair || patchZncc! >= OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC;
+        !faceHasPatchPair || facePatchZncc! >= OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC;
 
       faceMatchedOwner =
         faceBestSim >= OWNER_GUARD_RELU6_RAW_THRESHOLD &&
@@ -480,19 +487,19 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       faceClearImpostor =
         faceBestSim < OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_RAW ||
         faceBestCentered < OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_CENTERED ||
-        (hasPatchPair &&
-          patchZncc! < OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC &&
+        (faceHasPatchPair &&
+          facePatchZncc! < OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC &&
           faceBestCentered < OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD);
     } else {
-      const patchMatchOk = !hasPatchPair || patchZncc! >= OWNER_GUARD_PATCH384_MIN_ZNCC;
+      const patchMatchOk = !faceHasPatchPair || facePatchZncc! >= OWNER_GUARD_PATCH384_MIN_ZNCC;
       const patchKeepAliveOk =
-        !hasPatchPair || patchZncc! >= OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC;
+        !faceHasPatchPair || facePatchZncc! >= OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC;
       faceMatchedOwner = faceBestSim >= threshold && patchMatchOk;
       faceKeepAliveMatched =
         !isTinyBackground && faceBestSim >= keepAliveThreshold && patchKeepAliveOk;
       faceClearImpostor =
         faceBestSim < OWNER_GUARD_CLEAR_IMPOSTOR_CEILING ||
-        (hasPatchPair && patchZncc! < OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC);
+        (faceHasPatchPair && facePatchZncc! < OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC);
     }
 
     // Any face matching the owner (even slightly blurred or far) unlocks cleanly
@@ -505,6 +512,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
           enrolledCentered,
           enrolledL2,
           isRelu6: isRelu6Face,
+          patchZncc: facePatchZncc,
           box: face.box ?? largestForegroundBox,
           embedding: probeNorm,
         };
@@ -518,6 +526,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
           enrolledCentered,
           enrolledL2,
           isRelu6: isRelu6Face,
+          patchZncc: facePatchZncc,
           box: face.box ?? largestForegroundBox,
         };
       }
@@ -531,6 +540,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
         highestForegroundCentered = faceBestCentered;
         highestForegroundClearImpostor = faceClearImpostor;
         highestForegroundIsRelu6 = isRelu6Face;
+        highestForegroundPatchZncc = facePatchZncc;
       }
     }
   }
@@ -545,7 +555,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       enrolledBestL2Dist: bestOwnerMatch.enrolledL2,
       bestCenteredCosine: Math.max(-1, Math.min(1, bestOwnerMatch.centeredCosine)),
       isRelu6: bestOwnerMatch.isRelu6,
-      patchZncc,
+      patchZncc: bestOwnerMatch.patchZncc,
       matchedEmbedding: bestOwnerMatch.embedding,
       bestSimilarity: Math.max(0, Math.min(1, bestOwnerMatch.similarity)),
       trackedRawBox: bestOwnerMatch.box,
@@ -564,7 +574,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
       enrolledBestL2Dist: bestKeepAliveMatch.enrolledL2,
       bestCenteredCosine: Math.max(-1, Math.min(1, bestKeepAliveMatch.centeredCosine)),
       isRelu6: bestKeepAliveMatch.isRelu6,
-      patchZncc,
+      patchZncc: bestKeepAliveMatch.patchZncc,
       matchedEmbedding: null,
       bestSimilarity: Math.max(0, Math.min(1, bestKeepAliveMatch.similarity)),
       trackedRawBox: bestKeepAliveMatch.box,
@@ -583,7 +593,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
     enrolledBestL2Dist: lowestEnrolledL2,
     bestCenteredCosine: Math.max(-1, Math.min(1, highestForegroundCentered)),
     isRelu6: highestForegroundIsRelu6,
-    patchZncc,
+    patchZncc: highestForegroundPatchZncc,
     matchedEmbedding: null,
     bestSimilarity: clampedSim,
     trackedRawBox: largestForegroundBox,
@@ -699,7 +709,7 @@ export function stepAccountOwnerGuardState(
     };
   }
 
-  // No face detected in frame: enforce 1500ms grace buffer before locking to NO_OWNER_FACE
+  // No face detected in frame: enforce 2500ms grace buffer before locking to NO_OWNER_FACE
   const elapsedNoFaceMs = nowMs - prev.lastFaceSeenAtMs;
   if (elapsedNoFaceMs > OWNER_GUARD_NO_FACE_GRACE_MS) {
     return {
@@ -761,6 +771,63 @@ export function projectRawFaceBoxToMirroredCover(
   };
 }
 
+export interface JsArmShieldEvaluationInput {
+  prevIdentityStatus: AccountOwnerIdentityStatus;
+  hasVerifiedNeuralOwner: boolean;
+  evaluation: AccountOwnerGuardFrameEvaluation;
+  armsNearOrAboveFace: boolean;
+  activeRomDeg: number;
+  posePersonCount: number;
+  nowMs: number;
+  shieldStartedAtMs: number | null;
+  maxDurationMs?: number;
+}
+
+export interface JsArmShieldEvaluationResult {
+  active: boolean;
+  nextShieldStartedAtMs: number | null;
+}
+
+/**
+ * Hardened JS fallback arm-elevation continuity shield (used only when Rust WASM verdict is absent):
+ * - Requires at least one actual neural owner match in the current session (`hasVerifiedNeuralOwner`),
+ *   preventing an unverified fresh PIN-session impostor from holding an arm up to bypass face checks.
+ * - Immediately blocks shielding when `evaluation.isClearImpostor` is true or multi-person is detected.
+ * - Enforces a hard maximum continuous duration (`<= 7000ms`) so arm-raise occlusion can never grant
+ *   indefinite lockout immunity.
+ */
+export function evaluateJsArmShieldFallback(
+  input: JsArmShieldEvaluationInput,
+): JsArmShieldEvaluationResult {
+  const maxDurationMs = Math.min(
+    OWNER_GUARD_MAX_JS_ARM_SHIELD_MS,
+    input.maxDurationMs ?? OWNER_GUARD_MAX_JS_ARM_SHIELD_MS,
+  );
+  const armElevated = input.armsNearOrAboveFace || input.activeRomDeg >= 25;
+
+  if (input.evaluation.matchedOwner || !armElevated) {
+    return { active: false, nextShieldStartedAtMs: null };
+  }
+
+  if (
+    input.prevIdentityStatus !== 'VERIFIED_OWNER' ||
+    !input.hasVerifiedNeuralOwner ||
+    Boolean(input.evaluation.isClearImpostor) ||
+    input.evaluation.faceCount > 1 ||
+    input.posePersonCount > 1
+  ) {
+    return { active: false, nextShieldStartedAtMs: input.shieldStartedAtMs };
+  }
+
+  const startedAt = input.shieldStartedAtMs ?? input.nowMs;
+  const elapsedMs = Math.max(0, input.nowMs - startedAt);
+  if (elapsedMs > maxDurationMs) {
+    return { active: false, nextShieldStartedAtMs: startedAt };
+  }
+
+  return { active: true, nextShieldStartedAtMs: startedAt };
+}
+
 export interface UseAccountOwnerFaceGuardOptions {
   enabled: boolean;
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -795,6 +862,10 @@ export function useAccountOwnerFaceGuard(
     () => collectOwnerReferenceEmbeddings(ownerBiometrics),
     [ownerBiometrics],
   );
+  const ownerAppearancePatch384 = useMemo(() => {
+    const patch = ownerBiometrics?.geometricRatios?.appearancePatch384;
+    return Array.isArray(patch) && patch.length === 384 ? patch : null;
+  }, [ownerBiometrics]);
   const effectiveThreshold = useMemo(
     () => computeOwnerGuardMatchThreshold(baseMatchThreshold),
     [baseMatchThreshold],
@@ -825,9 +896,13 @@ export function useAccountOwnerFaceGuard(
   const preferredMirrorRef = useRef<'normal' | 'mirrored'>('normal');
   const torsoBaselineInitializedRef = useRef<boolean>(false);
   const wasmWarmupAttemptedRef = useRef<boolean>(false);
+  const hasVerifiedNeuralOwnerRef = useRef<boolean>(false);
+  const jsArmShieldStartedAtRef = useRef<number | null>(null);
   const sessionAnchorsRef = useRef<number[][]>([]);
   const ownerEmbeddingsRef = useRef(ownerEmbeddings);
   ownerEmbeddingsRef.current = ownerEmbeddings;
+  const ownerAppearancePatch384Ref = useRef<readonly number[] | null>(ownerAppearancePatch384);
+  ownerAppearancePatch384Ref.current = ownerAppearancePatch384;
   const baseThresholdRef = useRef(baseMatchThreshold);
   baseThresholdRef.current = baseMatchThreshold;
 
@@ -847,6 +922,8 @@ export function useAccountOwnerFaceGuard(
     isCheckingRef.current = false;
     preferredMirrorRef.current = 'normal';
     torsoBaselineInitializedRef.current = false;
+    hasVerifiedNeuralOwnerRef.current = false;
+    jsArmShieldStartedAtRef.current = null;
     sessionAnchorsRef.current = [];
 
     rustGuardRef.current?.dispose();
@@ -934,13 +1011,6 @@ export function useAccountOwnerFaceGuard(
         const poseTorsoCy = poseFresh ? poseSnap!.torsoCy : -1;
         const poseShoulderWidth = poseFresh ? poseSnap!.shoulderWidth : -1;
 
-        let evaluation = evaluateDetectedFacesAgainstOwner({
-          faces,
-          ownerEmbeddings: ownerEmbeddingsRef.current,
-          sessionAnchorEmbeddings: sessionAnchorsRef.current,
-          baseMatchThreshold: baseThresholdRef.current,
-        });
-
         const foregroundCandidate =
           faces.length > 0
             ? faces
@@ -956,6 +1026,54 @@ export function useAccountOwnerFaceGuard(
                     (a.box ? a.box.width * a.box.height : 0),
                 )[0] ?? faces[0]
             : null;
+
+        const ownerPatch384 = ownerAppearancePatch384Ref.current;
+        let stage1CanonicalCrop: HTMLCanvasElement | null = null;
+        let stage1ProbePatch384: number[] | null = null;
+        let stage1Faces: DetectedCanonicalFaceEntry[] = faces;
+        if (ownerPatch384 && faces.length > 0) {
+          if (!cropCanvasRef.current) {
+            cropCanvasRef.current = document.createElement('canvas');
+          }
+          if (faces.length > 1) {
+            stage1Faces = faces.map((faceEntry) => {
+              if (!faceEntry.box || faceEntry === foregroundCandidate) return faceEntry;
+              const otherCrop = captureCanonicalFaceSnapshot(
+                video,
+                faceEntry.box,
+                cropCanvasRef.current,
+              );
+              const otherPatch = otherCrop ? extractFacePatchSignature384(otherCrop) : null;
+              return otherPatch ? { ...faceEntry, appearancePatch384: otherPatch } : faceEntry;
+            });
+          }
+          if (foregroundCandidate?.box) {
+            stage1CanonicalCrop = captureCanonicalFaceSnapshot(
+              video,
+              foregroundCandidate.box,
+              cropCanvasRef.current,
+            );
+            stage1ProbePatch384 = stage1CanonicalCrop
+              ? extractFacePatchSignature384(stage1CanonicalCrop)
+              : null;
+            if (stage1ProbePatch384 && faces.length > 1) {
+              stage1Faces = stage1Faces.map((faceEntry, idx) =>
+                faces[idx] === foregroundCandidate
+                  ? { ...faceEntry, appearancePatch384: stage1ProbePatch384 }
+                  : faceEntry,
+              );
+            }
+          }
+        }
+
+        let evaluation = evaluateDetectedFacesAgainstOwner({
+          faces: stage1Faces,
+          ownerEmbeddings: ownerEmbeddingsRef.current,
+          sessionAnchorEmbeddings: sessionAnchorsRef.current,
+          baseMatchThreshold: baseThresholdRef.current,
+          ownerAppearancePatch384: ownerPatch384,
+          probeAppearancePatch384: stage1ProbePatch384,
+        });
 
         let bestEvaluatedEmbedding: number[] | null =
           evaluation.matchedEmbedding ??
@@ -1013,6 +1131,7 @@ export function useAccountOwnerFaceGuard(
               return null;
             }
             const embNorm = normalizeVector(extracted.embedding);
+            const cropPatch384 = ownerPatch384 ? extractFacePatchSignature384(srcCanvas) : null;
             const evalRes = evaluateDetectedFacesAgainstOwner({
               faces: [
                 {
@@ -1020,11 +1139,14 @@ export function useAccountOwnerFaceGuard(
                   embeddingDim: extracted.embeddingDim,
                   score: Math.max(foregroundCandidate.score, extracted.score),
                   box: foregroundCandidate.box,
+                  appearancePatch384: cropPatch384,
                 },
               ],
               ownerEmbeddings: ownerEmbeddingsRef.current,
               sessionAnchorEmbeddings: sessionAnchorsRef.current,
               baseMatchThreshold: baseThresholdRef.current,
+              ownerAppearancePatch384: ownerPatch384,
+              probeAppearancePatch384: cropPatch384,
             });
             return { evalRes, emb: embNorm };
           };
@@ -1050,11 +1172,13 @@ export function useAccountOwnerFaceGuard(
           if (!cropCanvasRef.current) {
             cropCanvasRef.current = document.createElement('canvas');
           }
-          const canonicalCrop = captureCanonicalFaceSnapshot(
-            video,
-            foregroundCandidate.box,
-            cropCanvasRef.current,
-          );
+          const canonicalCrop =
+            stage1CanonicalCrop ??
+            captureCanonicalFaceSnapshot(
+              video,
+              foregroundCandidate.box,
+              cropCanvasRef.current,
+            );
           if (canonicalCrop) {
             const preferredIsMirrored = preferredMirrorRef.current === 'mirrored';
             const getMirroredCrop = () => {
@@ -1228,12 +1352,23 @@ export function useAccountOwnerFaceGuard(
         }
 
         const prev = stateRef.current;
-        const jsArmShieldActive =
-          !rustVerdict &&
-          prev.identityStatus === 'VERIFIED_OWNER' &&
-          (armsNearOrAboveFace || activeRomDeg >= 25) &&
-          evaluation.faceCount <= 1 &&
-          posePersonCount <= 1;
+        if (evaluation.matchedOwner) {
+          hasVerifiedNeuralOwnerRef.current = true;
+        }
+        const jsArmShieldEval = !rustVerdict
+          ? evaluateJsArmShieldFallback({
+              prevIdentityStatus: prev.identityStatus,
+              hasVerifiedNeuralOwner: hasVerifiedNeuralOwnerRef.current,
+              evaluation,
+              armsNearOrAboveFace,
+              activeRomDeg,
+              posePersonCount,
+              nowMs,
+              shieldStartedAtMs: jsArmShieldStartedAtRef.current,
+            })
+          : { active: false, nextShieldStartedAtMs: null };
+        jsArmShieldStartedAtRef.current = jsArmShieldEval.nextShieldStartedAtMs;
+        const jsArmShieldActive = jsArmShieldEval.active;
         const nextState: AccountOwnerGuardMachineState = rustVerdict
           ? {
               identityStatus: rustVerdict.identityStatus,
@@ -1265,6 +1400,10 @@ export function useAccountOwnerFaceGuard(
                 ...evaluation,
                 nowMs,
               });
+        if (nextState.identityStatus === 'UNAUTHORIZED_PERSON') {
+          hasVerifiedNeuralOwnerRef.current = false;
+          jsArmShieldStartedAtRef.current = null;
+        }
         stateRef.current = nextState;
 
         if (rustVerdict) {

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  ClinicalHandOneEuroFilter,
   ClinicalOneEuroLandmarkFilter,
   ELDERLY_EXERCISE_15_IDS,
   RustByteTrackPatientLockHandle,
@@ -19,6 +20,8 @@ import {
   stabilizeArmIdentity,
   wasmAnalyzeArmBiomechanics3D,
   wasmAnalyzeHand21,
+  wasmAnalyzeMotionSmoothness,
+  wasmAnalyzeTremorFft,
   wasmComputeSingleRepRom,
   wasmEnhanceRehabFaceRgba,
   wasmExtractRehabTorsoSig48,
@@ -893,6 +896,84 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     expect(kioskSrc).toContain('getCachedPoseLandmarker({ numPoses: 3 })');
     expect(kioskSrc).toContain('rust-bytetrack-bystander-shield');
     expect(cacheSrc).toContain('getCachedPoseLandmarker({ numPoses: 3 })');
+  });
+
+  it('hardens PIN impostor arm-shield bypass, epoch-scale f64 timestamps, handle disposal, Kalman clamping & partial pose zero-fill', () => {
+    // 1. Unverified PIN impostor holding arm >= 25 deg CANNOT bypass UNAUTHORIZED_PERSON
+    const guard = new RustRehabOwnerGuardHandle(1000);
+    try {
+      const impostorInput = {
+        matchedOwner: false,
+        keepAliveMatched: false,
+        isClearImpostor: true,
+        bestRawCosine: 0.68,
+        bestCenteredCosine: 0.05,
+        isRelu6: true,
+        hasEvaluatedEmbedding: true,
+        faceCount: 1,
+        faceBox: { x: 0.40, y: 0.22, width: 0.20, height: 0.25 },
+        faceScore: 0.92,
+        activeRomDeg: 65,
+        armsNearOrAboveFace: true,
+        posePersonCount: 1,
+        poseTorsoCx: 0.50,
+        poseTorsoCy: 0.55,
+        poseShoulderWidth: 0.22,
+        patchZncc: 0.12,
+      };
+      const v1 = guard.step(impostorInput, 1450)!;
+      expect(v1.occlusionShieldActive).toBe(false);
+      const v2 = guard.step(impostorInput, 1900)!;
+      expect(v2.identityStatus).toBe('UNAUTHORIZED_PERSON');
+      expect(v2.canExercise).toBe(false);
+    } finally {
+      guard.dispose();
+    }
+
+    // 2. Date.now()-scale epoch timestamps preserve sub-millisecond precision in tremor FFT & smoothness
+    const epochBase = 1_770_000_000_000;
+    const tremorSamples = Array.from({ length: 90 }, (_, i) => {
+      const dtMs = i * 33.33;
+      const t = dtMs * 0.001;
+      const u = t / 3.0;
+      const baseDeg = 180 * (10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5);
+      return {
+        value: baseDeg + 3.2 * Math.sin(2 * Math.PI * 5.5 * t),
+        angleDeg: baseDeg,
+        timestampMs: epochBase + dtMs,
+      };
+    });
+    const epochTremor = wasmAnalyzeTremorFft(tremorSamples, 1.0)!;
+    expect(epochTremor.tremorDetected).toBe(true);
+    expect(Math.abs(epochTremor.peakTremorHz - 5.5)).toBeLessThanOrEqual(0.5);
+
+    const epochSmooth = wasmAnalyzeMotionSmoothness(tremorSamples)!;
+    expect(epochSmooth.smoothnessScore0To100).toBeGreaterThanOrEqual(75);
+
+    // 3. One-Euro pose & hand filter handle disposal works cleanly
+    const poseFilter = new ClinicalOneEuroLandmarkFilter(1.8, 16.0, 1.0);
+    poseFilter.filterLandmarks(buildPose33ArmOverhead(), 1000);
+    poseFilter.dispose();
+
+    const handFilter = new ClinicalHandOneEuroFilter(2.2, 20.0, 1.0);
+    const dummyHand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.99 }));
+    handFilter.filterHand('right', dummyHand, 1000);
+    handFilter.dispose();
+
+    // 4. Kalman predictor clamps input length to its configured landmarkCount
+    const kf21 = new RustPoseKalmanPredictor(21, 18.0, 0.002);
+    try {
+      const pred21 = kf21.predict(buildPose33ArmOverhead(), 1000, 20)!;
+      expect(pred21).toHaveLength(21);
+    } finally {
+      kf21.dispose();
+    }
+
+    // 5. Partial pose (<33 landmarks) is zero-filled cleanly in wasmSelectLockedSubject
+    const partialPose = buildPose33ArmOverhead().slice(0, 15);
+    const fullPose = buildPose33ArmOverhead();
+    const selected = wasmSelectLockedSubject([partialPose, fullPose], { cx: 0.5, cy: 0.45, scale: 0.2 });
+    expect(selected).not.toBeNull();
   });
 });
 

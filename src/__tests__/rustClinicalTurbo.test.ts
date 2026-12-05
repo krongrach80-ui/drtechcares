@@ -16,6 +16,8 @@ import {
   wasmFastSearchRank,
 } from '../lib/rustClinicalWasm';
 import {
+  RustFallSafetyGuard,
+  RustRealtimePoseTracker,
   initRustPoseWasmFromBytes,
   wasmEvaluateMinigameHandChoice,
   wasmProcessRehabFrameUnified,
@@ -213,9 +215,62 @@ describe('Rust SIMD128 Full-Project Turbo Engine (drtech-clinical-wasm v1.0 + dr
     })!;
     expect(unified).not.toBeNull();
     expect(unified.filteredLandmarks).toHaveLength(33);
-    expect(unified.exerciseMetricDeg).toBeGreaterThan(175);
+    expect(unified.measuredDeg).toBeGreaterThan(175);
+    expect(unified.targetRomDeg).toBe(180);
+    expect(unified.completionPct).toBeGreaterThanOrEqual(98);
+    expect(unified.trunkTiltDeg).toBeLessThan(10);
+    expect(unified.isArm180).toBe(true);
+    expect(unified.exerciseMetricDeg).toBe(unified.measuredDeg);
     expect(unified.armBiomechanics.trunkLeanAlert).toBe(false);
     expect(unified.formValid).toBe(true);
+    expect(unified.fallDetected).toBe(false);
+    expect(unified.fallSafety.rapidVerticalDropDetected).toBe(false);
+
+    // Verify _R/_BILATERAL suffix stripping and live trackerHandle + fallHandle decoding (m[22..27])
+    const tracker = new RustRealtimePoseTracker(33, 3.6, 48.0, 0.036);
+    const fallGuard = new RustFallSafetyGuard();
+    try {
+      const makeSeatedAt = (shY: number, noseY: number): PoseLandmark[] => {
+        const p = makePose33Overhead();
+        p[0] = { x: 0.5, y: noseY, z: 0, visibility: 0.98 };
+        p[11] = { x: 0.4, y: shY, z: 0, visibility: 0.98 };
+        p[12] = { x: 0.6, y: shY, z: 0, visibility: 0.98 };
+        p[23] = { x: 0.4, y: shY + 0.3, z: 0, visibility: 0.98 };
+        p[24] = { x: 0.6, y: shY + 0.3, z: 0, visibility: 0.98 };
+        return p;
+      };
+      const calm = wasmProcessRehabFrameUnified({
+        landmarks: makeSeatedAt(0.40, 0.25),
+        exerciseCodeOrId: 'ELDERLY_SH_FLEX_R',
+        side: 'right',
+        timestampMs: 1000,
+        trackerHandle: tracker,
+        fallHandle: fallGuard,
+      })!;
+      expect(calm.targetRomDeg).toBe(180);
+      expect(calm.fallDetected).toBe(false);
+
+      let unifiedFallTriggered = false;
+      let maxDropVel = 0;
+      for (let i = 1; i <= 5; i += 1) {
+        const drop = i * 0.04;
+        const stepRes = wasmProcessRehabFrameUnified({
+          landmarks: makeSeatedAt(0.40 + drop, 0.25 + drop * 1.15),
+          exerciseCodeOrId: 'ELDERLY_SH_FLEX_R',
+          side: 'right',
+          timestampMs: 1000 + i * 33,
+          trackerHandle: tracker,
+          fallHandle: fallGuard,
+        })!;
+        maxDropVel = Math.max(maxDropVel, stepRes.torsoDropVelSpansPerSec);
+        if (stepRes.fallDetected) unifiedFallTriggered = true;
+      }
+      expect(maxDropVel).toBeGreaterThan(1.0);
+      expect(unifiedFallTriggered).toBe(true);
+    } finally {
+      tracker.dispose();
+      fallGuard.dispose();
+    }
 
     // Minigame right-hand YES confirmation after 0.8s sustained hold (anti-lag-spike dt clamped at 0.25s)
     let st: [number, number] = [0, 0];

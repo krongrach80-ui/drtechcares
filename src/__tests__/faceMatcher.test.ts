@@ -718,13 +718,13 @@ describe('120-Frame 3D Multi-Angle Face Matcher', () => {
     expect(validOwnerRes.confidencePercent).toBeGreaterThanOrEqual(85);
   });
 
-  it('prevents duplicate enrollments of the same patient from failing the margin gate and prefers newer HN', () => {
+  it('prevents duplicate enrollments sharing the same HN from failing the margin gate while rejecting distinct patients who share only a fullName', () => {
     const olderFace = makeRealisticFaceVector(314159, 0);
     const newerFace = l2Normalize(
       olderFace.map((v, idx) => v * 0.84 + makeRealisticFaceVector(271828, 1)[idx] * 0.16),
     );
-    const olderPatient: PatientBiometricIndexEntry = {
-      ...makeEnrolledPatient('pat-dup-old', 'HN-40683', 'พัทธดนย์ ผ่องอารมย์', 314159),
+    const olderSameHn: PatientBiometricIndexEntry = {
+      ...makeEnrolledPatient('pat-dup-old', 'HN-54720', 'พัทธดนย์ ผ่องอารมย์', 314159),
       masterEmbedding: olderFace,
       angleEmbeddings: {
         center: olderFace,
@@ -734,7 +734,7 @@ describe('120-Frame 3D Multi-Angle Face Matcher', () => {
         down: olderFace,
       },
     };
-    const newerPatient: PatientBiometricIndexEntry = {
+    const newerSameHn: PatientBiometricIndexEntry = {
       ...makeEnrolledPatient('pat-dup-new', 'HN-54720', 'พัทธดนย์ ผ่องอารมย์', 271828),
       masterEmbedding: newerFace,
       angleEmbeddings: {
@@ -747,16 +747,33 @@ describe('120-Frame 3D Multi-Angle Face Matcher', () => {
     };
     const unrelated = makeEnrolledPatient('pat-other', 'HN-94856', 'ศิรสิทธิ์ เฉลิมเสนาะ', 123456);
 
-    // Probe sits closely between older and newer registration of the same patient
+    // 1. Duplicate records with matching HN resolve cleanly to the newer record without failing margin gate
     const liveProbe = l2Normalize(
       olderFace.map((v, idx) => v * 0.52 + newerFace[idx] * 0.48),
     );
-    const res = matchMultiAngleEmbedding(liveProbe, [olderPatient, unrelated, newerPatient], {
+    const res = matchMultiAngleEmbedding(liveProbe, [olderSameHn, unrelated, newerSameHn], {
       similarityThreshold: 0.78,
     });
     expect(res.matched).toBe(true);
+    expect(res.bestCandidate?.patientId).toBe('pat-dup-new');
     expect(res.bestCandidate?.hn).toBe('HN-54720');
     expect(res.margin).toBeGreaterThanOrEqual(0.06);
+
+    // 2. Two DISTINCT patients (different patientId AND different HN) sharing only fullName
+    //    MUST remain distinct runners and reject as AMBIGUOUS_CLOSE_CANDIDATES when within margin!
+    const distinctSameName: PatientBiometricIndexEntry = {
+      ...olderSameHn,
+      patientId: 'pat-distinct-old',
+      hn: 'HN-40683',
+    };
+    const nameCollisionRes = matchMultiAngleEmbedding(
+      liveProbe,
+      [distinctSameName, unrelated, newerSameHn],
+      { similarityThreshold: 0.78 },
+    );
+    expect(nameCollisionRes.matched).toBe(false);
+    expect(nameCollisionRes.bestCandidate).toBeNull();
+    expect(nameCollisionRes.reason).toBe('AMBIGUOUS_CLOSE_CANDIDATES');
   });
 
   it('allows normal desk sitting distance and slight head angle in isFullFrontalFaceReadyForLogin', () => {

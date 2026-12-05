@@ -8,6 +8,7 @@ dist-worker/
 !.env.example
 *.log
 data/*.tmp
+data/*.json
 public/models/w600k_r50.onnx
 edge-vision/.venv/
 __pycache__/

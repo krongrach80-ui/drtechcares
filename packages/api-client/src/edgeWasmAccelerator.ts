@@ -99,7 +99,7 @@ function bindEdgeInstance(instance: WebAssembly.Instance): boolean {
     version: exports.engine_version(),
     vecAPtr: exports.alloc_f32(MAX_EDGE_VEC_DIM),
     vecBPtr: exports.alloc_f32(MAX_EDGE_VEC_DIM),
-    topKIdsPtr: exports.alloc_u8(MAX_EDGE_TOPK * 4),
+    topKIdsPtr: exports.alloc_f32(MAX_EDGE_TOPK),
     topKScoresPtr: exports.alloc_f32(MAX_EDGE_TOPK),
   };
   edgeRuntime = rt;

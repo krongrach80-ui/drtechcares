@@ -1034,22 +1034,18 @@ export function PhysicalCardGame({
   const [completedSummary, setCompletedSummary] = useState<PhysicalCardGameSummary | null>(null);
   const [savingResult, setSavingResult] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
-
+  const previousMinigameSessionsRef = useRef(previousMinigameSessions);
+  previousMinigameSessionsRef.current = previousMinigameSessions;
+  const [roundBaselineSessions, setRoundBaselineSessions] = useState<readonly RehabSessionRecord[]>(
+    () => [...(previousMinigameSessions ?? [])],
+  );
+  const lastPatientIdRef = useRef(patientId);
   useEffect(() => {
-    if (appliedQuestionCountRef.current === resolvedQuestionCount) return;
-    appliedQuestionCountRef.current = resolvedQuestionCount;
-    setCards(sampleCognitiveCards(resolvedQuestionCount));
-    setIndex(0);
-    setScore(0);
-    streakRef.current = 0;
-    bestStreakRef.current = 0;
-    setStreak(0);
-    setBestStreak(0);
-    setFeedback(null);
-    setPendingChoice(null);
-    setCompletedSummary(null);
-    setSessionKey((k) => k + 1);
-  }, [resolvedQuestionCount]);
+    if (lastPatientIdRef.current !== patientId) {
+      lastPatientIdRef.current = patientId;
+      setRoundBaselineSessions([...(previousMinigameSessionsRef.current ?? [])]);
+    }
+  }, [patientId]);
 
   const [voiceLang, setVoiceLang] = useState<MinigameVoiceLang>(() =>
     readStoredMinigameVoiceLang(lang),
@@ -1077,7 +1073,11 @@ export function PhysicalCardGame({
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const speakSeqRef = useRef(0);
   const isSpeakingRef = useRef(false);
-  const queuedSpeechRef = useRef<{ text: string; lang: MinigameVoiceLang } | null>(null);
+  const queuedSpeechRef = useRef<{
+    text: string;
+    lang: MinigameVoiceLang;
+    lockQuestionPhase?: boolean;
+  } | null>(null);
   const pendingSpeakTimerRef = useRef<number | null>(null);
   const speakingWatchdogRef = useRef<number | null>(null);
   const speechKeepAliveRef = useRef<number | null>(null);
@@ -1183,7 +1183,12 @@ export function PhysicalCardGame({
   );
 
   const speakWithWebSpeechFallback = useCallback(
-    (clean: string, targetLang: MinigameVoiceLang, seq: number) => {
+    (
+      clean: string,
+      targetLang: MinigameVoiceLang,
+      seq: number,
+      lockQuestionPhase: boolean = true,
+    ) => {
       if (
         voiceMutedRef.current ||
         !clean ||
@@ -1231,7 +1236,7 @@ export function PhysicalCardGame({
             blockedByAutoplayRef.current = false;
             isSpeakingRef.current = true;
             setIsSpeaking(true);
-            if (!activeFeedbackMetaRef.current && !completedSummaryRef.current) {
+            if (lockQuestionPhase && !activeFeedbackMetaRef.current && !completedSummaryRef.current) {
               questionPhaseRef.current = 'READING_QUESTION';
               setQuestionPhase('READING_QUESTION');
             }
@@ -1314,15 +1319,20 @@ export function PhysicalCardGame({
     (
       text: string,
       targetLang: MinigameVoiceLang,
-      options?: { forceInterrupt?: boolean },
+      options?: { forceInterrupt?: boolean; lockQuestionPhase?: boolean },
     ) => {
       const clean = text.trim();
+      const shouldLockQuestionPhase = options?.lockQuestionPhase ?? true;
       if (voiceMutedRef.current || !clean || typeof window === 'undefined') {
         return;
       }
 
       if (!options?.forceInterrupt && isSpeakingRef.current) {
-        queuedSpeechRef.current = { text: clean, lang: targetLang };
+        queuedSpeechRef.current = {
+          text: clean,
+          lang: targetLang,
+          lockQuestionPhase: shouldLockQuestionPhase,
+        };
         return;
       }
 
@@ -1345,7 +1355,7 @@ export function PhysicalCardGame({
             clearSpeakingWatchdog();
             isSpeakingRef.current = false;
             setIsSpeaking(false);
-            speakWithWebSpeechFallback(clean, targetLang, seq);
+            speakWithWebSpeechFallback(clean, targetLang, seq, shouldLockQuestionPhase);
           };
           audio.playbackRate = targetLang === 'th' ? MINIGAME_THAI_SPEECH_RATE : targetLang === 'zh' ? 0.98 : 1.0;
 
@@ -1354,7 +1364,7 @@ export function PhysicalCardGame({
             blockedByAutoplayRef.current = false;
             isSpeakingRef.current = true;
             setIsSpeaking(true);
-            if (!activeFeedbackMetaRef.current && !completedSummaryRef.current) {
+            if (shouldLockQuestionPhase && !activeFeedbackMetaRef.current && !completedSummaryRef.current) {
               questionPhaseRef.current = 'READING_QUESTION';
               setQuestionPhase('READING_QUESTION');
             }
@@ -1404,7 +1414,7 @@ export function PhysicalCardGame({
         }
       }
 
-      speakWithWebSpeechFallback(clean, targetLang, seq);
+      speakWithWebSpeechFallback(clean, targetLang, seq, shouldLockQuestionPhase);
     },
     [clearPendingSpeakTimer, clearSpeakingWatchdog, speakWithWebSpeechFallback, stopMinigameSpeech],
   );
@@ -1433,7 +1443,9 @@ export function PhysicalCardGame({
       pendingSpeakTimerRef.current = window.setTimeout(() => {
         pendingSpeakTimerRef.current = null;
         if (!voiceMutedRef.current) {
-          speakMinigameText(queued.text, queued.lang);
+          speakMinigameText(queued.text, queued.lang, {
+            lockQuestionPhase: queued.lockQuestionPhase ?? true,
+          });
         }
       }, 200);
     }
@@ -1538,6 +1550,38 @@ export function PhysicalCardGame({
 
   const currentCard = cards[index];
 
+  // Sync prescribed question count only while a round is active (never wipe a finished summary)
+  useEffect(() => {
+    if (appliedQuestionCountRef.current === resolvedQuestionCount) return;
+    if (completedSummaryRef.current) return;
+    appliedQuestionCountRef.current = resolvedQuestionCount;
+    if (timerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    stopMinigameSpeech(true);
+    resetTrackingRefs();
+    submittingRef.current = false;
+    activeFeedbackMetaRef.current = null;
+    spokenTurnKeyRef.current = '';
+    startedAtRef.current = Date.now();
+    setRoundBaselineSessions([...(previousMinigameSessionsRef.current ?? [])]);
+    setCards(sampleCognitiveCards(resolvedQuestionCount));
+    setIndex(0);
+    setScore(0);
+    streakRef.current = 0;
+    bestStreakRef.current = 0;
+    setStreak(0);
+    setBestStreak(0);
+    setBurstKey(0);
+    setFeedback(null);
+    setPendingChoice(null);
+    setBothHandsWarn(false);
+    setCropWarn(false);
+    setCompletedSummary(null);
+    setSessionKey((k) => k + 1);
+  }, [resolvedQuestionCount, resetTrackingRefs, stopMinigameSpeech]);
+
   // Auto-speak active card question when card changes or game resets (Speech-First Relay Gate)
   useEffect(() => {
     if (completedSummary || !currentCard || feedbackRef.current) return;
@@ -1564,7 +1608,10 @@ export function PhysicalCardGame({
     if (!voiceMutedRef.current && text.trim() && hasSpeechEngine) {
       questionPhaseRef.current = 'READING_QUESTION';
       setQuestionPhase('READING_QUESTION');
-      speakMinigameText(text, voiceLangRef.current, { forceInterrupt: true });
+      speakMinigameText(text, voiceLangRef.current, {
+        forceInterrupt: true,
+        lockQuestionPhase: true,
+      });
     } else {
       questionPhaseRef.current = 'READY_TO_ANSWER';
       setQuestionPhase('READY_TO_ANSWER');
@@ -1576,7 +1623,7 @@ export function PhysicalCardGame({
     if (!completedSummary) return;
     const summarySpeech = formatMinigameSummarySpeech(completedSummary, voiceLangRef.current);
     if (!voiceMutedRef.current && summarySpeech.trim()) {
-      speakMinigameText(summarySpeech, voiceLangRef.current);
+      speakMinigameText(summarySpeech, voiceLangRef.current, { lockQuestionPhase: false });
     }
   }, [completedSummary, speakMinigameText]);
 
@@ -1609,7 +1656,10 @@ export function PhysicalCardGame({
           correct: activeFeedbackMetaRef.current.correct,
           message: localizedFeedback,
         });
-        speakMinigameText(localizedFeedback, nextLang, { forceInterrupt: true });
+        speakMinigameText(localizedFeedback, nextLang, {
+          forceInterrupt: true,
+          lockQuestionPhase: false,
+        });
         return;
       }
 
@@ -1627,7 +1677,10 @@ export function PhysicalCardGame({
           setQuestionPhase('READING_QUESTION');
           resetTrackingRefs();
         }
-        speakMinigameText(nextText, nextLang, { forceInterrupt: true });
+        speakMinigameText(nextText, nextLang, {
+          forceInterrupt: true,
+          lockQuestionPhase: !completedSummaryRef.current,
+        });
       }
     },
     [getActiveVoiceText, resetTrackingRefs, sessionKey, setLang, speakMinigameText],
@@ -1636,12 +1689,16 @@ export function PhysicalCardGame({
   const handleReplayVoice = useCallback(() => {
     const text = getActiveVoiceText(voiceLangRef.current);
     if (text && !voiceMutedRef.current) {
-      if (!activeFeedbackMetaRef.current && !completedSummaryRef.current) {
+      const shouldLock = !activeFeedbackMetaRef.current && !completedSummaryRef.current;
+      if (shouldLock) {
         questionPhaseRef.current = 'READING_QUESTION';
         setQuestionPhase('READING_QUESTION');
         resetTrackingRefs();
       }
-      speakMinigameText(text, voiceLangRef.current, { forceInterrupt: true });
+      speakMinigameText(text, voiceLangRef.current, {
+        forceInterrupt: true,
+        lockQuestionPhase: shouldLock,
+      });
     }
   }, [getActiveVoiceText, resetTrackingRefs, speakMinigameText]);
 
@@ -1658,7 +1715,8 @@ export function PhysicalCardGame({
     }
     const text = getActiveVoiceText(voiceLangRef.current);
     if (text) {
-      if (!activeFeedbackMetaRef.current && !completedSummaryRef.current) {
+      const shouldLock = !activeFeedbackMetaRef.current && !completedSummaryRef.current;
+      if (shouldLock) {
         const activeCard = cardsRef.current[indexRef.current];
         spokenTurnKeyRef.current = buildMinigameSpeechTurnKey(
           sessionKey,
@@ -1670,7 +1728,10 @@ export function PhysicalCardGame({
         setQuestionPhase('READING_QUESTION');
         resetTrackingRefs();
       }
-      speakMinigameText(text, voiceLangRef.current, { forceInterrupt: true });
+      speakMinigameText(text, voiceLangRef.current, {
+        forceInterrupt: true,
+        lockQuestionPhase: shouldLock,
+      });
     }
   }, [getActiveVoiceText, resetTrackingRefs, sessionKey, speakMinigameText, stopMinigameSpeech]);
 
@@ -1727,7 +1788,7 @@ export function PhysicalCardGame({
       activeFeedbackMetaRef.current = { card, correct: isCorrect };
       setFeedback({ correct: isCorrect, message: msg });
       if (!voiceMutedRef.current) {
-        speakMinigameText(msg, activeLang);
+        speakMinigameText(msg, activeLang, { lockQuestionPhase: false });
       }
 
       if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -2141,6 +2202,7 @@ export function PhysicalCardGame({
                           : 'ห้ามยก 2 มือพร้อมกัน กรุณาลดมือลง 1 ข้างเพื่อตอบ';
                     speakMinigameText(warnText, voiceLangRef.current, {
                       forceInterrupt: true,
+                      lockQuestionPhase: false,
                     });
                   }
                 } else {
@@ -2337,17 +2399,21 @@ export function PhysicalCardGame({
       spokenTurnKeyRef.current = '';
       stopCameraTracks();
       stopMinigameSpeech();
+      chimeRef.current.close();
     };
   }, [stopCameraTracks, stopMinigameSpeech]);
 
   const handleReplay = () => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
     spokenTurnKeyRef.current = '';
     stopMinigameSpeech();
     resetTrackingRefs();
     activeFeedbackMetaRef.current = null;
     submittingRef.current = false;
     startedAtRef.current = Date.now();
+    appliedQuestionCountRef.current = resolvedQuestionCount;
+    setRoundBaselineSessions([...(previousMinigameSessionsRef.current ?? [])]);
     setCards(sampleCognitiveCards(resolvedQuestionCount));
     setIndex(0);
     setScore(0);
@@ -2368,8 +2434,8 @@ export function PhysicalCardGame({
     const earnedStars =
       completedSummary.accuracyPct >= 80 ? 3 : completedSummary.accuracyPct >= 50 ? 2 : 1;
     const priorSummary =
-      patientId && previousMinigameSessions && previousMinigameSessions.length > 0
-        ? buildPatientMinigameSummary(patientId, previousMinigameSessions)
+      patientId && roundBaselineSessions.length > 0
+        ? buildPatientMinigameSummary(patientId, roundBaselineSessions)
         : null;
     const prevRound = priorSummary?.latestSession ?? null;
     const roundVerdict = evaluateMinigameRoundVerdict({

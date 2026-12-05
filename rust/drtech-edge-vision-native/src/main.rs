@@ -28,10 +28,14 @@ use drtech_pose_wasm::{analyze_arm_biomechanics_core, analyze_hand_21_core, OneE
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::{Arc, RwLock};
-use std::time::Instant;
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::time::{Duration, Instant};
 use tower_http::cors::{Any, CorsLayer};
 use uuid::Uuid;
+
+const ENROLL_SESSION_TTL: Duration = Duration::from_secs(15 * 60);
+const MAX_ACTIVE_ENROLL_SESSIONS: usize = 256;
+const CANONICAL_BUCKETS: [&str; 5] = ["center", "left", "right", "up", "down"];
 
 #[derive(Debug, Clone)]
 struct EnrolledCandidate {
@@ -43,15 +47,22 @@ struct EnrolledCandidate {
 }
 
 #[derive(Debug, Clone)]
+struct EnrollSample {
+    embedding: Vec<f32>,
+    weight: f32,
+    bucket: String,
+}
+
+#[derive(Debug, Clone)]
 struct EnrollSession {
     session_id: String,
     patient_id: String,
     hn: String,
     full_name: String,
-    vectors: Vec<Vec<f32>>,
-    weights: Vec<f32>,
+    samples: Vec<EnrollSample>,
     bucket_counts: HashMap<String, u32>,
     skeletal_32d: Option<Vec<f32>>,
+    last_updated_at: Instant,
 }
 
 #[derive(Default)]
@@ -60,9 +71,121 @@ struct EdgeStore {
     sessions: HashMap<String, EnrollSession>,
 }
 
+impl EdgeStore {
+    fn evict_expired_sessions(&mut self, ttl: Duration) {
+        self.sessions
+            .retain(|_, sess| sess.last_updated_at.elapsed() <= ttl);
+        while self.sessions.len() > MAX_ACTIVE_ENROLL_SESSIONS {
+            let oldest_id = self
+                .sessions
+                .iter()
+                .max_by_key(|(_, sess)| sess.last_updated_at.elapsed())
+                .map(|(k, _)| k.clone());
+            if let Some(id) = oldest_id {
+                self.sessions.remove(&id);
+            } else {
+                break;
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 struct AppState {
     store: Arc<RwLock<EdgeStore>>,
+}
+
+impl AppState {
+    fn read_store(&self) -> RwLockReadGuard<'_, EdgeStore> {
+        self.store
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn write_store(&self) -> RwLockWriteGuard<'_, EdgeStore> {
+        self.store
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+struct FinalizedEnrollment {
+    master: Vec<f32>,
+    coherence: f32,
+    valid_count: usize,
+    angle_embeddings: HashMap<String, Vec<f32>>,
+}
+
+fn normalize_bucket(raw: &str) -> String {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        "center".to_string()
+    } else {
+        trimmed
+    }
+}
+
+fn fuse_samples_for_dim(samples: &[&EnrollSample], dim: usize) -> Option<(Vec<f32>, f32, usize)> {
+    let mut flat = Vec::with_capacity(samples.len().saturating_mul(dim));
+    let mut weights = Vec::with_capacity(samples.len());
+    for s in samples {
+        if s.embedding.len() == dim
+            && s.embedding.iter().all(|v| v.is_finite())
+            && s.weight.is_finite()
+        {
+            flat.extend_from_slice(&s.embedding);
+            weights.push(s.weight.clamp(0.1, 10.0));
+        }
+    }
+    let valid_count = weights.len();
+    if valid_count == 0 {
+        return None;
+    }
+    let (fused, coherence) = fuse_quality_weighted_template_core(&flat, &weights, valid_count, dim);
+    Some((fused, coherence, valid_count))
+}
+
+fn finalize_session_samples(samples: &[EnrollSample]) -> Option<FinalizedEnrollment> {
+    let dim = samples
+        .iter()
+        .find(|s| !s.embedding.is_empty() && s.embedding.iter().all(|v| v.is_finite()))
+        .map(|s| s.embedding.len())?;
+    let all_refs: Vec<&EnrollSample> = samples.iter().collect();
+    let (master, coherence, valid_count) = fuse_samples_for_dim(&all_refs, dim)?;
+
+    let mut angle_embeddings = HashMap::with_capacity(CANONICAL_BUCKETS.len());
+    for bucket in CANONICAL_BUCKETS {
+        let bucket_refs: Vec<&EnrollSample> = samples
+            .iter()
+            .filter(|s| s.bucket == bucket)
+            .collect();
+        let bucket_vec = fuse_samples_for_dim(&bucket_refs, dim)
+            .map(|(v, _, _)| v)
+            .unwrap_or_else(|| master.clone());
+        angle_embeddings.insert(bucket.to_string(), bucket_vec);
+    }
+
+    Some(FinalizedEnrollment {
+        master,
+        coherence,
+        valid_count,
+        angle_embeddings,
+    })
+}
+
+fn resolve_monotonic_ts_ms(raw_ts_ms: f64, epoch: Instant, last_ts_ms: &mut f64) -> f64 {
+    let candidate = if raw_ts_ms.is_finite() && raw_ts_ms > 0.0 {
+        raw_ts_ms
+    } else {
+        epoch.elapsed().as_secs_f64() * 1000.0
+    };
+    let next = if candidate > *last_ts_ms {
+        candidate
+    } else {
+        *last_ts_ms + 1.0
+    };
+    *last_ts_ms = next;
+    next
 }
 
 #[derive(Serialize)]
@@ -78,7 +201,7 @@ struct EdgeHealthResp {
 }
 
 async fn health(State(state): State<AppState>) -> Json<EdgeHealthResp> {
-    let store = state.store.read().unwrap();
+    let store = state.read_store();
     Json(EdgeHealthResp {
         status: "ok",
         service: "drtech-edge-vision-rust",
@@ -107,20 +230,25 @@ async fn enroll_start(
 ) -> impl IntoResponse {
     let session_id = format!("rust-enroll-{}", Uuid::new_v4());
     let mut buckets = HashMap::new();
-    for b in ["center", "left", "right", "up", "down"] {
+    for b in CANONICAL_BUCKETS {
         buckets.insert(b.to_string(), 0_u32);
     }
+    let now = Instant::now();
     let sess = EnrollSession {
         session_id: session_id.clone(),
         patient_id: req.patient_id.unwrap_or_else(|| format!("pat-{}", Uuid::new_v4())),
         hn: req.hn.unwrap_or_else(|| "HN-ELDERLY".into()),
         full_name: req.full_name.unwrap_or_else(|| "ผู้สูงอายุ".into()),
-        vectors: Vec::new(),
-        weights: Vec::new(),
+        samples: Vec::new(),
         bucket_counts: buckets.clone(),
         skeletal_32d: None,
+        last_updated_at: now,
     };
-    state.store.write().unwrap().sessions.insert(session_id.clone(), sess);
+    {
+        let mut store = state.write_store();
+        store.evict_expired_sessions(ENROLL_SESSION_TTL);
+        store.sessions.insert(session_id.clone(), sess);
+    }
 
     Json(serde_json::json!({
         "active": true,
@@ -163,17 +291,28 @@ async fn enroll_frame(
     State(state): State<AppState>,
     Json(req): Json<EnrollFrameReq>,
 ) -> impl IntoResponse {
-    let mut store = state.store.write().unwrap();
+    let mut store = state.write_store();
+    store.evict_expired_sessions(ENROLL_SESSION_TTL);
     let Some(sess) = store.sessions.get_mut(&req.session_id) else {
         return (
             StatusCode::NOT_FOUND,
             Json(serde_json::json!({ "error": "Enrollment session not found" })),
         );
     };
+    sess.last_updated_at = Instant::now();
     if !req.embedding.is_empty() {
-        sess.vectors.push(req.embedding);
-        sess.weights.push(req.quality_weight.clamp(0.1, 10.0));
-        *sess.bucket_counts.entry(req.bucket).or_insert(0) += 1;
+        let bucket = normalize_bucket(&req.bucket);
+        let weight = if req.quality_weight.is_finite() {
+            req.quality_weight.clamp(0.1, 10.0)
+        } else {
+            1.0
+        };
+        sess.samples.push(EnrollSample {
+            embedding: req.embedding,
+            weight,
+            bucket: bucket.clone(),
+        });
+        *sess.bucket_counts.entry(bucket).or_insert(0) += 1;
         if sess.skeletal_32d.is_none() && req.skeletal_32d.as_ref().map(|v| v.len()) == Some(32) {
             sess.skeletal_32d = req.skeletal_32d;
         }
@@ -184,7 +323,7 @@ async fn enroll_frame(
             "active": true,
             "session_id": sess.session_id,
             "phase": "scanning",
-            "frames_captured": sess.vectors.len(),
+            "frames_captured": sess.samples.len(),
             "target_frames": 120,
             "bucket_counts": sess.bucket_counts,
         })),
@@ -200,36 +339,27 @@ async fn enroll_finalize(
     State(state): State<AppState>,
     Json(req): Json<EnrollFinalizeReq>,
 ) -> impl IntoResponse {
-    let mut store = state.store.write().unwrap();
+    let mut store = state.write_store();
+    store.evict_expired_sessions(ENROLL_SESSION_TTL);
     let Some(sess) = store.sessions.remove(&req.session_id) else {
         return (
             StatusCode::NOT_FOUND,
             Json(serde_json::json!({ "error": "Enrollment session not found" })),
         );
     };
-    let dim = sess.vectors.first().map(|v| v.len()).unwrap_or(0);
-    if dim == 0 {
+    let Some(finalized) = finalize_session_samples(&sess.samples) else {
         return (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": "No biometric vectors captured" })),
         );
-    }
-    let mut flat = Vec::with_capacity(sess.vectors.len() * dim);
-    for v in &sess.vectors {
-        if v.len() == dim {
-            flat.extend_from_slice(v);
-        }
-    }
-    let valid_count = flat.len() / dim;
-    let (master, coherence) =
-        fuse_quality_weighted_template_core(&flat, &sess.weights[..valid_count], valid_count, dim);
+    };
 
     store.candidates.retain(|c| c.id != sess.patient_id);
     store.candidates.push(EnrolledCandidate {
         id: sess.patient_id.clone(),
         hn: sess.hn.clone(),
         name: sess.full_name.clone(),
-        master_embedding: master.clone(),
+        master_embedding: finalized.master.clone(),
         skeletal_32d: sess.skeletal_32d,
     });
 
@@ -237,16 +367,10 @@ async fn enroll_finalize(
         StatusCode::OK,
         Json(serde_json::json!({
             "session_id": sess.session_id,
-            "master_embedding": master,
-            "angle_embeddings": {
-                "center": master,
-                "left": master,
-                "right": master,
-                "up": master,
-                "down": master
-            },
-            "frames_captured": valid_count,
-            "quality_score": (coherence * 100.0).round(),
+            "master_embedding": finalized.master,
+            "angle_embeddings": finalized.angle_embeddings,
+            "frames_captured": finalized.valid_count,
+            "quality_score": (finalized.coherence * 100.0).round(),
             "avatar_data_url": "",
             "bucket_counts": sess.bucket_counts,
             "supabase_synced": false
@@ -272,7 +396,7 @@ async fn verify_biometrics(
     Json(req): Json<VerifyReq>,
 ) -> impl IntoResponse {
     let t0 = Instant::now();
-    let store = state.store.read().unwrap();
+    let store = state.read_store();
     let mut best_idx: Option<usize> = None;
     let mut best_sim = -1.0_f32;
     let mut runner_up = -1.0_f32;
@@ -419,12 +543,15 @@ async fn ws_kiosk(ws: WebSocketUpgrade) -> impl IntoResponse {
 async fn handle_kiosk_ws(mut socket: WebSocket) {
     let mut filter = OneEuroBank::new(33, 1.8, 16.0, 1.0);
     let mut filtered = vec![0.0_f32; 33 * 4];
+    let ws_epoch = Instant::now();
+    let mut last_ts_ms = 0.0_f64;
     while let Some(Ok(msg)) = socket.recv().await {
         if let Message::Text(txt) = msg {
             if let Ok(frame) = serde_json::from_str::<WsPoseMsg>(&txt) {
                 if frame.landmarks_flat.len() >= 25 * 4 {
                     let len = frame.landmarks_flat.len().min(33 * 4);
-                    filter.filter_landmarks_4(&frame.landmarks_flat[..len], &mut filtered[..len], frame.ts_ms);
+                    let ts_ms = resolve_monotonic_ts_ms(frame.ts_ms, ws_epoch, &mut last_ts_ms);
+                    filter.filter_landmarks_4(&frame.landmarks_flat[..len], &mut filtered[..len], ts_ms);
                     let bio = analyze_arm_biomechanics_core(&filtered[..len], frame.side_code, false);
                     let pct = ((bio[0] / frame.target_rom_deg.max(10.0)) * 100.0).clamp(0.0, 100.0);
                     let mut comps: Vec<&'static str> = Vec::new();
@@ -534,5 +661,62 @@ mod tests {
         pose[24 * 4 + 3] = 0.99;
         let out = analyze_arm_biomechanics_core(&pose, 1, false);
         assert!(out[0] >= 178.0);
+    }
+
+    #[test]
+    fn enrollment_lockstep_filtering_fuses_per_angle_bucket_and_synthesizes_monotonic_ws_ts() {
+        let center_v = vec![1.0_f32, 0.0, 0.0, 0.0];
+        let left_v = vec![0.0_f32, 1.0, 0.0, 0.0];
+        let bad_dim_v = vec![99.0_f32, 99.0]; // mismatched dim must be dropped with its weight
+        let samples = vec![
+            EnrollSample {
+                embedding: center_v.clone(),
+                weight: 2.0,
+                bucket: "center".into(),
+            },
+            EnrollSample {
+                embedding: bad_dim_v,
+                weight: 10.0,
+                bucket: "left".into(),
+            },
+            EnrollSample {
+                embedding: left_v.clone(),
+                weight: 3.0,
+                bucket: "left".into(),
+            },
+        ];
+        let fin = finalize_session_samples(&samples).expect("finalize samples");
+        assert_eq!(fin.valid_count, 2);
+        let center_fused = fin.angle_embeddings.get("center").unwrap();
+        let left_fused = fin.angle_embeddings.get("left").unwrap();
+        assert!(cosine_sim_core(center_fused, &center_v) > 0.999);
+        assert!(cosine_sim_core(left_fused, &left_v) > 0.999);
+        assert!(cosine_sim_core(center_fused, left_fused) < 0.05);
+
+        // Monotonic ts_ms synthesis when client omits or passes <= 0.0
+        let epoch = Instant::now();
+        let mut last_ts = 0.0_f64;
+        let t1 = resolve_monotonic_ts_ms(0.0, epoch, &mut last_ts);
+        let t2 = resolve_monotonic_ts_ms(-5.0, epoch, &mut last_ts);
+        let t3 = resolve_monotonic_ts_ms(0.0, epoch, &mut last_ts);
+        assert!(t1 > 0.0 && t2 > t1 && t3 > t2);
+
+        // TTL eviction clears expired enrollment sessions
+        let mut store = EdgeStore::default();
+        store.sessions.insert(
+            "expired".into(),
+            EnrollSession {
+                session_id: "expired".into(),
+                patient_id: "p1".into(),
+                hn: "HN-1".into(),
+                full_name: "Test".into(),
+                samples: Vec::new(),
+                bucket_counts: HashMap::new(),
+                skeletal_32d: None,
+                last_updated_at: Instant::now() - Duration::from_secs(120),
+            },
+        );
+        store.evict_expired_sessions(Duration::from_secs(60));
+        assert!(store.sessions.is_empty());
     }
 }

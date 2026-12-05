@@ -19,9 +19,12 @@ import {
 } from './rustBiometricsWasm';
 import type { BiometricWorkerRequest, BiometricWorkerResponse } from '../workers/rustBiometricWorker';
 
+const WORKER_CALL_TIMEOUT_MS = 15_000;
+
 interface PendingCall {
-  resolve: (res: BiometricWorkerResponse) => void;
+  resolve: (res: BiometricWorkerResponse | null) => void;
   reject: (err: Error) => void;
+  timerId: ReturnType<typeof globalThis.setTimeout>;
 }
 
 export class RustBiometricWorkerClient {
@@ -29,6 +32,19 @@ export class RustBiometricWorkerClient {
   private nextId = 1;
   private readonly pending = new Map<number, PendingCall>();
   private failedToSpawn = false;
+  private readonly callTimeoutMs: number;
+
+  constructor(callTimeoutMs = WORKER_CALL_TIMEOUT_MS) {
+    this.callTimeoutMs = Math.max(50, callTimeoutMs);
+  }
+
+  private rejectAllPending(reason: string): void {
+    for (const [, p] of this.pending) {
+      globalThis.clearTimeout(p.timerId);
+      p.reject(new Error(reason));
+    }
+    this.pending.clear();
+  }
 
   private ensureWorker(): Worker | null {
     if (this.worker) return this.worker;
@@ -41,11 +57,16 @@ export class RustBiometricWorkerClient {
       });
       w.onmessage = (ev: MessageEvent<BiometricWorkerResponse>) => {
         const res = ev.data;
+        if (!res || typeof res.id !== 'number') return;
         const p = this.pending.get(res.id);
         if (p) {
           this.pending.delete(res.id);
+          globalThis.clearTimeout(p.timerId);
           p.resolve(res);
         }
+      };
+      w.onmessageerror = () => {
+        this.rejectAllPending('worker_message_deserialization_error');
       };
       w.onerror = () => {
         this.failedToSpawn = true;
@@ -59,21 +80,34 @@ export class RustBiometricWorkerClient {
     }
   }
 
-  private call(req: BiometricWorkerRequest, transfer: Transferable[] = []): Promise<BiometricWorkerResponse | null> {
+  private send(req: BiometricWorkerRequest, transfer: Transferable[] = []): Promise<BiometricWorkerResponse | null> {
     const w = this.ensureWorker();
     if (!w) return Promise.resolve(null);
     return new Promise((resolve) => {
+      const timerId = globalThis.setTimeout(() => {
+        const pendingEntry = this.pending.get(req.id);
+        if (pendingEntry) {
+          this.pending.delete(req.id);
+          resolve(null);
+        }
+      }, this.callTimeoutMs);
       this.pending.set(req.id, {
         resolve,
         reject: () => resolve(null),
+        timerId,
       });
       try {
         w.postMessage(req, transfer);
       } catch {
         this.pending.delete(req.id);
+        globalThis.clearTimeout(timerId);
         resolve(null);
       }
     });
+  }
+
+  private call(req: BiometricWorkerRequest, transfer: Transferable[] = []): Promise<BiometricWorkerResponse | null> {
+    return this.send(req, transfer);
   }
 
   async warmup(): Promise<boolean> {
@@ -202,10 +236,7 @@ export class RustBiometricWorkerClient {
       this.worker.terminate();
       this.worker = null;
     }
-    for (const [, p] of this.pending) {
-      p.reject(new Error('worker_disposed'));
-    }
-    this.pending.clear();
+    this.rejectAllPending('worker_disposed');
   }
 }
 

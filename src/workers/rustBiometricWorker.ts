@@ -70,7 +70,17 @@ const workerScope = self as unknown as {
 let readyPromise: Promise<boolean> | null = null;
 function ensureReady(wasmUrl = '/wasm/drtech_face_wasm.wasm'): Promise<boolean> {
   if (!readyPromise) {
-    readyPromise = initRustBiometricsWasm(wasmUrl);
+    readyPromise = initRustBiometricsWasm(wasmUrl)
+      .then((ok) => {
+        if (!ok) {
+          readyPromise = null;
+        }
+        return ok;
+      })
+      .catch(() => {
+        readyPromise = null;
+        return false;
+      });
   }
   return readyPromise;
 }

@@ -130,10 +130,92 @@ export class RehabExercisePipeline {
       };
     }
 
+    if (det.jointGroup === 'wrist') {
+      const shoulderIdx = side === 'left' ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER;
+      const elbowIdx = side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW;
+      const wristIdx = side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST;
+      const pinkyIdx = side === 'left' ? POSE_INDEX.LEFT_PINKY : POSE_INDEX.RIGHT_PINKY;
+      const indexIdx = side === 'left' ? POSE_INDEX.LEFT_INDEX : POSE_INDEX.RIGHT_INDEX;
+      const thumbIdx = side === 'left' ? POSE_INDEX.LEFT_THUMB : POSE_INDEX.RIGHT_THUMB;
+
+      const gate = checkVisibilityAndBoundaryGate(landmarks, [
+        { index: elbowIdx, side, joint: 'elbow' },
+        { index: wristIdx, side, joint: 'wrist' },
+      ]);
+      if (!gate.valid) {
+        return {
+          angleDeg: null,
+          elbowAngleDeg: null,
+          warningMessage: gate.warningMessage,
+          elbowGuardFailed: false,
+          compensations: [],
+        };
+      }
+
+      const shoulder = landmarks[shoulderIdx];
+      const elbow = landmarks[elbowIdx];
+      const wrist = landmarks[wristIdx];
+      const pinky = landmarks[pinkyIdx];
+      const indexLm = landmarks[indexIdx];
+      const thumb = landmarks[thumbIdx];
+      const elbowAngleDeg =
+        shoulder && (shoulder.visibility ?? 0) >= 0.35
+          ? computeJointAngle3D(shoulder, elbow, wrist)
+          : null;
+
+      const isUsableHandPt = (pt: PoseLandmark | undefined): pt is PoseLandmark =>
+        Boolean(
+          pt &&
+            Number.isFinite(pt.x) &&
+            Number.isFinite(pt.y) &&
+            (pt.visibility ?? 1) >= 0.25 &&
+            Math.hypot(pt.x - wrist.x, pt.y - wrist.y) > 1e-4,
+        );
+
+      let wristMetricDeg = 0;
+      if (det.expectedPlane === 'forearm_turn' && isUsableHandPt(indexLm) && isUsableHandPt(pinky)) {
+        wristMetricDeg = Math.min(
+          90,
+          Math.abs((Math.atan2(indexLm.y - pinky.y, indexLm.x - pinky.x) * 180) / Math.PI),
+        );
+      } else if (det.expectedPlane === 'thumb_pinch' && isUsableHandPt(thumb) && isUsableHandPt(indexLm)) {
+        const forearmLen = Math.max(0.05, Math.hypot(wrist.x - elbow.x, wrist.y - elbow.y));
+        const pinchDist = Math.hypot(thumb.x - indexLm.x, thumb.y - indexLm.y);
+        const closeness = Math.max(0, Math.min(1, 1 - pinchDist / (forearmLen * 0.38)));
+        wristMetricDeg = closeness * 72;
+      } else if (isUsableHandPt(indexLm)) {
+        const handRef: PoseLandmark = isUsableHandPt(pinky)
+          ? {
+              x: (indexLm.x + pinky.x) * 0.5,
+              y: (indexLm.y + pinky.y) * 0.5,
+              z: ((indexLm.z ?? 0) + (pinky.z ?? 0)) * 0.5,
+            }
+          : indexLm;
+        const jointDeg = computeJointAngle3D(elbow, wrist, handRef);
+        wristMetricDeg = Math.max(0, Math.min(90, 180 - jointDeg));
+      } else {
+        wristMetricDeg = Math.min(
+          90,
+          Math.abs(
+            (Math.atan2(elbow.y - wrist.y, Math.max(0.04, Math.abs(wrist.x - elbow.x))) * 180) / Math.PI,
+          ),
+        );
+      }
+
+      return {
+        angleDeg: Number(wristMetricDeg.toFixed(2)),
+        elbowAngleDeg,
+        warningMessage: null,
+        elbowGuardFailed: false,
+        compensations: [],
+      };
+    }
+
     if (det.jointGroup === 'knee' || det.jointGroup === 'hip' || det.jointGroup === 'ankle') {
       const hipIdx = side === 'left' ? POSE_INDEX.LEFT_HIP : POSE_INDEX.RIGHT_HIP;
       const kneeIdx = side === 'left' ? POSE_INDEX.LEFT_KNEE : POSE_INDEX.RIGHT_KNEE;
       const ankleIdx = side === 'left' ? POSE_INDEX.LEFT_ANKLE : POSE_INDEX.RIGHT_ANKLE;
+      const footIdx = side === 'left' ? POSE_INDEX.LEFT_FOOT_INDEX : POSE_INDEX.RIGHT_FOOT_INDEX;
       const shoulderIdx = side === 'left' ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER;
 
       const gate = checkVisibilityAndBoundaryGate(landmarks, [
@@ -150,12 +232,24 @@ export class RehabExercisePipeline {
           compensations: [],
         };
       }
+      const footLm = landmarks[footIdx];
+      const hasValidFoot =
+        Boolean(footLm) &&
+        Number.isFinite(footLm.x) &&
+        Number.isFinite(footLm.y) &&
+        (footLm.visibility ?? 0) >= 0.35 &&
+        footLm.y >= landmarks[kneeIdx].y &&
+        Math.hypot(footLm.x - landmarks[ankleIdx].x, footLm.y - landmarks[ankleIdx].y) > 1e-4;
+      const ankleDeg = hasValidFoot
+        ? computeJointAngle3D(landmarks[kneeIdx], landmarks[ankleIdx], footLm)
+        : Math.min(180, Math.max(0, (landmarks[ankleIdx].y - landmarks[kneeIdx].y) * 180));
+
       const angle =
         det.jointGroup === 'knee'
           ? computeJointAngle3D(landmarks[hipIdx], landmarks[kneeIdx], landmarks[ankleIdx])
           : det.jointGroup === 'hip'
             ? computeJointAngle3D(landmarks[shoulderIdx] ?? landmarks[hipIdx], landmarks[hipIdx], landmarks[kneeIdx])
-            : Math.max(0, (landmarks[kneeIdx].y - landmarks[ankleIdx].y) * 180);
+            : Number(ankleDeg.toFixed(2));
 
       return {
         angleDeg: angle,

@@ -102,7 +102,7 @@ function makeCandidate(
 }
 
 describe('Unified @vladmandic/human (1024-D) Biometric Engine', () => {
-  const originalLocalStorage = globalThis.localStorage;
+  const originalLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const storageMap = new Map<string, string>();
 
   beforeEach(() => {
@@ -130,10 +130,11 @@ describe('Unified @vladmandic/human (1024-D) Biometric Engine', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    Object.defineProperty(globalThis, 'localStorage', {
-      configurable: true,
-      value: originalLocalStorage,
-    });
+    if (originalLocalStorageDesc) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorageDesc);
+    } else {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    }
   });
 
   it('computes pure L2 normalization and calibrated Human descriptor similarity', () => {

@@ -112,6 +112,12 @@ export class ClinicalOneEuroLandmarkFilter {
     this.lastSeenMs = null;
   }
 
+  dispose(): void {
+    this.rustBank?.dispose();
+    this.filters.length = 0;
+    this.lastSeenMs = null;
+  }
+
   filterLandmarks(landmarks: readonly PoseLandmark[], timestampMs: number): PoseLandmark[] {
     const wasmFiltered = this.rustBank.filter(landmarks, timestampMs);
     if (wasmFiltered) {
@@ -181,6 +187,11 @@ export class ClinicalHandOneEuroFilter {
     }
     this.sideFilters.left.reset();
     this.sideFilters.right.reset();
+  }
+
+  dispose(): void {
+    this.sideFilters.left.dispose();
+    this.sideFilters.right.dispose();
   }
 
   filterHand(side: BodySide, handLandmarks: readonly PoseLandmark[], timestampMs: number): PoseLandmark[] {

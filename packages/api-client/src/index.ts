@@ -599,6 +599,8 @@ export interface CloudClientConfig {
   supabaseAnonKey?: string;
   viteSupabaseAnonKey?: string;
   supabaseServiceKey?: string;
+  authTokenSecret?: string;
+  appEnv?: string;
   apiBaseUrl?: string;
   customSupabaseFetch?: typeof fetch;
 }
@@ -2128,7 +2130,7 @@ export class DrTechCaresApiClient {
     note?: string,
   ): Promise<{ patient: PatientRecord; session: RehabSessionRecord }> {
     return this.request<{ patient: PatientRecord; session: RehabSessionRecord }>(
-      `/api/patients/${patientId}/checkin`,
+      `/api/patients/${encodeURIComponent(patientId)}/checkin`,
       {
         method: 'POST',
         body: JSON.stringify({ note }),
@@ -2283,7 +2285,9 @@ export class DrTechCaresApiClient {
   }
 
   async listMedicalNotes(patientId: string): Promise<MedicalNoteRecord[]> {
-    const res = await this.request<{ notes: MedicalNoteRecord[] }>(`/api/patients/${patientId}/notes`);
+    const res = await this.request<{ notes: MedicalNoteRecord[] }>(
+      `/api/patients/${encodeURIComponent(patientId)}/notes`,
+    );
     return res.notes;
   }
 
@@ -2334,7 +2338,9 @@ export class DrTechCaresApiClient {
   // Courses, Sessions, Reports
   async getPatientCourse(patientId: string): Promise<PatientCourseRecord | null> {
     try {
-      const res = await this.request<{ course: PatientCourseRecord }>(`/api/courses/${patientId}`);
+      const res = await this.request<{ course: PatientCourseRecord }>(
+        `/api/courses/${encodeURIComponent(patientId)}`,
+      );
       return res.course;
     } catch {
       return null;
@@ -2343,10 +2349,13 @@ export class DrTechCaresApiClient {
 
   async upsertPatientCourse(course: Omit<PatientCourseRecord, 'id' | 'updatedAt'>): Promise<PatientCourseRecord> {
     try {
-      const res = await this.request<{ course: PatientCourseRecord }>(`/api/courses/${course.patientId}`, {
-        method: 'PUT',
-        body: JSON.stringify(course),
-      });
+      const res = await this.request<{ course: PatientCourseRecord }>(
+        `/api/courses/${encodeURIComponent(course.patientId)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(course),
+        },
+      );
       this.saveLocalCourseRecord(res.course);
       return res.course;
     } catch (err) {
@@ -2476,7 +2485,7 @@ export class DrTechCaresApiClient {
   }
 
   async deleteExercise(id: string): Promise<void> {
-    await this.request(`/api/exercises/${id}`, { method: 'DELETE' });
+    await this.request(`/api/exercises/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   async listModpacks(): Promise<ModpackRecord[]> {
@@ -2493,7 +2502,7 @@ export class DrTechCaresApiClient {
   }
 
   async deleteModpack(id: string): Promise<void> {
-    await this.request(`/api/modpacks/${id}`, { method: 'DELETE' });
+    await this.request(`/api/modpacks/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   private readLocalStaffCalls(): StaffCallRecord[] {
@@ -2643,7 +2652,7 @@ export class DrTechCaresApiClient {
   }
 
   async forceLogoutUser(userId: string): Promise<void> {
-    await this.request(`/api/security/force-logout/${userId}`, { method: 'POST' });
+    await this.request(`/api/security/force-logout/${encodeURIComponent(userId)}`, { method: 'POST' });
   }
 
   async getSystemSettings(): Promise<{ settings: SystemSettingsRecord; kiosks: KioskStatusRecord[] }> {
@@ -2670,6 +2679,54 @@ const JOINT_GROUP_LABELS: Record<ExerciseConfig['detection']['jointGroup'], stri
   trunk: 'ลำตัว (Trunk)',
   balance: 'การทรงตัว (Balance)',
 };
+
+const CLINIC_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/** Formats a Date object as YYYY-MM-DD in the clinic timezone (Asia/Bangkok, UTC+7). */
+export function formatClinicIsoDate(date: Date = new Date()): string {
+  const ict = new Date(date.getTime() + CLINIC_UTC_OFFSET_MS);
+  const year = ict.getUTCFullYear();
+  const month = String(ict.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(ict.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Resolves the authoritative clinic calendar date (`YYYY-MM-DD`) and weekday index (`0..6`).
+ * Prefers a valid `clientTodayIso` sent by the Kiosk/Staff browser; otherwise always falls back
+ * to Asia/Bangkok (`UTC+7`) clinic time regardless of server OS or runtime timezone.
+ */
+export function resolveClinicTodayDateContext(
+  clientTodayIso?: unknown,
+  nowMs: number = Date.now(),
+): {
+  todayIso: string;
+  dayIndex: number;
+} {
+  if (typeof clientTodayIso === 'string') {
+    const trimmed = clientTodayIso.trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (match) {
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return {
+          todayIso: trimmed,
+          dayIndex: new Date(Date.UTC(y, m - 1, d)).getUTCDay(),
+        };
+      }
+    }
+  }
+  const ict = new Date(nowMs + CLINIC_UTC_OFFSET_MS);
+  const y = ict.getUTCFullYear();
+  const m = String(ict.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(ict.getUTCDate()).padStart(2, '0');
+  return {
+    todayIso: `${y}-${m}-${d}`,
+    dayIndex: ict.getUTCDay(),
+  };
+}
 
 /** Formats a Date object as YYYY-MM-DD in the local calendar timezone. */
 export function formatLocalIsoDate(date: Date = new Date()): string {
@@ -2820,10 +2877,13 @@ export function clearPatientCompletedTodayInStorage(
 
 function isSameCalendarDate(isoOrTimestamp: string | undefined, targetIso: string): boolean {
   if (!isoOrTimestamp) return false;
-  if (isoOrTimestamp.slice(0, 10) === targetIso) return true;
-  const parsed = new Date(isoOrTimestamp);
+  const trimmed = isoOrTimestamp.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed === targetIso;
+  }
+  const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) return false;
-  return formatLocalIsoDate(parsed) === targetIso;
+  return formatClinicIsoDate(parsed) === targetIso;
 }
 
 /**

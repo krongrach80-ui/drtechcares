@@ -62,6 +62,9 @@ if (isDirectRun) {
   const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
   const viteSupabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || '';
   const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const authTokenSecret = process.env.AUTH_TOKEN_SECRET || '';
+  const appEnv = process.env.APP_ENV || process.env.NODE_ENV || '';
+  const MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024;
 
   if (supabaseUrl && (supabaseServiceKey || supabaseAnonKey)) {
     const cloudRouter = createCloudRouter({
@@ -69,6 +72,8 @@ if (isDirectRun) {
       supabaseAnonKey,
       viteSupabaseAnonKey,
       supabaseServiceKey,
+      authTokenSecret,
+      appEnv,
     });
     const server = http.createServer(async (req, res) => {
       try {
@@ -80,11 +85,44 @@ if (isDirectRun) {
           if (typeof v === 'string') headers.set(k, v);
           else if (Array.isArray(v)) headers.set(k, v.join(', '));
         }
+        const rawContentLen = Number(req.headers['content-length']);
+        if (Number.isFinite(rawContentLen) && rawContentLen > MAX_REQUEST_BODY_BYTES) {
+          res.statusCode = 413;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(
+            JSON.stringify({
+              error: 'PAYLOAD_TOO_LARGE',
+              message: `Request body exceeds maximum size of ${MAX_REQUEST_BODY_BYTES} bytes`,
+            }),
+          );
+          req.resume();
+          return;
+        }
         let bodyBuf: Buffer | undefined;
         if (method !== 'GET' && method !== 'HEAD') {
           const chunks: Buffer[] = [];
+          let totalBytes = 0;
+          let exceededLimit = false;
           for await (const chunk of req) {
-            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            totalBytes += buf.length;
+            if (totalBytes > MAX_REQUEST_BODY_BYTES) {
+              exceededLimit = true;
+              break;
+            }
+            chunks.push(buf);
+          }
+          if (exceededLimit) {
+            res.statusCode = 413;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(
+              JSON.stringify({
+                error: 'PAYLOAD_TOO_LARGE',
+                message: `Request body exceeds maximum size of ${MAX_REQUEST_BODY_BYTES} bytes`,
+              }),
+            );
+            req.resume();
+            return;
           }
           bodyBuf = Buffer.concat(chunks);
         }

@@ -7,8 +7,6 @@ import {
   wasmEuclideanDistanceNormalized,
 } from './rustBiometricsWasm';
 import {
-  CANONICAL_HUMAN_FACE_BASELINE_512,
-  COMMON_MODE_ALPHA,
   FACE_EMBEDDING_DIM,
   IMPOSTER_COHORT_VECTORS,
   REQUIRED_MATCH_STREAK,
@@ -17,14 +15,12 @@ import {
   STRICT_DISTINCTIVENESS_MARGIN,
   STRICT_MAX_EUCLIDEAN_DISTANCE,
   STRICT_MIN_CENTROID_COSINE,
-  STRICT_PATCH_ZNCC_THRESHOLD,
   STRICT_RAW_COSINE_THRESHOLD,
   classifyLivePoseZone,
   computeArcFaceBiometricScore,
   computeCraniofacialRatios12,
   computeDualFactorBiometricScore,
   computeMaxImposterCohortScore,
-  computeMeanCenteredVector,
   computePatchZnccScore,
   computeVectorStd,
   cosineSimilarity as coreCosineSimilarity,
@@ -32,10 +28,8 @@ import {
   evaluateAppearanceAndCraniofacialGate,
   evaluateTripleGateNeuralCandidate,
   getImposterCohortVectors,
-  isLegacyV1HybridVector,
   l2Normalize,
   mirrorPoseZone,
-  whitenEmbedding,
   type BiometricVectorEngine,
   type FacePoseZone5,
   type GeometricAnthropometricRatios,
@@ -268,18 +262,16 @@ function evaluateCandidateExemplarConsensus(
   };
 }
 
-function normalizePatientFullName(name: string | undefined): string {
-  return (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
 function isSameIdentityRecord(
-  a: Pick<PatientBiometricIndexEntry, 'patientId' | 'fullName'>,
-  b: Pick<PatientBiometricIndexEntry, 'patientId' | 'fullName'>,
+  a: Pick<PatientBiometricIndexEntry, 'patientId' | 'hn'>,
+  b: Pick<PatientBiometricIndexEntry, 'patientId' | 'hn'>,
 ): boolean {
-  if (a.patientId === b.patientId) return true;
-  const na = normalizePatientFullName(a.fullName);
-  const nb = normalizePatientFullName(b.fullName);
-  return Boolean(na && nb && na === nb);
+  const pidA = (a.patientId ?? '').trim().toLowerCase();
+  const pidB = (b.patientId ?? '').trim().toLowerCase();
+  if (pidA && pidB && pidA === pidB) return true;
+  const hnA = (a.hn ?? '').trim().toLowerCase();
+  const hnB = (b.hn ?? '').trim().toLowerCase();
+  return Boolean(hnA && hnB && hnA === hnB);
 }
 
 /**
@@ -423,9 +415,22 @@ export function identifyPatient1toN(
     const cand = eligibleCandidates[orderIdx];
     const hasMaster =
       Array.isArray(cand.masterEmbedding) && cand.masterEmbedding.length === normalizedProbe.length;
+    const hasCompatibleAngle = Boolean(
+      cand.angleEmbeddings &&
+        (['center', 'left', 'right', 'up', 'down'] as const).some(
+          (z) =>
+            Array.isArray(cand.angleEmbeddings?.[z]) &&
+            cand.angleEmbeddings[z]!.length === normalizedProbe.length,
+        ),
+    );
+    // Strictly skip dimension-incompatible candidates BEFORE scoring so 512-D legacy records
+    // never pollute 1024-D humanPool or vice versa.
+    if (!hasMaster && !hasCompatibleAngle) continue;
+
     const masterVec = hasMaster ? l2Normalize(cand.masterEmbedding) : null;
     const isHuman1024 =
       cand.biometricEngine === 'human-faceres-1024d' || normalizedProbe.length === 1024;
+    if (isHuman1024 && !hasMaster) continue;
     const candEngine: BiometricVectorEngine | 'human-faceres-1024d' = isHuman1024
       ? 'human-faceres-1024d'
       : masterVec
@@ -482,7 +487,16 @@ export function identifyPatient1toN(
             geometricRatios: cand.geometricRatios,
           },
           options.geometricRatios,
+          variant.zone ?? livePoseZone,
+          {
+            yawDeg: options.yawDeg,
+            pitchDeg: options.pitchDeg,
+            faceHeightRatio: options.faceHeightRatio,
+          },
         );
+        if (tg.failureReasons.includes('INVALID_OR_MISMATCHED_VECTOR_DIM')) {
+          continue;
+        }
         const cohortMax = computeMaxImposterCohortScore(variant.vec);
         const better =
           !bestTripleGate ||
@@ -528,6 +542,12 @@ export function identifyPatient1toN(
             geometricRatios: cand.geometricRatios,
           },
           options.geometricRatios,
+          variant.zone ?? livePoseZone,
+          {
+            yawDeg: options.yawDeg,
+            pitchDeg: options.pitchDeg,
+            faceHeightRatio: options.faceHeightRatio,
+          },
         );
         const cohortMax = computeMaxImposterCohortScore(variant.vec);
         const arcScore =
@@ -582,6 +602,12 @@ export function identifyPatient1toN(
             geometricRatios: cand.geometricRatios,
           },
           options.geometricRatios,
+          variant.zone ?? livePoseZone,
+          {
+            yawDeg: options.yawDeg,
+            pitchDeg: options.pitchDeg,
+            faceHeightRatio: options.faceHeightRatio,
+          },
         );
         const cohortMax = computeMaxImposterCohortScore(variant.vec);
 
@@ -882,18 +908,14 @@ export function identifyPatient1toN(
 
   const { top, runnerUpSim, margin, cohortMargin, matched, reason, displayPercent } = chosen;
 
-  if (typeof window !== 'undefined' && typeof console !== 'undefined' && console.debug) {
+  const isDevEnv = Boolean(
+    (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV,
+  );
+  if (isDevEnv && typeof window !== 'undefined' && typeof console !== 'undefined' && console.debug) {
     console.debug(
       `[FaceMatcher] zone=${livePoseZone} angle=${top.angle} rawCos=${(top.rawSim * 100).toFixed(1)}% centeredCos=${(top.meanCenteredSim * 100).toFixed(1)}% euclid=${top.euclidDist.toFixed(3)} margin=${(margin * 100).toFixed(1)}% cohortMargin=${(cohortMargin * 100).toFixed(1)}% matched=${matched} reason=${reason}`,
     );
   }
-
-  // Also trigger clean debug helper check for mean-centered sanity
-  void computeMeanCenteredVector;
-  void whitenEmbedding;
-  void CANONICAL_HUMAN_FACE_BASELINE_512;
-  void COMMON_MODE_ALPHA;
-  void STRICT_PATCH_ZNCC_THRESHOLD;
 
   return {
     matched,
@@ -926,14 +948,14 @@ export function matchMultiAngleEmbedding(
 
 /**
  * Temporal consensus & anti-spoof liveness verifier.
- * Enforces Iron Rule 3: 5-Frame Unanimous Identity Lock (5/5 consecutive frames for the exact
+ * Enforces Iron Rule 3: 6-Frame Unanimous Identity Lock (6/6 consecutive frames for the exact
  * same patientId; any identity flip, ambiguity, or below-threshold frame immediately resets to 0).
  */
 export class TemporalBiometricMatcher {
   readonly requiredConsecutiveFrames: number;
   readonly defaultSimilarityThreshold?: number;
   private streakPatientId: string | null = null;
-  private streakPatientName: string | null = null;
+  private streakPatientHn: string | null = null;
   private streakFrames: {
     match: MultiAngleMatchResult;
     depthScore: number;
@@ -957,7 +979,7 @@ export class TemporalBiometricMatcher {
 
   reset(): void {
     this.streakPatientId = null;
-    this.streakPatientName = null;
+    this.streakPatientHn = null;
     this.streakFrames = [];
   }
 
@@ -1019,7 +1041,7 @@ export class TemporalBiometricMatcher {
       !match.bestCandidate ||
       match.similarity < FACE_MATCHER_MIN_STREAK_FRAME_COS
     ) {
-      // Unanimous lock: ANY failed, <0.60, or ambiguous frame immediately wipes streak back to 0!
+      // Unanimous lock: ANY failed, below-threshold (< 0.84), or ambiguous frame immediately wipes streak back to 0!
       this.reset();
       return {
         confirmed: false,
@@ -1041,18 +1063,18 @@ export class TemporalBiometricMatcher {
     }
 
     const pid = match.bestCandidate.patientId;
-    const pName = normalizePatientFullName(match.bestCandidate.fullName);
+    const pHn = (match.bestCandidate.hn ?? '').trim().toLowerCase();
     const sameIdentityStreak =
       this.streakPatientId === pid ||
-      (Boolean(this.streakPatientName) && Boolean(pName) && this.streakPatientName === pName);
+      (Boolean(this.streakPatientHn) && Boolean(pHn) && this.streakPatientHn === pHn);
     if (!sameIdentityStreak) {
       // Identity switched! Hard-reset streak before counting new identity's frame 1.
       this.streakPatientId = pid;
-      this.streakPatientName = pName || null;
+      this.streakPatientHn = pHn || null;
       this.streakFrames = [];
     } else {
       this.streakPatientId = pid;
-      if (pName) this.streakPatientName = pName;
+      if (pHn) this.streakPatientHn = pHn;
     }
 
     this.streakFrames.push({

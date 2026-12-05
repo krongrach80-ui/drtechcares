@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CANONICAL_HUMAN_FACE_BASELINE_512,
@@ -10,9 +12,11 @@ import {
   DrTechCaresApiClient,
   clampTtsText,
   createCloudDelegatedRouter,
+  formatClinicIsoDate,
   formatLocalIsoDate,
   isAdminRole,
   normalizeTtsLang,
+  resolveClinicTodayDateContext,
   resolveNextAppointmentDate,
   resolveTodayPatientSchedule,
   synthesizeTtsAudio,
@@ -4748,6 +4752,550 @@ describe('Cloudflare Worker Delegated API Router (Full Parity)', () => {
       resetHydrationCacheForTests();
       resetSupabaseCircuitForTests();
     }
+  });
+
+  it('blocks unauthenticated super_admin/ADMIN/DIRECTOR registration (403) while allowing super_admin and PT onboarding', async () => {
+    const authRouter = createCloudDelegatedRouter({});
+
+    for (const escalatedRole of ['super_admin', 'ADMIN', 'DIRECTOR']) {
+      const unauthRes = await callRouter(authRouter, '/api/auth/register', {
+        method: 'POST',
+        body: {
+          username: `escalate_${escalatedRole.toLowerCase()}`,
+          password: 'Password123',
+          role: escalatedRole,
+          fullName: 'Escalation Attempt',
+        },
+      });
+      expect(unauthRes.status).toBe(403);
+    }
+
+    // PT onboarding remains permitted without pre-existing session
+    const ptRegRes = await callRouter(authRouter, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        username: 'pt_new_onboard',
+        password: 'Password123',
+        role: 'pt',
+        fullName: 'PT Onboarded',
+      },
+    });
+    expect(ptRegRes.status).toBe(201);
+    const ptRegJson = (await ptRegRes.json()) as { token: string; user: { role: string } };
+    expect(ptRegJson.user.role).toBe('pt');
+
+    // PT token still cannot register super_admin (403)
+    const ptEscalateRes = await callRouter(authRouter, '/api/auth/register', {
+      method: 'POST',
+      token: ptRegJson.token,
+      body: {
+        username: 'pt_escalated_admin',
+        password: 'Password123',
+        role: 'super_admin',
+        fullName: 'PT Escalate',
+      },
+    });
+    expect(ptEscalateRes.status).toBe(403);
+
+    // Authenticated super_admin can register another super_admin (201)
+    const adminLogin = await callRouter(authRouter, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'Admin@2026' },
+    });
+    const { token: adminToken } = (await adminLogin.json()) as { token: string };
+    const adminCreateRes = await callRouter(authRouter, '/api/auth/register', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        username: 'director_authorized',
+        password: 'Password123',
+        role: 'DIRECTOR',
+        fullName: 'Authorized Director',
+      },
+    });
+    expect(adminCreateRes.status).toBe(201);
+    const createdAdminJson = (await adminCreateRes.json()) as { user: { role: string } };
+    expect(createdAdminJson.user.role).toBe('super_admin');
+  });
+
+  it('enforces per-IP sliding-window rate limiting (429) on POST /api/kiosk/pin-login without blocking other IPs', async () => {
+    const pinRouter = createCloudDelegatedRouter({});
+    const callPinWithIp = (ip: string, pin: string) =>
+      pinRouter(
+        new Request('https://drtechcares.workers.dev/api/kiosk/pin-login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'cf-connecting-ip': ip,
+          },
+          body: JSON.stringify({ pin }),
+        }),
+      );
+
+    // First 15 attempts from IP A are processed normally (404 not found)
+    for (let i = 0; i < 15; i += 1) {
+      const res = await callPinWithIp('203.0.113.10', String(1000 + i));
+      expect(res.status).toBe(404);
+    }
+
+    // 16th attempt from IP A within 5 min window returns 429 RATE_LIMITED
+    const limitedRes = await callPinWithIp('203.0.113.10', '9999');
+    expect(limitedRes.status).toBe(429);
+    const limitedJson = (await limitedRes.json()) as { error: string; retryAfterSec?: number };
+    expect(limitedJson.error).toBe('RATE_LIMITED');
+    expect((limitedJson.retryAfterSec ?? 0)).toBeGreaterThan(0);
+
+    // Different IP B is NOT rate limited
+    const otherIpRes = await callPinWithIp('203.0.113.20', '1001');
+    expect(otherIpRes.status).toBe(404);
+  });
+
+  it('fails closed (503) on production login when DB sync fails, rejects JWT username impersonation, and enforces cross-isolate token revocation', async () => {
+    const serviceKey =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.servicekeysecretvalue1234567890';
+    const revokedTokens = new Set<string>();
+
+    // 1. Production mode fails closed with HTTP 503 when staff_users hydration fails
+    const prodDownRouter = createCloudDelegatedRouter({
+      supabaseUrl: 'https://prod-sec-test.supabase.co',
+      supabaseServiceKey: serviceKey,
+      authTokenSecret: 'prod-hmac-secret-key-2026-strong',
+      appEnv: 'production',
+      customSupabaseFetch: async () =>
+        new Response(JSON.stringify({ message: 'db down' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    });
+    const prodFailLogin = await callRouter(prodDownRouter, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'Admin@2026' },
+    });
+    expect(prodFailLogin.status).toBe(503);
+    resetSupabaseCircuitForTests();
+
+    // 2. Cross-isolate revocation + JWT username impersonation rejection
+    const mockFetch: typeof fetch = async (input, init) => {
+      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url = new URL(urlStr);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (url.pathname.includes('/auth/v1/user')) {
+        // Simulated attacker Supabase JWT whose user_metadata.username claims "admin" with a random non-matching UUID
+        return new Response(
+          JSON.stringify({
+            id: '99999999-9999-4999-8999-999999999999',
+            email: 'admin@evil.example',
+            user_metadata: { username: 'admin' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.pathname.includes('/rest/v1/active_sessions')) {
+        if (method === 'POST') {
+          const body = JSON.parse(String(init?.body ?? '{}')) as { token?: string; revoked?: boolean };
+          if (body.token && body.revoked) revokedTokens.add(body.token);
+          return new Response(JSON.stringify([body]), { status: 201, headers: { 'Content-Type': 'application/json' } });
+        }
+        const tokenParam = url.searchParams.get('token') ?? '';
+        const tok = tokenParam.startsWith('eq.') ? tokenParam.slice(3) : '';
+        const accept = new Headers(init?.headers).get('accept') || '';
+        const row = revokedTokens.has(tok) ? { revoked: true } : null;
+        if (accept.includes('application/vnd.pgrst.object+json')) {
+          return new Response(JSON.stringify(row), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return new Response(JSON.stringify(row ? [row] : []), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const isolateA = createCloudDelegatedRouter({
+      supabaseUrl: 'https://rev-sec-test.supabase.co',
+      supabaseServiceKey: serviceKey,
+      authTokenSecret: 'shared-hmac-secret-2026-strong',
+      customSupabaseFetch: mockFetch,
+    });
+    const isolateB = createCloudDelegatedRouter({
+      supabaseUrl: 'https://rev-sec-test.supabase.co',
+      supabaseServiceKey: serviceKey,
+      authTokenSecret: 'shared-hmac-secret-2026-strong',
+      customSupabaseFetch: mockFetch,
+    });
+
+    // Attacker JWT claiming user_metadata.username = 'admin' must be rejected (401)
+    const forgedJwtRes = await callRouter(isolateA, '/api/audit-logs', {
+      token: 'eyJhbGciOiJIUzI1NiJ9.eyJpYXQiOjE3NzAwMDAwMDB9.sig',
+    });
+    expect(forgedJwtRes.status).toBe(401);
+
+    // Login on Isolate A, logout (marks revoked in Postgres), then use same token on Isolate B -> 401
+    const loginA = await callRouter(isolateA, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'Admin@2026' },
+    });
+    expect(loginA.status).toBe(200);
+    const { token: tokA } = (await loginA.json()) as { token: string };
+    expect(tokA.startsWith('stf.')).toBe(true);
+
+    const logoutA = await callRouter(isolateA, '/api/auth/logout', { method: 'POST', token: tokA });
+    expect(logoutA.status).toBe(200);
+    expect(revokedTokens.has(tokA)).toBe(true);
+
+    const meOnB = await callRouter(isolateB, '/api/auth/me', { token: tokA });
+    expect(meOnB.status).toBe(401);
+    resetSupabaseCircuitForTests();
+  });
+
+  it('preserves patients.history biometrics across assessments, sessions, and EHR linking, and clears patients columns on DELETE /api/biometrics/:id', async () => {
+    const pid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const masterVec = l2Normalize(Array.from({ length: 1024 }, (_, i) => Math.max(0, Math.sin(i * 0.17 + 1.2))));
+    const angleEmbeddings = {
+      center: masterVec,
+      left: masterVec,
+      right: masterVec,
+      up: masterVec,
+      down: masterVec,
+    };
+    const dbPatients: Record<string, unknown>[] = [
+      {
+        id: pid,
+        hn: 'HN-BIOPRESERVE-01',
+        full_name: 'Patient Biometric Vault',
+        age: 66,
+        phone: '081-222-3333',
+        diagnosis: 'Shoulder Rehab',
+        registration_status: 'active',
+        assigned_pt_id: '00000000-0000-4000-8000-000000000002',
+        face_biometric_status: 'VERIFIED',
+        face_frames_count: 120,
+        master_embedding: masterVec,
+        angle_embeddings: angleEmbeddings,
+        face_embedding: { master_embedding: masterVec },
+        biometric_data: { master_embedding: masterVec },
+        history: {
+          faceBiometricStatus: 'VERIFIED',
+          faceFramesCount: 120,
+          biometricEngine: 'human-faceres-1024d',
+          masterEmbedding: masterVec,
+          angleEmbeddings,
+          rehabSchedules: [],
+          clinicalAssessments: [],
+        },
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ];
+    const deletedTables: string[] = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url = new URL(urlStr);
+      const method = (init?.method || 'GET').toUpperCase();
+      const table = url.pathname.split('/rest/v1/')[1]?.split('/')[0] ?? '';
+
+      if (table === 'patients') {
+        if (method === 'GET') {
+          const selectParam = url.searchParams.get('select') ?? '';
+          const accept = new Headers(init?.headers).get('accept') || '';
+          // Cold directory hydrate does NOT return history.masterEmbedding when selecting directory cols
+          if (selectParam === 'history' || accept.includes('application/vnd.pgrst.object+json')) {
+            return new Response(JSON.stringify(dbPatients[0] ? { history: dbPatients[0].history } : null), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          // Simulate directory listing without embedding arrays in memory
+          const liteRow = {
+            id: dbPatients[0].id,
+            hn: dbPatients[0].hn,
+            full_name: dbPatients[0].full_name,
+            age: dbPatients[0].age,
+            phone: dbPatients[0].phone,
+            diagnosis: dbPatients[0].diagnosis,
+            registration_status: dbPatients[0].registration_status,
+            assigned_pt_id: dbPatients[0].assigned_pt_id,
+            face_biometric_status: dbPatients[0].face_biometric_status,
+            face_frames_count: dbPatients[0].face_frames_count,
+            created_at: dbPatients[0].created_at,
+            updated_at: dbPatients[0].updated_at,
+          };
+          return new Response(JSON.stringify([liteRow]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (method === 'PATCH') {
+          const patch = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+          Object.assign(dbPatients[0], patch);
+          return new Response(JSON.stringify([dbPatients[0]]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      }
+      if (method === 'DELETE') {
+        deletedTables.push(table);
+      }
+      return new Response(JSON.stringify([]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const bioRouter = createCloudDelegatedRouter({
+      supabaseUrl: 'https://bio-preserve-test.supabase.co',
+      supabaseServiceKey:
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.servicekeysecretvalue1234567890',
+      customSupabaseFetch: mockFetch,
+    });
+    const loginRes = await callRouter(bioRouter, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'admin', password: 'Admin@2026' },
+    });
+    const { token } = (await loginRes.json()) as { token: string };
+
+    // Load patient into memory WITHOUT masterEmbedding
+    const listRes = await callRouter(bioRouter, '/api/patients', { token });
+    expect(listRes.status).toBe(200);
+
+    // 1. POST assessment MUST NOT wipe patients.history.masterEmbedding
+    const createAssessRes = await callRouter(bioRouter, `/api/patients/${pid}/assessments`, {
+      method: 'POST',
+      token,
+      body: {
+        exercise_code: 'ELDERLY_SH_FLEX',
+        target_side: 'RIGHT',
+        initial_score_0_to_6: 4,
+        measured_rom_deg: 115,
+        target_rom_deg: 130,
+      },
+    });
+    expect(createAssessRes.status).toBe(201);
+    const { assessment } = (await createAssessRes.json()) as { assessment: { id: string } };
+    expect(((dbPatients[0].history as Record<string, unknown>).masterEmbedding as number[])?.length).toBe(1024);
+
+    // 2. DELETE assessment MUST NOT wipe patients.history.masterEmbedding
+    const delAssessRes = await callRouter(bioRouter, `/api/patients/${pid}/assessments/${assessment.id}`, {
+      method: 'DELETE',
+      token,
+    });
+    expect(delAssessRes.status).toBe(200);
+    expect(((dbPatients[0].history as Record<string, unknown>).masterEmbedding as number[])?.length).toBe(1024);
+
+    // 3. POST /api/sessions MUST NOT wipe patients.history.masterEmbedding
+    const sessRes = await callRouter(bioRouter, '/api/sessions', {
+      method: 'POST',
+      body: {
+        patientId: pid,
+        activityType: 'physio_exercise',
+        exerciseId: 'ELDERLY_SH_FLEX',
+        exerciseName: 'Shoulder Flexion',
+        completedSets: 2,
+        completedReps: 8,
+        accuracyPercent: 95,
+        maxRomDeg: 120,
+        painStopTriggered: false,
+      },
+    });
+    expect(sessRes.status).toBe(201);
+    expect(((dbPatients[0].history as Record<string, unknown>).masterEmbedding as number[])?.length).toBe(1024);
+
+    // 4. POST /api/patients/:id/link-ehr MUST NOT wipe patients.history.masterEmbedding
+    const ehrRes = await callRouter(bioRouter, `/api/patients/${pid}/link-ehr`, {
+      method: 'POST',
+      token,
+      body: {
+        ehrPackage: {
+          version: '1.0',
+          exportedAt: new Date().toISOString(),
+          universalHealthLinkCode: 'DTC-EHR-EXT001',
+          facilityName: 'Partner Clinic',
+          patientProfile: {
+            hn: 'HN-EXT',
+            fullName: 'Patient Biometric Vault',
+            age: 66,
+            diagnosis: 'Shoulder Rehab',
+          },
+          sessionHistory: [],
+        },
+      },
+    });
+    expect(ehrRes.status).toBe(200);
+    expect(((dbPatients[0].history as Record<string, unknown>).masterEmbedding as number[])?.length).toBe(1024);
+
+    // 5. DELETE /api/biometrics/:id MUST clear top-level columns + history biometrics + patient_biometric_vectors
+    const delBioRes = await callRouter(bioRouter, `/api/biometrics/${pid}`, {
+      method: 'DELETE',
+      token,
+    });
+    expect(delBioRes.status).toBe(200);
+    expect(deletedTables).toContain('face_templates');
+    expect(deletedTables).toContain('patient_biometrics');
+    expect(deletedTables).toContain('patient_biometric_vectors');
+    expect(dbPatients[0].master_embedding).toBeNull();
+    expect(dbPatients[0].angle_embeddings).toBeNull();
+    expect(dbPatients[0].face_embedding).toBeNull();
+    expect(dbPatients[0].biometric_data).toBeNull();
+    expect(dbPatients[0].face_biometric_status).toBe('PENDING');
+    expect(dbPatients[0].face_frames_count).toBe(0);
+    expect((dbPatients[0].history as Record<string, unknown>).masterEmbedding).toBeNull();
+    expect((dbPatients[0].history as Record<string, unknown>).faceBiometricStatus).toBe('PENDING');
+    resetSupabaseCircuitForTests();
+  });
+
+  it('enforces UTC+7 (Asia/Bangkok) date consistency regardless of runtime timezone or navigator.userAgent', () => {
+    // 2026-06-15T18:30:00.000Z is 2026-06-16 01:30:00 ICT (Tuesday, dayIndex = 2)
+    const utcEveningMs = Date.parse('2026-06-15T18:30:00.000Z');
+    const clinicCtx = resolveClinicTodayDateContext(undefined, utcEveningMs);
+    expect(clinicCtx.todayIso).toBe('2026-06-16');
+    expect(clinicCtx.dayIndex).toBe(2);
+    expect(formatClinicIsoDate(new Date(utcEveningMs))).toBe('2026-06-16');
+
+    const baseScheduleDay1 = {
+      id: 'sched-ict-1',
+      patientId: 'pat-ict',
+      ptId: 'user-pt-1',
+      scheduledDate: '2026-06-15',
+      exerciseId: 'ELDERLY_SH_FLEX',
+      sets: 2,
+      reps: 8,
+      status: 'ACTIVE' as const,
+    };
+    const baseScheduleDay2 = {
+      id: 'sched-ict-2',
+      patientId: 'pat-ict',
+      ptId: 'user-pt-1',
+      scheduledDate: '2026-06-16',
+      exerciseId: 'ELDERLY_SH_FLEX',
+      sets: 2,
+      reps: 8,
+      status: 'ACTIVE' as const,
+    };
+    const ictEarlyMorningSession = {
+      id: 'sess-ict-1',
+      patientId: 'pat-ict',
+      activityType: 'physio_exercise' as const,
+      exerciseId: 'ELDERLY_SH_FLEX',
+      exerciseName: 'Shoulder Flexion',
+      completedSets: 2,
+      completedReps: 8,
+      accuracyPercent: 98,
+      maxRomDeg: 130,
+      painStopTriggered: false,
+      aiFeedback: 'Great',
+      kinematicsReplay: [],
+      createdAt: '2026-06-15T18:30:00.000Z', // 01:30 ICT on 2026-06-16
+    };
+
+    // Session at 2026-06-15T18:30:00Z MUST NOT count as completed on 2026-06-15
+    const day1Result = resolveTodayPatientSchedule({
+      rehabSchedules: [baseScheduleDay1, baseScheduleDay2],
+      rehabSessions: [ictEarlyMorningSession],
+      todayIso: '2026-06-15',
+    });
+    expect(day1Result.completedToday).toBe(false);
+
+    // Session at 2026-06-15T18:30:00Z MUST count as completed on 2026-06-16 (ICT)
+    const day2Result = resolveTodayPatientSchedule({
+      rehabSchedules: [baseScheduleDay1, baseScheduleDay2],
+      rehabSessions: [ictEarlyMorningSession],
+      todayIso: '2026-06-16',
+    });
+    expect(day2Result.completedToday).toBe(true);
+  });
+
+  it('enforces patient IDOR ownership (403) on notes & courses and prevents PUT /api/users/:id virtual mirror RBAC bypass', async () => {
+    const idorRouter = createCloudDelegatedRouter({});
+    const ptLogin = await callRouter(idorRouter, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'pt_somchai', password: 'Pt@2026' },
+    });
+    const { token: ptToken } = (await ptLogin.json()) as { token: string };
+
+    // Create two patients with patient portal accounts
+    const p1Res = await callRouter(idorRouter, '/api/patients', {
+      method: 'POST',
+      token: ptToken,
+      body: { hn: 'HN-IDOR-01', fullName: 'Patient One', age: 61, diagnosis: 'Shoulder' },
+    });
+    const { patient: p1 } = (await p1Res.json()) as { patient: { id: string } };
+    const p2Res = await callRouter(idorRouter, '/api/patients', {
+      method: 'POST',
+      token: ptToken,
+      body: { hn: 'HN-IDOR-02', fullName: 'Patient Two', age: 62, diagnosis: 'Elbow' },
+    });
+    const { patient: p2 } = (await p2Res.json()) as { patient: { id: string } };
+
+    // Create note & course for Patient Two
+    await callRouter(idorRouter, `/api/patients/${p2.id}/notes`, {
+      method: 'POST',
+      token: ptToken,
+      body: { content: 'Private clinical note for Patient Two' },
+    });
+    await callRouter(idorRouter, `/api/courses/${p2.id}`, {
+      method: 'PUT',
+      token: ptToken,
+      body: {
+        title: 'Patient Two Course',
+        cognitiveModpackId: 'modpack-core-99',
+        weeklySchedule: [0, 1, 2, 3, 4, 5, 6].map((dayIndex) => ({
+          dayIndex,
+          dayType: 'rest',
+          activityType: 'minigame',
+          difficulty: 'easy',
+          label: 'Rest',
+          exercises: [],
+        })),
+      },
+    });
+
+    // Login as Patient One
+    const p1Login = await callRouter(idorRouter, '/api/auth/login', {
+      method: 'POST',
+      body: { username: 'hnidor01', password: 'Patient@2026' },
+    });
+    expect(p1Login.status).toBe(200);
+    const { token: p1Token } = (await p1Login.json()) as { token: string };
+
+    // Patient One MUST get 403 reading Patient Two's notes and course
+    const otherNotesRes = await callRouter(idorRouter, `/api/patients/${p2.id}/notes`, { token: p1Token });
+    expect(otherNotesRes.status).toBe(403);
+    const otherCourseRes = await callRouter(idorRouter, `/api/courses/${p2.id}`, { token: p1Token });
+    expect(otherCourseRes.status).toBe(403);
+
+    // Patient One CAN read own notes (200)
+    const ownNotesRes = await callRouter(idorRouter, `/api/patients/${p1.id}/notes`, { token: p1Token });
+    expect(ownNotesRes.status).toBe(200);
+
+    // Patient One MUST get 403 trying to edit Patient Two via PUT /api/users/:id
+    const putOtherUserRes = await callRouter(idorRouter, `/api/users/${p2.id}`, {
+      method: 'PUT',
+      token: p1Token,
+      body: { active: false, fullName: 'Hacked' },
+    });
+    expect(putOtherUserRes.status).toBe(403);
+  });
+
+  it('includes migration 015 triggers/RLS hardening and updates setup_new_project.sql with HNSW 1024-D & AFTER DELETE trigger', () => {
+    const mig015Path = path.resolve(
+      process.cwd(),
+      'supabase/migrations/015_security_harden_rls_and_biometrics_triggers.sql',
+    );
+    expect(fs.existsSync(mig015Path)).toBe(true);
+    const mig015 = fs.readFileSync(mig015Path, 'utf8');
+    expect(mig015).toContain('trg_delete_patient_biometric_vectors_1024');
+    expect(mig015).toContain('AFTER DELETE');
+    expect(mig015).toContain("vector_kind = 'exemplar_far'");
+    expect(mig015).toContain("vector_kind = 'exemplar_close'");
+    expect(mig015).toContain('service_role_only_');
+    expect(mig015).toContain('staff_users');
+    expect(mig015).toContain('active_sessions');
+
+    const setupSqlPath = path.resolve(process.cwd(), 'supabase/setup_new_project.sql');
+    const setupSql = fs.readFileSync(setupSqlPath, 'utf8');
+    expect(setupSql).toContain('patient_biometric_vectors');
+    expect(setupSql).toContain('match_patient_face_1024');
+    expect(setupSql).toContain('count_active_biometric_patients_1024');
+    expect(setupSql).toContain('trg_delete_patient_biometric_vectors_1024');
   });
 });
 

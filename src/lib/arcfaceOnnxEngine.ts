@@ -18,6 +18,7 @@ const ARCFACE_DIM = 512;
 interface OrtLikeTensor {
   data: Float32Array | ArrayLike<number>;
   dims: readonly number[];
+  dispose?(): void;
 }
 
 interface OrtLikeSession {
@@ -31,12 +32,13 @@ interface OrtLikeModule {
   InferenceSession: {
     create(url: string, options?: Record<string, unknown>): Promise<OrtLikeSession>;
   };
-  Tensor: new (type: string, data: Float32Array, dims: readonly number[]) => unknown;
+  Tensor: new (type: string, data: Float32Array, dims: readonly number[]) => OrtLikeTensor;
 }
 
 let cachedOrt: OrtLikeModule | null = null;
 let cachedSession: OrtLikeSession | null = null;
 let loadPromise: Promise<boolean> | null = null;
+let runQueue: Promise<unknown> = Promise.resolve();
 let reusableCanvas: HTMLCanvasElement | null = null;
 let reusableCtx: CanvasRenderingContext2D | null = null;
 
@@ -130,7 +132,12 @@ export async function initArcfaceOnnxEngine(
       } catch {
         return false;
       }
-    })();
+    })().then((ok) => {
+      if (!ok) {
+        loadPromise = null;
+      }
+      return ok;
+    });
   }
   return loadPromise;
 }
@@ -154,17 +161,46 @@ export async function extractArcface512FromRgba(
   const alignedNchw = wasmAlignFaceUmeyama112Nchw(rgba, width, height, pts5);
   if (!alignedNchw || !cachedSession || !cachedOrt) return null;
 
-  try {
-    const inputName = cachedSession.inputNames[0] ?? 'input.1';
-    const tensor = new cachedOrt.Tensor('float32', alignedNchw, [1, 3, 112, 112]);
-    const outputs = await cachedSession.run({ [inputName]: tensor });
-    const outName = cachedSession.outputNames[0] ?? Object.keys(outputs)[0];
-    const outTensor = outName ? outputs[outName] : undefined;
-    if (!outTensor?.data) return null;
-    return l2Normalize512(outTensor.data);
-  } catch {
-    return null;
-  }
+  const session = cachedSession;
+  const ort = cachedOrt;
+  const runInference = async (): Promise<number[] | null> => {
+    let inputTensor: OrtLikeTensor | null = null;
+    let outputs: Record<string, OrtLikeTensor> | null = null;
+    try {
+      const inputName = session.inputNames[0] ?? 'input.1';
+      inputTensor = new ort.Tensor('float32', alignedNchw, [1, 3, 112, 112]);
+      outputs = await session.run({ [inputName]: inputTensor });
+      const outName = session.outputNames[0] ?? Object.keys(outputs)[0];
+      const outTensor = outName ? outputs[outName] : undefined;
+      if (!outTensor?.data) return null;
+      return l2Normalize512(outTensor.data);
+    } catch {
+      return null;
+    } finally {
+      try {
+        inputTensor?.dispose?.();
+      } catch {
+        // Ignore tensor disposal error
+      }
+      if (outputs) {
+        for (const outTensor of Object.values(outputs)) {
+          try {
+            outTensor?.dispose?.();
+          } catch {
+            // Ignore tensor disposal error
+          }
+        }
+      }
+    }
+  };
+
+  // Serialize ONNX session execution so concurrent frames never crash with "Session already started".
+  const queued = runQueue.then(runInference, runInference);
+  runQueue = queued.then(
+    () => undefined,
+    () => undefined,
+  );
+  return queued;
 }
 
 /**

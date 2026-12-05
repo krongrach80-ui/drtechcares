@@ -63,6 +63,25 @@ pub unsafe extern "C" fn free_u8(ptr: *mut u8, len: usize) {
 }
 
 #[inline]
+fn checked_slice_len<T>(count: usize, elem_stride: usize) -> Option<usize> {
+    let len = count.checked_mul(elem_stride)?;
+    let byte_len = len.checked_mul(core::mem::size_of::<T>())?;
+    if byte_len > isize::MAX as usize {
+        return None;
+    }
+    Some(len)
+}
+
+#[inline]
+fn checked_rgba_len(width: usize, height: usize) -> Option<usize> {
+    let byte_len = width.checked_mul(height)?.checked_mul(4)?;
+    if byte_len > isize::MAX as usize {
+        return None;
+    }
+    Some(byte_len)
+}
+
+#[inline]
 fn clamp_f64(v: f64, lo: f64, hi: f64) -> f64 {
     if !v.is_finite() {
         lo
@@ -279,8 +298,11 @@ pub unsafe extern "C" fn pose_filter_step_wasm(
     if in_ptr.is_null() || out_ptr.is_null() || landmark_count == 0 {
         return;
     }
-    let in_s = slice::from_raw_parts(in_ptr, landmark_count * 4);
-    let out_s = slice::from_raw_parts_mut(out_ptr, landmark_count * 4);
+    let Some(len) = checked_slice_len::<f32>(landmark_count, 4) else {
+        return;
+    };
+    let in_s = slice::from_raw_parts(in_ptr, len);
+    let out_s = slice::from_raw_parts_mut(out_ptr, len);
     bank.filter_landmarks_4(in_s, out_s, ts_ms);
 }
 
@@ -490,7 +512,10 @@ pub unsafe extern "C" fn select_locked_subject_wasm(
         return -1;
     }
     let stride = 33 * 4;
-    let poses = slice::from_raw_parts(poses_ptr, person_count * stride);
+    let Some(total) = checked_slice_len::<f32>(person_count, stride) else {
+        return -1;
+    };
+    let poses = slice::from_raw_parts(poses_ptr, total);
     let has_lock = lock_scale > 0.01;
     let mut best_idx = -1_i32;
     let mut best_cost = f64::INFINITY;
@@ -707,7 +732,9 @@ pub unsafe extern "C" fn pose_kalman_step_wasm(
     if in_ptr.is_null() || out_ptr.is_null() || landmark_count == 0 {
         return;
     }
-    let len = landmark_count * 4;
+    let Some(len) = checked_slice_len::<f32>(landmark_count, 4) else {
+        return;
+    };
     let inp = slice::from_raw_parts(in_ptr, len);
     let out = slice::from_raw_parts_mut(out_ptr, len);
     bank.step_landmarks_4(inp, out, ts_ms, lead_ms as f64);
@@ -808,7 +835,9 @@ pub unsafe extern "C" fn stabilize_arm_identity_wasm(
     if current_ptr.is_null() || prev_ptr.is_null() || out_ptr.is_null() || landmark_count < 17 {
         return 0;
     }
-    let len = landmark_count * 4;
+    let Some(len) = checked_slice_len::<f32>(landmark_count, 4) else {
+        return 0;
+    };
     let cur = slice::from_raw_parts(current_ptr, len);
     let prev = slice::from_raw_parts(prev_ptr, len);
     let out = slice::from_raw_parts_mut(out_ptr, len);
@@ -1227,7 +1256,10 @@ pub unsafe extern "C" fn analyze_tremor_fft_wasm(
     if samples_ptr.is_null() || out_ptr.is_null() || sample_count < 24 {
         return;
     }
-    let flat = slice::from_raw_parts(samples_ptr, sample_count * 2);
+    let Some(flat_len) = checked_slice_len::<f32>(sample_count, 2) else {
+        return;
+    };
+    let flat = slice::from_raw_parts(samples_ptr, flat_len);
     let res = analyze_tremor_fft_core(flat, sample_count, min_rms_threshold);
     slice::from_raw_parts_mut(out_ptr, 5).copy_from_slice(&res);
 }
@@ -1346,7 +1378,10 @@ pub unsafe extern "C" fn analyze_motion_smoothness_wasm(
     if samples_ptr.is_null() || out_ptr.is_null() || sample_count < 8 {
         return;
     }
-    let flat = slice::from_raw_parts(samples_ptr, sample_count * 2);
+    let Some(flat_len) = checked_slice_len::<f32>(sample_count, 2) else {
+        return;
+    };
+    let flat = slice::from_raw_parts(samples_ptr, flat_len);
     let res = analyze_motion_smoothness_core(flat, sample_count);
     slice::from_raw_parts_mut(out_ptr, 5).copy_from_slice(&res);
 }
@@ -1430,7 +1465,10 @@ pub unsafe extern "C" fn analyze_fatigue_asymmetry_wasm(
     let flat = if reps_ptr.is_null() || rep_count == 0 {
         &[]
     } else {
-        slice::from_raw_parts(reps_ptr, rep_count * 4)
+        let Some(rep_len) = checked_slice_len::<f32>(rep_count, 4) else {
+            return;
+        };
+        slice::from_raw_parts(reps_ptr, rep_len)
     };
     let res = analyze_fatigue_asymmetry_core(flat, rep_count, left_avg_rom, right_avg_rom);
     slice::from_raw_parts_mut(out_ptr, 4).copy_from_slice(&res);
@@ -1859,7 +1897,9 @@ pub unsafe extern "C" fn realtime_pose_update_wasm(
     let Some(tracker) = handle.as_mut() else {
         return;
     };
-    let len = landmark_count * 4;
+    let Some(len) = checked_slice_len::<f32>(landmark_count, 4) else {
+        return;
+    };
     let inp = slice::from_raw_parts(in_ptr, len);
     let out = slice::from_raw_parts_mut(out_ptr, len);
     tracker.update(inp, out, ts_ms, lead_ms);
@@ -1878,7 +1918,9 @@ pub unsafe extern "C" fn realtime_pose_extrapolate_wasm(
     let Some(tracker) = handle.as_ref() else {
         return 0;
     };
-    let len = landmark_count * 4;
+    let Some(len) = checked_slice_len::<f32>(landmark_count, 4) else {
+        return 0;
+    };
     let out = slice::from_raw_parts_mut(out_ptr, len);
     if tracker.extrapolate(out, now_ms) { 1 } else { 0 }
 }
@@ -1899,10 +1941,10 @@ pub unsafe extern "C" fn realtime_pose_free(handle: *mut RealtimePoseTracker) {
 // 21-pt Hand Analysis + Elderly Fall Safety Guard in ONE zero-copy WASM call.
 //
 // `out_metrics_ptr` layout (28 f32s):
-//   [0..6]   solve_elderly_exercise_15 (metric_deg, secondary_deg, left_deg, right_deg, is_arm_180, form_valid)
+//   [0..6]   solve_elderly_exercise_15 (measured_deg, target_rom_deg, completion_pct, trunk_tilt_deg, is_arm_180, form_valid)
 //   [6..16]  analyze_arm_biomechanics_core (arm_elev, l_arm, r_arm, l_elbow, r_elbow, trunk_tilt, shrug, trunk_alert, shrug_alert, abd_alert)
 //   [16..22] analyze_hand_21_core (open_ratio, pinch_idx, pinch_any, wrist_ext, is_pinching, is_open)
-//   [22..27] fall_guard_step (fall_detected, severe_drop, velocity_y, hip_y, alert_code)
+//   [22..27] fall_guard_step (torso_drop_vel_spans_s, head_drop_vel_spans_s, total_drop_spans, fall_risk_01, rapid_vertical_drop_detected)
 //   [27]     arm_swap_mask (bit0=elbows, bit1=wrists)
 
 #[no_mangle]
@@ -1928,7 +1970,9 @@ pub unsafe extern "C" fn process_rehab_frame_unified_wasm(
     {
         return 0;
     }
-    let pose_len = pose_landmark_count * 4;
+    let Some(pose_len) = checked_slice_len::<f32>(pose_landmark_count, 4) else {
+        return 0;
+    };
     let raw_pose = slice::from_raw_parts(raw_pose_ptr, pose_len);
     let out_pose = slice::from_raw_parts_mut(out_filtered_pose_ptr, pose_len);
     let out_metrics = slice::from_raw_parts_mut(out_metrics_ptr, 28);
@@ -2151,8 +2195,14 @@ pub unsafe extern "C" fn project_landmarks_cover_2d_wasm(
     if landmarks_ptr.is_null() || out_ptr.is_null() || count == 0 {
         return 0;
     }
-    let inp = slice::from_raw_parts(landmarks_ptr, count * 4);
-    let out = slice::from_raw_parts_mut(out_ptr, count * 3);
+    let (Some(in_len), Some(out_len)) = (
+        checked_slice_len::<f32>(count, 4),
+        checked_slice_len::<f32>(count, 3),
+    ) else {
+        return 0;
+    };
+    let inp = slice::from_raw_parts(landmarks_ptr, in_len);
+    let out = slice::from_raw_parts_mut(out_ptr, out_len);
     project_landmarks_cover_2d_core(
         inp,
         count,
@@ -2174,8 +2224,13 @@ pub unsafe extern "C" fn project_landmarks_cover_2d_wasm(
 /// inner-face-anchored CLAHE + adaptive shadow-lift gamma while preserving natural
 /// skin chroma ratios. Runs in <0.25ms for 224x224 crops in WASM SIMD128.
 pub fn rehab_enhance_face_rgba_core(rgba: &mut [u8], width: usize, height: usize) -> [f32; 4] {
-    let pixel_count = width.saturating_mul(height);
-    if pixel_count == 0 || rgba.len() < pixel_count * 4 {
+    let Some(pixel_count) = width.checked_mul(height) else {
+        return [0.0; 4];
+    };
+    let Some(req_bytes) = pixel_count.checked_mul(4) else {
+        return [0.0; 4];
+    };
+    if pixel_count == 0 || rgba.len() < req_bytes {
         return [0.0; 4];
     }
 
@@ -2302,9 +2357,12 @@ pub unsafe extern "C" fn rehab_enhance_face_rgba_wasm(
     if rgba_ptr.is_null() || out_stats_ptr.is_null() {
         return;
     }
-    let byte_len = width.saturating_mul(height).saturating_mul(4);
-    let rgba = slice::from_raw_parts_mut(rgba_ptr, byte_len);
     let out = slice::from_raw_parts_mut(out_stats_ptr, 4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        out.copy_from_slice(&[0.0; 4]);
+        return;
+    };
+    let rgba = slice::from_raw_parts_mut(rgba_ptr, byte_len);
     let stats = rehab_enhance_face_rgba_core(rgba, width, height);
     out.copy_from_slice(&stats);
 }
@@ -2321,7 +2379,10 @@ pub fn rehab_extract_torso_sig48_core(
     rw: f32,
     rh: f32,
 ) -> Option<[f32; 48]> {
-    if width < 8 || height < 8 || rgba.len() < width * height * 4 {
+    let Some(req_bytes) = checked_rgba_len(width, height) else {
+        return None;
+    };
+    if width < 8 || height < 8 || rgba.len() < req_bytes {
         return None;
     }
     let x0 = ((rx.clamp(0.0, 0.98)) * width as f32) as usize;
@@ -2473,7 +2534,9 @@ pub unsafe extern "C" fn rehab_extract_torso_sig48_wasm(
     if rgba_ptr.is_null() || out_sig48_ptr.is_null() {
         return 0;
     }
-    let byte_len = width.saturating_mul(height).saturating_mul(4);
+    let Some(byte_len) = checked_rgba_len(width, height) else {
+        return 0;
+    };
     let rgba = slice::from_raw_parts(rgba_ptr, byte_len);
     let out = slice::from_raw_parts_mut(out_sig48_ptr, 48);
     match rehab_extract_torso_sig48_core(rgba, width, height, rx, ry, rw, rh) {
@@ -2608,9 +2671,16 @@ pub unsafe extern "C" fn rehab_score_embedding_bank_wasm(
     if probe_ptr.is_null() || refs_ptr.is_null() || out_metrics_ptr.is_null() {
         return;
     }
-    let probe = slice::from_raw_parts(probe_ptr, dim);
-    let refs = slice::from_raw_parts(refs_ptr, ref_count.saturating_mul(dim));
     let out = slice::from_raw_parts_mut(out_metrics_ptr, 5);
+    let (Some(probe_len), Some(refs_len)) = (
+        checked_slice_len::<f32>(dim, 1),
+        checked_slice_len::<f32>(ref_count, dim),
+    ) else {
+        out.copy_from_slice(&[0.0, 0.0, 2.0, -1.0, 0.0]);
+        return;
+    };
+    let probe = slice::from_raw_parts(probe_ptr, probe_len);
+    let refs = slice::from_raw_parts(refs_ptr, refs_len);
     let res = rehab_score_embedding_bank_core(probe, refs, ref_count, dim);
     out.copy_from_slice(&res);
 }
@@ -2659,6 +2729,7 @@ pub struct RehabOwnerGuardEngine {
     torso_baseline: Option<[f32; 48]>,
     torso_samples: u32,
     last_torso_sim: f64,
+    arm_shield_started_at_ms: Option<f64>,
 }
 
 impl RehabOwnerGuardEngine {
@@ -2679,6 +2750,7 @@ impl RehabOwnerGuardEngine {
             torso_baseline: None,
             torso_samples: 0,
             last_torso_sim: -1.0,
+            arm_shield_started_at_ms: None,
         }
     }
 
@@ -2740,6 +2812,7 @@ impl RehabOwnerGuardEngine {
         } else {
             None
         };
+        let face_score = (p[12] as f64).clamp(0.0, 1.0);
         let torso_sim = if p[13] >= 0.0 {
             (p[13] as f64).clamp(0.0, 1.0)
         } else {
@@ -2754,11 +2827,19 @@ impl RehabOwnerGuardEngine {
         } else {
             None
         };
+        let patch_zncc = p[20] as f64;
+        let has_patch_zncc = patch_zncc.is_finite() && patch_zncc >= 0.0;
+        let patch_mismatch = has_patch_zncc && patch_zncc < 0.25;
+        let patch_supports_continuity = has_patch_zncc && patch_zncc >= 0.55;
         let enrolled_raw_cos = (p[21] as f64).clamp(0.0, 1.0);
         let enrolled_centered_cos = (p[22] as f64).clamp(-1.0, 1.0);
 
         let gap_ms = (now_ms - self.last_face_seen_ms).max(0.0);
         let torso_consistent_garment = torso_sim >= 0.62;
+        let is_active_arm_elevation = active_rom_deg >= 25.0 || arms_near_face;
+        if !is_active_arm_elevation {
+            self.arm_shield_started_at_ms = None;
+        }
 
         // 1. Compute spatial & body-clothing seat-swap evidence
         let mut seat_swap_evidence = 0.0_f64;
@@ -2797,6 +2878,24 @@ impl RehabOwnerGuardEngine {
             // Distinctly different shirt/garment detected!
             seat_swap_evidence += 0.55;
         }
+        if patch_mismatch {
+            // Appearance patch disagrees with enrolled owner template.
+            // During active arm raise, arm shadows can degrade the patch, so weight lightly;
+            // on a crisp unoccluded face (arms down), treat as strong appearance mismatch evidence.
+            if is_active_arm_elevation {
+                seat_swap_evidence += 0.15;
+            } else if face_score >= 0.85 && !matched_owner && !keep_alive_matched {
+                seat_swap_evidence += 0.36;
+            } else {
+                seat_swap_evidence += 0.25;
+            }
+        } else if patch_supports_continuity
+            && face_count <= 1
+            && pose_person_count <= 1
+            && (torso_sim < 0.0 || torso_sim >= 0.55)
+        {
+            seat_swap_evidence = (seat_swap_evidence - 0.12).max(0.0);
+        }
         seat_swap_evidence = seat_swap_evidence.clamp(0.0, 1.0);
 
         let torso_matches = torso_sim < 0.0 || torso_sim >= 0.55;
@@ -2811,7 +2910,6 @@ impl RehabOwnerGuardEngine {
         let face_h = cur_box.map(|b| b[3]).unwrap_or(0.0);
         let is_long_distance =
             face_w > 0.0 && (face_w < 0.28 || (face_w * face_h) < 0.085);
-        let is_active_arm_elevation = active_rom_deg >= 25.0 || arms_near_face;
         let prev_verified = self.status_code == 0;
 
         // 2. Direct Verified Neural Match
@@ -2820,8 +2918,10 @@ impl RehabOwnerGuardEngine {
             self.can_exercise = true;
             self.has_verified_neural_owner = true;
             self.keep_alive_confirm_streak = 0;
+            self.arm_shield_started_at_ms = None;
             self.similarity = best_raw_cos.max(0.75);
-            self.continuity_trust = (self.continuity_trust + 0.20).min(1.0);
+            self.continuity_trust =
+                (self.continuity_trust + if patch_supports_continuity { 0.24 } else { 0.20 }).min(1.0);
             self.mismatch_streak = 0;
             self.shielded_mismatch_streak = 0;
             self.last_face_seen_ms = now_ms;
@@ -2833,6 +2933,7 @@ impl RehabOwnerGuardEngine {
                 self.last_pose_torso = Some(t);
             }
             let allow_distance_anchor = single_subject_unbroken
+                && face_score >= 0.55
                 && (if is_relu6 {
                     enrolled_raw_cos >= 0.79 && enrolled_centered_cos >= 0.62
                 } else {
@@ -2856,12 +2957,14 @@ impl RehabOwnerGuardEngine {
         if prev_verified && keep_alive_matched && seat_swap_evidence < 0.45 {
             self.status_code = 0;
             self.can_exercise = true;
+            self.arm_shield_started_at_ms = None;
             self.keep_alive_confirm_streak = self.keep_alive_confirm_streak.saturating_add(1);
             if self.keep_alive_confirm_streak >= 2 && single_subject_unbroken {
                 self.has_verified_neural_owner = true;
             }
             self.similarity = self.similarity * 0.65 + best_raw_cos * 0.35;
-            self.continuity_trust = (self.continuity_trust + 0.08).min(1.0);
+            self.continuity_trust =
+                (self.continuity_trust + if patch_supports_continuity { 0.12 } else { 0.08 }).min(1.0);
             self.mismatch_streak = 0;
             self.shielded_mismatch_streak = 0;
             self.last_face_seen_ms = now_ms;
@@ -2874,6 +2977,7 @@ impl RehabOwnerGuardEngine {
             // Safe exercise-distance self-calibration when unbroken owner sits calmly at rehab distance
             // (allows initialization even before torso baseline is locked so 3.1m startup never deadlocks)
             let allow_distance_anchor = single_subject_unbroken
+                && face_score >= 0.55
                 && is_long_distance
                 && !is_active_arm_elevation
                 && (torso_sim < 0.0 || torso_sim >= 0.65)
@@ -2897,11 +3001,12 @@ impl RehabOwnerGuardEngine {
         }
 
         // 3b. Smooth 3.1m Auto-Recovery from UNAUTHORIZED_PERSON when the real owner returns
-        // (requires 2 consecutive keep-alive frames + consistent garment or strong centered score)
+        // (requires 2 consecutive keep-alive frames + consistent garment, strong patch, or strong centered score)
         if self.status_code == 1
             && keep_alive_matched
             && seat_swap_evidence < 0.35
             && (torso_sim >= 0.70
+                || patch_supports_continuity
                 || (is_relu6 && best_centered_cos >= 0.60)
                 || (!is_relu6 && best_raw_cos >= 0.62))
         {
@@ -2911,8 +3016,9 @@ impl RehabOwnerGuardEngine {
                 self.status_code = 0;
                 self.can_exercise = true;
                 self.has_verified_neural_owner = true;
+                self.arm_shield_started_at_ms = None;
                 self.similarity = best_raw_cos.max(0.75);
-                self.continuity_trust = 0.78;
+                self.continuity_trust = if patch_supports_continuity { 0.84 } else { 0.78 };
                 self.mismatch_streak = 0;
                 self.shielded_mismatch_streak = 0;
                 if let Some(b) = cur_box {
@@ -2948,10 +3054,11 @@ impl RehabOwnerGuardEngine {
             ];
         }
 
-        // 4. Rust Multi-Signal Active Exercise / Long-Distance Shadow Continuity Shield!
-        // Prevents false impostor popups when the SAME continuously tracked owner raises arms
+        // 4. Rust Multi-Signal Active Exercise / Long-Distance Shadow Continuity Shield
+        // Prevents false impostor popups when the SAME neurally-verified owner raises arms
         // overhead (150-180 deg) or rests between reps at 1.8-3.5m in dim/backlit lighting,
-        // while STILL catching real seat-swaps, shirt changes, or calm strangers.
+        // while blocking unverified PIN impostors, catastrophic strangers, and >7000ms arm-shield abuse.
+        const MAX_CONTINUOUS_ARM_SHIELD_MS: f64 = 7000.0;
         let occlusion_shield_eligible = prev_verified
             && single_subject_unbroken
             && self.continuity_trust >= 0.42
@@ -2963,11 +3070,24 @@ impl RehabOwnerGuardEngine {
             } else {
                 best_raw_cos < 0.42
             };
-            // During active arm raise (>= 25 deg) or wrist near face, arms literally shadow/occlude the face:
-            // as long as single-subject continuity & shirt torso lock hold, NEVER lock out mid-rep!
-            let mid_rep_arm_shield = is_active_arm_elevation && (torso_sim < 0.0 || torso_sim >= 0.52);
-            let long_dist_shadow_ok = is_long_distance
+            // Hardened mid-rep arm shield:
+            // Requires prior neural verification, non-catastrophic neural similarity, locked shirt match (>= 0.62),
+            // and a hard 7000ms maximum continuous arm-shield duration without neural re-verification.
+            let arm_shield_candidates_ok = self.has_verified_neural_owner
                 && !neural_catastrophic_stranger
+                && is_active_arm_elevation
+                && torso_sim >= 0.62;
+            let arm_shield_within_budget = if arm_shield_candidates_ok {
+                let started_ms = self.arm_shield_started_at_ms.unwrap_or(now_ms);
+                (now_ms - started_ms).max(0.0) <= MAX_CONTINUOUS_ARM_SHIELD_MS
+            } else {
+                false
+            };
+            let mid_rep_arm_shield = arm_shield_candidates_ok && arm_shield_within_budget;
+            let long_dist_shadow_ok = !is_active_arm_elevation
+                && is_long_distance
+                && !neural_catastrophic_stranger
+                && !patch_mismatch
                 && (torso_sim < 0.0 || torso_sim >= 0.58);
 
             if mid_rep_arm_shield || long_dist_shadow_ok {
@@ -2981,10 +3101,17 @@ impl RehabOwnerGuardEngine {
                 // Before the owner has ever been neurally verified at rehab distance (e.g. fresh PIN login),
                 // cap unverified calm long-distance grace at 6 checks (~2.7s) so a stranger cannot bypass.
                 if shield_permanent || self.shielded_mismatch_streak <= 6 {
+                    if mid_rep_arm_shield && self.arm_shield_started_at_ms.is_none() {
+                        self.arm_shield_started_at_ms = Some(now_ms);
+                    }
                     self.status_code = 0;
                     self.can_exercise = true;
                     self.mismatch_streak = 0;
-                    self.continuity_trust = self.continuity_trust.max(0.62);
+                    self.continuity_trust = if patch_supports_continuity {
+                        (self.continuity_trust + 0.04).clamp(0.66, 1.0)
+                    } else {
+                        self.continuity_trust.max(0.62)
+                    };
                     self.last_face_seen_ms = now_ms;
                     if let Some(b) = cur_box {
                         self.last_box = Some(b);
@@ -2992,9 +3119,16 @@ impl RehabOwnerGuardEngine {
                     if let Some(t) = cur_pose_torso {
                         self.last_pose_torso = Some(t);
                     }
-                    let fused_conf = (self.similarity * 0.55
+                    let torso_term = if torso_sim >= 0.0 { torso_sim } else { 0.85 };
+                    let patch_term = if patch_supports_continuity {
+                        patch_zncc.clamp(0.55, 1.0)
+                    } else {
+                        torso_term
+                    };
+                    let fused_conf = (self.similarity * 0.50
                         + self.continuity_trust * 0.25
-                        + (if torso_sim >= 0.0 { torso_sim } else { 0.85 }) * 0.20)
+                        + torso_term * 0.15
+                        + patch_term * 0.10)
                         .clamp(0.60, 0.99);
                     return [
                         0.0,
@@ -3013,7 +3147,7 @@ impl RehabOwnerGuardEngine {
         }
 
         // 5. Unmatched Clear Foreground Face (Real Stranger or Post-Seat-Swap)
-        if face_count > 0 && has_eval_emb {
+        if face_count > 0 && has_eval_emb && face_score >= 0.45 {
             self.keep_alive_confirm_streak = 0;
             self.mismatch_streak = self.mismatch_streak.saturating_add(1);
             if seat_swap_evidence >= 0.35 {
@@ -3036,6 +3170,7 @@ impl RehabOwnerGuardEngine {
             if self.mismatch_streak >= required_streak {
                 self.status_code = 1; // UNAUTHORIZED_PERSON
                 self.can_exercise = false;
+                self.arm_shield_started_at_ms = None;
                 self.similarity = best_raw_cos;
                 return [
                     1.0,
@@ -3064,8 +3199,8 @@ impl RehabOwnerGuardEngine {
             ];
         }
 
-        // 6. Face present without usable embedding (blur/occlusion) -> preserve current state
-        if face_count > 0 && !has_eval_emb {
+        // 6. Face present without usable embedding (blur/low face_score/occlusion) -> preserve current state
+        if face_count > 0 && (!has_eval_emb || face_score < 0.45) {
             self.last_face_seen_ms = now_ms;
             return [
                 self.status_code as f32,
@@ -3073,7 +3208,11 @@ impl RehabOwnerGuardEngine {
                 self.similarity as f32,
                 self.continuity_trust as f32,
                 torso_sim as f32,
-                if is_active_arm_elevation && prev_verified { 1.0 } else { 0.0 },
+                if is_active_arm_elevation && prev_verified && self.has_verified_neural_owner {
+                    1.0
+                } else {
+                    0.0
+                },
                 seat_swap_evidence as f32,
                 self.mismatch_streak as f32,
                 0.0,
@@ -3083,7 +3222,11 @@ impl RehabOwnerGuardEngine {
 
         // 7. No face in frame: extend grace window during active overhead arm raise
         // (e.g. clasped arms crossing directly in front of face), else standard 2500ms grace.
-        let grace_ms = if prev_verified && is_active_arm_elevation && pose_person_count == 1 {
+        let grace_ms = if prev_verified
+            && self.has_verified_neural_owner
+            && is_active_arm_elevation
+            && pose_person_count == 1
+        {
             4500.0
         } else {
             2500.0
@@ -3091,6 +3234,7 @@ impl RehabOwnerGuardEngine {
         if gap_ms > grace_ms {
             self.status_code = 2; // NO_OWNER_FACE
             self.can_exercise = false;
+            self.arm_shield_started_at_ms = None;
             self.similarity = 0.0;
             self.mismatch_streak = 0;
             self.keep_alive_confirm_streak = 0;
@@ -5506,6 +5650,67 @@ mod tests {
         let vr2 = impostor_engine.step(&p_owner_recover, 2800.0);
         assert_eq!(vr2[0], 0.0, "owner auto-recovers at 3.1m on check 2");
         assert_eq!(vr2[1], 1.0);
+    }
+
+    #[test]
+    fn rehab_owner_guard_blocks_unverified_pin_impostor_arm_shield_bypass_and_caps_continuous_arm_shield_at_7s() {
+        // 1. Unverified PIN impostor holds arm >= 25 deg (even with arms_near_face=1 and long-distance box):
+        //    MUST NOT activate mid_rep_arm_shield and MUST lock to UNAUTHORIZED_PERSON in 2 checks.
+        let mut pin_impostor = RehabOwnerGuardEngine::new(1000.0);
+        let p_impostor_arm_raised: [f32; 23] = [
+            0.0, 0.0, 1.0, 0.68, 0.05, 1.0, 1.0, 1.0,
+            0.40, 0.22, 0.20, 0.25, 0.92, -1.0,
+            65.0, 1.0, 1.0, 0.50, 0.55, 0.22, 0.10, 0.68, 0.05,
+        ];
+        let v1 = pin_impostor.step(&p_impostor_arm_raised, 1450.0);
+        assert_eq!(v1[5], 0.0, "unverified PIN impostor must never receive arm occlusion shield");
+        assert_eq!(v1[7], 1.0, "first impostor mismatch recorded");
+        let v2 = pin_impostor.step(&p_impostor_arm_raised, 1900.0);
+        assert_eq!(v2[0], 1.0, "unverified PIN impostor holding arm >= 25 deg MUST lock to UNAUTHORIZED_PERSON");
+        assert_eq!(v2[1], 0.0, "can_exercise must be false on lockout");
+
+        // 2. Previously neural-verified owner doing overhead reps with matched torso stays protected up to 7000ms,
+        //    but continuous unverified arm-shielding past 7000ms MUST expire cleanly into mismatch/lockout.
+        let mut owner_engine = RehabOwnerGuardEngine::new(1000.0);
+        let mut blue_shirt = [0.0_f32; 48];
+        blue_shirt[16 + 10] = 0.55;
+        blue_shirt[16 + 11] = 0.17;
+        blue_shirt[32 + 6] = 0.28;
+        let sim_base = owner_engine.update_torso_sig(&blue_shirt, true);
+        let p_verified: [f32; 23] = [
+            1.0, 1.0, 0.0, 0.91, 0.85, 1.0, 1.0, 1.0,
+            0.42, 0.21, 0.18, 0.23, 0.94, sim_base as f32,
+            10.0, 0.0, 1.0, 0.50, 0.55, 0.22, 0.72, 0.91, 0.85,
+        ];
+        let vo = owner_engine.step(&p_verified, 1500.0);
+        assert_eq!(vo[0], 0.0);
+        assert!(owner_engine.has_verified_neural_owner);
+
+        // Overhead arm raise within 7000ms stays protected (t = 2000..8500 -> elapsed 0..6500ms)
+        let p_overhead_shadow: [f32; 23] = [
+            0.0, 0.0, 1.0, 0.75, 0.34, 1.0, 1.0, 1.0,
+            0.42, 0.22, 0.18, 0.23, 0.78, 0.80,
+            155.0, 1.0, 1.0, 0.50, 0.55, 0.22, 0.60, 0.75, 0.34,
+        ];
+        for tick in 0..14 {
+            let t = 2000.0 + (tick as f64) * 500.0; // 2000..8500 (elapsed <= 6500ms)
+            let v = owner_engine.step(&p_overhead_shadow, t);
+            assert_eq!(v[0], 0.0, "verified owner overhead rep within 7s must stay protected at t={}", t);
+            assert_eq!(v[5], 1.0, "arm shield active within 7s budget at t={}", t);
+        }
+
+        // Past 7000ms (t >= 9500 -> elapsed >= 7500ms): shield expires and counts toward lockout
+        let mut locked = false;
+        for tick in 0..8 {
+            let t = 9500.0 + (tick as f64) * 500.0;
+            let v = owner_engine.step(&p_overhead_shadow, t);
+            assert_eq!(v[5], 0.0, "arm shield MUST expire after 7000ms at t={}", t);
+            if v[0] == 1.0 && v[1] == 0.0 {
+                locked = true;
+                break;
+            }
+        }
+        assert!(locked, "continuous unverified arm shield past 7000ms must eventually lock out");
     }
 
     #[test]

@@ -112,10 +112,11 @@ export function SkeletonCanvas({
       (hasValidMp33 || resolveEdgeKeypoints(payload)),
   );
   const hasEdge3D = hasEdgePose;
+  const hasLiveVideoOverlay = Boolean(liveVideoOverlay);
 
   useEffect(() => {
     const canvas = edgeCanvasRef.current;
-    if (isDemoMode || !showSkeletonOverlay || (hasLiveCamera && Boolean(liveVideoOverlay))) {
+    if (isDemoMode || !showSkeletonOverlay || !hasEdge3D || (hasLiveCamera && hasLiveVideoOverlay)) {
       if (canvas) {
         const ctx = canvas.getContext('2d');
         ctx?.clearRect(0, 0, canvas.width, canvas.height);
@@ -175,7 +176,7 @@ export function SkeletonCanvas({
     };
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [isDemoMode, isPrivacyMode, showSkeletonOverlay, hasEdge3D, hasLiveCamera, Boolean(liveVideoOverlay)]);
+  }, [isDemoMode, isPrivacyMode, showSkeletonOverlay, hasEdge3D, hasLiveCamera, hasLiveVideoOverlay]);
 
   const currentRom = telemetry_analysis.current_rom_deg;
   const targetRom = telemetry_analysis.target_rom_deg || exercise.target_rom_deg;

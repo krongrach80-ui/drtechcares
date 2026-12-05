@@ -376,6 +376,42 @@ export function shouldShowCompletedTodayScreen(params: {
   return params.hasCompletedRehabToday && !params.bypassDailyLimit && params.trainingStage === 'overview';
 }
 
+/**
+ * Returns the frozen exercise list captured when entering `rehab_exercises` so mid-session
+ * `liveKioskSessions` updates never shrink or re-expand `prescribedExercises` passed to
+ * `SmartRehabKioskUI` before the 2200ms auto-advance to Minigame completes.
+ */
+export function resolveFrozenRehabSessionExercises(params: {
+  trainingStage: 'overview' | 'rehab_exercises' | 'minigame';
+  frozenExercises: ExercisePrescriptionOption[] | null;
+  livePrescribedExercises: ExercisePrescriptionOption[];
+}): ExercisePrescriptionOption[] {
+  if (
+    params.trainingStage === 'rehab_exercises' &&
+    params.frozenExercises &&
+    params.frozenExercises.length > 0
+  ) {
+    return params.frozenExercises;
+  }
+  return params.livePrescribedExercises;
+}
+
+export function isRehabSessionCompleteForFrozenList(params: {
+  nextCompletedExerciseIds: readonly string[];
+  frozenSessionExercises: readonly Pick<ExercisePrescriptionOption, 'exercise_id'>[];
+}): boolean {
+  if (params.frozenSessionExercises.length === 0) return true;
+  const completedSet = new Set(params.nextCompletedExerciseIds);
+  const completedFrozenCount = params.frozenSessionExercises.filter((ex) =>
+    completedSet.has(ex.exercise_id),
+  ).length;
+  return completedFrozenCount >= params.frozenSessionExercises.length;
+}
+
+export function resolveRetestTargetStage(isMinigameOnlyToday: boolean): 'rehab_exercises' | 'minigame' {
+  return isMinigameOnlyToday ? 'minigame' : 'rehab_exercises';
+}
+
 export function App() {
   const { lang, setLang } = useClinicalI18n();
   const kc = KIOSK_TRAINING_COPY[lang];
@@ -575,6 +611,11 @@ export function App() {
   const [trainingStage, setTrainingStage] = useState<'overview' | 'rehab_exercises' | 'minigame'>('overview');
   const [completedTodaySession, setCompletedTodaySession] = useState(false);
   const [completedTodayExerciseIds, setCompletedTodayExerciseIds] = useState<string[]>([]);
+  const completedTodayExerciseIdsRef = useRef<string[]>([]);
+  completedTodayExerciseIdsRef.current = completedTodayExerciseIds;
+  const [frozenRehabExercises, setFrozenRehabExercises] = useState<ExercisePrescriptionOption[] | null>(null);
+  const frozenRehabExercisesRef = useRef<ExercisePrescriptionOption[] | null>(null);
+  frozenRehabExercisesRef.current = frozenRehabExercises;
   const [liveKioskSessions, setLiveKioskSessions] = useState<RehabSessionRecord[]>([]);
   const [showPatientSummaryModal, setShowPatientSummaryModal] = useState(false);
   const [overviewStartHandSide, setOverviewStartHandSide] = useState<HandChallengeSide>(() =>
@@ -601,7 +642,10 @@ export function App() {
     setBypassDailyLimit(false);
     setTrainingStage('overview');
     setCompletedTodaySession(false);
+    completedTodayExerciseIdsRef.current = [];
     setCompletedTodayExerciseIds([]);
+    frozenRehabExercisesRef.current = null;
+    setFrozenRehabExercises(null);
     setLiveKioskSessions(authenticatedPatient?.recentSessions ?? []);
     setShowPatientSummaryModal(false);
     setOverviewStartHandSide(pickRandomOverviewStartHand());
@@ -610,6 +654,10 @@ export function App() {
   useEffect(() => {
     if (trainingStage === 'overview') {
       setOverviewStartHandSide(pickRandomOverviewStartHand());
+    }
+    if (trainingStage !== 'rehab_exercises' && frozenRehabExercisesRef.current !== null) {
+      frozenRehabExercisesRef.current = null;
+      setFrozenRehabExercises(null);
     }
   }, [trainingStage]);
 
@@ -925,6 +973,35 @@ export function App() {
     [overviewScheduleState],
   );
 
+  const activeRehabSessionExercises = useMemo(
+    () =>
+      resolveFrozenRehabSessionExercises({
+        trainingStage,
+        frozenExercises: frozenRehabExercises,
+        livePrescribedExercises: prescribedOptions,
+      }),
+    [trainingStage, frozenRehabExercises, prescribedOptions],
+  );
+
+  useEffect(() => {
+    if (trainingStage === 'rehab_exercises' && frozenRehabExercisesRef.current === null && prescribedOptions.length > 0) {
+      const snapshot = prescribedOptions.map((item) => ({ ...item }));
+      frozenRehabExercisesRef.current = snapshot;
+      setFrozenRehabExercises(snapshot);
+    }
+  }, [trainingStage, prescribedOptions]);
+
+  const enterRehabExercisesStage = useCallback(
+    (sourceOptions?: ExercisePrescriptionOption[]) => {
+      const base = sourceOptions ?? prescribedOptions;
+      const snapshot = base.map((item) => ({ ...item }));
+      frozenRehabExercisesRef.current = snapshot;
+      setFrozenRehabExercises(snapshot);
+      setTrainingStage('rehab_exercises');
+    },
+    [prescribedOptions],
+  );
+
   const poseTestPrescriptions = useMemo(
     () => buildAll15ClinicalExercisePrescriptions(kioskExercises),
     [kioskExercises],
@@ -977,8 +1054,11 @@ export function App() {
       setPoseTestInitialExerciseCode(null);
       setAllowRestDayPractice(false);
       setBypassDailyLimit(false);
+      frozenRehabExercisesRef.current = null;
+      setFrozenRehabExercises(null);
       setTrainingStage('overview');
       setCompletedTodaySession(false);
+      completedTodayExerciseIdsRef.current = [];
       setCompletedTodayExerciseIds([]);
       setAuthenticatedPatient(null);
       setKioskMode('login');
@@ -991,8 +1071,11 @@ export function App() {
       setAllowRestDayPractice(false);
       setBypassDailyLimit(false);
       setShowPatientSummaryModal(false);
+      frozenRehabExercisesRef.current = null;
+      setFrozenRehabExercises(null);
       setTrainingStage('overview');
       setCompletedTodaySession(false);
+      completedTodayExerciseIdsRef.current = [];
       setCompletedTodayExerciseIds([]);
       setAuthenticatedPatient(null);
       setKioskMode(resolvePostCompletionKioskMode());
@@ -1004,7 +1087,10 @@ export function App() {
       setBypassDailyLimit(true);
       setAllowRestDayPractice(true);
       setCompletedTodaySession(false);
+      completedTodayExerciseIdsRef.current = [];
       setCompletedTodayExerciseIds([]);
+      frozenRehabExercisesRef.current = null;
+      setFrozenRehabExercises(null);
       clearPatientCompletedTodayInStorage(
         [authenticatedPatient.patient.id, authenticatedPatient.patient.hn],
         overviewScheduleState.todaySchedule.todayIso,
@@ -1017,7 +1103,12 @@ export function App() {
             }
           : prev,
       );
-      setTrainingStage('rehab_exercises');
+      const nextStage = resolveRetestTargetStage(overviewScheduleState.isMinigameOnlyToday);
+      if (nextStage === 'minigame') {
+        setTrainingStage('minigame');
+      } else {
+        enterRehabExercisesStage(prescribedOptions);
+      }
     };
 
     const handleExerciseCompleted = async (
@@ -1033,12 +1124,21 @@ export function App() {
       },
     ) => {
       if (!authenticatedPatient || !overviewScheduleState) return;
-      const nextIds = completedTodayExerciseIds.includes(ex.exercise_id)
-        ? completedTodayExerciseIds
-        : [...completedTodayExerciseIds, ex.exercise_id];
+      const sessionExercises = resolveFrozenRehabSessionExercises({
+        trainingStage,
+        frozenExercises: frozenRehabExercisesRef.current,
+        livePrescribedExercises: prescribedOptions,
+      });
+      const prevIds = completedTodayExerciseIdsRef.current;
+      const nextIds = prevIds.includes(ex.exercise_id)
+        ? prevIds
+        : [...prevIds, ex.exercise_id];
+      completedTodayExerciseIdsRef.current = nextIds;
       setCompletedTodayExerciseIds(nextIds);
-      const allDoneNow =
-        prescribedOptions.length <= 1 || nextIds.length >= prescribedOptions.length;
+      const allDoneNow = isRehabSessionCompleteForFrozenList({
+        nextCompletedExerciseIds: nextIds,
+        frozenSessionExercises: sessionExercises,
+      });
       if (allDoneNow) {
         markDailyRehabDone();
       }
@@ -1349,7 +1449,7 @@ export function App() {
                     type="button"
                     onClick={() => {
                       setAllowRestDayPractice(true);
-                      setTrainingStage('rehab_exercises');
+                      enterRehabExercisesStage(prescribedOptions);
                     }}
                     className="btn-game-3d-white w-full py-6 sm:py-7 px-8 rounded-3xl bg-slate-50 hover:bg-slate-100 border-[3px] border-slate-300 text-slate-800 text-xl sm:text-3xl font-black cursor-pointer"
                   >
@@ -1578,9 +1678,11 @@ export function App() {
                     paused={showPatientSummaryModal}
                     onStartRehab={() => {
                       stopKioskOverviewSpeech();
-                      setTrainingStage(
-                        overviewScheduleState.isMinigameOnlyToday ? 'minigame' : 'rehab_exercises',
-                      );
+                      if (overviewScheduleState.isMinigameOnlyToday) {
+                        setTrainingStage('minigame');
+                      } else {
+                        enterRehabExercisesStage(prescribedOptions);
+                      }
                     }}
                     onReshuffleSide={() =>
                       setOverviewStartHandSide((prev) => (prev === 'left' ? 'right' : 'left'))
@@ -1592,9 +1694,11 @@ export function App() {
                         data-hand-gesture={targetSide}
                         onClick={() => {
                           stopKioskOverviewSpeech();
-                          setTrainingStage(
-                            overviewScheduleState.isMinigameOnlyToday ? 'minigame' : 'rehab_exercises',
-                          );
+                          if (overviewScheduleState.isMinigameOnlyToday) {
+                            setTrainingStage('minigame');
+                          } else {
+                            enterRehabExercisesStage(prescribedOptions);
+                          }
                         }}
                         className={`relative overflow-hidden btn-game-3d-emerald btn-primary-sheen w-full py-5 sm:py-6 px-6 sm:px-8 rounded-3xl text-white text-xl sm:text-2xl md:text-3xl font-black shadow-xl cursor-pointer transition-all ${
                           targetSide === 'left'
@@ -1663,15 +1767,25 @@ export function App() {
             <SmartRehabKioskUI
               patient={rehabPatientProp}
               ownerBiometrics={authenticatedPatient.biometricTemplate ?? null}
-              prescribedExercises={prescribedOptions}
+              prescribedExercises={activeRehabSessionExercises}
               isStaffAuthorized={Boolean(
                 currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'pt'),
               )}
-              onBackToOverview={() => setTrainingStage('overview')}
-              onSkipToMinigame={() => setTrainingStage('minigame')}
+              onBackToOverview={() => {
+                frozenRehabExercisesRef.current = null;
+                setFrozenRehabExercises(null);
+                setTrainingStage('overview');
+              }}
+              onSkipToMinigame={() => {
+                frozenRehabExercisesRef.current = null;
+                setFrozenRehabExercises(null);
+                setTrainingStage('minigame');
+              }}
               onExerciseCompleted={handleExerciseCompleted}
               onAllExercisesCompleted={() => {
                 markDailyRehabDone();
+                frozenRehabExercisesRef.current = null;
+                setFrozenRehabExercises(null);
                 setTrainingStage('minigame');
               }}
               onEmergencyStop={({ reason }) => {
@@ -1710,7 +1824,7 @@ export function App() {
               {!hasCompletedRehabToday && !overviewScheduleState.isMinigameOnlyToday ? (
                 <button
                   type="button"
-                  onClick={() => setTrainingStage('rehab_exercises')}
+                  onClick={() => enterRehabExercisesStage(prescribedOptions)}
                   className="rounded-2xl border-2 border-white/35 bg-white/15 px-4 py-2 text-base sm:text-lg font-extrabold text-white hover:bg-white/25 cursor-pointer"
                 >
                   {kc.backToExercisesBtn}

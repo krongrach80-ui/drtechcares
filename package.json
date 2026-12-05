@@ -15,7 +15,7 @@
     "deploy": "npm run build && npx wrangler deploy",
     "test": "vitest run",
     "predev": "node scripts/copy-wasm.mjs",
-    "api:dev": "node --experimental-strip-types apps/api/src/index.ts"
+    "api:dev": "node scripts/dev-all.mjs --api-only"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.2",

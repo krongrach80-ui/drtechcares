@@ -170,6 +170,7 @@ export function PatientProgressSummaryModal({
   const uid = useId().replace(/:/g, '');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playbackTokenRef = useRef(0);
 
   const availableActionIds = useMemo<SummaryModalHandActionId[]>(
     () => (onClose ? ['read_aloud', 'print_summary', 'close_modal'] : ['read_aloud', 'print_summary']),
@@ -200,8 +201,11 @@ export function PatientProgressSummaryModal({
   }, [availableActionIds, effectiveGestures]);
 
   const stopVoice = useCallback(() => {
+    playbackTokenRef.current += 1;
     if (audioRef.current) {
       try {
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
         audioRef.current.pause();
         audioRef.current.currentTime = 0;
       } catch {
@@ -233,11 +237,17 @@ export function PatientProgressSummaryModal({
     const cleanText = sanitizeSpeechText(report.voiceSummaryTh);
     if (!cleanText || typeof window === 'undefined') return;
     stopVoice();
+    const token = playbackTokenRef.current;
     setIsSpeaking(true);
 
+    let fallbackTriggered = false;
     const fallbackWebSpeech = () => {
+      if (fallbackTriggered || playbackTokenRef.current !== token) return;
+      fallbackTriggered = true;
       if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-        setIsSpeaking(false);
+        if (playbackTokenRef.current === token) {
+          setIsSpeaking(false);
+        }
         return;
       }
       try {
@@ -247,11 +257,15 @@ export function PatientProgressSummaryModal({
         const matched = pickSpeechVoice(synth.getVoices(), 'th-TH');
         if (matched) utter.voice = matched;
         utter.rate = 0.96;
-        utter.onend = () => setIsSpeaking(false);
-        utter.onerror = () => setIsSpeaking(false);
+        utter.onend = () => {
+          if (playbackTokenRef.current === token) setIsSpeaking(false);
+        };
+        utter.onerror = () => {
+          if (playbackTokenRef.current === token) setIsSpeaking(false);
+        };
         synth.speak(utter);
       } catch {
-        setIsSpeaking(false);
+        if (playbackTokenRef.current === token) setIsSpeaking(false);
       }
     };
 
@@ -259,11 +273,24 @@ export function PatientProgressSummaryModal({
       try {
         const audio = new Audio(buildTtsProxyUrl(cleanText, 'th'));
         audioRef.current = audio;
-        audio.onended = () => setIsSpeaking(false);
-        audio.onerror = fallbackWebSpeech;
+        audio.onended = () => {
+          if (playbackTokenRef.current === token) setIsSpeaking(false);
+        };
+        audio.onerror = () => {
+          if (playbackTokenRef.current !== token) return;
+          fallbackWebSpeech();
+        };
         const p = audio.play();
         if (p && typeof p.catch === 'function') {
-          p.catch(fallbackWebSpeech);
+          p.catch((err: unknown) => {
+            if (playbackTokenRef.current !== token) return;
+            const errName =
+              err && typeof err === 'object' && 'name' in err
+                ? String((err as { name: string }).name)
+                : '';
+            if (errName === 'AbortError') return;
+            fallbackWebSpeech();
+          });
         }
         return;
       } catch {
@@ -520,7 +547,8 @@ export function PatientProgressSummaryModal({
   const cardBody = (
     <div
       data-testid="patient-progress-summary-card"
-      className="w-full max-w-4xl lg:max-w-[920px] max-h-[93dvh] flex flex-col rounded-[32px] border-2 border-emerald-100/90 bg-white shadow-2xl overflow-hidden text-left animate-popup-spring"
+      data-printable-clinical-report="true"
+      className="w-full max-w-4xl lg:max-w-[920px] max-h-[93dvh] flex flex-col rounded-[32px] border-2 border-emerald-100/90 bg-white shadow-2xl overflow-hidden text-left animate-popup-spring print:max-h-none print:max-w-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible"
     >
       {/* 1. Soft Mint Header Banner + Read Aloud Summary Button */}
       <div className="shrink-0 bg-gradient-to-r from-[#D5F5E7] via-[#E7FAF1] to-[#F3FDF9] px-5 sm:px-8 pt-5 pb-4 sm:pt-6 sm:pb-5 border-b border-emerald-100 flex items-start justify-between gap-3 sm:gap-4">
@@ -550,7 +578,7 @@ export function PatientProgressSummaryModal({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 print:hidden">
           <button
             type="button"
             data-testid="summary-read-aloud-btn"
@@ -604,7 +632,7 @@ export function PatientProgressSummaryModal({
       </div>
 
       {/* Scrollable Body Content */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-8 py-5 sm:py-6 space-y-5 bg-gradient-to-b from-white via-slate-50/40 to-white">
+      <div className="flex-1 min-h-0 overflow-y-auto print:overflow-visible px-5 sm:px-8 py-5 sm:py-6 space-y-5 bg-gradient-to-b from-white via-slate-50/40 to-white">
         {/* 2. Hero Progress Ring + Verdict Headline + Nong MorTech Mascot */}
         <div
           data-testid="summary-modal-verdict-banner"
@@ -1029,7 +1057,7 @@ export function PatientProgressSummaryModal({
       </div>
 
       {/* 6. Full-Width 2-Column Touchless Hand-Raise / Tactile Footer Buttons */}
-      <div className="shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t border-slate-100 bg-white space-y-3">
+      <div className="shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t border-slate-100 bg-white space-y-3 print:hidden">
         {activeHandSession && (
           <TouchlessHandStatusBanner
             session={activeHandSession}
@@ -1122,7 +1150,7 @@ export function PatientProgressSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="สรุปผลการฝึกของคุณ"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6 md:p-8 backdrop-blur-[3px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6 md:p-8 backdrop-blur-[3px] print:static print:inset-auto print:bg-white print:p-0 print:block"
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) {
           stopVoice();
