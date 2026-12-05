@@ -132,7 +132,6 @@ import { DrTechCareMascot } from './DrTechCareMascot';
 import { FaceScanOverlay } from './FaceScanOverlay';
 import { SkeletonCanvas } from './SkeletonCanvas';
 import { ClinicalAiTelemetryHud } from './ClinicalAiTelemetryHud';
-import { SessionVictoryCelebrationCard } from './SessionVictoryCelebrationCard';
 import {
   CaregiverLineAlertPreview,
   type CaregiverAlertPayload,
@@ -2800,7 +2799,6 @@ export function SmartRehabKioskUI({
     rotationEval: RotationCycleEvaluation | null;
   }>({ kinematics: null, rotationEval: null });
   const lastAiHudEmitAtRef = useRef<number>(0);
-  const [victoryModalOpen, setVictoryModalOpen] = useState<boolean>(false);
   const [caregiverAlert, setCaregiverAlert] = useState<CaregiverAlertPayload | null>(null);
   const caregiverAlertTimerRef = useRef<number | null>(null);
   const peakRomInSetRef = useRef<number>(0);
@@ -2842,7 +2840,6 @@ export function SmartRehabKioskUI({
     completedRepsRef.current = 0;
     holdElapsedSecRef.current = 0;
     peakRomInSetRef.current = 0;
-    setVictoryModalOpen(false);
     repPhaseRef.current = 'PHASE_1_HOLDING';
     loweredFrameStreakRef.current = 0;
     readyBannerUntilRef.current = 0;
@@ -5709,23 +5706,6 @@ export function SmartRehabKioskUI({
       setRepBurstKey((k) => k + 1);
       if (rep_counter.valid_reps >= selectedExercise.target_reps) {
         playGameSfx('victory', { muted: voiceMuted });
-        setVictoryModalOpen(true);
-        const repMetricsNow = summarizeCompletedRepRomMetrics({
-          repAnglesDeg: completedRepAnglesRef.current,
-          targetRomDeg: effectiveTargetRomRef.current,
-          targetReps: selectedExercise.target_reps,
-        });
-        const achievedRom =
-          repMetricsNow.completedReps > 0
-            ? repMetricsNow.avgRomDeg
-            : Math.max(peakRomInSetRef.current, sessionPeakRomRef.current, !isRepCelebration ? activeRom : 0);
-        triggerCaregiverAlert({
-          kind: 'SESSION_COMPLETE',
-          titleTh: 'ฝึกกายภาพสำเร็จครบเซต!',
-          bodyTh: `คุณ${ownerDisplayName} ทำท่า ${selectedExercise.name_th} ครบ ${rep_counter.valid_reps}/${selectedExercise.target_reps} ครั้ง เฉลี่ย ${achievedRom.toFixed(1)}° (เป้า ${Math.round(effectiveTargetRomDeg)}° • คะแนน ${repMetricsNow.detailedScoreOutOf10.toFixed(1)}/10)`,
-          patientName: ownerDisplayName,
-          metricBadgeTh: `${achievedRom.toFixed(1)}° • ครบเซต`,
-        });
       } else if (rep_counter.valid_reps >= 2) {
         playGameSfx('combo', { comboCount: rep_counter.valid_reps, muted: voiceMuted });
       } else {
@@ -5735,12 +5715,7 @@ export function SmartRehabKioskUI({
   }, [
     rep_counter.valid_reps,
     selectedExercise.target_reps,
-    selectedExercise.name_th,
     voiceMuted,
-    activeRom,
-    isRepCelebration,
-    effectiveTargetRomDeg,
-    ownerDisplayName,
   ]);
 
   useEffect(() => {
@@ -5849,7 +5824,6 @@ export function SmartRehabKioskUI({
               type="button"
               onClick={() => {
                 peakRomInSetRef.current = 0;
-                setVictoryModalOpen(false);
                 resetPoseTestProgress(selectedExercise.hold_sec);
                 resetDemoSession();
                 setBriefingReplayNonce((n) => n + 1);
@@ -6814,7 +6788,6 @@ export function SmartRehabKioskUI({
                   const previewReps =
                     rep_counter.valid_reps > 0 ? rep_counter.valid_reps : selectedExercise.target_reps;
                   setToolsPopoverOpen(false);
-                  setVictoryModalOpen(true);
                   triggerCaregiverAlert({
                     kind: 'SESSION_COMPLETE',
                     titleTh: 'รายงานผลกายภาพถึงญาติ (LINE Care)',
@@ -7004,59 +6977,6 @@ export function SmartRehabKioskUI({
         targetSideLabel={targetSideLabel}
         steps={postureSpec.steps}
         onClose={() => setCoachModalOpen(false)}
-      />
-
-      <SessionVictoryCelebrationCard
-        open={victoryModalOpen}
-        patientName={ownerDisplayName}
-        exerciseNameTh={selectedExercise.name_th}
-        completedReps={
-          rep_counter.valid_reps > 0 ? rep_counter.valid_reps : selectedExercise.target_reps
-        }
-        targetReps={selectedExercise.target_reps}
-        peakRomDeg={displayedAchievedRomDeg}
-        targetRomDeg={effectiveTargetRomDeg}
-        hasNextExercise={Boolean(
-          isPoseTestMode
-            ? exerciseOptions.length > 1
-            : nextUncompletedExercise || exerciseOptions.length > 1,
-        )}
-        onNextExercise={() => {
-          setVictoryModalOpen(false);
-          peakRomInSetRef.current = 0;
-          if (isPoseTestMode) {
-            handleStepPoseTestExercise(1);
-          } else if (nextUncompletedExercise) {
-            markCurrentExerciseCompleted();
-            setSelectedExercise(nextUncompletedExercise);
-          } else if (exerciseOptions.length > 0) {
-            const nextIdx = (currentExerciseIndex + 1) % exerciseOptions.length;
-            setSelectedExercise(exerciseOptions[nextIdx]);
-          }
-        }}
-        onRepeatExercise={() => {
-          setVictoryModalOpen(false);
-          peakRomInSetRef.current = 0;
-          completedRepAnglesRef.current = [];
-          currentRepHoldSamplesRef.current = [];
-          setCompletedRepAnglesDeg([]);
-          resetPoseTestProgress(selectedExercise.hold_sec);
-          resetDemoSession();
-          setBriefingReplayNonce((n) => n + 1);
-        }}
-        onSendCaregiverAlert={() => {
-          const achievedRom = displayedAchievedRomDeg;
-          const repsNow =
-            rep_counter.valid_reps > 0 ? rep_counter.valid_reps : selectedExercise.target_reps;
-          triggerCaregiverAlert({
-            kind: 'SESSION_COMPLETE',
-            titleTh: 'ส่งสรุปผลการฝึกถึงญาติแล้ว (LINE Care)',
-            bodyTh: `คุณ${ownerDisplayName} ทำท่า ${selectedExercise.name_th} ครบ ${repsNow}/${selectedExercise.target_reps} ครั้ง องศาเฉลี่ย ${achievedRom.toFixed(1)}° ดีขึ้นต่อเนื่อง!`,
-            patientName: ownerDisplayName,
-            metricBadgeTh: `${achievedRom.toFixed(1)}° • ส่งแล้ว`,
-          });
-        }}
-        onClose={() => setVictoryModalOpen(false)}
       />
 
       {!isEmergency &&
