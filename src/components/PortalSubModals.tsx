@@ -6,7 +6,11 @@ import {
 } from '../lib/biometricVisionCache';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
+  DEFAULT_MINIGAME_QUESTION_COUNT,
   MAHIDOL_MOTOR_SCALE,
+  MAX_MINIGAME_QUESTION_COUNT,
+  MIN_MINIGAME_QUESTION_COUNT,
+  clampMinigameQuestionCount,
   clearPatientCompletedTodayInStorage,
   resolveNextAppointmentDate,
   sanitizeAccidentalDefaultKneePrefix,
@@ -2603,6 +2607,14 @@ function computeWeeklyDatesForMonths(opts: {
   return results;
 }
 
+const MINIGAME_QUESTION_PRESETS = [3, 5, 10, 15, 20] as const;
+
+function isMinigameScheduleRecord(item: Pick<RehabScheduleItem, 'exerciseId' | 'exerciseCode' | 'effectiveCode' | 'modpackId'>): boolean {
+  const code = (item.effectiveCode || item.exerciseId || item.exerciseCode || '').trim().toLowerCase();
+  if (!code) return Boolean(item.modpackId);
+  return code.includes('minigame') || code.includes('cognitive-card-game') || /\bcard\b/.test(code);
+}
+
 /** Returns the next active scheduled date from the schedule table, advancing past completed today items. */
 function computeNextAppointmentDate(schedules: readonly RehabScheduleItem[], todayIso: string): string {
   return resolveNextAppointmentDate({ rehabSchedules: schedules, todayIso });
@@ -2648,6 +2660,8 @@ export function ScheduleCreatorAndDayModal({
     () => normalizeSideValue(patient?.affectedSide) ?? 'RIGHT',
   );
   const [modpackId, setModpackId] = useState(modpacks[0]?.id || '');
+  const [minigameQuestionCount, setMinigameQuestionCount] = useState<number>(DEFAULT_MINIGAME_QUESTION_COUNT);
+  const [minigameOnlyMode, setMinigameOnlyMode] = useState<boolean>(false);
   const [sets, setSets] = useState(3);
   const [reps, setReps] = useState(10);
   const [notes, setNotes] = useState('ตารางฝึกตามโปรแกรมคลินิก');
@@ -2685,15 +2699,35 @@ export function ScheduleCreatorAndDayModal({
     setGlobalQuickSide(defaultPatientSide);
     const sanitizedSchedules = sanitizeAccidentalDefaultKneePrefix(patient?.rehabSchedules ?? []);
     const nextSideMap: Record<string, ExerciseSideCode> = {};
+    let existingActiveModpackId: string | null = null;
+    let existingActiveQuestionCount: number | null = null;
+    let hasActiveMinigameOnlyItem = false;
     for (const item of sanitizedSchedules) {
       // Only pre-select pending ACTIVE items so adding a new round on the same day starts clean
       if (item.scheduledDate !== anchorIso || item.status !== 'ACTIVE') continue;
+      if (item.modpackId && !existingActiveModpackId) {
+        existingActiveModpackId = item.modpackId;
+      }
+      if (
+        typeof item.minigameQuestionCount === 'number' &&
+        Number.isFinite(item.minigameQuestionCount) &&
+        existingActiveQuestionCount === null
+      ) {
+        existingActiveQuestionCount = clampMinigameQuestionCount(item.minigameQuestionCount);
+      }
+      if (isMinigameScheduleRecord(item)) {
+        hasActiveMinigameOnlyItem = true;
+        continue;
+      }
       const rawCode = item.exerciseCode || item.effectiveCode || item.exerciseId;
       if (!rawCode) continue;
       const parsed = parseExerciseCodeAndSide(rawCode, item.side);
       nextSideMap[parsed.baseCode] = parsed.side;
     }
     setSelectedSideByBaseCode(nextSideMap);
+    setModpackId(existingActiveModpackId ?? (modpacks[0]?.id || ''));
+    setMinigameQuestionCount(existingActiveQuestionCount ?? DEFAULT_MINIGAME_QUESTION_COUNT);
+    setMinigameOnlyMode(hasActiveMinigameOnlyItem && Object.keys(nextSideMap).length === 0);
   }, [patient?.id, selectedDateIso, mode, todayIso]);
 
   const activePatient = patients.find((p) => p.id === targetPatientId) || patient;
@@ -2762,6 +2796,7 @@ export function ScheduleCreatorAndDayModal({
   const toggleExercise = (ex: ManagedExerciseRecord) => {
     const parsed = parseExerciseCodeAndSide(ex.code || ex.id);
     const baseCode = parsed.baseCode;
+    setMinigameOnlyMode(false);
     setSelectedSideByBaseCode((prev) => {
       if (prev[baseCode]) {
         const next = { ...prev };
@@ -2837,7 +2872,8 @@ export function ScheduleCreatorAndDayModal({
 
   const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activePatient || selectedEntries.length === 0 || finalSelectedDates.length === 0) return;
+    const canSaveMinigameOnly = minigameOnlyMode && Boolean(modpackId);
+    if (!activePatient || (selectedEntries.length === 0 && !canSaveMinigameOnly) || finalSelectedDates.length === 0) return;
     setSaving(true);
     setScheduleErrMsg(null);
     try {
@@ -2845,23 +2881,43 @@ export function ScheduleCreatorAndDayModal({
       const generated: RehabScheduleItem[] = [];
       const baseTs = Date.now();
       let seq = 0;
+      const safeMinigameCount = modpackId ? clampMinigameQuestionCount(minigameQuestionCount) : undefined;
 
       for (const dateIso of finalSelectedDates) {
-        for (const [baseCode, side] of selectedEntries) {
+        if (selectedEntries.length > 0) {
+          for (const [baseCode, side] of selectedEntries) {
+            seq += 1;
+            const effectiveCode = formatEffectiveExerciseCode(baseCode, side);
+            generated.push({
+              id: `sched-${baseTs}-${seq}`,
+              patientId: activePatient.id,
+              ptId: ptId || activePatient.assignedPtId,
+              exerciseId: effectiveCode,
+              exerciseCode: baseCode,
+              side,
+              effectiveCode,
+              modpackId: modpackId || undefined,
+              ...(safeMinigameCount !== undefined ? { minigameQuestionCount: safeMinigameCount } : {}),
+              scheduledDate: dateIso,
+              sets,
+              reps,
+              status: 'ACTIVE',
+              notes,
+            });
+          }
+        } else if (canSaveMinigameOnly) {
           seq += 1;
-          const effectiveCode = formatEffectiveExerciseCode(baseCode, side);
+          const qCount = safeMinigameCount ?? DEFAULT_MINIGAME_QUESTION_COUNT;
           generated.push({
             id: `sched-${baseTs}-${seq}`,
             patientId: activePatient.id,
             ptId: ptId || activePatient.assignedPtId,
-            exerciseId: effectiveCode,
-            exerciseCode: baseCode,
-            side,
-            effectiveCode,
-            modpackId: modpackId || undefined,
+            exerciseId: 'cognitive-card-game',
+            modpackId,
+            minigameQuestionCount: qCount,
             scheduledDate: dateIso,
-            sets,
-            reps,
+            sets: 1,
+            reps: qCount,
             status: 'ACTIVE',
             notes,
           });
@@ -2896,10 +2952,14 @@ export function ScheduleCreatorAndDayModal({
       const completedTodayCount = keptExisting.filter(
         (item) => item.scheduledDate === todayIso && item.status === 'COMPLETED',
       ).length;
+      const minigameSummarySuffix =
+        safeMinigameCount !== undefined ? ` • มินิเกม ${safeMinigameCount} ข้อ` : '';
       await onSaved(
-        includesToday && completedTodayCount > 0
-          ? `เพิ่มคอร์สรอบใหม่วันนี้ ${selectedEntries.length} ท่าให้ ${activePatient.fullName} แล้ว — สามารถเข้าฝึกที่ตู้ Kiosk ต่อได้ทันที`
-          : `บันทึกตารางกายภาพ ${selectedEntries.length} ท่า จำนวน ${finalSelectedDates.length} วัน (${generated.length} รายการ) ให้ ${activePatient.fullName} แล้ว`,
+        selectedEntries.length === 0 && canSaveMinigameOnly
+          ? `บันทึกคอร์สมินิเกม ${safeMinigameCount ?? DEFAULT_MINIGAME_QUESTION_COUNT} ข้อ จำนวน ${finalSelectedDates.length} วัน ให้ ${activePatient.fullName} แล้ว`
+          : includesToday && completedTodayCount > 0
+            ? `เพิ่มคอร์สรอบใหม่วันนี้ ${selectedEntries.length} ท่า${minigameSummarySuffix} ให้ ${activePatient.fullName} แล้ว — สามารถเข้าฝึกที่ตู้ Kiosk ต่อได้ทันที`
+            : `บันทึกตารางกายภาพ ${selectedEntries.length} ท่า จำนวน ${finalSelectedDates.length} วัน (${generated.length} รายการ${minigameSummarySuffix}) ให้ ${activePatient.fullName} แล้ว`,
       );
       onClose();
     } catch (err) {
@@ -2973,20 +3033,31 @@ export function ScheduleCreatorAndDayModal({
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {dayItems.map((item) => {
-                  const parsedItem = parseExerciseCodeAndSide(
-                    item.exerciseCode || item.effectiveCode || item.exerciseId,
-                    item.side,
-                  );
-                  const ex = unifiedExercises.find(
-                    (e) =>
-                      parseExerciseCodeAndSide(e.code || e.id).baseCode ===
-                      parsedItem.baseCode,
-                  );
+                  const isMinigameOnlyItem = isMinigameScheduleRecord(item);
+                  const parsedItem = !isMinigameOnlyItem
+                    ? parseExerciseCodeAndSide(
+                        item.exerciseCode || item.effectiveCode || item.exerciseId,
+                        item.side,
+                      )
+                    : null;
+                  const ex = parsedItem
+                    ? unifiedExercises.find(
+                        (e) =>
+                          parseExerciseCodeAndSide(e.code || e.id).baseCode ===
+                          parsedItem.baseCode,
+                      )
+                    : undefined;
                   const mp = modpacks.find((m) => m.id === item.modpackId);
-                  const adjustedCopy = ex
+                  const adjustedCopy = ex && parsedItem
                     ? resolveSideAdjustedExerciseCopy(ex, parsedItem.side)
                     : null;
-                  const sideMeta = getSideBadgeMeta(parsedItem.side);
+                  const sideMeta = parsedItem ? getSideBadgeMeta(parsedItem.side) : null;
+                  const mgQuestions =
+                    typeof item.minigameQuestionCount === 'number' && Number.isFinite(item.minigameQuestionCount)
+                      ? clampMinigameQuestionCount(item.minigameQuestionCount)
+                      : isMinigameOnlyItem
+                        ? clampMinigameQuestionCount(item.reps)
+                        : null;
                   return (
                     <div
                       key={item.id}
@@ -2996,21 +3067,32 @@ export function ScheduleCreatorAndDayModal({
                         <div className="min-w-0">
                           <div className="font-extrabold text-slate-900 truncate flex items-center gap-1.5">
                             <span className="truncate">
-                              {adjustedCopy
-                                ? (lang === 'en' ? adjustedCopy.nameEn : adjustedCopy.nameTh)
-                                : ex
-                                  ? ex.name[lang] || ex.name.th
-                                  : 'Rehab Course'}
-                              {mp ? ` • ${mp.name}` : ''}
+                              {isMinigameOnlyItem
+                                ? `มินิเกมฝึกสมอง${mp ? ` • ${mp.name}` : ''}`
+                                : adjustedCopy
+                                  ? (lang === 'en' ? adjustedCopy.nameEn : adjustedCopy.nameTh)
+                                  : ex
+                                    ? ex.name[lang] || ex.name.th
+                                    : 'Rehab Course'}
+                              {!isMinigameOnlyItem && mp ? ` • ${mp.name}` : ''}
                             </span>
-                            <span
-                              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${sideMeta.badgeClass}`}
-                            >
-                              {sideMeta.shortLabel[lang]}
-                            </span>
+                            {isMinigameOnlyItem ? (
+                              <span className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                                {mgQuestions ?? DEFAULT_MINIGAME_QUESTION_COUNT} ข้อ
+                              </span>
+                            ) : sideMeta ? (
+                              <span
+                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${sideMeta.badgeClass}`}
+                              >
+                                {sideMeta.shortLabel[lang]}
+                              </span>
+                            ) : null}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            {item.sets} × {item.reps} {item.notes ? `• ${item.notes}` : ''}
+                            {isMinigameOnlyItem
+                              ? `มินิเกม ${mgQuestions ?? DEFAULT_MINIGAME_QUESTION_COUNT} ข้อ`
+                              : `${item.sets} × ${item.reps}${mgQuestions !== null ? ` • มินิเกม ${mgQuestions} ข้อ` : ''}`}
+                            {item.notes ? ` • ${item.notes}` : ''}
                           </div>
                         </div>
                         <span className="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-black text-slate-700">
@@ -3341,9 +3423,9 @@ export function ScheduleCreatorAndDayModal({
               })}
             </div>
 
-            {selectedEntries.length === 0 && (
+            {selectedEntries.length === 0 && !(minigameOnlyMode && Boolean(modpackId)) && (
               <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-bold text-amber-800">
-                กรุณาเลือกท่ากายภาพบำบัดอย่างน้อย 1 ท่า
+                กรุณาเลือกท่ากายภาพบำบัดอย่างน้อย 1 ท่า หรือเลือกคอร์สมินิเกมด้านล่าง
               </div>
             )}
 
@@ -3389,7 +3471,13 @@ export function ScheduleCreatorAndDayModal({
                 <label className="block font-bold text-slate-600 mb-1">{sm.modpackLabel} (เสริม)</label>
                 <select
                   value={modpackId}
-                  onChange={(e) => setModpackId(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setModpackId(nextVal);
+                    if (!nextVal) {
+                      setMinigameOnlyMode(false);
+                    }
+                  }}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
                 >
                   <option value="">ไม่ระบุ (ฝึกเฉพาะท่ากายภาพ AI)</option>
@@ -3401,6 +3489,83 @@ export function ScheduleCreatorAndDayModal({
                 </select>
               </div>
             </div>
+
+            {Boolean(modpackId) && (
+              <div
+                data-testid="schedule-minigame-config-box"
+                className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor="schedule-minigame-question-count"
+                    className="font-extrabold text-indigo-950"
+                  >
+                    จำนวนข้อมินิเกมที่คนไข้ต้องทำ (ซิงค์เข้าตู้ Kiosk)
+                  </label>
+                  <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                    {clampMinigameQuestionCount(minigameQuestionCount)} ข้อ
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {MINIGAME_QUESTION_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        data-testid={`schedule-minigame-preset-${preset}`}
+                        onClick={() => setMinigameQuestionCount(preset)}
+                        className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                          minigameQuestionCount === preset
+                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+                            : 'border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-100'
+                        }`}
+                      >
+                        {preset} ข้อ
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    <span className="text-[11px] font-bold text-indigo-900">กำหนดเอง:</span>
+                    <input
+                      id="schedule-minigame-question-count"
+                      data-testid="schedule-minigame-question-count-input"
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_MINIGAME_QUESTION_COUNT}
+                      max={MAX_MINIGAME_QUESTION_COUNT}
+                      value={minigameQuestionCount}
+                      onKeyDown={(e) => {
+                        if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
+                      }}
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                        setMinigameQuestionCount(
+                          digits ? clampMinigameQuestionCount(Number(digits)) : MIN_MINIGAME_QUESTION_COUNT,
+                        );
+                      }}
+                      className="w-20 rounded-xl border border-indigo-300 bg-white px-2.5 py-1.5 text-center font-black text-indigo-950"
+                    />
+                    <span className="text-[11px] font-bold text-indigo-900">ข้อ</span>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 pt-1 text-[11px] font-bold text-indigo-900 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="schedule-minigame-only-checkbox"
+                    checked={minigameOnlyMode}
+                    onChange={(e) => {
+                      const nextChecked = e.target.checked;
+                      setMinigameOnlyMode(nextChecked);
+                      if (nextChecked) {
+                        setSelectedSideByBaseCode({});
+                      }
+                    }}
+                    className="h-4 w-4 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>จัดเฉพาะคอร์สมินิเกม (ไม่ต้องเลือกท่ากายภาพบำบัด)</span>
+                </label>
+              </div>
+            )}
 
             <input
               value={notes}
@@ -3694,12 +3859,22 @@ export function ScheduleCreatorAndDayModal({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-4 py-3 text-white shadow-sm">
             <div className="space-y-0.5">
               <div className="font-extrabold text-xs sm:text-sm">
-                สรุป: {selectedEntries.length} ท่ากายภาพ × {finalSelectedDates.length} วัน ={' '}
-                <span className="text-emerald-200">{selectedEntries.length * finalSelectedDates.length} รายการ</span>
+                {selectedEntries.length === 0 && minigameOnlyMode && Boolean(modpackId) ? (
+                  <>
+                    สรุป: คอร์สมินิเกม {clampMinigameQuestionCount(minigameQuestionCount)} ข้อ × {finalSelectedDates.length} วัน ={' '}
+                    <span className="text-emerald-200">{finalSelectedDates.length} รายการ</span>
+                  </>
+                ) : (
+                  <>
+                    สรุป: {selectedEntries.length} ท่ากายภาพ × {finalSelectedDates.length} วัน ={' '}
+                    <span className="text-emerald-200">{selectedEntries.length * finalSelectedDates.length} รายการ</span>
+                  </>
+                )}
               </div>
               <div className="text-[11px] text-sky-100">
-                เซต × ครั้ง: {sets} × {reps} • โหมด:{' '}
-                {dateSelectMode === 'daily' ? 'รายวัน (จากตารางวัน)' : `รายสัปดาห์ (${monthSpan} เดือน)`}
+                {selectedEntries.length > 0 ? `เซต × ครั้ง: ${sets} × ${reps} • ` : ''}
+                {Boolean(modpackId) ? `มินิเกม: ${clampMinigameQuestionCount(minigameQuestionCount)} ข้อ • ` : ''}
+                โหมด: {dateSelectMode === 'daily' ? 'รายวัน (จากตารางวัน)' : `รายสัปดาห์ (${monthSpan} เดือน)`}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -3712,7 +3887,11 @@ export function ScheduleCreatorAndDayModal({
               </button>
               <button
                 type="submit"
-                disabled={saving || selectedEntries.length === 0 || finalSelectedDates.length === 0}
+                disabled={
+                  saving ||
+                  finalSelectedDates.length === 0 ||
+                  (selectedEntries.length === 0 && !(minigameOnlyMode && Boolean(modpackId)))
+                }
                 className="whitespace-nowrap h-10 px-5 inline-flex items-center justify-center rounded-xl bg-emerald-500 font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
               >
                 {saving ? sm.savingBtn : sm.saveScheduleBtn}

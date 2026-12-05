@@ -1773,7 +1773,10 @@ export const COGNITIVE_CARD_BANK_100: readonly CognitiveCardQuestion[] = SEEDS.m
 /** Backwards-compatible alias for downstream modules referencing COGNITIVE_CARD_BANK_99. */
 export const COGNITIVE_CARD_BANK_99 = COGNITIVE_CARD_BANK_100;
 
-export function sampleTenCognitiveCards(categories?: readonly CognitiveCategory[]): CognitiveCardQuestion[] {
+export function sampleCognitiveCards(
+  count = 10,
+  categories?: readonly CognitiveCategory[],
+): CognitiveCardQuestion[] {
   const pool =
     categories && categories.length > 0
       ? COGNITIVE_CARD_BANK_100.filter((c) => categories.includes(c.category))
@@ -1783,5 +1786,13 @@ export function sampleTenCognitiveCards(categories?: readonly CognitiveCategory[
     const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-  return copy.slice(0, 10);
+  const safeCount = Math.max(
+    1,
+    Math.min(copy.length, Math.round(Number.isFinite(count) ? count : 10)),
+  );
+  return copy.slice(0, safeCount);
+}
+
+export function sampleTenCognitiveCards(categories?: readonly CognitiveCategory[]): CognitiveCardQuestion[] {
+  return sampleCognitiveCards(10, categories);
 }

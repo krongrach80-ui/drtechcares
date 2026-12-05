@@ -63,6 +63,7 @@ type BiomechanicsEvaluationPacket = Parameters<typeof evaluateClinicalBiomechani
 type RepCounterState = NonNullable<Parameters<typeof evaluateClinicalBiomechanicsPacket>[1]>;
 type FrameInspectionInput = Parameters<typeof inspectBiometricFrame3D>[0];
 import {
+  clampMinigameQuestionCount,
   formatLocalIsoDate,
   isAdminRole,
   resolveNextAppointmentDate,
@@ -1231,7 +1232,16 @@ function normalizeInitialRehabSchedules(
         : typeof item.exercise_code === 'string' && item.exercise_code.trim()
           ? item.exercise_code.trim()
           : undefined;
-    const parsedEx = rawExerciseId ? parseExerciseCodeAndSide(rawExerciseId, rawSide) : null;
+    const isMinigameEntry = rawExerciseId
+      ? /minigame|cognitive-card-game|\bcard\b/i.test(rawExerciseId)
+      : Boolean(typeof item.modpackId === 'string' && item.modpackId.trim());
+    const parsedEx = rawExerciseId && !isMinigameEntry ? parseExerciseCodeAndSide(rawExerciseId, rawSide) : null;
+    const rawMgCount =
+      typeof item.minigameQuestionCount === 'number' && Number.isFinite(item.minigameQuestionCount)
+        ? item.minigameQuestionCount
+        : typeof item.minigame_question_count === 'number' && Number.isFinite(item.minigame_question_count)
+          ? item.minigame_question_count
+          : undefined;
     out.push({
       id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `sched-${Date.now()}-${idx + 1}`,
       patientId,
@@ -1239,6 +1249,7 @@ function normalizeInitialRehabSchedules(
       exerciseId: rawExerciseId,
       ...(parsedEx ? { exerciseCode: rawCodeField || parsedEx.baseCode, side: parsedEx.side, effectiveCode: rawExerciseId || parsedEx.effectiveCode } : {}),
       modpackId: typeof item.modpackId === 'string' && item.modpackId.trim() ? item.modpackId.trim() : undefined,
+      ...(rawMgCount !== undefined ? { minigameQuestionCount: clampMinigameQuestionCount(rawMgCount) } : {}),
       scheduledDate,
       sets,
       reps,

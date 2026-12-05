@@ -27,7 +27,7 @@ import {
   VolumeX,
   XCircle,
 } from 'lucide-react';
-import { sampleTenCognitiveCards, type CognitiveCardQuestion } from './PhysicalCardGameData';
+import { sampleCognitiveCards, type CognitiveCardQuestion } from './PhysicalCardGameData';
 import { getCardArtworkInnerSvg } from './PhysicalCardGameIllustrations';
 import { DrTechCareMascot } from '../../../src/components/DrTechCareMascot';
 import {
@@ -39,7 +39,10 @@ import {
   GameXpProgressBar,
 } from '../../../src/components/GameJuiceEffects';
 import { playGameSfx } from '../../../src/lib/gameUiSfx';
-import type { RehabSessionRecord } from '@drtechcares/api-client';
+import {
+  clampMinigameQuestionCount,
+  type RehabSessionRecord,
+} from '@drtechcares/api-client';
 import {
   buildPatientMinigameSummary,
   evaluateMinigameRoundVerdict,
@@ -671,6 +674,7 @@ interface PhysicalCardGameProps {
   patientName: string;
   patientId?: string;
   previousMinigameSessions?: readonly RehabSessionRecord[];
+  questionCount?: number;
   onComplete: (summary: PhysicalCardGameSummary) => void;
   onSessionFinished?: (summary: PhysicalCardGameSummary) => Promise<void> | void;
   allowReplay?: boolean;
@@ -1003,12 +1007,17 @@ export function PhysicalCardGame({
   patientName,
   patientId,
   previousMinigameSessions,
+  questionCount,
   onComplete,
   onSessionFinished,
   allowReplay = true,
 }: PhysicalCardGameProps) {
   const { lang, setLang, t } = useClinicalI18n();
-  const [cards, setCards] = useState<CognitiveCardQuestion[]>(() => sampleTenCognitiveCards());
+  const resolvedQuestionCount = clampMinigameQuestionCount(questionCount);
+  const [cards, setCards] = useState<CognitiveCardQuestion[]>(() =>
+    sampleCognitiveCards(resolvedQuestionCount),
+  );
+  const appliedQuestionCountRef = useRef<number>(resolvedQuestionCount);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -1025,6 +1034,22 @@ export function PhysicalCardGame({
   const [completedSummary, setCompletedSummary] = useState<PhysicalCardGameSummary | null>(null);
   const [savingResult, setSavingResult] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
+
+  useEffect(() => {
+    if (appliedQuestionCountRef.current === resolvedQuestionCount) return;
+    appliedQuestionCountRef.current = resolvedQuestionCount;
+    setCards(sampleCognitiveCards(resolvedQuestionCount));
+    setIndex(0);
+    setScore(0);
+    streakRef.current = 0;
+    bestStreakRef.current = 0;
+    setStreak(0);
+    setBestStreak(0);
+    setFeedback(null);
+    setPendingChoice(null);
+    setCompletedSummary(null);
+    setSessionKey((k) => k + 1);
+  }, [resolvedQuestionCount]);
 
   const [voiceLang, setVoiceLang] = useState<MinigameVoiceLang>(() =>
     readStoredMinigameVoiceLang(lang),
@@ -2323,7 +2348,7 @@ export function PhysicalCardGame({
     activeFeedbackMetaRef.current = null;
     submittingRef.current = false;
     startedAtRef.current = Date.now();
-    setCards(sampleTenCognitiveCards());
+    setCards(sampleCognitiveCards(resolvedQuestionCount));
     setIndex(0);
     setScore(0);
     streakRef.current = 0;
@@ -2406,7 +2431,9 @@ export function PhysicalCardGame({
           </span>
           <h3 className="mg-summary-title mt-4 font-black text-[#0F4C81]">สรุปผลการเล่นเกมการ์ดกายภาพบำบัด</h3>
           <p className="mg-sub-instruction mt-2 font-bold text-slate-600">
-            {savingResult ? 'กำลังบันทึกคะแนนลงฐานข้อมูล Supabase...' : 'บันทึกผลการฝึกครบทั้ง 10 ข้อเรียบร้อยแล้ว'}
+            {savingResult
+              ? 'กำลังบันทึกคะแนนลงฐานข้อมูล Supabase...'
+              : `บันทึกผลการฝึกครบทั้ง ${completedSummary.total} ข้อเรียบร้อยแล้ว`}
           </p>
         </div>
 

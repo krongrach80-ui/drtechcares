@@ -52,6 +52,24 @@ export interface UserAccount {
   createdAt: string;
 }
 
+export const DEFAULT_MINIGAME_QUESTION_COUNT = 10;
+export const MIN_MINIGAME_QUESTION_COUNT = 1;
+export const MAX_MINIGAME_QUESTION_COUNT = 50;
+
+export function clampMinigameQuestionCount(
+  raw: unknown,
+  fallback: number = DEFAULT_MINIGAME_QUESTION_COUNT,
+): number {
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw)
+        : Number.NaN;
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(MAX_MINIGAME_QUESTION_COUNT, Math.max(MIN_MINIGAME_QUESTION_COUNT, Math.round(num)));
+}
+
 export interface RehabScheduleItem {
   id: string;
   patientId: string;
@@ -61,6 +79,7 @@ export interface RehabScheduleItem {
   side?: ExerciseSideCode;
   effectiveCode?: string;
   modpackId?: string;
+  minigameQuestionCount?: number;
   scheduledDate: string; // YYYY-MM-DD
   sets: number;
   reps: number;
@@ -74,6 +93,8 @@ export interface TodayPrescribedExerciseItem {
   exerciseCode?: string;
   side?: ExerciseSideCode;
   effectiveCode?: string;
+  modpackId?: string;
+  minigameQuestionCount?: number;
   nameTh: string;
   nameEn: string;
   instructionTh?: string;
@@ -363,6 +384,7 @@ export interface DailyScheduleDay {
   label: string;
   exercises: PrescribedExerciseItem[];
   cognitiveModpackId?: string;
+  minigameQuestionCount?: number;
 }
 
 export interface PatientCourseRecord {
@@ -2967,6 +2989,10 @@ export function resolvePrescribedExercisesFromSchedules(
       ...(meta.exerciseCode ? { exerciseCode: meta.exerciseCode } : {}),
       ...(meta.side ? { side: meta.side } : {}),
       ...(meta.effectiveCode ? { effectiveCode: meta.effectiveCode } : {}),
+      ...(item.modpackId ? { modpackId: item.modpackId } : {}),
+      ...(typeof item.minigameQuestionCount === 'number' && Number.isFinite(item.minigameQuestionCount)
+        ? { minigameQuestionCount: clampMinigameQuestionCount(item.minigameQuestionCount) }
+        : {}),
       nameTh: meta.nameTh,
       nameEn: meta.nameEn,
       ...(meta.instructionTh ? { instructionTh: meta.instructionTh } : {}),
@@ -3078,6 +3104,12 @@ export function resolveTodayPatientSchedule(input: {
         .map((v) => (v ?? '').trim().toLowerCase())
         .filter(Boolean);
 
+    const isMinigameScheduleItem = (item: RehabScheduleItem): boolean => {
+      const code = (item.effectiveCode || item.exerciseId || item.exerciseCode || '').trim().toLowerCase();
+      if (!code) return Boolean(item.modpackId);
+      return code.includes('minigame') || code.includes('cognitive-card-game') || /\bcard\b/.test(code);
+    };
+
     const unconsumedPhysioSessions = sessionsToday
       .filter((s) => s.activityType !== 'minigame')
       .map((s) => ({
@@ -3086,9 +3118,21 @@ export function resolveTodayPatientSchedule(input: {
         used: false,
       }));
 
+    const unconsumedMinigameSessions = sessionsToday
+      .filter((s) => s.activityType === 'minigame')
+      .map((s) => ({
+        createdMs: Number.isFinite(Date.parse(s.createdAt)) ? Date.parse(s.createdAt) : 0,
+        used: false,
+      }));
+
     // Pass 1: Explicit COMPLETED schedule items consume matching earlier sessions first
     for (const item of scheduledToday) {
       if (item.status !== 'COMPLETED') continue;
+      if (isMinigameScheduleItem(item)) {
+        const foundMg = unconsumedMinigameSessions.find((s) => !s.used);
+        if (foundMg) foundMg.used = true;
+        continue;
+      }
       const keys = itemCandidateKeys(item);
       const found = unconsumedPhysioSessions.find((s) => !s.used && keys.includes(s.key));
       if (found) found.used = true;
@@ -3097,8 +3141,20 @@ export function resolveTodayPatientSchedule(input: {
     // Pass 2: Evaluate each schedule item; newly added ACTIVE courses stay ACTIVE
     const itemCompletionFlags = scheduledToday.map((item) => {
       if (item.status === 'COMPLETED') return true;
-      const keys = itemCandidateKeys(item);
       const itemCreatedMs = extractScheduleCreatedMs(item);
+      if (isMinigameScheduleItem(item)) {
+        const matchedMg = unconsumedMinigameSessions.find(
+          (s) =>
+            !s.used &&
+            (itemCreatedMs === null || s.createdMs === 0 || s.createdMs >= itemCreatedMs - 5_000),
+        );
+        if (matchedMg) {
+          matchedMg.used = true;
+          return true;
+        }
+        return false;
+      }
+      const keys = itemCandidateKeys(item);
       const matched = unconsumedPhysioSessions.find(
         (s) =>
           !s.used &&
@@ -3124,12 +3180,18 @@ export function resolveTodayPatientSchedule(input: {
       const itemCompleted = hasPendingActiveToday
         ? Boolean(itemCompletionFlags[idx])
         : Boolean(input.completedTodayOverride || itemCompletionFlags[idx]);
+      const sanitizedMgCount =
+        typeof item.minigameQuestionCount === 'number' && Number.isFinite(item.minigameQuestionCount)
+          ? clampMinigameQuestionCount(item.minigameQuestionCount)
+          : undefined;
       return {
         id: item.id,
         exerciseId: item.exerciseId || exId,
         ...(meta.exerciseCode ? { exerciseCode: meta.exerciseCode } : {}),
         ...(meta.side ? { side: meta.side } : {}),
         ...(meta.effectiveCode ? { effectiveCode: meta.effectiveCode } : {}),
+        ...(item.modpackId ? { modpackId: item.modpackId } : {}),
+        ...(sanitizedMgCount !== undefined ? { minigameQuestionCount: sanitizedMgCount } : {}),
         nameTh: meta.nameTh,
         nameEn: meta.nameEn,
         ...(meta.instructionTh ? { instructionTh: meta.instructionTh } : {}),
@@ -3208,6 +3270,10 @@ export function resolveTodayPatientSchedule(input: {
   }
 
   if (routine?.dayType === 'training' && (input.nextAppointmentDate === todayIso || fallbackDate === todayIso)) {
+    const routineQuestionCount =
+      typeof routine.minigameQuestionCount === 'number' && Number.isFinite(routine.minigameQuestionCount)
+        ? clampMinigameQuestionCount(routine.minigameQuestionCount)
+        : DEFAULT_MINIGAME_QUESTION_COUNT;
     return {
       todayIso,
       hasAppointmentToday: true,
@@ -3216,12 +3282,14 @@ export function resolveTodayPatientSchedule(input: {
         {
           id: 'routine-today-default',
           exerciseId: 'ex-card-01',
+          ...(routine.cognitiveModpackId ? { modpackId: routine.cognitiveModpackId } : {}),
+          minigameQuestionCount: routineQuestionCount,
           nameTh: routine.label || 'มินิเกมฝึกสมอง (การ์ดกายภาพ)',
           nameEn: 'Physical Therapy Card Mini-Game',
           targetJoint: 'สมองและระบบประสาทสั่งการ (Cognitive & Hand)',
           activityType: routine.activityType ?? 'minigame',
           sets: 1,
-          reps: 10,
+          reps: routineQuestionCount,
           holdSec: 1.5,
           status: completedToday ? 'COMPLETED' : 'ACTIVE',
         },
@@ -3239,6 +3307,60 @@ export function resolveTodayPatientSchedule(input: {
     nextAppointmentDate,
     nextAppointmentAfterToday,
   };
+}
+
+/**
+ * Resolves the doctor-prescribed minigame question count (`1..50`, default `10`) for a patient's
+ * active Kiosk session by prioritizing today's pending ACTIVE schedule items, then today's
+ * schedules, then today's weekly routine, then any scheduled course item.
+ */
+export function resolvePrescribedMinigameQuestionCount(input: {
+  todayExercises?: readonly TodayPrescribedExerciseItem[];
+  rehabSchedules?: readonly RehabScheduleItem[];
+  todayRoutine?: DailyScheduleDay | null;
+  todayIso?: string;
+}): number {
+  const validCount = (val: unknown): number | null => {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+    return clampMinigameQuestionCount(val);
+  };
+
+  const todayList = input.todayExercises ?? [];
+  const activeTodayList = todayList.filter((ex) => ex.status !== 'COMPLETED');
+  for (const pool of [activeTodayList, todayList]) {
+    const minigameDirect = [...pool]
+      .reverse()
+      .find((ex) => ex.activityType === 'minigame' && validCount(ex.minigameQuestionCount) !== null);
+    if (minigameDirect) {
+      return clampMinigameQuestionCount(minigameDirect.minigameQuestionCount);
+    }
+    const pairedDirect = [...pool]
+      .reverse()
+      .find((ex) => validCount(ex.minigameQuestionCount) !== null);
+    if (pairedDirect) {
+      return clampMinigameQuestionCount(pairedDirect.minigameQuestionCount);
+    }
+  }
+
+  const targetIso = input.todayIso || formatLocalIsoDate();
+  const schedules = input.rehabSchedules ?? [];
+  const todaySchedules = schedules.filter(
+    (s) => s.scheduledDate === targetIso && (s.status === 'ACTIVE' || s.status === 'COMPLETED'),
+  );
+  const activeTodaySchedules = todaySchedules.filter((s) => s.status === 'ACTIVE');
+  for (const pool of [activeTodaySchedules, todaySchedules, schedules.filter((s) => s.status === 'ACTIVE'), schedules]) {
+    const found = [...pool].reverse().find((s) => validCount(s.minigameQuestionCount) !== null);
+    if (found) {
+      return clampMinigameQuestionCount(found.minigameQuestionCount);
+    }
+  }
+
+  const routineCount = validCount(input.todayRoutine?.minigameQuestionCount);
+  if (routineCount !== null) {
+    return routineCount;
+  }
+
+  return DEFAULT_MINIGAME_QUESTION_COUNT;
 }
 
 import { createCloudRouter } from './cloudRouter';

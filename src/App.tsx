@@ -7,6 +7,7 @@ import {
   markPatientCompletedTodayInStorage,
   resolveNextAppointmentDate,
   resolvePrescribedExercisesFromSchedules,
+  resolvePrescribedMinigameQuestionCount,
   resolveTodayPatientSchedule,
   type ManagedExerciseRecord,
   type ModpackRecord,
@@ -680,12 +681,22 @@ export function App() {
               isPatientCompletedTodayInStorage(authenticatedPatient.patient.id, todaySchedule.todayIso) ||
               isPatientCompletedTodayInStorage(authenticatedPatient.patient.hn, todaySchedule.todayIso)),
         );
+    const prescribedMinigameQuestionCount = resolvePrescribedMinigameQuestionCount({
+      todayExercises,
+      rehabSchedules: authenticatedPatient.rehabSchedules,
+      todayRoutine: authenticatedPatient.todayRoutine,
+      todayIso: todaySchedule.todayIso,
+    });
+    const isMinigameOnlyToday =
+      todayExercises.length > 0 && todayExercises.every((ex) => ex.activityType === 'minigame');
     return {
       todaySchedule,
       hasAppointmentToday,
       todayExercises,
       effectiveKioskExercises,
       hasCompletedRehabToday,
+      prescribedMinigameQuestionCount,
+      isMinigameOnlyToday,
     };
   }, [route, authenticatedPatient, liveKioskSessions, completedTodaySession, bypassDailyLimit]);
 
@@ -1550,7 +1561,9 @@ export function App() {
                           </div>
                         </div>
                         <span className="shrink-0 self-start sm:self-center rounded-2xl bg-white border-2 border-emerald-300 px-4 sm:px-5 py-2 sm:py-2.5 text-base sm:text-xl font-black text-emerald-700 shadow-xs">
-                          {kc.setsRepsTag(item.sets, item.reps)}
+                          {item.activityType === 'minigame'
+                            ? `${item.minigameQuestionCount ?? overviewScheduleState.prescribedMinigameQuestionCount} ข้อ`
+                            : kc.setsRepsTag(item.sets, item.reps)}
                         </span>
                       </div>
                     );
@@ -1565,7 +1578,9 @@ export function App() {
                     paused={showPatientSummaryModal}
                     onStartRehab={() => {
                       stopKioskOverviewSpeech();
-                      setTrainingStage('rehab_exercises');
+                      setTrainingStage(
+                        overviewScheduleState.isMinigameOnlyToday ? 'minigame' : 'rehab_exercises',
+                      );
                     }}
                     onReshuffleSide={() =>
                       setOverviewStartHandSide((prev) => (prev === 'left' ? 'right' : 'left'))
@@ -1577,7 +1592,9 @@ export function App() {
                         data-hand-gesture={targetSide}
                         onClick={() => {
                           stopKioskOverviewSpeech();
-                          setTrainingStage('rehab_exercises');
+                          setTrainingStage(
+                            overviewScheduleState.isMinigameOnlyToday ? 'minigame' : 'rehab_exercises',
+                          );
                         }}
                         className={`relative overflow-hidden btn-game-3d-emerald btn-primary-sheen w-full py-5 sm:py-6 px-6 sm:px-8 rounded-3xl text-white text-xl sm:text-2xl md:text-3xl font-black shadow-xl cursor-pointer transition-all ${
                           targetSide === 'left'
@@ -1610,7 +1627,7 @@ export function App() {
 
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex-1 min-w-0 rounded-2xl border-2 border-sky-200 bg-sky-50/85 px-4 py-2.5 text-sm sm:text-base font-extrabold text-sky-900">
-                      {kc.finalStepBanner}
+                      {kc.finalStepBanner} ({overviewScheduleState.prescribedMinigameQuestionCount} ข้อ)
                     </div>
                     <button
                       type="button"
@@ -1690,7 +1707,7 @@ export function App() {
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               {renderKioskLangSwitcher()}
-              {!hasCompletedRehabToday ? (
+              {!hasCompletedRehabToday && !overviewScheduleState.isMinigameOnlyToday ? (
                 <button
                   type="button"
                   onClick={() => setTrainingStage('rehab_exercises')}
@@ -1719,11 +1736,18 @@ export function App() {
           <div className="flex-1 min-h-0 flex flex-col gap-2 p-2.5 overflow-y-auto overflow-x-hidden">
             <div className="shrink-0 rounded-2xl border-2 border-emerald-200 bg-gradient-to-r from-emerald-50 via-teal-50 to-sky-50 px-4 py-2 text-[#0F4C81] text-base sm:text-lg font-extrabold flex flex-wrap items-center justify-between gap-2 animate-toast-in">
               <span>{kc.minigameBanner}</span>
+              <span
+                data-testid="kiosk-minigame-question-count-badge"
+                className="rounded-full bg-indigo-600 px-3 py-0.5 text-sm sm:text-base font-black text-white whitespace-nowrap"
+              >
+                {overviewScheduleState.prescribedMinigameQuestionCount} ข้อ
+              </span>
             </div>
             <PhysicalCardGame
               patientName={`${authenticatedPatient.patient.fullName} (${authenticatedPatient.patient.hn})`}
               patientId={authenticatedPatient.patient.id}
               previousMinigameSessions={liveKioskSessions}
+              questionCount={overviewScheduleState.prescribedMinigameQuestionCount}
               allowReplay={false}
               onSessionFinished={saveTrainingSession}
               onComplete={() => {

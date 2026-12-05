@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiError,
+  DEFAULT_MINIGAME_QUESTION_COUNT,
+  MAX_MINIGAME_QUESTION_COUNT,
+  MIN_MINIGAME_QUESTION_COUNT,
+  clampMinigameQuestionCount,
   formatLocalIsoDate,
   resolveNextAppointmentDate,
   type DrTechCaresApiClient,
@@ -299,6 +303,7 @@ export function StaffAssistedEnrollmentModal({
   const [prescriptionSets, setPrescriptionSets] = useState(3);
   const [prescriptionReps, setPrescriptionReps] = useState(10);
   const [selectedModpackId, setSelectedModpackId] = useState('');
+  const [minigameQuestionCount, setMinigameQuestionCount] = useState<number>(DEFAULT_MINIGAME_QUESTION_COUNT);
   const [scheduleNotes, setScheduleNotes] = useState('');
   const [scheduledDates, setScheduledDates] = useState<string[]>(() => [todayIso]);
   const [customDateInput, setCustomDateInput] = useState(todayIso);
@@ -332,6 +337,7 @@ export function StaffAssistedEnrollmentModal({
     setPrescriptionSets(3);
     setPrescriptionReps(10);
     setSelectedModpackId('');
+    setMinigameQuestionCount(DEFAULT_MINIGAME_QUESTION_COUNT);
     setScheduleNotes('');
     setScheduledDates([todayIso]);
     setCustomDateInput(todayIso);
@@ -614,6 +620,7 @@ export function StaffAssistedEnrollmentModal({
     setPrescriptionSets(3);
     setPrescriptionReps(10);
     setSelectedModpackId('');
+    setMinigameQuestionCount(DEFAULT_MINIGAME_QUESTION_COUNT);
     setScheduleNotes('');
     setScheduledDates([todayIso]);
     setCustomDateInput(todayIso);
@@ -800,6 +807,9 @@ export function StaffAssistedEnrollmentModal({
           side,
           effectiveCode,
           modpackId: selectedModpackId || undefined,
+          ...(selectedModpackId
+            ? { minigameQuestionCount: clampMinigameQuestionCount(minigameQuestionCount) }
+            : {}),
           scheduledDate: dateIso,
           sets: Math.max(1, Number(prescriptionSets) || 3),
           reps: Math.max(1, Number(prescriptionReps) || 10),
@@ -2467,6 +2477,66 @@ export function StaffAssistedEnrollmentModal({
                     </select>
                   </div>
                 </div>
+
+                {Boolean(selectedModpackId) && (
+                  <div
+                    data-testid="enroll-minigame-config-box"
+                    className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3 space-y-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="enroll-minigame-question-count"
+                        className="font-extrabold text-indigo-950"
+                      >
+                        จำนวนข้อมินิเกมที่คนไข้ต้องทำ (ซิงค์เข้าตู้ Kiosk)
+                      </label>
+                      <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                        {clampMinigameQuestionCount(minigameQuestionCount)} ข้อ
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {([3, 5, 10, 15, 20] as const).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setMinigameQuestionCount(preset)}
+                            className={`rounded-xl border px-2.5 py-1 text-[11px] font-extrabold transition cursor-pointer ${
+                              minigameQuestionCount === preset
+                                ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+                                : 'border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-100'
+                            }`}
+                          >
+                            {preset} ข้อ
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1.5 ml-auto">
+                        <span className="text-[11px] font-bold text-indigo-900">กำหนดเอง:</span>
+                        <input
+                          id="enroll-minigame-question-count"
+                          data-testid="enroll-minigame-question-count-input"
+                          type="number"
+                          inputMode="numeric"
+                          min={MIN_MINIGAME_QUESTION_COUNT}
+                          max={MAX_MINIGAME_QUESTION_COUNT}
+                          value={minigameQuestionCount}
+                          onKeyDown={(e) => {
+                            if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
+                          }}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                            setMinigameQuestionCount(
+                              digits ? clampMinigameQuestionCount(Number(digits)) : MIN_MINIGAME_QUESTION_COUNT,
+                            );
+                          }}
+                          className="w-20 rounded-xl border border-indigo-300 bg-white px-2.5 py-1 text-center font-black text-indigo-950"
+                        />
+                        <span className="text-[11px] font-bold text-indigo-900">ข้อ</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <input
                   value={scheduleNotes}
