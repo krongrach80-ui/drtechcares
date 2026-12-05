@@ -14,11 +14,13 @@
 //! 14. (v8.0) Rust SIMD128 Rehab Owner Continuity, Shadow-Recovery CLAHE, HSV Torso Lock & Anti-False-Lockout Fusion Engine
 //! 15. (v9.0) Aspect-Invariant 0-90-180 deg Clinical Goniometer with Monocular Overhead Z-Debiasing,
 //!     Anatomical Acromion-Head Closure, Top-Border Clip Rescue, Boundary-Exact ROM Smoother & Per-Rep Scorer
+//! 16. (v10.0) Rust Mini-ByteTrack Multi-Person Patient Lock + Exact Hungarian Assignment + 48-D Torso Re-ID
+//!     + Verified Owner Face Anchor & Bystander Shield (`bytetrack_lock_*_wasm`)
 
 use std::f64::consts::PI;
 use std::slice;
 
-pub const POSE_ENGINE_VERSION: u32 = 900;
+pub const POSE_ENGINE_VERSION: u32 = 1000;
 const MISSING_RESET_MS: f64 = 500.0;
 
 #[no_mangle]
@@ -3978,6 +3980,1031 @@ pub unsafe extern "C" fn score_rep_angles_batch_wasm(
     slice::from_raw_parts_mut(out_ptr, 7).copy_from_slice(&res);
 }
 
+// ============================================================================
+// MODULE 16 (v10.0): Rust Mini-ByteTrack Multi-Person Patient Lock
+//                    Exact Hungarian Assignment + 48-D Torso Re-ID + Bystander Shield
+// ============================================================================
+
+const BT_MAX_SLOTS: usize = 8;
+const BT_HIGH_CONF_THRESH: f64 = 0.50;
+const BT_LOW_CONF_THRESH: f64 = 0.16;
+const BT_STAGE1_COST_GATE: f64 = 0.72;
+const BT_STAGE2_COST_GATE: f64 = 0.66;
+const BT_LOCKED_MAX_COAST_MS: f64 = 2400.0;
+const BT_BYSTANDER_MAX_COAST_MS: f64 = 1400.0;
+const BT_REID_EMA_ALPHA: f64 = 0.14;
+const BT_HUNGARIAN_INF: f64 = 1e9;
+
+#[derive(Clone, Copy)]
+struct BtDetection {
+    pose_idx: usize,
+    cx: f64,
+    cy: f64,
+    w: f64,
+    h: f64,
+    head_x: f64,
+    head_y: f64,
+    sh_w: f64,
+    conf: f64,
+    sig48: [f32; 48],
+    has_sig48: bool,
+}
+
+impl BtDetection {
+    fn empty() -> Self {
+        Self {
+            pose_idx: 0,
+            cx: 0.5,
+            cy: 0.5,
+            w: 0.2,
+            h: 0.3,
+            head_x: 0.5,
+            head_y: 0.3,
+            sh_w: 0.16,
+            conf: 0.0,
+            sig48: [0.0; 48],
+            has_sig48: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct BtTrack {
+    active: bool,
+    track_id: u32,
+    // Constant-velocity Kalman state: [cx, cy, w, h, vx, vy, vw, vh]
+    cx: f64,
+    cy: f64,
+    w: f64,
+    h: f64,
+    vx: f64,
+    vy: f64,
+    vw: f64,
+    vh: f64,
+    head_x: f64,
+    head_y: f64,
+    sh_w: f64,
+    ema_sig48: [f32; 48],
+    has_sig48: bool,
+    hits: u32,
+    missed_frames: u32,
+    last_seen_ms: f64,
+    owner_face_streak: u32,
+    last_reid_sim: f64,
+    last_match_conf: f64,
+}
+
+impl BtTrack {
+    fn empty() -> Self {
+        Self {
+            active: false,
+            track_id: 0,
+            cx: 0.5,
+            cy: 0.5,
+            w: 0.2,
+            h: 0.3,
+            vx: 0.0,
+            vy: 0.0,
+            vw: 0.0,
+            vh: 0.0,
+            head_x: 0.5,
+            head_y: 0.3,
+            sh_w: 0.16,
+            ema_sig48: [0.0; 48],
+            has_sig48: false,
+            hits: 0,
+            missed_frames: 0,
+            last_seen_ms: 0.0,
+            owner_face_streak: 0,
+            last_reid_sim: 0.0,
+            last_match_conf: 0.0,
+        }
+    }
+
+    fn predict(&mut self, dt_sec: f64) {
+        if !self.active || dt_sec <= 0.0 {
+            return;
+        }
+        let damp = (-2.6 * dt_sec).exp();
+        self.cx = clamp_f64(self.cx + self.vx * dt_sec, 0.02, 0.98);
+        self.cy = clamp_f64(self.cy + self.vy * dt_sec, 0.02, 0.98);
+        self.w = clamp_f64(self.w + self.vw * dt_sec, 0.06, 0.92);
+        self.h = clamp_f64(self.h + self.vh * dt_sec, 0.10, 0.96);
+        self.head_x = clamp_f64(self.head_x + self.vx * dt_sec, 0.02, 0.98);
+        self.head_y = clamp_f64(self.head_y + self.vy * dt_sec, 0.02, 0.98);
+        self.vx *= damp;
+        self.vy *= damp;
+        self.vw *= damp;
+        self.vh *= damp;
+    }
+
+    fn update_from_detection(
+        &mut self,
+        det: &BtDetection,
+        dt_sec: f64,
+        ts_ms: f64,
+        reid_sim: f64,
+        match_conf: f64,
+        allow_reid_update: bool,
+    ) {
+        let pos_alpha = if det.conf >= BT_HIGH_CONF_THRESH { 0.68 } else { 0.42 };
+        let size_alpha = if det.conf >= BT_HIGH_CONF_THRESH { 0.45 } else { 0.25 };
+        let vel_alpha = 0.38;
+
+        let dx = det.cx - self.cx;
+        let dy = det.cy - self.cy;
+        let dw = det.w - self.w;
+        let dh = det.h - self.h;
+
+        self.cx = clamp_f64(self.cx + pos_alpha * dx, 0.02, 0.98);
+        self.cy = clamp_f64(self.cy + pos_alpha * dy, 0.02, 0.98);
+        self.w = clamp_f64(self.w + size_alpha * dw, 0.06, 0.92);
+        self.h = clamp_f64(self.h + size_alpha * dh, 0.10, 0.96);
+        self.head_x = self.head_x + pos_alpha * (det.head_x - self.head_x);
+        self.head_y = self.head_y + pos_alpha * (det.head_y - self.head_y);
+        self.sh_w = self.sh_w + size_alpha * (det.sh_w - self.sh_w);
+
+        if dt_sec >= 0.004 && dt_sec <= 0.35 {
+            let inst_vx = clamp_f64(dx / dt_sec, -1.8, 1.8);
+            let inst_vy = clamp_f64(dy / dt_sec, -1.8, 1.8);
+            let inst_vw = clamp_f64(dw / dt_sec, -0.8, 0.8);
+            let inst_vh = clamp_f64(dh / dt_sec, -0.8, 0.8);
+            self.vx = self.vx * (1.0 - vel_alpha) + inst_vx * vel_alpha;
+            self.vy = self.vy * (1.0 - vel_alpha) + inst_vy * vel_alpha;
+            self.vw = self.vw * (1.0 - vel_alpha) + inst_vw * vel_alpha;
+            self.vh = self.vh * (1.0 - vel_alpha) + inst_vh * vel_alpha;
+        }
+
+        if det.has_sig48 && allow_reid_update {
+            if !self.has_sig48 {
+                self.ema_sig48 = det.sig48;
+                self.has_sig48 = true;
+            } else {
+                let mut sum = 0.0_f64;
+                for b in 0..48 {
+                    let blended = (self.ema_sig48[b] as f64) * (1.0 - BT_REID_EMA_ALPHA)
+                        + (det.sig48[b] as f64) * BT_REID_EMA_ALPHA;
+                    self.ema_sig48[b] = blended as f32;
+                    sum += blended;
+                }
+                if sum > 1e-6 {
+                    let inv = 1.0 / sum;
+                    for b in 0..48 {
+                        self.ema_sig48[b] = ((self.ema_sig48[b] as f64) * inv) as f32;
+                    }
+                }
+            }
+        }
+
+        self.hits = self.hits.saturating_add(1);
+        self.missed_frames = 0;
+        self.last_seen_ms = ts_ms;
+        self.last_reid_sim = reid_sim;
+        self.last_match_conf = match_conf;
+    }
+}
+
+#[inline]
+fn bt_giou_similarity(ax: f64, ay: f64, aw: f64, ah: f64, bx: f64, by: f64, bw: f64, bh: f64) -> f64 {
+    let ax1 = ax - aw * 0.5;
+    let ay1 = ay - ah * 0.5;
+    let ax2 = ax + aw * 0.5;
+    let ay2 = ay + ah * 0.5;
+    let bx1 = bx - bw * 0.5;
+    let by1 = by - bh * 0.5;
+    let bx2 = bx + bw * 0.5;
+    let by2 = by + bh * 0.5;
+
+    let ix1 = ax1.max(bx1);
+    let iy1 = ay1.max(by1);
+    let ix2 = ax2.min(bx2);
+    let iy2 = ay2.min(by2);
+    let inter = (ix2 - ix1).max(0.0) * (iy2 - iy1).max(0.0);
+
+    let area_a = (ax2 - ax1).max(1e-6) * (ay2 - ay1).max(1e-6);
+    let area_b = (bx2 - bx1).max(1e-6) * (by2 - by1).max(1e-6);
+    let union = (area_a + area_b - inter).max(1e-6);
+    let iou = inter / union;
+
+    let cx1 = ax1.min(bx1);
+    let cy1 = ay1.min(by1);
+    let cx2 = ax2.max(bx2);
+    let cy2 = ay2.max(by2);
+    let enc_area = ((cx2 - cx1).max(1e-6)) * ((cy2 - cy1).max(1e-6));
+
+    let giou = iou - (enc_area - union) / enc_area;
+    clamp_f64((giou + 1.0) * 0.5, 0.0, 1.0)
+}
+
+#[inline]
+fn bt_sig48_is_valid(sig: &[f32; 48]) -> bool {
+    let mut sum = 0.0_f64;
+    for &v in sig.iter() {
+        if v.is_finite() && v > 0.0 {
+            sum += v as f64;
+        }
+    }
+    sum > 0.05
+}
+
+fn bt_extract_detection_from_pose33(
+    pose33: &[f32],
+    pose_idx: usize,
+    sig_opt: Option<&[f32]>,
+) -> Option<BtDetection> {
+    if pose33.len() < 33 * 4 {
+        return None;
+    }
+    let (nose, nose_v) = lm4(pose33, 0);
+    let (l_ear, l_ear_v) = lm4(pose33, 7);
+    let (r_ear, r_ear_v) = lm4(pose33, 8);
+    let (l_sh, l_sh_v) = lm4(pose33, 11);
+    let (r_sh, r_sh_v) = lm4(pose33, 12);
+    let (_l_el, l_el_v) = lm4(pose33, 13);
+    let (_r_el, r_el_v) = lm4(pose33, 14);
+    let (l_hip, l_hip_v) = lm4(pose33, 23);
+    let (r_hip, r_hip_v) = lm4(pose33, 24);
+
+    if l_sh_v < 0.12 && r_sh_v < 0.12 && nose_v < 0.15 {
+        return None;
+    }
+
+    let sh_cx = if l_sh_v >= 0.12 && r_sh_v >= 0.12 {
+        (l_sh[0] + r_sh[0]) * 0.5
+    } else if l_sh_v >= 0.12 {
+        l_sh[0]
+    } else if r_sh_v >= 0.12 {
+        r_sh[0]
+    } else {
+        nose[0]
+    };
+    let sh_cy = if l_sh_v >= 0.12 && r_sh_v >= 0.12 {
+        (l_sh[1] + r_sh[1]) * 0.5
+    } else if l_sh_v >= 0.12 {
+        l_sh[1]
+    } else if r_sh_v >= 0.12 {
+        r_sh[1]
+    } else {
+        nose[1] + 0.12
+    };
+    let sh_w = if l_sh_v >= 0.12 && r_sh_v >= 0.12 {
+        ((l_sh[0] - r_sh[0]).powi(2) + (l_sh[1] - r_sh[1]).powi(2)).sqrt().max(0.05)
+    } else {
+        0.16
+    };
+
+    let hips_vis = l_hip_v >= 0.25 && r_hip_v >= 0.25;
+    let (torso_cx, torso_cy, torso_h) = if hips_vis {
+        let hip_cx = (l_hip[0] + r_hip[0]) * 0.5;
+        let hip_cy = (l_hip[1] + r_hip[1]) * 0.5;
+        let raw_h = (hip_cy - sh_cy).abs().max(sh_w * 0.90);
+        ((sh_cx + hip_cx) * 0.5, (sh_cy + hip_cy) * 0.5, raw_h)
+    } else {
+        let est_h = (sh_w * 1.35).max(0.14);
+        (sh_cx, clamp_f64(sh_cy + est_h * 0.48, 0.05, 0.95), est_h)
+    };
+
+    let (head_x, head_y) = if nose_v >= 0.20 {
+        (nose[0], nose[1])
+    } else if l_ear_v >= 0.20 && r_ear_v >= 0.20 {
+        ((l_ear[0] + r_ear[0]) * 0.5, (l_ear[1] + r_ear[1]) * 0.5)
+    } else {
+        (sh_cx, clamp_f64(sh_cy - sh_w * 0.52, 0.02, 0.95))
+    };
+
+    // Guard against bogus collapsed skeleton noise
+    if !sh_cx.is_finite() || !sh_cy.is_finite() || sh_w < 0.025 {
+        return None;
+    }
+
+    let core_vis = (clamp_f64(nose_v, 0.0, 1.0) * 0.22
+        + clamp_f64(l_sh_v, 0.0, 1.0) * 0.28
+        + clamp_f64(r_sh_v, 0.0, 1.0) * 0.28
+        + clamp_f64(l_el_v, 0.0, 1.0) * 0.11
+        + clamp_f64(r_el_v, 0.0, 1.0) * 0.11)
+        .min(1.0);
+    let scale_factor = clamp_f64((sh_w - 0.02) / 0.08, 0.35, 1.0);
+    let conf = clamp_f64(core_vis * scale_factor, 0.0, 1.0);
+    if conf < BT_LOW_CONF_THRESH {
+        return None;
+    }
+
+    let mut sig48 = [0.0_f32; 48];
+    let mut has_sig48 = false;
+    if let Some(s) = sig_opt {
+        if s.len() >= 48 {
+            sig48.copy_from_slice(&s[..48]);
+            has_sig48 = bt_sig48_is_valid(&sig48);
+        }
+    }
+
+    Some(BtDetection {
+        pose_idx,
+        cx: clamp_f64(torso_cx, 0.02, 0.98),
+        cy: clamp_f64(torso_cy, 0.02, 0.98),
+        w: clamp_f64(sh_w * 1.48, 0.08, 0.92),
+        h: clamp_f64(torso_h * 1.38, 0.14, 0.96),
+        head_x: clamp_f64(head_x, 0.02, 0.98),
+        head_y: clamp_f64(head_y, 0.02, 0.98),
+        sh_w,
+        conf,
+        sig48,
+        has_sig48,
+    })
+}
+
+/// Zero-heap exact Hungarian (Kuhn-Munkres) minimum-cost rectangular assignment solver for up to 8x8.
+/// Returns `row_match[r] = Some(col)` when assigned with cost <= `gate`, else `None`.
+fn solve_hungarian_small(
+    costs: &[[f64; BT_MAX_SLOTS]; BT_MAX_SLOTS],
+    rows: usize,
+    cols: usize,
+    gate: f64,
+) -> [Option<usize>; BT_MAX_SLOTS] {
+    let mut out = [None; BT_MAX_SLOTS];
+    if rows == 0 || cols == 0 {
+        return out;
+    }
+    let n = rows.max(cols).min(BT_MAX_SLOTS);
+    let mut a = [[0.0_f64; BT_MAX_SLOTS + 1]; BT_MAX_SLOTS + 1];
+    for r in 0..n {
+        for c in 0..n {
+            a[r + 1][c + 1] = if r < rows && c < cols {
+                costs[r][c]
+            } else {
+                // Dummy padding cost slightly above gate so unmatched rows/cols prefer dummy over bad pairs
+                gate + 0.25
+            };
+        }
+    }
+
+    let mut u = [0.0_f64; BT_MAX_SLOTS + 1];
+    let mut v = [0.0_f64; BT_MAX_SLOTS + 1];
+    let mut p = [0_usize; BT_MAX_SLOTS + 1];
+    let mut way = [0_usize; BT_MAX_SLOTS + 1];
+
+    for i in 1..=n {
+        p[0] = i;
+        let mut j0: usize = 0;
+        let mut minv = [BT_HUNGARIAN_INF; BT_MAX_SLOTS + 1];
+        let mut used = [false; BT_MAX_SLOTS + 1];
+        loop {
+            used[j0] = true;
+            let i0 = p[j0];
+            let mut delta = BT_HUNGARIAN_INF;
+            let mut j1: usize = 0;
+            for j in 1..=n {
+                if !used[j] {
+                    let cur = a[i0][j] - u[i0] - v[j];
+                    if cur < minv[j] {
+                        minv[j] = cur;
+                        way[j] = j0;
+                    }
+                    if minv[j] < delta {
+                        delta = minv[j];
+                        j1 = j;
+                    }
+                }
+            }
+            for j in 0..=n {
+                if used[j] {
+                    u[p[j]] += delta;
+                    v[j] -= delta;
+                } else {
+                    minv[j] -= delta;
+                }
+            }
+            j0 = j1;
+            if p[j0] == 0 {
+                break;
+            }
+        }
+        loop {
+            let j1 = way[j0];
+            p[j0] = p[j1];
+            j0 = j1;
+            if j0 == 0 {
+                break;
+            }
+        }
+    }
+
+    for c in 1..=n {
+        let r = p[c];
+        if r >= 1 && r <= rows && c <= cols {
+            let cost = costs[r - 1][c - 1];
+            if cost <= gate {
+                out[r - 1] = Some(c - 1);
+            }
+        }
+    }
+    out
+}
+
+#[inline]
+fn bt_head_owner_face_distance(
+    head_x: f64,
+    head_y: f64,
+    face_cx: f64,
+    face_cy: f64,
+    face_w: f64,
+    face_h: f64,
+) -> f64 {
+    let norm_w = face_w.max(0.08);
+    let norm_h = face_h.max(0.10);
+    let dx = (head_x - face_cx) / (norm_w * 1.45);
+    let dy = (head_y - face_cy) / (norm_h * 1.45);
+    (dx * dx + dy * dy).sqrt()
+}
+
+pub struct ByteTrackPatientLock {
+    tracks: [BtTrack; BT_MAX_SLOTS],
+    next_track_id: u32,
+    locked_track_id: u32,
+    last_ts_ms: f64,
+    owner_reacquire_track_id: u32,
+    owner_reacquire_streak: u32,
+}
+
+impl ByteTrackPatientLock {
+    pub fn new() -> Self {
+        Self {
+            tracks: [BtTrack::empty(); BT_MAX_SLOTS],
+            next_track_id: 1,
+            locked_track_id: 0,
+            last_ts_ms: 0.0,
+            owner_reacquire_track_id: 0,
+            owner_reacquire_streak: 0,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.tracks = [BtTrack::empty(); BT_MAX_SLOTS];
+        self.next_track_id = 1;
+        self.locked_track_id = 0;
+        self.last_ts_ms = 0.0;
+        self.owner_reacquire_track_id = 0;
+        self.owner_reacquire_streak = 0;
+    }
+
+    fn find_slot_by_id(&self, track_id: u32) -> Option<usize> {
+        if track_id == 0 {
+            return None;
+        }
+        for i in 0..BT_MAX_SLOTS {
+            if self.tracks[i].active && self.tracks[i].track_id == track_id {
+                return Some(i);
+            }
+        }
+        None
+    }
+
+    fn spawn_track(&mut self, det: &BtDetection, ts_ms: f64) -> Option<usize> {
+        let mut free_idx: Option<usize> = None;
+        for i in 0..BT_MAX_SLOTS {
+            if !self.tracks[i].active {
+                free_idx = Some(i);
+                break;
+            }
+        }
+        // If pool is full, evict oldest non-locked coasting bystander
+        if free_idx.is_none() {
+            let mut worst_idx: Option<usize> = None;
+            let mut worst_score = -1.0_f64;
+            for i in 0..BT_MAX_SLOTS {
+                if self.tracks[i].track_id == self.locked_track_id {
+                    continue;
+                }
+                let staleness = (ts_ms - self.tracks[i].last_seen_ms).max(0.0)
+                    + (self.tracks[i].missed_frames as f64) * 50.0;
+                if staleness > worst_score {
+                    worst_score = staleness;
+                    worst_idx = Some(i);
+                }
+            }
+            free_idx = worst_idx;
+        }
+        let idx = free_idx?;
+        let tid = self.next_track_id;
+        self.next_track_id = self.next_track_id.wrapping_add(1).max(1);
+        let mut tr = BtTrack::empty();
+        tr.active = true;
+        tr.track_id = tid;
+        tr.cx = det.cx;
+        tr.cy = det.cy;
+        tr.w = det.w;
+        tr.h = det.h;
+        tr.head_x = det.head_x;
+        tr.head_y = det.head_y;
+        tr.sh_w = det.sh_w;
+        tr.ema_sig48 = det.sig48;
+        tr.has_sig48 = det.has_sig48;
+        tr.hits = 1;
+        tr.missed_frames = 0;
+        tr.last_seen_ms = ts_ms;
+        tr.last_match_conf = det.conf;
+        self.tracks[idx] = tr;
+        Some(idx)
+    }
+
+    fn pair_cost_and_reid(
+        &self,
+        tr: &BtTrack,
+        det: &BtDetection,
+        owner_face: Option<(f64, f64, f64, f64)>,
+    ) -> (f64, f64) {
+        let giou_sim = bt_giou_similarity(tr.cx, tr.cy, tr.w, tr.h, det.cx, det.cy, det.w, det.h);
+        let norm_ref = tr.w.max(det.w).max(0.14);
+        let dist = ((tr.cx - det.cx).powi(2) + (tr.cy - det.cy).powi(2)).sqrt();
+        // Expand spatial tolerance slightly while a track is coasting through temporary occlusion
+        let coast_expand = 1.0 + (tr.missed_frames.min(30) as f64) * 0.035;
+        let dist_norm = dist / (norm_ref * coast_expand);
+        let center_sim = (-dist_norm * dist_norm / 1.35).exp();
+        let scale_sim = (tr.sh_w.min(det.sh_w) / tr.sh_w.max(det.sh_w).max(0.04)).clamp(0.0, 1.0);
+
+        let has_both_reid = tr.has_sig48 && det.has_sig48;
+        let reid_sim = if has_both_reid {
+            clamp_f64(bhattacharyya_sig48(&tr.ema_sig48, &det.sig48), 0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        let mut sim = if has_both_reid {
+            // During coasting/re-entry, give 48-D Torso Re-ID stronger weight to prevent hijacking by passer-by
+            if tr.missed_frames >= 3 {
+                0.24 * giou_sim + 0.20 * center_sim + 0.14 * scale_sim + 0.42 * reid_sim
+            } else {
+                0.34 * giou_sim + 0.26 * center_sim + 0.14 * scale_sim + 0.26 * reid_sim
+            }
+        } else {
+            0.46 * giou_sim + 0.36 * center_sim + 0.18 * scale_sim
+        };
+
+        // Strong Re-ID rejection when clothing appearance clearly differs AND boxes aren't tightly glued
+        if has_both_reid && reid_sim < 0.38 && dist_norm > 0.35 {
+            sim *= 0.45;
+        }
+
+        // Verified owner face anchor bonus/penalty for the locked patient track
+        if tr.track_id == self.locked_track_id {
+            if let Some((fcx, fcy, fw, fh)) = owner_face {
+                let fdist = bt_head_owner_face_distance(det.head_x, det.head_y, fcx, fcy, fw, fh);
+                if fdist <= 0.95 {
+                    sim = (sim + 0.28 * (1.0 - fdist / 1.15)).min(1.0);
+                } else if fdist >= 2.1 {
+                    sim *= 0.55;
+                }
+            }
+        }
+
+        (clamp_f64(1.0 - sim, 0.0, 1.0), reid_sim)
+    }
+
+    /// Runs 1 zero-allocation Mini-ByteTrack + Exact Hungarian + 48-D Re-ID step.
+    /// Returns `[matched_pose_idx, locked_track_id, active_tracks, bystanders_ignored,
+    ///          lock_confidence, reid_similarity, is_coasting, coast_frames,
+    ///          locked_cx, locked_cy, locked_w, locked_h]`.
+    pub fn step(
+        &mut self,
+        poses_flat: &[f32],
+        person_count: usize,
+        sigs48_flat: &[f32],
+        sigs_count: usize,
+        owner_face: Option<(f64, f64, f64, f64)>,
+        ts_ms: f64,
+    ) -> [f32; 12] {
+        let dt_sec = if self.last_ts_ms > 0.0 && ts_ms > self.last_ts_ms {
+            clamp_f64((ts_ms - self.last_ts_ms) / 1000.0, 0.004, 0.25)
+        } else {
+            1.0 / 30.0
+        };
+        self.last_ts_ms = ts_ms;
+
+        // 1. Kalman predict all active tracks
+        for i in 0..BT_MAX_SLOTS {
+            if self.tracks[i].active {
+                self.tracks[i].predict(dt_sec);
+            }
+        }
+
+        // 2. Parse raw 33-pt poses into high-score and low-score ByteTrack detection pools
+        let capped_people = person_count.min(BT_MAX_SLOTS);
+        let mut dets = [BtDetection::empty(); BT_MAX_SLOTS];
+        let mut det_count = 0_usize;
+        for p in 0..capped_people {
+            let p_off = p * 33 * 4;
+            if p_off + 33 * 4 > poses_flat.len() {
+                break;
+            }
+            let sig_opt = if p < sigs_count && (p + 1) * 48 <= sigs48_flat.len() {
+                Some(&sigs48_flat[p * 48..(p + 1) * 48])
+            } else {
+                None
+            };
+            if let Some(d) = bt_extract_detection_from_pose33(&poses_flat[p_off..p_off + 33 * 4], p, sig_opt) {
+                dets[det_count] = d;
+                det_count += 1;
+            }
+        }
+
+        let mut high_det_indices = [0_usize; BT_MAX_SLOTS];
+        let mut high_count = 0_usize;
+        let mut low_det_indices = [0_usize; BT_MAX_SLOTS];
+        let mut low_count = 0_usize;
+        for d in 0..det_count {
+            if dets[d].conf >= BT_HIGH_CONF_THRESH {
+                high_det_indices[high_count] = d;
+                high_count += 1;
+            } else {
+                low_det_indices[low_count] = d;
+                low_count += 1;
+            }
+        }
+
+        let mut track_matched = [false; BT_MAX_SLOTS];
+        let mut track_det_pose_idx = [-1_i32; BT_MAX_SLOTS];
+        let mut det_matched = [false; BT_MAX_SLOTS];
+
+        // 3. Stage 1 ByteTrack Association: Active tracks <-> High-score detections (Exact Hungarian)
+        let mut active_track_slots = [0_usize; BT_MAX_SLOTS];
+        let mut active_track_count = 0_usize;
+        for i in 0..BT_MAX_SLOTS {
+            if self.tracks[i].active {
+                active_track_slots[active_track_count] = i;
+                active_track_count += 1;
+            }
+        }
+
+        if active_track_count > 0 && high_count > 0 {
+            let mut cost_mat = [[BT_HUNGARIAN_INF; BT_MAX_SLOTS]; BT_MAX_SLOTS];
+            let mut reid_mat = [[0.0_f64; BT_MAX_SLOTS]; BT_MAX_SLOTS];
+            for r in 0..active_track_count {
+                let slot = active_track_slots[r];
+                for c in 0..high_count {
+                    let di = high_det_indices[c];
+                    let (cost, rsim) = self.pair_cost_and_reid(&self.tracks[slot], &dets[di], owner_face);
+                    cost_mat[r][c] = cost;
+                    reid_mat[r][c] = rsim;
+                }
+            }
+            let assign = solve_hungarian_small(&cost_mat, active_track_count, high_count, BT_STAGE1_COST_GATE);
+            for r in 0..active_track_count {
+                if let Some(c) = assign[r] {
+                    let slot = active_track_slots[r];
+                    let di = high_det_indices[c];
+                    let det = dets[di];
+                    let match_conf = clamp_f64(1.0 - cost_mat[r][c], 0.0, 1.0);
+                    // Only adapt torso appearance EMA when no bystander overlaps tightly (anti-contamination!)
+                    let mut clean_no_overlap = true;
+                    for other_d in 0..det_count {
+                        if other_d == di {
+                            continue;
+                        }
+                        let ov = bt_giou_similarity(
+                            det.cx,
+                            det.cy,
+                            det.w,
+                            det.h,
+                            dets[other_d].cx,
+                            dets[other_d].cy,
+                            dets[other_d].w,
+                            dets[other_d].h,
+                        );
+                        if ov > 0.62 {
+                            clean_no_overlap = false;
+                            break;
+                        }
+                    }
+                    self.tracks[slot].update_from_detection(
+                        &det,
+                        dt_sec,
+                        ts_ms,
+                        reid_mat[r][c],
+                        match_conf,
+                        clean_no_overlap,
+                    );
+                    track_matched[slot] = true;
+                    track_det_pose_idx[slot] = det.pose_idx as i32;
+                    det_matched[di] = true;
+                }
+            }
+        }
+
+        // 4. Stage 2 ByteTrack Rescue: Unmatched active tracks <-> Low-score occluded detections
+        let mut rem_track_slots = [0_usize; BT_MAX_SLOTS];
+        let mut rem_track_count = 0_usize;
+        for i in 0..BT_MAX_SLOTS {
+            if self.tracks[i].active && !track_matched[i] {
+                rem_track_slots[rem_track_count] = i;
+                rem_track_count += 1;
+            }
+        }
+        if rem_track_count > 0 && low_count > 0 {
+            let mut cost_mat = [[BT_HUNGARIAN_INF; BT_MAX_SLOTS]; BT_MAX_SLOTS];
+            let mut reid_mat = [[0.0_f64; BT_MAX_SLOTS]; BT_MAX_SLOTS];
+            for r in 0..rem_track_count {
+                let slot = rem_track_slots[r];
+                for c in 0..low_count {
+                    let di = low_det_indices[c];
+                    let (cost, rsim) = self.pair_cost_and_reid(&self.tracks[slot], &dets[di], owner_face);
+                    cost_mat[r][c] = cost;
+                    reid_mat[r][c] = rsim;
+                }
+            }
+            let assign = solve_hungarian_small(&cost_mat, rem_track_count, low_count, BT_STAGE2_COST_GATE);
+            for r in 0..rem_track_count {
+                if let Some(c) = assign[r] {
+                    let slot = rem_track_slots[r];
+                    let di = low_det_indices[c];
+                    let det = dets[di];
+                    let match_conf = clamp_f64(1.0 - cost_mat[r][c], 0.0, 1.0);
+                    // Never contaminate EMA shirt template during occluded Stage-2 rescue
+                    self.tracks[slot].update_from_detection(
+                        &det,
+                        dt_sec,
+                        ts_ms,
+                        reid_mat[r][c],
+                        match_conf,
+                        false,
+                    );
+                    track_matched[slot] = true;
+                    track_det_pose_idx[slot] = det.pose_idx as i32;
+                    det_matched[di] = true;
+                }
+            }
+        }
+
+        // 5. Increment coast counters & prune expired tracks (locked patient survives longer occlusion)
+        for i in 0..BT_MAX_SLOTS {
+            if self.tracks[i].active && !track_matched[i] {
+                self.tracks[i].missed_frames = self.tracks[i].missed_frames.saturating_add(1);
+                let missed_ms = (ts_ms - self.tracks[i].last_seen_ms).max(0.0);
+                let max_coast = if self.tracks[i].track_id == self.locked_track_id {
+                    BT_LOCKED_MAX_COAST_MS
+                } else {
+                    BT_BYSTANDER_MAX_COAST_MS
+                };
+                if missed_ms > max_coast {
+                    if self.tracks[i].track_id == self.locked_track_id {
+                        self.locked_track_id = 0;
+                    }
+                    self.tracks[i] = BtTrack::empty();
+                }
+            }
+        }
+
+        // 6. Birth new tracks for unmatched high-score detections
+        for c in 0..high_count {
+            let di = high_det_indices[c];
+            if !det_matched[di] {
+                if let Some(slot) = self.spawn_track(&dets[di], ts_ms) {
+                    track_matched[slot] = true;
+                    track_det_pose_idx[slot] = dets[di].pose_idx as i32;
+                    det_matched[di] = true;
+                }
+            }
+        }
+
+        // 7. Update per-track verified owner face alignment streaks
+        if let Some((fcx, fcy, fw, fh)) = owner_face {
+            for i in 0..BT_MAX_SLOTS {
+                if !self.tracks[i].active || !track_matched[i] {
+                    continue;
+                }
+                let fdist = bt_head_owner_face_distance(
+                    self.tracks[i].head_x,
+                    self.tracks[i].head_y,
+                    fcx,
+                    fcy,
+                    fw,
+                    fh,
+                );
+                if fdist <= 1.05 {
+                    self.tracks[i].owner_face_streak = self.tracks[i].owner_face_streak.saturating_add(1);
+                } else if fdist >= 1.8 {
+                    self.tracks[i].owner_face_streak = 0;
+                }
+            }
+        }
+
+        // 8. Select or defend `locked_track_id` (anti-hijack shield!)
+        if self.find_slot_by_id(self.locked_track_id).is_none() {
+            self.locked_track_id = 0;
+        }
+        if self.locked_track_id == 0 {
+            let mut best_slot: Option<usize> = None;
+            let mut best_score = -1e9_f64;
+            for i in 0..BT_MAX_SLOTS {
+                if !self.tracks[i].active || !track_matched[i] {
+                    continue;
+                }
+                let tr = &self.tracks[i];
+                let center_dist = ((tr.cx - 0.5).powi(2) + (tr.cy - 0.48).powi(2)).sqrt();
+                let mut score = (1.0 - center_dist).max(0.0) * 0.55 + (tr.sh_w * 2.2).min(0.45);
+                if let Some((fcx, fcy, fw, fh)) = owner_face {
+                    let fdist = bt_head_owner_face_distance(tr.head_x, tr.head_y, fcx, fcy, fw, fh);
+                    score += if fdist <= 1.1 {
+                        1.5 - fdist * 0.65
+                    } else {
+                        -fdist * 0.45
+                    };
+                }
+                if score > best_score {
+                    best_score = score;
+                    best_slot = Some(i);
+                }
+            }
+            if let Some(s) = best_slot {
+                self.locked_track_id = self.tracks[s].track_id;
+            }
+        } else if let Some((fcx, fcy, fw, fh)) = owner_face {
+            // Only allow verified owner face box to hand off lock if current locked track is far
+            // from verified owner face AND another matched track sits directly under verified owner face >= 4 frames
+            if let Some(cur_slot) = self.find_slot_by_id(self.locked_track_id) {
+                let cur_fdist = bt_head_owner_face_distance(
+                    self.tracks[cur_slot].head_x,
+                    self.tracks[cur_slot].head_y,
+                    fcx,
+                    fcy,
+                    fw,
+                    fh,
+                );
+                if cur_fdist >= 1.9 {
+                    let mut best_alt: Option<usize> = None;
+                    let mut best_alt_dist = 1.05_f64;
+                    for i in 0..BT_MAX_SLOTS {
+                        if i == cur_slot || !self.tracks[i].active || !track_matched[i] {
+                            continue;
+                        }
+                        let alt_d = bt_head_owner_face_distance(
+                            self.tracks[i].head_x,
+                            self.tracks[i].head_y,
+                            fcx,
+                            fcy,
+                            fw,
+                            fh,
+                        );
+                        if alt_d < best_alt_dist {
+                            best_alt_dist = alt_d;
+                            best_alt = Some(i);
+                        }
+                    }
+                    if let Some(alt_slot) = best_alt {
+                        let alt_tid = self.tracks[alt_slot].track_id;
+                        if self.owner_reacquire_track_id == alt_tid {
+                            self.owner_reacquire_streak = self.owner_reacquire_streak.saturating_add(1);
+                        } else {
+                            self.owner_reacquire_track_id = alt_tid;
+                            self.owner_reacquire_streak = 1;
+                        }
+                        if self.owner_reacquire_streak >= 4 {
+                            self.locked_track_id = alt_tid;
+                            self.owner_reacquire_streak = 0;
+                        }
+                    } else {
+                        self.owner_reacquire_streak = 0;
+                    }
+                } else {
+                    self.owner_reacquire_streak = 0;
+                }
+            }
+        }
+
+        // 9. Assemble zero-copy output telemetry vector
+        let mut total_active = 0_u32;
+        for i in 0..BT_MAX_SLOTS {
+            if self.tracks[i].active {
+                total_active += 1;
+            }
+        }
+
+        if let Some(slot) = self.find_slot_by_id(self.locked_track_id) {
+            let tr = &self.tracks[slot];
+            let matched_pose_idx = if track_matched[slot] {
+                track_det_pose_idx[slot]
+            } else {
+                -1
+            };
+            let is_coasting = if matched_pose_idx < 0 { 1.0_f32 } else { 0.0_f32 };
+            let bystanders_ignored = if matched_pose_idx >= 0 {
+                det_count.saturating_sub(1) as f32
+            } else {
+                det_count as f32
+            };
+            let lock_conf = if matched_pose_idx >= 0 {
+                clamp_f64(
+                    0.50 * tr.last_match_conf
+                        + 0.30 * (tr.hits.min(10) as f64 / 10.0)
+                        + 0.20 * if tr.has_sig48 { tr.last_reid_sim.max(0.5) } else { 0.75 },
+                    0.0,
+                    1.0,
+                ) as f32
+            } else {
+                clamp_f64(
+                    0.75 * (1.0 - ((ts_ms - tr.last_seen_ms).max(0.0) / BT_LOCKED_MAX_COAST_MS)),
+                    0.0,
+                    0.75,
+                ) as f32
+            };
+            [
+                matched_pose_idx as f32,
+                tr.track_id as f32,
+                total_active as f32,
+                bystanders_ignored,
+                lock_conf,
+                tr.last_reid_sim as f32,
+                is_coasting,
+                tr.missed_frames as f32,
+                tr.cx as f32,
+                tr.cy as f32,
+                tr.w as f32,
+                tr.h as f32,
+            ]
+        } else {
+            [
+                -1.0,
+                0.0,
+                total_active as f32,
+                det_count as f32,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.5,
+                0.5,
+                0.0,
+                0.0,
+            ]
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn bytetrack_lock_create() -> *mut ByteTrackPatientLock {
+    Box::into_raw(Box::new(ByteTrackPatientLock::new()))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bytetrack_lock_reset(handle: *mut ByteTrackPatientLock) {
+    if !handle.is_null() {
+        (*handle).reset();
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bytetrack_lock_free(handle: *mut ByteTrackPatientLock) {
+    if !handle.is_null() {
+        let _ = Box::from_raw(handle);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn bytetrack_lock_step_wasm(
+    handle: *mut ByteTrackPatientLock,
+    poses_ptr: *const f32,
+    person_count: usize,
+    sigs48_ptr: *const f32,
+    sigs_count: usize,
+    owner_face_cx: f32,
+    owner_face_cy: f32,
+    owner_face_w: f32,
+    owner_face_h: f32,
+    has_owner_face: u32,
+    ts_ms: f64,
+    out_ptr: *mut f32,
+) {
+    if handle.is_null() || out_ptr.is_null() {
+        return;
+    }
+    let poses: &[f32] = if !poses_ptr.is_null() && person_count > 0 {
+        slice::from_raw_parts(poses_ptr, person_count.min(BT_MAX_SLOTS) * 33 * 4)
+    } else {
+        &[]
+    };
+    let sigs: &[f32] = if !sigs48_ptr.is_null() && sigs_count > 0 {
+        slice::from_raw_parts(sigs48_ptr, sigs_count.min(BT_MAX_SLOTS) * 48)
+    } else {
+        &[]
+    };
+    let owner_face = if has_owner_face != 0
+        && owner_face_cx.is_finite()
+        && owner_face_cy.is_finite()
+        && owner_face_w.is_finite()
+        && owner_face_h.is_finite()
+    {
+        Some((
+            owner_face_cx as f64,
+            owner_face_cy as f64,
+            owner_face_w as f64,
+            owner_face_h as f64,
+        ))
+    } else {
+        None
+    };
+    let res = (*handle).step(poses, person_count, sigs, sigs_count, owner_face, ts_ms);
+    slice::from_raw_parts_mut(out_ptr, 12).copy_from_slice(&res);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4656,5 +5683,102 @@ mod tests {
         // 5. Boundary-exact Rust ROM smoother snaps cleanly to 180.0 and 0.0 (never trapped at 179.7)
         assert_eq!(step_clinical_rom_smoother_core(true, 179.7, 180.0, 16.7), 180.0);
         assert_eq!(step_clinical_rom_smoother_core(true, 0.3, 0.0, 16.7), 0.0);
+    }
+
+    #[test]
+    fn v10_bytetrack_locks_patient_through_bystander_entry_occlusion_crossing_and_reid() {
+        let mk_person = |cx: f32, cy: f32, sh_w: f32, vis: f32| -> Vec<f32> {
+            let mut flat = vec![0.0_f32; 33 * 4];
+            let mut set = |idx: usize, x: f32, y: f32, v: f32| {
+                flat[idx * 4] = x;
+                flat[idx * 4 + 1] = y;
+                flat[idx * 4 + 2] = 0.0;
+                flat[idx * 4 + 3] = v;
+            };
+            let half = sh_w * 0.5;
+            set(0, cx, cy - sh_w * 0.72, vis);
+            set(7, cx - half * 0.45, cy - sh_w * 0.70, vis);
+            set(8, cx + half * 0.45, cy - sh_w * 0.70, vis);
+            set(11, cx - half, cy, vis);
+            set(12, cx + half, cy, vis);
+            set(13, cx - half * 1.15, cy + sh_w * 0.65, vis);
+            set(14, cx + half * 1.15, cy + sh_w * 0.65, vis);
+            set(23, cx - half * 0.80, cy + sh_w * 1.45, vis);
+            set(24, cx + half * 0.80, cy + sh_w * 1.45, vis);
+            flat
+        };
+        let mk_sig = |dominant_bin: usize| -> [f32; 48] {
+            let mut s = [0.002_f32; 48];
+            s[dominant_bin % 48] = 0.906;
+            s
+        };
+
+        let mut tracker = ByteTrackPatientLock::new();
+        let patient_sig = mk_sig(4);  // Blue clinical shirt
+        let bystander_sig = mk_sig(28); // Red visitor shirt
+
+        // 1. Frame 1..5: Patient alone at center (0.50, 0.40) establishes solid lock + shirt Re-ID
+        let mut locked_id = 0_u32;
+        for f in 0..5 {
+            let ts = 1000.0 + (f as f64) * 33.0;
+            let p_pose = mk_person(0.50, 0.40, 0.22, 0.96);
+            let out = tracker.step(&p_pose, 1, &patient_sig, 1, Some((0.50, 0.24, 0.12, 0.16)), ts);
+            assert_eq!(out[0], 0.0);
+            assert_eq!(out[3], 0.0); // 0 bystanders ignored
+            locked_id = out[1] as u32;
+            assert_eq!(locked_id, 1);
+        }
+
+        // 2. Bystander enters at INDEX 0 (pushing patient to INDEX 1!) and stands closer/wider (0.28)
+        let mut two_poses = Vec::new();
+        two_poses.extend_from_slice(&mk_person(0.24, 0.42, 0.28, 0.98)); // index 0: bystander!
+        two_poses.extend_from_slice(&mk_person(0.51, 0.40, 0.22, 0.96)); // index 1: real patient!
+        let mut two_sigs = Vec::new();
+        two_sigs.extend_from_slice(&bystander_sig);
+        two_sigs.extend_from_slice(&patient_sig);
+        let out_bystander = tracker.step(
+            &two_poses,
+            2,
+            &two_sigs,
+            2,
+            Some((0.51, 0.24, 0.12, 0.16)),
+            1200.0,
+        );
+        assert_eq!(out_bystander[0], 1.0, "MUST lock patient at index 1, NOT bystander at index 0");
+        assert_eq!(out_bystander[1] as u32, locked_id, "locked track ID must stay 1");
+        assert_eq!(out_bystander[3], 1.0, "must report 1 bystander ignored");
+        assert!(out_bystander[5] >= 0.95, "torso Re-ID must match patient shirt: {}", out_bystander[5]);
+
+        // 3. Total occlusion for 500ms: bystander crosses directly across center, patient briefly invisible
+        let bystander_crossing = mk_person(0.49, 0.41, 0.26, 0.97);
+        let out_occ = tracker.step(&bystander_crossing, 1, &bystander_sig, 1, None, 1450.0);
+        assert_eq!(out_occ[0], -1.0, "MUST coast rather than hijack onto red-shirt bystander");
+        assert_eq!(out_occ[6], 1.0, "must report coasting=1");
+        assert_eq!(out_occ[1] as u32, locked_id, "must preserve locked patient track ID during coast");
+
+        // 4. Stage-2 ByteTrack Rescue: patient reappears with low visibility (0.30) while bystander is at index 0
+        let mut rescue_poses = Vec::new();
+        rescue_poses.extend_from_slice(&mk_person(0.76, 0.42, 0.25, 0.97)); // index 0: bystander exiting right
+        rescue_poses.extend_from_slice(&mk_person(0.50, 0.40, 0.22, 0.32)); // index 1: low-conf occluded patient!
+        let out_rescue = tracker.step(&rescue_poses, 2, &two_sigs, 2, None, 1650.0);
+        assert_eq!(out_rescue[0], 1.0, "Stage-2 ByteTrack MUST rescue low-confidence patient at index 1");
+        assert_eq!(out_rescue[1] as u32, locked_id, "track ID must remain identical after occlusion rescue");
+        assert_eq!(out_rescue[6], 0.0, "coasting cleared on re-lock");
+        assert_eq!(out_rescue[3], 1.0, "still ignoring 1 bystander");
+
+        // 5. Cold start with 2 people already in frame: verified owner face box immediately picks owner
+        tracker.reset();
+        let mut cold_two = Vec::new();
+        cold_two.extend_from_slice(&mk_person(0.48, 0.42, 0.24, 0.98)); // index 0: bystander near center
+        cold_two.extend_from_slice(&mk_person(0.68, 0.40, 0.21, 0.95)); // index 1: verified owner slightly right
+        let out_cold = tracker.step(
+            &cold_two,
+            2,
+            &two_sigs,
+            2,
+            Some((0.68, 0.25, 0.11, 0.15)),
+            2000.0,
+        );
+        assert_eq!(out_cold[0], 1.0, "cold-start owner face anchor MUST select verified owner at index 1");
     }
 }

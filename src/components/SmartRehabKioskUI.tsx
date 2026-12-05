@@ -30,9 +30,11 @@ import {
   HAND21_INDEX,
   PHASE_2_LOWER_ARM_PROMPT_BANNER_TH,
   POSE_INDEX,
+  RustByteTrackPatientLockHandle,
   RustRealtimePoseTracker,
   computeDtNormalizedLerpAlpha,
   computeJointAngle3D,
+  computePoseTorsoCropNormalized,
   createRepPlaneTrajectoryLockState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
@@ -45,7 +47,9 @@ import {
   stabilizeArmIdentity,
   stepElderlyHoldAndRepStateMachine,
   stepRepPlaneTrajectoryLock,
+  wasmExtractRehabTorsoSig48,
   wasmStepClinicalRomSmoother,
+  type RustByteTrackOwnerFaceBox,
   type ExerciseSideCode,
   type ElderlyAnatomyBaseline,
   type ElderlyHoldRepState,
@@ -1326,6 +1330,7 @@ export function drawLivePoseOverlayOnCanvas(
     smoothingStatusText?: string;
     showSkeleton?: boolean;
     isPrivacyMode?: boolean;
+    rustByteTrackActive?: boolean;
     ownerLock?: {
       ownerName: string;
       faceBox: OwnerFaceBoxMetrics | null;
@@ -2436,8 +2441,21 @@ export function drawLivePoseOverlayOnCanvas(
       const y1 = Math.max(8, minY - 28);
       const bw = Math.min(w - x1 - 8, Math.max(72, maxX - minX + 48));
       const bh = Math.min(h - y1 - 8, Math.max(96, maxY - minY + 44));
-      const boxHex = pIdx === 0 ? '#10B981' : '#F59E0B';
-      const label = pIdx === 0 ? 'คนไข้หลัก' : 'บุคคลเกินในเฟรม';
+      const isShieldedBystander = Boolean(opts.rustByteTrackActive && !opts.isMultiPerson);
+      const boxHex =
+        pIdx === 0
+          ? '#10B981'
+          : isShieldedBystander
+            ? 'rgba(148, 163, 184, 0.85)'
+            : '#F59E0B';
+      const label =
+        pIdx === 0
+          ? isShieldedBystander
+            ? 'ล็อกคนไข้หลัก (Rust)'
+            : 'คนไข้หลัก'
+          : isShieldedBystander
+            ? 'ตัดออก (คนเดินผ่าน)'
+            : 'บุคคลเกินในเฟรม';
 
       ctx.strokeStyle = boxHex;
       ctx.lineWidth = 3;
@@ -2673,6 +2691,13 @@ export function SmartRehabKioskUI({
   const [ownerRehabGuardAlert, setOwnerRehabGuardAlert] = useState<{
     status: OwnerLockStatus;
     text: string;
+  } | null>(null);
+  const [byteTrackShieldStatus, setByteTrackShieldStatus] = useState<{
+    bystandersIgnored: number;
+    lockedTrackId: number;
+    reidSimilarity: number;
+    isCoasting: boolean;
+    acceleratedByRust: boolean;
   } | null>(null);
   const isPoseTestModeRef = useRef<boolean>(isPoseTestMode);
   isPoseTestModeRef.current = isPoseTestMode;
@@ -3523,6 +3548,18 @@ export function SmartRehabKioskUI({
     const realtimeRenderTracker = new RustRealtimePoseTracker(33, 3.6, 48.0, 0.036);
     const realtimeMeasureTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
     const realtimeWorldTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
+    // Rust Pose WASM v10.0 SIMD128 Mini-ByteTrack Multi-Person Patient Lock + 48-D Torso Re-ID:
+    // Isolates the verified patient cleanly when nurses/relatives walk through frame without false pause.
+    const byteTrackPatientLock = new RustByteTrackPatientLockHandle();
+    let btTorsoCanvas: HTMLCanvasElement | null = null;
+    let btTorsoCtx: CanvasRenderingContext2D | null = null;
+    let lastBtSingleTorsoSampleAt = 0;
+    let lastBtMultiTorsoSampleAt = 0;
+    let latestBtBystanderShield = false;
+    let latestBtIsCoasting = false;
+    let latestBtCoastFrames = 0;
+    let lastBtUiEmitAt = 0;
+    let lastBtUiKey = '';
     let avgPoseInferMs = 18;
     let prevPoseDetectWallMs = 0;
     const boneBaselineCalibrator = new AutoBoneBaselineCalibrator();
@@ -3543,7 +3580,8 @@ export function SmartRehabKioskUI({
         return `Smoothing: OFF • [1] On/Off [2] Mode [+/-] Alpha`;
       }
       if (smoothingMode === 'one_euro') {
-        return `Tracking: Rust Zero-Lag 60FPS${isRustPoseWasmReady() ? ' SIMD' : ''} • [1] On/Off [2] Mode`;
+        const btTag = latestBtBystanderShield ? ' + ByteTrack Shield' : '';
+        return `Tracking: Rust Zero-Lag 60FPS${isRustPoseWasmReady() ? ' SIMD' : ''}${btTag} • [1] On/Off [2] Mode`;
       }
       if (smoothingMode === 'adaptive_ema') {
         return `Smoothing: Adaptive EMA (min=${landmarkSmoother.minAlpha.toFixed(2)}, max=${landmarkSmoother.maxAlpha.toFixed(2)}) • [1] On/Off [2] Mode [+/-] Alpha`;
@@ -3652,6 +3690,10 @@ export function SmartRehabKioskUI({
       realtimeRenderTracker.dispose();
       realtimeMeasureTracker.dispose();
       realtimeWorldTracker.dispose();
+      byteTrackPatientLock.dispose();
+      btTorsoCanvas = null;
+      btTorsoCtx = null;
+      setByteTrackShieldStatus(null);
       boneBaselineCalibrator.reset();
       prevStabilizedPose = null;
       prevKinematicPose = null;
@@ -3699,7 +3741,7 @@ export function SmartRehabKioskUI({
         setCameraError(null);
 
         void initRustPoseWasm();
-        const poseWarmPromise = getCachedPoseLandmarker({ numPoses: 1 });
+        const poseWarmPromise = getCachedPoseLandmarker({ numPoses: 3 });
         const openCameraStream = async () => {
           const deviceId = await selectClinicalCameraDeviceId();
           if (!active) return null;
@@ -4041,8 +4083,123 @@ export function SmartRehabKioskUI({
             const allLandmarks = poseRes?.landmarks ?? [];
             latestPoseCount = allLandmarks.length;
 
+            // Rust WASM v10.0 SIMD128 Mini-ByteTrack + 48-D Torso HSV Re-ID + Verified Owner Face Anchor:
+            // Keeps the patient's skeleton locked across up to 3 people in frame so bystanders walking
+            // past never hijack joints or interrupt rehab, while preserving full Owner Face Guard security.
+            const liveOwnerGuard = ownerFaceGuardRef.current;
+            const isUnauthorizedOwner =
+              liveOwnerGuard.active && liveOwnerGuard.identityStatus === 'UNAUTHORIZED_PERSON';
+            const ownerFaceBoxForBt: RustByteTrackOwnerFaceBox | null =
+              liveOwnerGuard.active &&
+              liveOwnerGuard.identityStatus === 'VERIFIED_OWNER' &&
+              liveOwnerGuard.trackedRawBox
+                ? {
+                    cx: liveOwnerGuard.trackedRawBox.x + liveOwnerGuard.trackedRawBox.width * 0.5,
+                    cy: liveOwnerGuard.trackedRawBox.y + liveOwnerGuard.trackedRawBox.height * 0.5,
+                    w: liveOwnerGuard.trackedRawBox.width,
+                    h: liveOwnerGuard.trackedRawBox.height,
+                  }
+                : null;
+
+            let candidateTorsoSigs48: Array<Float32Array | null> | undefined;
+            const shouldSampleBtTorso =
+              !isUnauthorizedOwner &&
+              isRustPoseWasmReady() &&
+              allLandmarks.length > 0 &&
+              v.videoWidth > 0 &&
+              v.videoHeight > 0 &&
+              (allLandmarks.length >= 2
+                ? now - lastBtMultiTorsoSampleAt >= 120
+                : now - lastBtSingleTorsoSampleAt >= 450);
+
+            if (shouldSampleBtTorso) {
+              try {
+                if (!btTorsoCanvas) {
+                  btTorsoCanvas = document.createElement('canvas');
+                  btTorsoCanvas.width = 160;
+                  btTorsoCanvas.height = 90;
+                  btTorsoCtx = btTorsoCanvas.getContext('2d', {
+                    alpha: false,
+                    willReadFrequently: true,
+                  });
+                }
+                if (btTorsoCtx && btTorsoCanvas) {
+                  const btW = btTorsoCanvas.width;
+                  const btH = btTorsoCanvas.height;
+                  btTorsoCtx.drawImage(v, 0, 0, btW, btH);
+                  const rgba = btTorsoCtx.getImageData(0, 0, btW, btH).data;
+                  candidateTorsoSigs48 = allLandmarks.map((poseLm) => {
+                    const crop = computePoseTorsoCropNormalized(poseLm);
+                    if (!crop) return null;
+                    return wasmExtractRehabTorsoSig48(
+                      rgba,
+                      btW,
+                      btH,
+                      crop.rx,
+                      crop.ry,
+                      crop.rw,
+                      crop.rh,
+                    );
+                  });
+                  if (allLandmarks.length >= 2) {
+                    lastBtMultiTorsoSampleAt = now;
+                  } else {
+                    lastBtSingleTorsoSampleAt = now;
+                  }
+                }
+              } catch {
+                candidateTorsoSigs48 = undefined;
+              }
+            }
+
+            const btResult = byteTrackPatientLock.step(allLandmarks, {
+              candidateTorsoSigs48,
+              ownerFaceBox: ownerFaceBoxForBt,
+              tsMs: now,
+            });
+            latestBtIsCoasting = btResult.isCoasting;
+            latestBtCoastFrames = btResult.coastFrames;
+
+            const chosenPoseIdx =
+              btResult.matchedPoseIndex >= 0 && btResult.matchedPoseIndex < allLandmarks.length
+                ? btResult.matchedPoseIndex
+                : -1;
+            const rustPatientLockedCleanly =
+              !isUnauthorizedOwner &&
+              btResult.lockedTrackId > 0 &&
+              ((chosenPoseIdx >= 0 && btResult.lockConfidence >= 0.42) ||
+                (btResult.isCoasting && btResult.coastFrames <= 45));
+
             const personCountInFrame = Math.max(latestPoseCount, cachedOwnerFaceCount);
-            if (personCountInFrame >= 2 && stepACheckIdentity) {
+            const bystanderShieldActiveNow =
+              rustPatientLockedCleanly && (personCountInFrame >= 2 || btResult.isCoasting);
+            latestBtBystanderShield = bystanderShieldActiveNow;
+
+            if (bystanderShieldActiveNow) {
+              const ignoredCount = Math.max(
+                1,
+                btResult.bystandersIgnoredCount,
+                Math.max(0, personCountInFrame - 1),
+              );
+              const nextBtKey = `${ignoredCount}:${btResult.lockedTrackId}:${btResult.isCoasting ? 1 : 0}`;
+              if (nextBtKey !== lastBtUiKey || now - lastBtUiEmitAt >= 400) {
+                lastBtUiKey = nextBtKey;
+                lastBtUiEmitAt = now;
+                setByteTrackShieldStatus({
+                  bystandersIgnored: ignoredCount,
+                  lockedTrackId: btResult.lockedTrackId,
+                  reidSimilarity: btResult.reidSimilarity,
+                  isCoasting: btResult.isCoasting,
+                  acceleratedByRust: btResult.acceleratedByRust,
+                });
+              }
+            } else if (lastBtUiKey !== '') {
+              lastBtUiKey = '';
+              lastBtUiEmitAt = now;
+              setByteTrackShieldStatus(null);
+            }
+
+            if (personCountInFrame >= 2 && stepACheckIdentity && !rustPatientLockedCleanly) {
               if (multiPersonStartAtMs === 0) {
                 multiPersonStartAtMs = now;
               }
@@ -4065,6 +4222,7 @@ export function SmartRehabKioskUI({
 
             const multiPersonSustained =
               personCountInFrame >= 2 &&
+              !rustPatientLockedCleanly &&
               multiPersonStartAtMs > 0 &&
               now - multiPersonStartAtMs >= 1500;
             if (multiPersonSustained && stepACheckIdentity) {
@@ -4091,7 +4249,7 @@ export function SmartRehabKioskUI({
               latestWrongSideRaised = false;
               latestWrongSideBannerTh = null;
             } else if (demoPresetRef.current !== 'IMPOSTOR' || !stepACheckIdentity) {
-              const detectedRaw = allLandmarks[0] ?? null;
+              const detectedRaw = chosenPoseIdx >= 0 ? (allLandmarks[chosenPoseIdx] ?? null) : null;
               let rawLandmarks: NormalizedLandmark[] | null = null;
               if (detectedRaw) {
                 const candidateStabilized = stabilizeArmIdentity(
@@ -4193,7 +4351,8 @@ export function SmartRehabKioskUI({
 
                 const frameVideoAspect =
                   v.videoWidth > 0 && v.videoHeight > 0 ? v.videoWidth / v.videoHeight : 1.333;
-                const rawWorldLandmarks = poseRes?.worldLandmarks?.[0];
+                const rawWorldLandmarks =
+                  chosenPoseIdx >= 0 ? poseRes?.worldLandmarks?.[chosenPoseIdx] : undefined;
                 const worldLandmarks =
                   rawWorldLandmarks && enableCustomSmooth
                     ? smoothingMode === 'one_euro'
@@ -4259,7 +4418,8 @@ export function SmartRehabKioskUI({
                       }));
                 latestMeasureLandmarks = measureLandmarks;
                 rawKeypointsRef.current = landmarks;
-                allRawKeypointsRef.current = [landmarks, ...allLandmarks.slice(1)];
+                const bystanderLandmarks = allLandmarks.filter((_, idx) => idx !== chosenPoseIdx);
+                allRawKeypointsRef.current = [landmarks, ...bystanderLandmarks];
                 lastValidPoseAt = now;
 
                 const lShPt = measureLandmarks[POSE_INDEX.LEFT_SHOULDER];
@@ -4695,7 +4855,10 @@ export function SmartRehabKioskUI({
                 }
                 // Passive trunk lean indicator only (> 18 deg): never reset hold timer or trigger fatigue rest interruption!
                 consecutiveCompEvents = 0;
-              } else if (lastValidPoseAt === 0 || now - lastValidPoseAt > 400) {
+              } else if (
+                lastValidPoseAt === 0 ||
+                now - lastValidPoseAt > (latestBtIsCoasting && latestBtCoastFrames <= 30 ? 1200 : 400)
+              ) {
                 wrongSideStreak = 0;
                 wrongPlaneStreak = 0;
                 armSwapStickyFrames = 0;
@@ -5326,6 +5489,7 @@ export function SmartRehabKioskUI({
               smoothingStatusText: formatSmoothingHud(),
               showSkeleton: showSkeletonOverlayRef.current,
               isPrivacyMode: isPrivacyModeRef.current,
+              rustByteTrackActive: latestBtBystanderShield,
               ownerLock:
                 checkIdentity &&
                 !ownerFaceGuardRef.current.active &&
@@ -6242,12 +6406,28 @@ export function SmartRehabKioskUI({
             </motion.div>
           )}
 
-          {/* Top-Left Compact Standing Distance Badge */}
-          <div className="pointer-events-none absolute top-3 left-3 z-20">
+          {/* Top-Left Compact Standing Distance Badge + Rust ByteTrack Bystander Shield */}
+          <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-col items-start gap-1.5">
             <div className="inline-flex items-center gap-1.5 bg-white/95 border-2 border-emerald-500 text-emerald-900 font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full shadow">
               <Ruler className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>{distanceLabel}</span>
             </div>
+            {!isEmergency &&
+              effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
+              byteTrackShieldStatus && (
+                <div
+                  role="status"
+                  data-testid="rust-bytetrack-bystander-shield"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/80 bg-emerald-950/88 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-emerald-100 shadow-lg backdrop-blur-sm"
+                >
+                  <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <span>
+                    {byteTrackShieldStatus.isCoasting
+                      ? `Rust ByteTrack: รอคนไข้ผ่านสิ่งกีดขวาง (ตัดคนเดินผ่าน ${byteTrackShieldStatus.bystandersIgnored} คน)`
+                      : `Rust ByteTrack ล็อกตัวคนไข้ • ตัดคนเดินผ่าน ${byteTrackShieldStatus.bystandersIgnored} คน`}
+                  </span>
+                </div>
+              )}
           </div>
 
           <ClinicalAiTelemetryHud

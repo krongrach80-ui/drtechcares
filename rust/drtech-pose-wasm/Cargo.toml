@@ -1,8 +1,8 @@
 [package]
 name = "drtech-pose-wasm"
-version = "9.0.0"
+version = "10.0.0"
 edition = "2021"
-description = "Zero-copy SIMD128 Rust WebAssembly 3D Pose & Clinical Safety Engine v9.0: Aspect-Invariant 0-90-180 deg Clinical Goniometer with Monocular Overhead Z-Debiasing, Top-Border Clip Rescue, Boundary-Exact ROM Smoother, Single-Call Unified Rehab Frame Pipeline, Predictive 3D Kalman, Arm Anti-Swap, 15-Exercise Elderly Solver, Tremor FFT, Motion Smoothness (LDLJ), Fatigue & Asymmetry, Fall Safety Guard, 21-pt Hand, One-Euro Bank, and Subject-Lock."
+description = "Zero-copy SIMD128 Rust WebAssembly 3D Pose & Clinical Safety Engine v10.0: Mini-ByteTrack Multi-Person Patient Lock with Exact Hungarian Assignment + 48-D Torso Re-ID + Owner Face Anchor, Aspect-Invariant 0-90-180 deg Clinical Goniometer, Boundary-Exact ROM Smoother, Unified Rehab Frame Pipeline, Predictive 3D Kalman, Arm Anti-Swap, 15-Exercise Elderly Solver, Tremor FFT, Motion Smoothness (LDLJ), Fatigue & Asymmetry, Fall Safety Guard, 21-pt Hand, and One-Euro Bank."
 
 [lib]
 crate-type = ["cdylib", "rlib"]

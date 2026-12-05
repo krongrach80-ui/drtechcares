@@ -222,6 +222,23 @@ interface DrTechPoseWasmExports {
     targetRom: number,
     dtMs: number,
   ): number;
+  bytetrack_lock_create?(): number;
+  bytetrack_lock_reset?(handle: number): void;
+  bytetrack_lock_free?(handle: number): void;
+  bytetrack_lock_step_wasm?(
+    handle: number,
+    posesPtr: number,
+    personCount: number,
+    sigs48Ptr: number,
+    sigsCount: number,
+    ownerFaceCx: number,
+    ownerFaceCy: number,
+    ownerFaceW: number,
+    ownerFaceH: number,
+    hasOwnerFace: number,
+    tsMs: number,
+    outPtr: number,
+  ): void;
 }
 
 export interface RustArmBiomechanicsReport {
@@ -304,6 +321,9 @@ interface PoseWasmRuntime {
   embProbeCap: number;
   embRefsPtr: number;
   embRefsCap: number;
+  btPosesPtr: number;
+  btSigsPtr: number;
+  btOutPtr: number;
 }
 
 let poseRuntime: PoseWasmRuntime | null = null;
@@ -335,6 +355,9 @@ function bindPoseInstance(instance: WebAssembly.Instance): boolean {
     embProbeCap: 0,
     embRefsPtr: 0,
     embRefsCap: 0,
+    btPosesPtr: exports.alloc_f32(8 * 33 * 4),
+    btSigsPtr: exports.alloc_f32(8 * 48),
+    btOutPtr: exports.alloc_f32(12),
   };
   return true;
 }
@@ -2105,6 +2128,246 @@ export function wasmScoreRepAnglesBatch(
     if (ptr !== 0) {
       rt.exports.free_f32(ptr, count);
     }
+  }
+}
+
+export interface RustByteTrackOwnerFaceBox {
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+}
+
+export interface RustByteTrackStepResult {
+  matchedPoseIndex: number;
+  lockedTrackId: number;
+  activeTrackCount: number;
+  bystandersIgnoredCount: number;
+  lockConfidence: number;
+  reidSimilarity: number;
+  isCoasting: boolean;
+  coastFrames: number;
+  lockedBox: {
+    cx: number;
+    cy: number;
+    w: number;
+    h: number;
+  };
+  acceleratedByRust: boolean;
+}
+
+/**
+ * Computes a tight normalized torso crop `[rx, ry, rw, rh]` (`0..1`) from a 33-pt MediaPipe pose
+ * suitable for zero-copy 48-D HSV torso appearance Re-ID extraction (`wasmExtractRehabTorsoSig48`).
+ */
+export function computePoseTorsoCropNormalized(
+  pose: readonly PoseLandmark[] | null | undefined,
+): { rx: number; ry: number; rw: number; rh: number } | null {
+  if (!pose || pose.length < 25) return null;
+  const lSh = pose[11];
+  const rSh = pose[12];
+  if (!lSh || !rSh || (lSh.visibility ?? 1) < 0.2 || (rSh.visibility ?? 1) < 0.2) return null;
+  const shCx = (lSh.x + rSh.x) * 0.5;
+  const shCy = (lSh.y + rSh.y) * 0.5;
+  const shW = Math.hypot(lSh.x - rSh.x, lSh.y - rSh.y);
+  if (!Number.isFinite(shW) || shW < 0.04) return null;
+
+  const lHip = pose[23];
+  const rHip = pose[24];
+  const hipsVis =
+    Boolean(lHip && rHip) && (lHip.visibility ?? 0) >= 0.25 && (rHip.visibility ?? 0) >= 0.25;
+  const hipCy = hipsVis ? (lHip.y + rHip.y) * 0.5 : Math.min(0.96, shCy + shW * 1.35);
+  const torsoH = Math.max(shW * 0.75, Math.abs(hipCy - shCy));
+
+  const rw = Math.max(0.06, Math.min(0.48, shW * 0.78));
+  const rh = Math.max(0.08, Math.min(0.50, torsoH * 0.68));
+  const rx = Math.max(0.01, Math.min(0.98 - rw, shCx - rw * 0.5));
+  const ry = Math.max(0.01, Math.min(0.98 - rh, shCy + torsoH * 0.14));
+  return { rx, ry, rw, rh };
+}
+
+/**
+ * Rust WASM v10.0 Stateful Mini-ByteTrack Multi-Person Patient Lock Handle.
+ * Combines Constant-Velocity Kalman Prediction, Exact 8x8 Hungarian Assignment,
+ * Two-Stage High/Low-Score ByteTrack Occlusion Rescue, 48-D Torso HSV Re-ID,
+ * and Verified Owner Face-Box Alignment so bystanders walking behind or across
+ * the camera never steal or pause the active patient's skeleton.
+ */
+export class RustByteTrackPatientLockHandle {
+  private handle = 0;
+  private fallbackAnchor: { cx: number; cy: number; shW: number } | null = null;
+
+  private ensureHandle(): PoseWasmRuntime | null {
+    const rt = poseRuntime;
+    if (!rt || typeof rt.exports.bytetrack_lock_create !== 'function') return null;
+    if (this.handle === 0) {
+      this.handle = rt.exports.bytetrack_lock_create();
+    }
+    return rt;
+  }
+
+  reset(): void {
+    this.fallbackAnchor = null;
+    if (poseRuntime && this.handle !== 0 && typeof poseRuntime.exports.bytetrack_lock_reset === 'function') {
+      poseRuntime.exports.bytetrack_lock_reset(this.handle);
+    }
+  }
+
+  dispose(): void {
+    this.fallbackAnchor = null;
+    if (poseRuntime && this.handle !== 0 && typeof poseRuntime.exports.bytetrack_lock_free === 'function') {
+      poseRuntime.exports.bytetrack_lock_free(this.handle);
+      this.handle = 0;
+    }
+  }
+
+  step(
+    poses: readonly (readonly PoseLandmark[])[],
+    options: {
+      candidateTorsoSigs48?: readonly (Float32Array | null | undefined)[];
+      ownerFaceBox?: RustByteTrackOwnerFaceBox | null;
+      tsMs: number;
+    },
+  ): RustByteTrackStepResult {
+    const personCount = Math.min(poses.length, 8);
+    const rt = this.ensureHandle();
+    const stepFn = rt?.exports.bytetrack_lock_step_wasm;
+    if (rt && this.handle !== 0 && typeof stepFn === 'function') {
+      if (personCount > 0) {
+        const pView = new Float32Array(rt.exports.memory.buffer, rt.btPosesPtr, personCount * 33 * 4);
+        pView.fill(0);
+        for (let p = 0; p < personCount; p += 1) {
+          const lmList = poses[p];
+          const pOff = p * 33 * 4;
+          const lmLen = Math.min(lmList.length, 33);
+          for (let i = 0; i < lmLen; i += 1) {
+            const lm = lmList[i];
+            const b = pOff + i * 4;
+            pView[b] = lm.x;
+            pView[b + 1] = lm.y;
+            pView[b + 2] = lm.z ?? 0;
+            pView[b + 3] = lm.visibility ?? 1;
+          }
+        }
+      }
+
+      let sigsCount = 0;
+      const rawSigs = options.candidateTorsoSigs48;
+      if (rawSigs && rawSigs.length > 0 && personCount > 0) {
+        sigsCount = Math.min(rawSigs.length, personCount);
+        const sView = new Float32Array(rt.exports.memory.buffer, rt.btSigsPtr, sigsCount * 48);
+        sView.fill(0);
+        for (let p = 0; p < sigsCount; p += 1) {
+          const sig = rawSigs[p];
+          if (sig && sig.length >= 48) {
+            sView.set(sig.subarray(0, 48), p * 48);
+          }
+        }
+      }
+
+      const fBox = options.ownerFaceBox;
+      const hasFace =
+        fBox &&
+        Number.isFinite(fBox.cx) &&
+        Number.isFinite(fBox.cy) &&
+        Number.isFinite(fBox.w) &&
+        Number.isFinite(fBox.h) &&
+        fBox.w > 0.01 &&
+        fBox.h > 0.01
+          ? 1
+          : 0;
+
+      stepFn(
+        this.handle,
+        personCount > 0 ? rt.btPosesPtr : 0,
+        personCount,
+        sigsCount > 0 ? rt.btSigsPtr : 0,
+        sigsCount,
+        hasFace ? fBox!.cx : 0,
+        hasFace ? fBox!.cy : 0,
+        hasFace ? fBox!.w : 0,
+        hasFace ? fBox!.h : 0,
+        hasFace,
+        Number.isFinite(options.tsMs) ? options.tsMs : performance.now(),
+        rt.btOutPtr,
+      );
+
+      const out = new Float32Array(rt.exports.memory.buffer, rt.btOutPtr, 12);
+      const matchedIdx = Math.round(out[0]);
+      return {
+        matchedPoseIndex: matchedIdx >= 0 && matchedIdx < personCount ? matchedIdx : -1,
+        lockedTrackId: Math.max(0, Math.round(out[1])),
+        activeTrackCount: Math.max(0, Math.round(out[2])),
+        bystandersIgnoredCount: Math.max(0, Math.round(out[3])),
+        lockConfidence: Number(Math.max(0, Math.min(1, out[4])).toFixed(3)),
+        reidSimilarity: Number(Math.max(0, Math.min(1, out[5])).toFixed(3)),
+        isCoasting: out[6] >= 0.5,
+        coastFrames: Math.max(0, Math.round(out[7])),
+        lockedBox: {
+          cx: out[8],
+          cy: out[9],
+          w: out[10],
+          h: out[11],
+        },
+        acceleratedByRust: true,
+      };
+    }
+
+    // Minimal deterministic JS fallback when WASM has not booted yet
+    if (personCount === 0) {
+      return {
+        matchedPoseIndex: -1,
+        lockedTrackId: 0,
+        activeTrackCount: 0,
+        bystandersIgnoredCount: 0,
+        lockConfidence: 0,
+        reidSimilarity: 0,
+        isCoasting: false,
+        coastFrames: 0,
+        lockedBox: { cx: 0.5, cy: 0.5, w: 0, h: 0 },
+        acceleratedByRust: false,
+      };
+    }
+    let bestIdx = 0;
+    let bestScore = -Infinity;
+    let bestGeo = { cx: 0.5, cy: 0.45, shW: 0.18 };
+    for (let i = 0; i < personCount; i += 1) {
+      const lm = poses[i];
+      const lSh = lm[11];
+      const rSh = lm[12];
+      const nose = lm[0];
+      if (!lSh || !rSh) continue;
+      const cx = (lSh.x + rSh.x) * 0.5;
+      const cy = (lSh.y + rSh.y) * 0.5;
+      const shW = Math.hypot(lSh.x - rSh.x, lSh.y - rSh.y);
+      let score = 0;
+      if (this.fallbackAnchor) {
+        score -= Math.hypot(cx - this.fallbackAnchor.cx, cy - this.fallbackAnchor.cy) * 2.5;
+      } else {
+        score -= Math.hypot(cx - 0.5, cy - 0.45);
+      }
+      if (options.ownerFaceBox && nose) {
+        score -= Math.hypot(nose.x - options.ownerFaceBox.cx, nose.y - options.ownerFaceBox.cy) * 3.0;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+        bestGeo = { cx, cy, shW };
+      }
+    }
+    this.fallbackAnchor = bestGeo;
+    return {
+      matchedPoseIndex: bestIdx,
+      lockedTrackId: 1,
+      activeTrackCount: personCount,
+      bystandersIgnoredCount: Math.max(0, personCount - 1),
+      lockConfidence: 0.72,
+      reidSimilarity: 0,
+      isCoasting: false,
+      coastFrames: 0,
+      lockedBox: { cx: bestGeo.cx, cy: bestGeo.cy, w: bestGeo.shW * 1.48, h: bestGeo.shW * 1.85 },
+      acceleratedByRust: false,
+    };
   }
 }
 

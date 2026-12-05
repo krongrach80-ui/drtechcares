@@ -33,7 +33,7 @@ const WASM_PATHS = [
 let cachedVisionPromise: Promise<Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>> | null = null;
 let cachedPrimaryLandmarkerPromise: Promise<FaceLandmarker> | null = null;
 let cachedRoiLandmarkerPromise: Promise<FaceLandmarker | null> | null = null;
-let cachedPoseLandmarkerPromises: Partial<Record<1 | 2, Promise<CachedVisionTaskHandle<PoseLandmarker>>>> = {};
+let cachedPoseLandmarkerPromises: Partial<Record<1 | 2 | 3, Promise<CachedVisionTaskHandle<PoseLandmarker>>>> = {};
 let cachedHandLandmarkerPromises: Partial<Record<string, Promise<CachedVisionTaskHandle<HandLandmarker>>>> = {};
 let cachedRoiHandLandmarkerPromises: Partial<Record<string, Promise<CachedVisionTaskHandle<HandLandmarker>>>> = {};
 let cachedRehabFaceLandmarkerPromise: Promise<CachedVisionTaskHandle<FaceLandmarker> | null> | null = null;
@@ -229,9 +229,10 @@ export async function getCachedRoiFaceLandmarker(): Promise<FaceLandmarker | nul
 }
 
 export async function getCachedPoseLandmarker(options?: {
-  numPoses?: 1 | 2;
+  numPoses?: 1 | 2 | 3;
 }): Promise<CachedVisionTaskHandle<PoseLandmarker>> {
-  const numPoses: 1 | 2 = options?.numPoses === 2 ? 2 : 1;
+  const numPoses: 1 | 2 | 3 =
+    options?.numPoses === 3 ? 3 : options?.numPoses === 2 ? 2 : 1;
   if (!cachedPoseLandmarkerPromises[numPoses]) {
     cachedPoseLandmarkerPromises[numPoses] = (async () => {
       const vision = await getCachedVisionResolver();
@@ -411,7 +412,7 @@ export async function preloadRehabPosePipeline(): Promise<void> {
 
   inflightPosePreloadPromise = Promise.allSettled([
     initRustPoseWasm(),
-    getCachedPoseLandmarker({ numPoses: 1 }),
+    getCachedPoseLandmarker({ numPoses: 3 }),
   ])
     .then(() => undefined)
     .finally(() => {

@@ -4,11 +4,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   ClinicalOneEuroLandmarkFilter,
   ELDERLY_EXERCISE_15_IDS,
+  RustByteTrackPatientLockHandle,
   RustClinicalMotionTracker,
   RustFallSafetyGuard,
   RustPoseKalmanPredictor,
   RustRealtimePoseTracker,
   RustRehabOwnerGuardHandle,
+  computePoseTorsoCropNormalized,
   evaluateCompensations,
   getRustPoseWasmVersion,
   initRustPoseWasmFromBytes,
@@ -51,9 +53,9 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     expect(loaded).toBe(true);
   });
 
-  it('loads drtech_pose_wasm SIMD128 v900, measures 180-deg arm ROM, and detects trunk lean / shrug', () => {
+  it('loads drtech_pose_wasm SIMD128 v1000, measures 180-deg arm ROM, and detects trunk lean / shrug', () => {
     expect(isRustPoseWasmReady()).toBe(true);
-    expect(getRustPoseWasmVersion()).toBe(900);
+    expect(getRustPoseWasmVersion()).toBe(1000);
 
     const overhead = buildPose33ArmOverhead();
     const bio = wasmAnalyzeArmBiomechanics3D(overhead, 'right', false)!;
@@ -770,6 +772,127 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     expect(wasmStepClinicalRomSmoother(179.7, 180, 16.7)).toBe(180);
     expect(wasmStepClinicalRomSmoother(0.3, 0, 16.7)).toBe(0);
     expect(wasmStepClinicalRomSmoother(null, 90, 16.7)).toBe(90);
+  });
+
+  it('v10.0 Mini-ByteTrack locks patient through bystander entry, occlusion crossing, Stage-2 rescue, and owner face anchor', () => {
+    const mkPersonPose = (cx: number, cy: number, halfSpan: number, vis: number): PoseLandmark[] => {
+      const pts: PoseLandmark[] = Array.from({ length: 33 }, () => ({
+        x: cx,
+        y: cy,
+        z: 0,
+        visibility: vis,
+      }));
+      pts[0] = { x: cx, y: cy - 0.14, z: 0, visibility: vis };
+      pts[11] = { x: cx - halfSpan, y: cy - 0.02, z: 0, visibility: vis };
+      pts[12] = { x: cx + halfSpan, y: cy - 0.02, z: 0, visibility: vis };
+      pts[13] = { x: cx - halfSpan - 0.03, y: cy + 0.08, z: 0, visibility: vis };
+      pts[14] = { x: cx + halfSpan + 0.03, y: cy + 0.08, z: 0, visibility: vis };
+      pts[23] = { x: cx - halfSpan * 0.85, y: cy + 0.2, z: 0, visibility: vis };
+      pts[24] = { x: cx + halfSpan * 0.85, y: cy + 0.2, z: 0, visibility: vis };
+      return pts;
+    };
+
+    const mkSig48 = (primaryHueBin: number, secondarySatBin: number): Float32Array => {
+      const sig = new Float32Array(48);
+      sig[primaryHueBin] = 0.72;
+      sig[(primaryHueBin + 1) % 24] = 0.18;
+      sig[24 + secondarySatBin] = 0.1;
+      return sig;
+    };
+
+    const patientPose = mkPersonPose(0.5, 0.5, 0.09, 0.94);
+    const patientSig = mkSig48(14, 7); // teal shirt
+    const bystanderSig = mkSig48(2, 10); // red/orange shirt
+
+    // Verify torso crop helper generates valid normalized ROI for Rust 48-D extractor
+    const crop = computePoseTorsoCropNormalized(patientPose);
+    expect(crop).not.toBeNull();
+    expect(crop!.rw).toBeGreaterThan(0.1);
+    expect(crop!.rh).toBeGreaterThan(0.12);
+
+    const tracker = new RustByteTrackPatientLockHandle();
+    try {
+      // Phase 1: Patient alone for 6 frames -> establishes track lock #1 + 48-D torso Re-ID
+      let res = tracker.step([patientPose], { candidateTorsoSigs48: [patientSig], tsMs: 0 });
+      for (let f = 1; f <= 5; f += 1) {
+        res = tracker.step([patientPose], {
+          candidateTorsoSigs48: [patientSig],
+          tsMs: f * 33,
+        });
+      }
+      expect(res.acceleratedByRust).toBe(true);
+      expect(res.lockedTrackId).toBe(1);
+      expect(res.matchedPoseIndex).toBe(0);
+      expect(res.isCoasting).toBe(false);
+      expect(res.bystandersIgnoredCount).toBe(0);
+
+      // Phase 2: Nurse walks into frame at index 0, shifting patient to index 1!
+      const nurseLeft = mkPersonPose(0.24, 0.5, 0.09, 0.96);
+      res = tracker.step([nurseLeft, patientPose], {
+        candidateTorsoSigs48: [bystanderSig, patientSig],
+        tsMs: 200,
+      });
+      expect(res.acceleratedByRust).toBe(true);
+      expect(res.lockedTrackId).toBe(1);
+      expect(res.matchedPoseIndex).toBe(1);
+      expect(res.bystandersIgnoredCount).toBe(1);
+      expect(res.reidSimilarity).toBeGreaterThan(0.85);
+
+      // Phase 3: Nurse crosses directly in front of patient (patient briefly occluded for 4 frames)
+      for (let k = 0; k < 4; k += 1) {
+        const nursePassing = mkPersonPose(0.46 + k * 0.03, 0.5, 0.095, 0.96);
+        res = tracker.step([nursePassing], {
+          candidateTorsoSigs48: [bystanderSig],
+          tsMs: 233 + k * 33,
+        });
+        expect(res.lockedTrackId).toBe(1);
+        expect(res.matchedPoseIndex).toBe(-1);
+        expect(res.isCoasting).toBe(true);
+        expect(res.coastFrames).toBeGreaterThanOrEqual(1);
+      }
+
+      // Phase 4: Stage-2 occlusion rescue when patient re-emerges with low visibility (0.28)
+      const nurseRight = mkPersonPose(0.76, 0.5, 0.09, 0.96);
+      const lowVisPatient = mkPersonPose(0.51, 0.5, 0.09, 0.28);
+      res = tracker.step([nurseRight, lowVisPatient], {
+        candidateTorsoSigs48: [bystanderSig, patientSig],
+        tsMs: 400,
+      });
+      expect(res.lockedTrackId).toBe(1);
+      expect(res.matchedPoseIndex).toBe(1);
+      expect(res.isCoasting).toBe(false);
+      expect(res.bystandersIgnoredCount).toBe(1);
+      expect(res.reidSimilarity).toBeGreaterThan(0.8);
+
+      // Phase 5: Cold-start 2-person disambiguation using verified Owner Face Box anchor
+      tracker.reset();
+      const strangerLeft = mkPersonPose(0.28, 0.5, 0.09, 0.95);
+      const ownerRight = mkPersonPose(0.72, 0.5, 0.09, 0.95);
+      const coldRes = tracker.step([strangerLeft, ownerRight], {
+        candidateTorsoSigs48: [bystanderSig, patientSig],
+        ownerFaceBox: { cx: 0.72, cy: 0.36, w: 0.11, h: 0.14 },
+        tsMs: 1000,
+      });
+      expect(coldRes.acceleratedByRust).toBe(true);
+      expect(coldRes.matchedPoseIndex).toBe(1);
+      expect(coldRes.bystandersIgnoredCount).toBe(1);
+    } finally {
+      tracker.dispose();
+    }
+
+    // Verify Kiosk UI & Vision Cache integration wiring for v10.0 multi-person ByteTrack
+    const kioskSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src', 'components', 'SmartRehabKioskUI.tsx'),
+      'utf8',
+    );
+    const cacheSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src', 'lib', 'biometricVisionCache.ts'),
+      'utf8',
+    );
+    expect(kioskSrc).toContain('RustByteTrackPatientLockHandle');
+    expect(kioskSrc).toContain('getCachedPoseLandmarker({ numPoses: 3 })');
+    expect(kioskSrc).toContain('rust-bytetrack-bystander-shield');
+    expect(cacheSrc).toContain('getCachedPoseLandmarker({ numPoses: 3 })');
   });
 });
 
