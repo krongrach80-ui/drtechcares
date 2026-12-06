@@ -6,8 +6,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ENROLLMENT_MAX_ZOOM,
   ENROLLMENT_TARGET_FACE_H,
+  ENROLLMENT_TELEPHOTO_SEARCH_TILES,
   EnrollmentAutoZoomGate,
+  EnrollmentFarRangeSearchScanner,
   computeCircularStageAutoZoomTransform,
+  extractPersonHeadBoxFromPose,
   mapEnrollmentRoiLandmarksToFull,
   tryApplyHardwareOpticalZoom,
 } from '../lib/enrollmentAutoZoomGate';
@@ -215,6 +218,90 @@ describe('Face ID 3D Enrollment Auto-Zoom Until Satisfied Gate', () => {
     expect(mediumReport.canStartScan).toBe(true);
     expect(mediumReport.displayZoom).toBe(1);
     mediumGate.dispose();
+  });
+
+  it('detects people at extreme distance (5m-8m+) via Pose head hint & 8-tile telephoto pyramid and zooms to max capability (8.0x + full optical)', () => {
+    expect(ENROLLMENT_MAX_ZOOM).toBe(8.0);
+    expect(ENROLLMENT_TELEPHOTO_SEARCH_TILES.length).toBe(8);
+
+    // 1. 8-tile telephoto pyramid sweeps all tiles and prioritizes last hit tile on brief miss
+    const pyramid = new EnrollmentFarRangeSearchScanner();
+    const seen = new Set<string>();
+    for (let i = 0; i < 8; i += 1) {
+      seen.add(pyramid.nextSearchTileOnMiss().tile.label);
+    }
+    expect(seen.size).toBe(8);
+    pyramid.markFaceFound(2); // ultra-center-4.6x
+    expect(pyramid.nextSearchTileOnMiss().tileIndex).toBe(2);
+
+    // 2. PoseLandmarker standing person 6m away -> extractPersonHeadBoxFromPose -> immediate pre-zoom!
+    const poseLms = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
+    poseLms[0] = { x: 0.72, y: 0.34, visibility: 0.95 }; // nose
+    poseLms[2] = { x: 0.712, y: 0.332, visibility: 0.9 }; // left eye
+    poseLms[5] = { x: 0.728, y: 0.332, visibility: 0.9 }; // right eye
+    poseLms[7] = { x: 0.704, y: 0.34, visibility: 0.85 }; // left ear
+    poseLms[8] = { x: 0.736, y: 0.34, visibility: 0.85 }; // right ear
+    poseLms[11] = { x: 0.67, y: 0.44, visibility: 0.95 }; // left shoulder
+    poseLms[12] = { x: 0.77, y: 0.44, visibility: 0.95 }; // right shoulder
+    const headHint = extractPersonHeadBoxFromPose(poseLms);
+    expect(headHint).not.toBeNull();
+    expect(headHint!.height).toBeLessThan(0.08);
+
+    const farGate = new EnrollmentAutoZoomGate();
+    let hintRep = farGate.step({
+      hasFace: false,
+      personHeadHint: headHint,
+      dtMs: 33.3,
+    });
+    for (let i = 0; i < 40; i += 1) {
+      hintRep = farGate.step({
+        hasFace: false,
+        personHeadHint: headHint,
+        dtMs: 33.3,
+      });
+    }
+    // Actively zooms > 5.0x onto distant person's head while holding scan locked until 478-pt face locks
+    expect(hintRep.phase).toBe('ZOOMING');
+    expect(hintRep.canStartScan).toBe(false);
+    expect(hintRep.zoomState.zoom).toBeGreaterThanOrEqual(5.0);
+    expect(hintRep.detectionRoi).not.toBeNull();
+    expect(hintRep.detectionRoi!.w).toBeLessThan(0.26);
+
+    // 3. Once 478-pt face locks at extreme 7m distance (rawH = 0.024, rawW = 0.018), zooms all the way to ~8.0x and unlocks!
+    const extremeFarFace = { x: 0.71, y: 0.33, width: 0.018, height: 0.024 };
+    let extremeRep = farGate.step({
+      hasFace: true,
+      faceBox: extremeFarFace,
+      faceCount: 1,
+      sharpness: 16,
+      dtMs: 33.3,
+    });
+    for (let i = 0; i < 65; i += 1) {
+      extremeRep = farGate.step({
+        hasFace: true,
+        faceBox: extremeFarFace,
+        faceCount: 1,
+        sharpness: 16,
+        dtMs: 33.3,
+      });
+      if (extremeRep.canStartScan) break;
+    }
+    expect(extremeRep.phase).toBe('SATISFIED_SCANNING');
+    expect(extremeRep.canStartScan).toBe(true);
+    expect(extremeRep.zoomState.zoom).toBeGreaterThanOrEqual(7.5);
+    expect(extremeRep.zoomState.zoom).toBeLessThanOrEqual(ENROLLMENT_MAX_ZOOM);
+    farGate.dispose();
+
+    // 4. Full hardware optical zoom uses complete device zoomCap.max on extreme distance
+    const ptzApply = vi.fn().mockResolvedValue(undefined);
+    const ptzTrack = {
+      getCapabilities: () => ({ zoom: { min: 1, max: 4.5, step: 0.1 } }),
+      applyConstraints: ptzApply,
+    };
+    const ptzStream = { getVideoTracks: () => [ptzTrack] } as unknown as MediaStream;
+    const ptzRef = { current: 1 };
+    expect(tryApplyHardwareOpticalZoom(ptzStream, 7.0, ptzRef)).toBe(true);
+    expect(ptzRef.current).toBe(4.5);
   });
 
   it('applies hardware optical zoom assist when supported and renders FaceID120Scanner Auto-Zoom stage with zero emojis', () => {

@@ -35,6 +35,8 @@ export interface EnrollmentRoiRect {
 export interface EnrollmentAutoZoomStepInput {
   hasFace: boolean;
   faceBox?: EnrollmentRawFaceBox | null;
+  /** Optional distant person head box from PoseLandmarker when full-frame FaceLandmarker has not locked yet */
+  personHeadHint?: EnrollmentRawFaceBox | null;
   faceCount?: number;
   spoofDetected?: boolean;
   sharpness?: number | null;
@@ -73,16 +75,141 @@ export interface CircularStageZoomTransform {
 }
 
 export const ENROLLMENT_TARGET_FACE_H = 0.44;
-export const ENROLLMENT_MAX_ZOOM = 3.2;
+export const ENROLLMENT_MAX_ZOOM = 8.0;
 export const ENROLLMENT_MIN_SATISFIED_FACE_H = 0.26;
 export const ENROLLMENT_FAR_FLOOR_FACE_H = 0.20;
+export const ENROLLMENT_EXTREME_FAR_FLOOR_FACE_H = 0.12;
 export const ENROLLMENT_LOCK_SETTLE_MS = 260;
 export const ENROLLMENT_LOST_FACE_RELOCK_MS = 1600;
-export const ENROLLMENT_MAX_ZOOM_VELOCITY_PER_SEC = 0.95;
+export const ENROLLMENT_MAX_ZOOM_VELOCITY_PER_SEC = 1.25;
 export const ENROLLMENT_MIN_SATISFIED_SHARPNESS = 4.0;
 export const ENROLLMENT_INDOOR_ADAPTIVE_SHARPNESS = 0.8;
 export const ENROLLMENT_SOFT_SHARPNESS_ADAPT_MS = 1050;
 export const ENROLLMENT_MAX_CONVERGENCE_MS = 1650;
+
+export interface EnrollmentTelephotoTile extends EnrollmentRoiRect {
+  label: string;
+  zoomHint: number;
+}
+
+/**
+ * 8-tile multi-scale full-sensor digital telephoto search pyramid (2.0x -> 4.6x)
+ * so FaceID120Scanner immediately detects distant patients anywhere in the room (2m-8m+)
+ * and hands the tiny face coordinates straight to Extreme 8.0x Auto-Zoom.
+ */
+export const ENROLLMENT_TELEPHOTO_SEARCH_TILES: readonly EnrollmentTelephotoTile[] = [
+  { label: 'center-upper-2.2x', x: 0.27, y: 0.06, w: 0.46, h: 0.56, zoomHint: 2.2 },
+  { label: 'deep-center-3.2x', x: 0.34, y: 0.12, w: 0.32, h: 0.42, zoomHint: 3.2 },
+  { label: 'ultra-center-4.6x', x: 0.39, y: 0.16, w: 0.22, h: 0.30, zoomHint: 4.6 },
+  { label: 'left-upper-2.2x', x: 0.02, y: 0.08, w: 0.46, h: 0.60, zoomHint: 2.2 },
+  { label: 'right-upper-2.2x', x: 0.52, y: 0.08, w: 0.46, h: 0.60, zoomHint: 2.2 },
+  { label: 'deep-left-3.4x', x: 0.08, y: 0.12, w: 0.30, h: 0.42, zoomHint: 3.4 },
+  { label: 'deep-right-3.4x', x: 0.62, y: 0.12, w: 0.30, h: 0.42, zoomHint: 3.4 },
+  { label: 'center-mid-2.0x', x: 0.25, y: 0.24, w: 0.50, h: 0.62, zoomHint: 2.0 },
+] as const;
+
+/**
+ * Stateful round-robin telephoto tile scanner used ONLY when full-frame detection returns 0 faces.
+ */
+export class EnrollmentFarRangeSearchScanner {
+  private tileCursor = 0;
+  private consecutiveMisses = 0;
+  private lastHitTileIndex: number | null = null;
+  private searching = false;
+
+  reset(): void {
+    this.tileCursor = 0;
+    this.consecutiveMisses = 0;
+    this.lastHitTileIndex = null;
+    this.searching = false;
+  }
+
+  markFaceFound(tileIndex: number | null): void {
+    this.consecutiveMisses = 0;
+    if (
+      tileIndex !== null &&
+      tileIndex >= 0 &&
+      tileIndex < ENROLLMENT_TELEPHOTO_SEARCH_TILES.length
+    ) {
+      this.lastHitTileIndex = tileIndex;
+    }
+    this.searching = false;
+  }
+
+  nextSearchTileOnMiss(): { tile: EnrollmentTelephotoTile; tileIndex: number } {
+    this.consecutiveMisses += 1;
+    this.searching = true;
+    if (this.consecutiveMisses === 1 && this.lastHitTileIndex !== null) {
+      const idx = this.lastHitTileIndex;
+      return { tile: ENROLLMENT_TELEPHOTO_SEARCH_TILES[idx], tileIndex: idx };
+    }
+    const idx = this.tileCursor % ENROLLMENT_TELEPHOTO_SEARCH_TILES.length;
+    this.tileCursor = (this.tileCursor + 1) % ENROLLMENT_TELEPHOTO_SEARCH_TILES.length;
+    return { tile: ENROLLMENT_TELEPHOTO_SEARCH_TILES[idx], tileIndex: idx };
+  }
+
+  isSearching(): boolean {
+    return this.searching;
+  }
+}
+
+/**
+ * Extracts a normalized head bounding box from MediaPipe 33-point PoseLandmarker output
+ * so a standing/seated person spotted 4m-8m+ away immediately triggers Auto-Zoom onto their head.
+ */
+export function extractPersonHeadBoxFromPose(
+  poseLandmarks: readonly { x: number; y: number; visibility?: number }[] | null | undefined,
+): EnrollmentRawFaceBox | null {
+  if (!poseLandmarks || poseLandmarks.length < 13) return null;
+  const nose = poseLandmarks[0];
+  const lEye = poseLandmarks[2];
+  const rEye = poseLandmarks[5];
+  const lEar = poseLandmarks[7];
+  const rEar = poseLandmarks[8];
+  const lShoulder = poseLandmarks[11];
+  const rShoulder = poseLandmarks[12];
+  const isVis = (pt?: { x: number; y: number; visibility?: number }) =>
+    Boolean(
+      pt &&
+        Number.isFinite(pt.x) &&
+        Number.isFinite(pt.y) &&
+        pt.x >= 0.01 &&
+        pt.x <= 0.99 &&
+        pt.y >= 0.01 &&
+        pt.y <= 0.99 &&
+        (pt.visibility ?? 1) >= 0.25,
+    );
+  const headAnchors = [nose, lEye, rEye, lEar, rEar].filter(isVis) as Array<{
+    x: number;
+    y: number;
+    visibility?: number;
+  }>;
+  if (headAnchors.length === 0) return null;
+
+  const cx = headAnchors.reduce((acc, p) => acc + p.x, 0) / headAnchors.length;
+  const cy = headAnchors.reduce((acc, p) => acc + p.y, 0) / headAnchors.length;
+  const earSpan =
+    isVis(lEar) && isVis(rEar) ? Math.hypot(rEar!.x - lEar!.x, rEar!.y - lEar!.y) : 0;
+  const eyeSpan =
+    isVis(lEye) && isVis(rEye) ? Math.hypot(rEye!.x - lEye!.x, rEye!.y - lEye!.y) : 0;
+  const shoulderSpan =
+    isVis(lShoulder) && isVis(rShoulder)
+      ? Math.hypot(rShoulder!.x - lShoulder!.x, rShoulder!.y - lShoulder!.y)
+      : 0;
+  // Estimate true anatomical face height (~1.45x ear span or ~0.55x shoulder width)
+  const estFaceH = clamp(
+    Math.max(earSpan * 1.45, eyeSpan * 2.5, shoulderSpan * 0.55, 0.045),
+    0.03,
+    0.55,
+  );
+  const estFaceW = clamp(estFaceH * 0.78, 0.024, 0.45);
+  return {
+    x: clamp(cx - estFaceW * 0.5, 0, 1 - estFaceW),
+    y: clamp(cy - estFaceH * 0.48, 0, 1 - estFaceH),
+    width: estFaceW,
+    height: estFaceH,
+  };
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   if (!Number.isFinite(v)) return lo;
@@ -159,8 +286,9 @@ export function computeEnrollmentDetectionRoi(
   if (!zoomState.isZoomActive || zoomState.roiW >= 0.95 || zoomState.roiH >= 0.95) {
     return null;
   }
-  const w = clamp(zoomState.roiW * marginScale, 0.24, 1);
-  const h = clamp(zoomState.roiH * marginScale, 0.24, 1);
+  const adaptiveMargin = zoomState.roiW < 0.25 ? Math.max(marginScale, 1.32) : marginScale;
+  const w = clamp(zoomState.roiW * adaptiveMargin, 0.12, 1);
+  const h = clamp(zoomState.roiH * adaptiveMargin, 0.12, 1);
   const x = clamp(zoomState.panCx - w * 0.5, 0, 1 - w);
   const y = clamp(zoomState.panCy - h * 0.5, 0, 1 - h);
   return { x, y, w, h };
@@ -222,9 +350,10 @@ export function tryApplyHardwareOpticalZoom(
       cachedOpticalZoomCaps.set(track, zoomCap);
     }
     if (!zoomCap) return false;
-    // Use moderate optical assist (capped at 1.8x or device max) so digital pan can still center off-axis faces
-    const maxOptical = Math.min(zoomCap.max, Math.max(zoomCap.min, 1.8));
-    const targetOptical = clamp(desiredZoom * 0.72, zoomCap.min, maxOptical);
+    // Engage full hardware optical/UVC zoom capability on distant faces (up to device zoomCap.max)
+    // so optical resolution maximizes before digital zoom scales further.
+    const ratio = desiredZoom > 2.4 ? 0.9 : 0.78;
+    const targetOptical = clamp(desiredZoom * ratio, zoomCap.min, zoomCap.max);
     if (Math.abs(targetOptical - lastAppliedRef.current) < 0.08) {
       return false;
     }
@@ -261,6 +390,10 @@ export class EnrollmentAutoZoomGate {
   private prevZoom = 1;
   private smoothedZoomVelocity = 0;
   private lockedZoomFloor = 1;
+  private extremeZoom = 1;
+  private extremePanCx = 0.5;
+  private extremePanCy = 0.5;
+  private extremeFarEngaged = false;
   private lastState: RustFaceAutoZoomState = {
     zoom: 1,
     panCx: 0.5,
@@ -283,6 +416,10 @@ export class EnrollmentAutoZoomGate {
     this.prevZoom = 1;
     this.smoothedZoomVelocity = 0;
     this.lockedZoomFloor = 1;
+    this.extremeZoom = 1;
+    this.extremePanCx = 0.5;
+    this.extremePanCy = 0.5;
+    this.extremeFarEngaged = false;
     this.lastState = {
       zoom: 1,
       panCx: 0.5,
@@ -313,52 +450,158 @@ export class EnrollmentAutoZoomGate {
     const dtMs = clamp(input.dtMs, 4, 250);
     const dtSec = dtMs * 0.001;
     const targetFaceH = clamp(input.targetFaceH ?? ENROLLMENT_TARGET_FACE_H, 0.30, 0.54);
-    const maxZoom = clamp(input.maxZoom ?? ENROLLMENT_MAX_ZOOM, 1.5, 3.8);
+    const maxZoom = clamp(input.maxZoom ?? ENROLLMENT_MAX_ZOOM, 1.5, 8.0);
     const box = input.faceBox ?? null;
     const hasValidFace = Boolean(
       input.hasFace &&
         box &&
         Number.isFinite(box.width) &&
         Number.isFinite(box.height) &&
-        box.width > 0.015 &&
-        box.height > 0.02,
+        box.width > 0.008 &&
+        box.height > 0.01,
     );
+    const hintBox = !hasValidFace ? (input.personHeadHint ?? null) : null;
+    const hasPersonHint = Boolean(
+      hintBox &&
+        Number.isFinite(hintBox.width) &&
+        Number.isFinite(hintBox.height) &&
+        hintBox.width > 0.008 &&
+        hintBox.height > 0.01,
+    );
+    const activeTargetBox = hasValidFace ? box : hasPersonHint ? hintBox : null;
+    const hasZoomTarget = hasValidFace || hasPersonHint;
     const faceCount = input.faceCount ?? (hasValidFace ? 1 : 0);
     const spoofDetected = Boolean(input.spoofDetected);
 
-    const faceCx = hasValidFace && box ? clamp(box.x + box.width * 0.5, 0.02, 0.98) : 0.5;
-    const faceCy = hasValidFace && box ? clamp(box.y + box.height * 0.5, 0.02, 0.98) : 0.5;
-    const rawW = hasValidFace && box ? clamp(box.width, 0.02, 1) : 0;
-    const rawH = hasValidFace && box ? clamp(box.height, 0.02, 1) : 0;
+    const faceCx =
+      hasZoomTarget && activeTargetBox
+        ? clamp(activeTargetBox.x + activeTargetBox.width * 0.5, 0.02, 0.98)
+        : 0.5;
+    const faceCy =
+      hasZoomTarget && activeTargetBox
+        ? clamp(activeTargetBox.y + activeTargetBox.height * 0.5, 0.02, 0.98)
+        : 0.5;
+    const rawW = hasZoomTarget && activeTargetBox ? clamp(activeTargetBox.width, 0.008, 1) : 0;
+    const rawH = hasZoomTarget && activeTargetBox ? clamp(activeTargetBox.height, 0.01, 1) : 0;
 
     // Once actively scanning with a visible face, damp zoom oscillations smoothly while allowing
     // responsive micro-panning during 360-degree head turns (when face leaves, use real wall dtMs).
     const stepDtMs = this.satisfied && hasValidFace ? Math.min(dtMs, 22) : dtMs;
     const rawState = this.controller.step({
-      hasFace: hasValidFace,
+      hasFace: hasZoomTarget,
       faceCx,
       faceCy,
       faceW: rawW,
       faceH: rawH,
       dtMs: stepDtMs,
       targetFaceH,
-      maxZoom,
+      maxZoom: Math.min(maxZoom, 4.0),
     });
 
+    // Extreme Max-Capability Auto-Zoom extension (up to 8.0x):
+    // Rust WASM Pillar 23 clamps at 4.0x / fh >= 0.055; for very distant people (2.5m-8m+)
+    // smoothly drive magnification all the way to full `maxZoom` (8.0x) so any detected person
+    // fills the circular viewfinder crisply regardless of distance.
+    let desiredExtremeZoom = rawState.zoom;
+    let desiredExtremeCx = rawState.panCx;
+    let desiredExtremeCy = rawState.panCy;
+    if (hasZoomTarget) {
+      if (!this.extremeFarEngaged) {
+        if (rawH < 0.275 || rawW < 0.165) {
+          this.extremeFarEngaged = true;
+        }
+      } else if (rawH > 0.35 && rawW > 0.22) {
+        this.extremeFarEngaged = false;
+      }
+      if (this.extremeFarEngaged) {
+        const neededZoom = Math.max(
+          targetFaceH / Math.max(rawH, 0.018),
+          (targetFaceH * 0.66) / Math.max(rawW, 0.014),
+        );
+        desiredExtremeZoom = clamp(Math.max(rawState.zoom, neededZoom), 1, maxZoom);
+        desiredExtremeCx = clamp(faceCx, 0.03, 0.97);
+        desiredExtremeCy = clamp(faceCy - rawH * 0.04, 0.04, 0.96);
+      } else {
+        desiredExtremeZoom = 1;
+        desiredExtremeCx = 0.5;
+        desiredExtremeCy = 0.5;
+      }
+    } else if (this.missingMs >= 850) {
+      this.extremeFarEngaged = false;
+      desiredExtremeZoom = 1;
+      desiredExtremeCx = 0.5;
+      desiredExtremeCy = 0.5;
+    } else {
+      desiredExtremeZoom = this.extremeZoom;
+      desiredExtremeCx = this.extremePanCx;
+      desiredExtremeCy = this.extremePanCy;
+    }
+
+    const extDtSec = clamp(stepDtMs, 4, 250) * 0.001;
+    const extAlphaZ = 1 - Math.exp(-extDtSec * (desiredExtremeZoom > this.extremeZoom ? 6.2 : 3.8));
+    const extAlphaP = 1 - Math.exp(-extDtSec * (hasZoomTarget ? 8.5 : 3.5));
+    this.extremeZoom = clamp(
+      this.extremeZoom + (desiredExtremeZoom - this.extremeZoom) * extAlphaZ,
+      1,
+      maxZoom,
+    );
+    if (Math.abs(this.extremeZoom - 1) < 0.008 && desiredExtremeZoom <= 1.01) {
+      this.extremeZoom = 1;
+    }
+    this.extremePanCx = clamp(
+      this.extremePanCx + (desiredExtremeCx - this.extremePanCx) * extAlphaP,
+      0,
+      1,
+    );
+    this.extremePanCy = clamp(
+      this.extremePanCy + (desiredExtremeCy - this.extremePanCy) * extAlphaP,
+      0,
+      1,
+    );
+
+    const needsExtremeOverride =
+      this.extremeZoom > rawState.zoom + 0.04 ||
+      (this.extremeFarEngaged && desiredExtremeZoom > 3.6);
+    let effectiveState: RustFaceAutoZoomState = needsExtremeOverride
+      ? (() => {
+          const z = this.extremeZoom;
+          const roiW = 1 / z;
+          const roiH = 1 / z;
+          const clampedCx = clamp(this.extremePanCx, roiW * 0.5, 1 - roiW * 0.5);
+          const clampedCy = clamp(this.extremePanCy, roiH * 0.5, 1 - roiH * 0.5);
+          return {
+            zoom: Number(z.toFixed(3)),
+            panCx: Number(clampedCx.toFixed(4)),
+            panCy: Number(clampedCy.toFixed(4)),
+            roiX: Number(clamp(clampedCx - roiW * 0.5, 0, 1 - roiW).toFixed(4)),
+            roiY: Number(clamp(clampedCy - roiH * 0.5, 0, 1 - roiH).toFixed(4)),
+            roiW: Number(roiW.toFixed(4)),
+            roiH: Number(roiH.toFixed(4)),
+            isZoomActive: z >= 1.12,
+            farDistanceMode: true,
+            acceleratedByRustWasm: rawState.acceleratedByRustWasm,
+          };
+        })()
+      : rawState;
+    if (!needsExtremeOverride) {
+      this.extremeZoom = rawState.zoom;
+      this.extremePanCx = rawState.panCx;
+      this.extremePanCy = rawState.panCy;
+    }
+
     // While actively scanning, keep zoom from pumping downward during brief side-profile turns
-    let effectiveState = rawState;
-    if (this.satisfied && hasValidFace && rawState.zoom < this.lockedZoomFloor * 0.92) {
+    if (this.satisfied && hasValidFace && effectiveState.zoom < this.lockedZoomFloor * 0.92) {
       const heldZoom = clamp(
-        this.prevZoom + (Math.max(rawState.zoom, this.lockedZoomFloor * 0.92) - this.prevZoom) * 0.25,
+        this.prevZoom + (Math.max(effectiveState.zoom, this.lockedZoomFloor * 0.92) - this.prevZoom) * 0.25,
         1,
         maxZoom,
       );
       const roiW = 1 / heldZoom;
       const roiH = 1 / heldZoom;
-      const clampedCx = clamp(rawState.panCx, roiW * 0.5, 1 - roiW * 0.5);
-      const clampedCy = clamp(rawState.panCy, roiH * 0.5, 1 - roiH * 0.5);
+      const clampedCx = clamp(effectiveState.panCx, roiW * 0.5, 1 - roiW * 0.5);
+      const clampedCy = clamp(effectiveState.panCy, roiH * 0.5, 1 - roiH * 0.5);
       effectiveState = {
-        ...rawState,
+        ...effectiveState,
         zoom: Number(heldZoom.toFixed(3)),
         panCx: Number(clampedCx.toFixed(4)),
         panCy: Number(clampedCy.toFixed(4)),
@@ -388,6 +631,28 @@ export class EnrollmentAutoZoomGate {
       effectiveState.zoom >= 1.12 ? Number(effectiveState.zoom.toFixed(1)) : 1;
 
     if (!hasValidFace) {
+      if (hasPersonHint) {
+        // Distant person spotted by PoseLandmarker: actively zoom onto their head immediately
+        // so the telephoto ROI pulls their face close enough for 478-pt FaceLandmarker lock,
+        // while keeping `canStartScan: false` until genuine facial landmarks arrive.
+        this.missingMs = 0;
+        const hintProg = Number(
+          clamp((effectiveFaceH / ENROLLMENT_MIN_SATISFIED_FACE_H) * 0.45, 0.08, 0.48).toFixed(2),
+        );
+        return {
+          phase: this.satisfied ? 'SATISFIED_SCANNING' : 'ZOOMING',
+          zoomState: effectiveState,
+          isSatisfied: this.satisfied,
+          canStartScan: false,
+          lockProgress01: this.satisfied ? 1 : hintProg,
+          effectiveFaceH: Number(effectiveFaceH.toFixed(3)),
+          effectiveFaceW: Number(effectiveFaceW.toFixed(3)),
+          inZoomedCircleGuide: false,
+          detectionRoi,
+          displayZoom,
+          reasonCode: 'ZOOMING_IN',
+        };
+      }
       this.missingMs += dtMs;
       this.satisfiedMs = Math.max(0, this.satisfiedMs - dtMs * 1.5);
       this.singleFaceHoldMs = Math.max(0, this.singleFaceHoldMs - dtMs * 1.5);
@@ -467,7 +732,9 @@ export class EnrollmentAutoZoomGate {
 
     // Track continuous clear single-face framing so softly-lit indoor 720p webcams
     // (whose 112x112 Laplacian variance often reads 1.5..3.8) never deadlock at 74% forever.
-    if (inZoomedCircleGuide && effectiveFaceH >= ENROLLMENT_FAR_FLOOR_FACE_H) {
+    const atMaxZoom = effectiveState.zoom >= maxZoom - 0.18;
+    const minActiveFaceH = atMaxZoom ? ENROLLMENT_EXTREME_FAR_FLOOR_FACE_H : ENROLLMENT_FAR_FLOOR_FACE_H;
+    if (inZoomedCircleGuide && effectiveFaceH >= minActiveFaceH) {
       this.singleFaceHoldMs = Math.min(ENROLLMENT_MAX_CONVERGENCE_MS + 500, this.singleFaceHoldMs + dtMs);
     } else {
       this.singleFaceHoldMs = Math.max(0, this.singleFaceHoldMs - dtMs * 0.5);
@@ -475,10 +742,9 @@ export class EnrollmentAutoZoomGate {
 
     // Evaluate satisfaction criteria:
     // 1. Face magnified to optimal clinical size inside circular aperture (or maxed out on extreme distance)
-    const atMaxZoom = effectiveState.zoom >= maxZoom - 0.16;
     const sizeSatisfied =
       effectiveFaceH >= ENROLLMENT_MIN_SATISFIED_FACE_H ||
-      (atMaxZoom && effectiveFaceH >= ENROLLMENT_FAR_FLOOR_FACE_H);
+      (atMaxZoom && effectiveFaceH >= ENROLLMENT_EXTREME_FAR_FLOOR_FACE_H);
     // 2. Zoom sweep has converged smoothly (not still ramping rapidly)
     const zoomSettled =
       zoomVelocity <= ENROLLMENT_MAX_ZOOM_VELOCITY_PER_SEC ||

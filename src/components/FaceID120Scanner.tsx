@@ -12,8 +12,11 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import type { PoseLandmarker } from '@mediapipe/tasks-vision';
 import {
+  getCachedPoseLandmarker,
   getCachedPrimaryFaceLandmarker,
+  getNextMonotonicPoseDetectTs,
   getNextMonotonicVideoDetectTs,
 } from '../lib/biometricVisionCache';
 import {
@@ -80,13 +83,17 @@ import {
   ENROLLMENT_MAX_ZOOM,
   ENROLLMENT_TARGET_FACE_H,
   EnrollmentAutoZoomGate,
+  EnrollmentFarRangeSearchScanner,
   computeCircularStageAutoZoomTransform,
+  extractPersonHeadBoxFromPose,
   mapEnrollmentRoiLandmarksToFull,
   tryApplyHardwareOpticalZoom,
   type EnrollmentAutoZoomPhase,
   type EnrollmentAutoZoomReport,
+  type EnrollmentRawFaceBox,
   type EnrollmentRoiRect,
 } from '../lib/enrollmentAutoZoomGate';
+import { KioskCameraAutoFocusController } from '../lib/kioskLongRangeVision';
 
 export type Bucket5Key = keyof AngleEmbeddings5D; // 'center' | 'left' | 'right' | 'up' | 'down'
 export type AngleSnapshots5D = Record<Bucket5Key, string>;
@@ -1698,8 +1705,8 @@ export default function FaceID120Scanner({
             video: {
               deviceId: preferredDeviceId ? { exact: preferredDeviceId } : undefined,
               facingMode: preferredDeviceId ? undefined : 'user',
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
             },
             audio: false,
           });
@@ -1803,10 +1810,30 @@ export default function FaceID120Scanner({
         workCanvas.getContext('2d', { willReadFrequently: true });
         const detectCanvas = document.createElement('canvas');
         const detectCtx = detectCanvas.getContext('2d', { alpha: false });
+        const poseCanvas = document.createElement('canvas');
+        poseCanvas.width = 256;
+        poseCanvas.height = 144;
+        const poseCtx = poseCanvas.getContext('2d', { alpha: false });
         const neuralExtractCanvas = document.createElement('canvas');
         const wideFallbackCanvas = document.createElement('canvas');
         const irisLeftCanvas = document.createElement('canvas');
         const irisRightCanvas = document.createElement('canvas');
+        const farSearchScanner = new EnrollmentFarRangeSearchScanner();
+        const autoFocusController = new KioskCameraAutoFocusController();
+        autoFocusController.configureForStream(stream, performance.now());
+        // Lazily acquire PoseLandmarker in the background (0ms startup delay) so distant people
+        // 3m-8m+ away are spotted by full-body silhouette and immediately targeted by 8.0x Auto-Zoom.
+        let poseLandmarkerLocal: PoseLandmarker | null = null;
+        void getCachedPoseLandmarker({ numPoses: 1 })
+          .then((handle) => {
+            if (!cancelled && handle?.instance) {
+              poseLandmarkerLocal = handle.instance;
+            }
+          })
+          .catch(() => {});
+        let lastPoseProbeAt = 0;
+        let lastPersonHeadHint: EnrollmentRawFaceBox | null = null;
+        let lastPersonHintAt = 0;
         let neuralExtractInFlight = false;
         let lastExtractDispatchedAt = 0;
         let lastSharpnessAt = 0;
@@ -1901,11 +1928,17 @@ export default function FaceID120Scanner({
             lastVisualRafMs > 0 ? Math.min(100, Math.max(4, now - lastVisualRafMs)) : 16.67;
           lastVisualRafMs = now;
 
-          // 60FPS Rust WASM Auto-Zoom Stage Controller (zooms smoothly up to 3.2x until satisfied,
-          // locking video + 478-pt TrueDepth 3D mesh together with zero layout reflow)
+          // Expire stale Pose-derived distant-person hint after 1.4s without confirmation
+          if (lastPersonHeadHint && now - lastPersonHintAt > 1400) {
+            lastPersonHeadHint = null;
+          }
+
+          // 60FPS Extreme Auto-Zoom Stage Controller (zooms smoothly up to 8.0x + full hardware optical
+          // zoom onto ANY detected face or distant person, locking video + 478-pt 3D mesh together)
           lastAutoZoomReport = enrollmentAutoZoom.step({
             hasFace: Boolean(lastRegRoiBox),
             faceBox: lastRegRoiBox,
+            personHeadHint: lastRegRoiBox ? null : lastPersonHeadHint,
             faceCount: lastDetectedFaceCount,
             spoofDetected: lastRustScreenSpoof,
             sharpness: lastSharpnessAt > 0 ? lastSharpnessVal : null,
@@ -1939,6 +1972,17 @@ export default function FaceID120Scanner({
               lastAutoZoomReport.zoomState.zoom,
               lastOpticalZoomRef,
             );
+            const focusTarget = lastRegRoiBox ?? lastPersonHeadHint;
+            if (focusTarget) {
+              autoFocusController.updateForTrackedFace({
+                stream: streamRef.current,
+                rawFaceCx: focusTarget.x + focusTarget.width * 0.5,
+                rawFaceCy: focusTarget.y + focusTarget.height * 0.5,
+                desiredZoom: lastAutoZoomReport.zoomState.zoom,
+                sharpness: lastSharpnessAt > 0 ? lastSharpnessVal : 20,
+                nowMs: now,
+              });
+            }
           }
           const nextLockPct = Math.round(lastAutoZoomReport.lockProgress01 * 100);
           const nextZoomHudKey = `${lastAutoZoomReport.phase}:${lastAutoZoomReport.displayZoom.toFixed(1)}:${Math.round(nextLockPct / 4)}:${lastAutoZoomReport.reasonCode}`;
@@ -1974,42 +2018,53 @@ export default function FaceID120Scanner({
           lastVideoTimeRef.current = vid.currentTime;
           lastDetectWallMs = now;
 
-          // 2-Stage Full-Resolution Sensor ROI Detection:
-          // Crop magnified raw sensor ROI onto detectCanvas (256px/224px matches MediaPipe's internal 192px tensor)
-          // cutting pixel upload overhead >55% while preserving razor-sharp 478-pt 3D landmarks.
+          // 3-Stage Extreme-Range Sensor Detection:
+          // Stage 1: Zoomed raw sensor ROI (when locked) or 288px full-frame.
+          // Stage 2 (only on miss): PoseLandmarker full-body person finder -> crops head ROI directly!
+          // Stage 3 (only on miss): 8-tile 2.0x-4.6x full-sensor telephoto pyramid so tiny distant faces lock fast!
           const rawW = vid.videoWidth || 1280;
           const rawH = vid.videoHeight || 720;
           const activeDetectRoi: EnrollmentRoiRect | null = lastAutoZoomReport?.detectionRoi ?? null;
-          const srcW = activeDetectRoi ? Math.max(32, Math.round(activeDetectRoi.w * rawW)) : rawW;
-          const srcH = activeDetectRoi ? Math.max(32, Math.round(activeDetectRoi.h * rawH)) : rawH;
-          const targetLongSide = activeDetectRoi ? 256 : 224;
-          const longSide = Math.max(srcW, srcH);
-          const detScale = longSide > targetLongSide ? targetLongSide / longSide : 1;
-          const detW = Math.max(120, Math.round(srcW * detScale));
-          const detH = Math.max(90, Math.round(srcH * detScale));
-          if (detectCanvas.width !== detW || detectCanvas.height !== detH) {
-            detectCanvas.width = detW;
-            detectCanvas.height = detH;
-          }
+          const drawRoiToDetectCanvas = (
+            roi: EnrollmentRoiRect | null,
+            maxLongSide: number,
+          ): void => {
+            if (!detectCtx) return;
+            const sW = roi ? Math.max(32, Math.round(roi.w * rawW)) : rawW;
+            const sH = roi ? Math.max(32, Math.round(roi.h * rawH)) : rawH;
+            const ls = Math.max(sW, sH);
+            const sc = ls > maxLongSide ? maxLongSide / ls : 1;
+            const dW = Math.max(120, Math.round(sW * sc));
+            const dH = Math.max(90, Math.round(sH * sc));
+            if (detectCanvas.width !== dW || detectCanvas.height !== dH) {
+              detectCanvas.width = dW;
+              detectCanvas.height = dH;
+            }
+            if (roi) {
+              detectCtx.drawImage(
+                vid,
+                roi.x * rawW,
+                roi.y * rawH,
+                roi.w * rawW,
+                roi.h * rawH,
+                0,
+                0,
+                dW,
+                dH,
+              );
+            } else {
+              detectCtx.drawImage(vid, 0, 0, dW, dH);
+            }
+          };
+
           const dCtx = detectCtx;
           let usedRoi: EnrollmentRoiRect | null = null;
+          let matchedFarTileIdx: number | null = null;
+          const roiTargetPx =
+            activeDetectRoi && (lastAutoZoomReport?.zoomState.zoom ?? 1) >= 2.0 ? 320 : 288;
           if (dCtx) {
-            if (activeDetectRoi) {
-              dCtx.drawImage(
-                vid,
-                activeDetectRoi.x * rawW,
-                activeDetectRoi.y * rawH,
-                activeDetectRoi.w * rawW,
-                activeDetectRoi.h * rawH,
-                0,
-                0,
-                detW,
-                detH,
-              );
-              usedRoi = activeDetectRoi;
-            } else {
-              dCtx.drawImage(vid, 0, 0, detW, detH);
-            }
+            drawRoiToDetectCanvas(activeDetectRoi, roiTargetPx);
+            usedRoi = activeDetectRoi;
           }
 
           const detectTs = getNextMonotonicVideoDetectTs(now);
@@ -2017,18 +2072,64 @@ export default function FaceID120Scanner({
           let result;
           try {
             result = lm.detectForVideo(dCtx ? detectCanvas : vid, detectTs);
-            // If zoomed ROI momentarily lost the face (sudden lean/exit), re-acquire full-frame immediately
+            // If zoomed ROI momentarily lost the face (sudden step/exit), re-acquire full-frame immediately
             if (usedRoi && (!result?.faceLandmarks || result.faceLandmarks.length === 0) && dCtx) {
-              const fullScale = Math.max(rawW, rawH) > 224 ? 224 / Math.max(rawW, rawH) : 1;
-              const fw = Math.max(120, Math.round(rawW * fullScale));
-              const fh = Math.max(90, Math.round(rawH * fullScale));
-              if (detectCanvas.width !== fw || detectCanvas.height !== fh) {
-                detectCanvas.width = fw;
-                detectCanvas.height = fh;
-              }
-              dCtx.drawImage(vid, 0, 0, fw, fh);
+              drawRoiToDetectCanvas(null, 288);
               result = lm.detectForVideo(detectCanvas, getNextMonotonicVideoDetectTs(performance.now()));
               usedRoi = null;
+            }
+
+            // Stage 2: Distant Person-Finder via PoseLandmarker (spots standing/seated person 3m-8m+ away!)
+            if ((!result?.faceLandmarks || result.faceLandmarks.length === 0) && dCtx) {
+              if (poseLandmarkerLocal && poseCtx && now - lastPoseProbeAt >= 300) {
+                lastPoseProbeAt = now;
+                try {
+                  poseCtx.drawImage(vid, 0, 0, poseCanvas.width, poseCanvas.height);
+                  const poseRes = poseLandmarkerLocal.detectForVideo(
+                    poseCanvas,
+                    getNextMonotonicPoseDetectTs(performance.now()),
+                  );
+                  const headBox = extractPersonHeadBoxFromPose(poseRes?.landmarks?.[0]);
+                  if (headBox) {
+                    lastPersonHeadHint = headBox;
+                    lastPersonHintAt = now;
+                    const padW = Math.max(0.16, Math.min(0.65, headBox.width * 2.8));
+                    const padH = Math.max(0.18, Math.min(0.65, headBox.height * 2.5));
+                    const headRoi: EnrollmentRoiRect = {
+                      x: Math.max(0, Math.min(1 - padW, headBox.x + headBox.width * 0.5 - padW * 0.5)),
+                      y: Math.max(0, Math.min(1 - padH, headBox.y + headBox.height * 0.5 - padH * 0.5)),
+                      w: padW,
+                      h: padH,
+                    };
+                    drawRoiToDetectCanvas(headRoi, 320);
+                    const headRes = lm.detectForVideo(
+                      detectCanvas,
+                      getNextMonotonicVideoDetectTs(performance.now()),
+                    );
+                    if (headRes?.faceLandmarks && headRes.faceLandmarks.length > 0) {
+                      result = headRes;
+                      usedRoi = headRoi;
+                    }
+                  }
+                } catch {
+                  // Non-fatal: continue smoothly to telephoto pyramid tile sweep
+                }
+              }
+
+              // Stage 3: 8-Tile Multi-Scale Digital Telephoto Pyramid (2.0x -> 4.6x raw sensor crop)
+              if (!result?.faceLandmarks || result.faceLandmarks.length === 0) {
+                const { tile, tileIndex } = farSearchScanner.nextSearchTileOnMiss();
+                drawRoiToDetectCanvas(tile, 320);
+                const tileRes = lm.detectForVideo(
+                  detectCanvas,
+                  getNextMonotonicVideoDetectTs(performance.now()),
+                );
+                if (tileRes?.faceLandmarks && tileRes.faceLandmarks.length > 0) {
+                  result = tileRes;
+                  usedRoi = tile;
+                  matchedFarTileIdx = tileIndex;
+                }
+              }
             }
           } catch {
             rafRef.current = requestAnimationFrame(tickLoop);
@@ -2059,6 +2160,33 @@ export default function FaceID120Scanner({
             lastRegRoiBox = null;
             lastDetectedFaceCount = 0;
             prevLandmarksRef.current = null;
+            if (lastPersonHeadHint) {
+              // Distant person spotted by PoseLandmarker: display live auto-zoom tracking guidance
+              lastNoFaceUiSet = false;
+              const zoomStr = `${(lastAutoZoomReport?.displayZoom ?? 1).toFixed(1)}x`;
+              const farPersonTitle =
+                activeLang === 'en'
+                  ? `Distant Person Detected — Max Auto-Zoom (${zoomStr})`
+                  : activeLang === 'cn'
+                    ? `检测到远处人员 — 正在最大倍率自动变焦 (${zoomStr})`
+                    : `พบผู้ใช้งานระยะไกล กำลังซูมเข้าหาใบหน้า (${zoomStr})`;
+              const farPersonSub =
+                activeLang === 'en'
+                  ? 'Stand steady facing the camera while Auto-Zoom locks onto your face...'
+                  : activeLang === 'cn'
+                    ? '请面向镜头站稳，系统正在全力变焦锁定人脸...'
+                    : 'กรุณายืนนิ่งๆ มองมาที่กล้อง ระบบกำลังซูมสุดความสามารถเพื่อจับใบหน้า...';
+              if (lastGuidanceCache !== farPersonTitle) {
+                lastGuidanceCache = farPersonTitle;
+                setGuidanceText(farPersonTitle);
+              }
+              if (lastSubCueCache !== farPersonSub) {
+                lastSubCueCache = farPersonSub;
+                setSubCueText(farPersonSub);
+              }
+              rafRef.current = requestAnimationFrame(tickLoop);
+              return;
+            }
             if (!lastNoFaceUiSet) {
               lastNoFaceUiSet = true;
               setLivePose((p) => (p.faceDetected ? { ...p, faceDetected: false } : p));
@@ -2078,6 +2206,8 @@ export default function FaceID120Scanner({
             return;
           }
           lastNoFaceUiSet = false;
+          lastPersonHeadHint = null;
+          farSearchScanner.markFaceFound(matchedFarTileIdx);
 
           if (selection.primaryBox && selection.primaryCenter) {
             lastRegRoiBox = {

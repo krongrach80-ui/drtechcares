@@ -1949,21 +1949,21 @@ export class RustFaceAutoZoomController {
     const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
     const dtS = clamp(input.dtMs, 4, 250) * 0.001;
     const goalH = clamp(targetFaceH, 0.24, 0.55);
-    const zMax = clamp(maxZoom, 1.2, 4.0);
+    const zMax = clamp(maxZoom, 1.2, 8.0);
     let desiredZoom = 1;
     let desiredCx = 0.5;
     let desiredCy = 0.5;
-    if (input.hasFace && (input.faceW ?? 0) > 0.015 && (input.faceH ?? 0) > 0.02) {
+    if (input.hasFace && (input.faceW ?? 0) > 0.008 && (input.faceH ?? 0) > 0.01) {
       this.fbMissingMs = 0;
-      const fw = clamp(input.faceW ?? 0, 0.02, 1);
-      const fh = clamp(input.faceH ?? 0, 0.025, 1);
+      const fw = clamp(input.faceW ?? 0, 0.008, 1);
+      const fh = clamp(input.faceH ?? 0, 0.01, 1);
       if (!this.fbFarEngaged) {
         if (fh < 0.275 || fw < 0.165) this.fbFarEngaged = true;
       } else if (fh > 0.35 && fw > 0.22) {
         this.fbFarEngaged = false;
       }
       if (this.fbFarEngaged) {
-        desiredZoom = clamp(Math.max(goalH / Math.max(fh, 0.055), (goalH * 0.62) / Math.max(fw, 0.04)), 1, zMax);
+        desiredZoom = clamp(Math.max(goalH / Math.max(fh, 0.022), (goalH * 0.65) / Math.max(fw, 0.016)), 1, zMax);
         desiredCx = clamp(input.faceCx ?? 0.5, 0.05, 0.95);
         desiredCy = clamp((input.faceCy ?? 0.5) - fh * 0.04, 0.08, 0.92);
       }

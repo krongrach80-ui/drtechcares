@@ -90,8 +90,8 @@ export function selectPrimaryFace(
     const width = maxX - minX;
     const height = maxY - minY;
     const area = width * height;
-    // Allow ultra-long-range faces (>= ~2.2% frame height, up to ~5m)
-    if (width < 0.018 || height < 0.022 || area < 0.0004) continue;
+    // Allow extreme-long-range faces detected via telephoto tiles (>= ~1.0% frame height, 6-8m+)
+    if (width < 0.008 || height < 0.010 || area < 0.00008) continue;
 
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
