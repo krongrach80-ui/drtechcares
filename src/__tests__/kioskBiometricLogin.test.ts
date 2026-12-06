@@ -1099,6 +1099,142 @@ describe('Fast ~1s Face Scan Decision & Automatic Unregistered Signup Popup', ()
     expect(evalInvertedPatch.failureReasons.some((r) => r.startsWith('PATCH_ZNCC_BELOW_THRESHOLD'))).toBe(true);
   });
 
+  it('recognizes enrolled patients across all changed camera angles (up/down/left/right + overhead glare) while rejecting angled strangers', () => {
+    const makeRelu6Vec = (seed: number, dim = 1024): number[] => {
+      const raw = new Array<number>(dim);
+      for (let i = 0; i < dim; i += 1) {
+        const v = Math.sin((i + 1) * seed * 0.21) + 0.55 * Math.cos((i + 5) * seed * 0.31) + 0.25;
+        raw[i] = v > 0 ? v : 0;
+      }
+      return l2Normalize(raw);
+    };
+    const mix = (a: number[], b: number[], alpha: number): number[] =>
+      l2Normalize(a.map((v, i) => v * (1 - alpha) + b[i] * alpha));
+
+    const buildPatch = (phase: number): number[] => {
+      const out = new Array<number>(384).fill(0);
+      for (let y = 0; y < 16; y += 1) {
+        for (let x = 0; x < 16; x += 1) {
+          out[y * 16 + x] = 0.35 + 0.32 * Math.sin(x * 0.72 + phase) * Math.cos(y * 0.68 - phase);
+        }
+      }
+      for (let i = 256; i < 384; i += 1) {
+        out[i] = 0.48 + 0.1 * Math.sin(i * 0.21 + phase);
+      }
+      return out;
+    };
+
+    const frontalBase = makeRelu6Vec(6.4);
+    const upBase = mix(frontalBase, makeRelu6Vec(18.2), 0.38);
+    const downBase = mix(frontalBase, makeRelu6Vec(29.6), 0.38);
+    const leftBase = mix(frontalBase, makeRelu6Vec(41.1), 0.40);
+    const rightBase = mix(frontalBase, makeRelu6Vec(53.7), 0.40);
+    const frontalPatch = buildPatch(0.4);
+    const glareNoisePatch = buildPatch(2.7);
+    const angledGlarePatch = frontalPatch.map((v, i) => v * 0.38 + glareNoisePatch[i] * 0.62);
+    const invertedPatch = frontalPatch.map((v) => -v);
+
+    const enrolledRatios12 = Array.from({ length: 12 }, (_, i) => Number((0.85 + i * 0.05).toFixed(4)));
+    // Low-angle upward camera foreshortens vertical ratios by ~17-22%
+    const lowAngleRatios12 = enrolledRatios12.map((v, i) =>
+      Number((v * (i % 2 === 0 ? 1.19 : 0.84)).toFixed(4)),
+    );
+
+    const profile = buildBiometricProfileFromSamples(
+      [
+        ...Array.from({ length: 5 }, (_, i) => ({
+          bucket: 'center' as const,
+          sharpness: 85 + i,
+          yawDeg: (i - 2) * 2,
+          pitchDeg: 0,
+          embedding: mix(frontalBase, makeRelu6Vec(70 + i), 0.05),
+          geometricRatios: {
+            eyeToNoseRatio: 1.48,
+            faceWidthToUpperHeight: 1.82,
+            mouthToEyeRatio: 0.8,
+            noseToChinRatio: 1.12,
+            appearancePatch384: frontalPatch,
+            craniofacialRatios12: enrolledRatios12,
+          },
+        })),
+        { bucket: 'up', sharpness: 75, yawDeg: 0, pitchDeg: -16, embedding: upBase },
+        { bucket: 'down', sharpness: 75, yawDeg: 0, pitchDeg: 16, embedding: downBase },
+        { bucket: 'left', sharpness: 75, yawDeg: -22, pitchDeg: 0, embedding: leftBase },
+        { bucket: 'right', sharpness: 75, yawDeg: 22, pitchDeg: 0, embedding: rightBase },
+      ],
+      { patientId: 'pat-all-angles', hn: 'HN-ANGLE-360', fullName: 'คุณทดสอบ ทุกมุมกล้อง' },
+    )!;
+
+    const candidate = {
+      masterEmbedding: profile.master_embedding,
+      angleEmbeddings: profile.angle_embeddings,
+      exemplarEmbeddings: profile.exemplar_embeddings.slice(0, 9),
+      geometricRatios: profile.geometricRatios,
+    };
+
+    const angledScenarios = [
+      { bucket: 'up' as const, base: upBase, yawDeg: -6, pitchDeg: -18 },
+      { bucket: 'down' as const, base: downBase, yawDeg: 4, pitchDeg: 17 },
+      { bucket: 'left' as const, base: leftBase, yawDeg: -26, pitchDeg: -4 },
+      { bucket: 'right' as const, base: rightBase, yawDeg: 26, pitchDeg: 4 },
+    ];
+
+    for (const sc of angledScenarios) {
+      const liveProbe = mix(sc.base, makeRelu6Vec(120 + Math.abs(sc.yawDeg) + Math.abs(sc.pitchDeg)), 0.14);
+      const res = evaluateTripleGateNeuralCandidate(
+        liveProbe,
+        candidate,
+        {
+          eyeToNoseRatio: 1.32,
+          faceWidthToUpperHeight: 1.98,
+          mouthToEyeRatio: 0.78,
+          noseToChinRatio: 1.24,
+          appearancePatch384: angledGlarePatch,
+          craniofacialRatios12: lowAngleRatios12,
+        },
+        sc.bucket,
+        { yawDeg: sc.yawDeg, pitchDeg: sc.pitchDeg, faceHeightRatio: 0.42 },
+      );
+      expect(res.passed, `Expected ${sc.bucket} angled scan to pass, got: ${res.failureReasons.join(', ')}`).toBe(true);
+    }
+
+    // Security guard: stranger at steep angle MUST still be 100% rejected
+    const angledStranger = makeRelu6Vec(987.3);
+    const strangerRes = evaluateTripleGateNeuralCandidate(
+      angledStranger,
+      candidate,
+      {
+        eyeToNoseRatio: 1.32,
+        faceWidthToUpperHeight: 1.98,
+        mouthToEyeRatio: 0.78,
+        noseToChinRatio: 1.24,
+        appearancePatch384: angledGlarePatch,
+        craniofacialRatios12: lowAngleRatios12,
+      },
+      'up',
+      { yawDeg: -10, pitchDeg: -20, faceHeightRatio: 0.42 },
+    );
+    expect(strangerRes.passed).toBe(false);
+
+    // Security guard: inverted stranger patch at steep angle MUST still be 100% rejected
+    const spoofedPatchRes = evaluateTripleGateNeuralCandidate(
+      mix(upBase, makeRelu6Vec(144), 0.1),
+      candidate,
+      {
+        eyeToNoseRatio: 1.48,
+        faceWidthToUpperHeight: 1.82,
+        mouthToEyeRatio: 0.8,
+        noseToChinRatio: 1.12,
+        appearancePatch384: invertedPatch,
+        craniofacialRatios12: enrolledRatios12,
+      },
+      'up',
+      { yawDeg: 0, pitchDeg: -18, faceHeightRatio: 0.42 },
+    );
+    expect(spoofedPatchRes.passed).toBe(false);
+    expect(spoofedPatchRes.failureReasons.some((r) => r.includes('PATCH_ZNCC'))).toBe(true);
+  });
+
   it('enforces anti-lag and enrollment-quality structural guards across FaceID120Scanner, KioskBiometricLoginView, and PortalSubModals', () => {
     const root = process.cwd();
     const scannerSrc = fs.readFileSync(path.join(root, 'src/components/FaceID120Scanner.tsx'), 'utf8');

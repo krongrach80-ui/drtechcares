@@ -2422,6 +2422,7 @@ export function KioskBiometricLoginView({
     // Flush prior-camera embeddings, mirror cache, and liveness anchors so Camera 2 matches cleanly on Frame 1
     preferredMirrorModeRef.current = null;
     preferredDistanceModeRef.current = null;
+    preferredWideCropRef.current = false;
     farBurstFramesRef.current = [];
     probeWindowRef.current = [];
     serverStreakRef.current = { patientId: null, scores: [] };
@@ -2836,6 +2837,7 @@ export function KioskBiometricLoginView({
     { rgba: Uint8ClampedArray; width: number; height: number; fhr: number; ts: number }[]
   >([]);
   const preferredDistanceModeRef = useRef<CrossDistanceSynthMode | null>(null);
+  const preferredWideCropRef = useRef<boolean>(false);
   const irisLeftCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const irisRightCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const profilerRef = useRef<KioskBiometricScanProfiler>(new KioskBiometricScanProfiler());
@@ -3314,6 +3316,7 @@ export function KioskBiometricLoginView({
     updateReadinessHint(null);
     preferredMirrorModeRef.current = null;
     preferredDistanceModeRef.current = null;
+    preferredWideCropRef.current = false;
     farBurstFramesRef.current = [];
     setIrisHudState({ irisLocked: false, ocularMatchPct: null, ipdPx: null, latencyMs: null });
     cancelAllKioskVoiceSpeech(modalAudioRef.current);
@@ -3675,6 +3678,7 @@ export function KioskBiometricLoginView({
     let bioVerifiedUnmatchedStartAt = 0;
     let isLastVerifyAmbiguous = false;
     let mirrorProbedForCurrentFace = false;
+    let wideCropProbedForCurrentFace = false;
     let crossDistanceProbedForCurrentFace = false;
     let lastAlignSampleAt = 0;
     let cachedAlignCrop: ImageData | null = null;
@@ -4003,10 +4007,10 @@ export function KioskBiometricLoginView({
           const stepStartMs = performance.now();
           try {
             const canonicalYawDeg = -params.snapYawDeg;
-            // Allow natural slightly angled posture (up to 22 deg yaw / 20 deg pitch) since templates store
-            // multi-angle zones, and show clear head-straight guidance instead of silently stalling.
-            const maxScanYawDeg = Math.max(STRICT_LOGIN_MAX_YAW_DEG, 22);
-            const maxScanPitchDeg = Math.max(STRICT_LOGIN_MAX_PITCH_DEG, 20);
+            // Full multi-angle Kiosk support (up to 38 deg yaw / 34 deg pitch) for low/high/side camera mounts
+            // and natural turned postures since templates store 360-deg multi-angle centroids & exemplars.
+            const maxScanYawDeg = Math.max(STRICT_LOGIN_MAX_YAW_DEG, 38);
+            const maxScanPitchDeg = Math.max(STRICT_LOGIN_MAX_PITCH_DEG, 34);
             if (
               Math.abs(canonicalYawDeg) > maxScanYawDeg ||
               Math.abs(params.snapPitchDeg) > maxScanPitchDeg
@@ -4029,7 +4033,7 @@ export function KioskBiometricLoginView({
               return;
             }
             const frameSharpness = params.snapSharpness;
-            if (frameSharpness < 2.6) {
+            if (frameSharpness < 1.4) {
               blurryFrameStreak += 1;
               if (blurryFrameStreak >= 2) {
                 updateReadinessHint(
@@ -4053,10 +4057,35 @@ export function KioskBiometricLoginView({
             blurryFrameStreak = 0;
 
             const useMirroredFirst = preferredMirrorModeRef.current === 'mirrored';
+            const useWideCropLocked = preferredWideCropRef.current;
+            let baseInputCanvas = params.snapCanvas;
+            if (
+              useWideCropLocked &&
+              videoRef.current &&
+              videoRef.current.readyState >= 2 &&
+              videoRef.current.videoWidth > 0
+            ) {
+              if (!fallbackSnapCanvasRef.current) {
+                fallbackSnapCanvasRef.current = document.createElement('canvas');
+              }
+              const wideSrc =
+                rotationDegRef.current !== 0 && uprightVideoCanvasRef.current
+                  ? uprightVideoCanvasRef.current
+                  : videoRef.current;
+              const lockedWide = captureWideCanonicalFaceFallback(
+                wideSrc,
+                params.snapRawBox,
+                fallbackSnapCanvasRef.current,
+                params.snapLandmarks,
+              );
+              if (lockedWide) {
+                baseInputCanvas = lockedWide;
+              }
+            }
             const orientedInputCanvas = useMirroredFirst
-              ? (createMirroredCanvasSnapshot(params.snapCanvas, mirrorSnapCanvasRef.current) ?? params.snapCanvas)
-              : params.snapCanvas;
-            if (useMirroredFirst && orientedInputCanvas !== params.snapCanvas) {
+              ? (createMirroredCanvasSnapshot(baseInputCanvas, mirrorSnapCanvasRef.current) ?? baseInputCanvas)
+              : baseInputCanvas;
+            if (useMirroredFirst && orientedInputCanvas !== baseInputCanvas) {
               mirrorSnapCanvasRef.current = orientedInputCanvas;
             }
             const lockedDistanceMode = preferredDistanceModeRef.current;
@@ -4196,8 +4225,8 @@ export function KioskBiometricLoginView({
                 (item) =>
                   params.snapNow - item.ts <= 3500 &&
                   item.embedding.length === extracted.embedding!.length &&
-                  Math.abs(item.yawDeg - effectiveYawDeg) <= 12 &&
-                  Math.abs(item.pitchDeg - params.snapPitchDeg) <= 10,
+                  Math.abs(item.yawDeg - effectiveYawDeg) <= 18 &&
+                  Math.abs(item.pitchDeg - params.snapPitchDeg) <= 16,
               );
               validWindow.push({
                 ts: params.snapNow,
@@ -4628,6 +4657,70 @@ export function KioskBiometricLoginView({
                     }
                   } catch {
                     // Optional mirror probe failed transiently — retain primary verifyRes cleanly
+                  }
+                }
+
+                // One-Shot Wide-Context (1.72x 288x288) Multi-Angle Probe:
+                // When scanning from a changed camera angle (low-angle looking up, high-angle looking down,
+                // or side angle with ceiling glare), tight 1.32x crops can clip jaw/forehead alignment;
+                // evaluating the wider 1.72x canonical crop gives BlazeFace full head context under strict Triple-Gate.
+                const diagTop1BeforeWide = verifyRes.diagnostics?.top1ScorePercent ?? diagTop1;
+                if (
+                  !verifyRes.matched &&
+                  !wideCropProbedForCurrentFace &&
+                  !preferredWideCropRef.current &&
+                  verifyRes.reasonCode === 'BELOW_THRESHOLD' &&
+                  diagTop1BeforeWide >= 50 &&
+                  videoRef.current &&
+                  videoRef.current.readyState >= 2 &&
+                  videoRef.current.videoWidth > 0
+                ) {
+                  wideCropProbedForCurrentFace = true;
+                  try {
+                    if (!fallbackSnapCanvasRef.current) {
+                      fallbackSnapCanvasRef.current = document.createElement('canvas');
+                    }
+                    const wideRetrySrc =
+                      rotationDegRef.current !== 0 && uprightVideoCanvasRef.current
+                        ? uprightVideoCanvasRef.current
+                        : videoRef.current;
+                    const wideCropCanvas = captureWideCanonicalFaceFallback(
+                      wideRetrySrc,
+                      params.snapRawBox,
+                      fallbackSnapCanvasRef.current,
+                      params.snapLandmarks,
+                    );
+                    if (wideCropCanvas) {
+                      const wideOriented = useMirroredFirst
+                        ? (createMirroredCanvasSnapshot(wideCropCanvas, mirrorSnapCanvasRef.current) ?? wideCropCanvas)
+                        : wideCropCanvas;
+                      const wideExt = await extractCanonicalFaceDescriptor(wideOriented);
+                      if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
+                        return;
+                      }
+                      if (wideExt.embedding) {
+                        const wideVerifyStart = performance.now();
+                        const { frameVectors: _fvW, frameTimestamps: _ftW, ...singleWideEvidence } =
+                          livenessEvidence;
+                        const wideRes = await apiClient.verifyFaceLogin(wideExt.embedding, {
+                          ...singleWideEvidence,
+                          yawDeg: effectiveYawDeg,
+                          pitchDeg: params.snapPitchDeg,
+                        });
+                        profilerRef.current.recordServerVerify(performance.now() - wideVerifyStart, 0);
+                        if (!active || !shouldContinueLoop || verifiedModalPayloadRef.current) {
+                          return;
+                        }
+                        if (wideRes.matched) {
+                          preferredWideCropRef.current = true;
+                          probeWindowRef.current = [];
+                          verifyRes = wideRes;
+                          usedEmbedding = wideExt.embedding;
+                        }
+                      }
+                    }
+                  } catch {
+                    // Optional wide-angle probe failed transiently — retain primary verifyRes cleanly
                   }
                 }
 
@@ -6578,8 +6671,10 @@ export function KioskBiometricLoginView({
                       serverRejectCountRef.current = 0;
                       isLastVerifyAmbiguous = false;
                       mirrorProbedForCurrentFace = false;
+                      wideCropProbedForCurrentFace = false;
                       crossDistanceProbedForCurrentFace = false;
                       preferredDistanceModeRef.current = null;
+                      preferredWideCropRef.current = false;
                       farBurstFramesRef.current = [];
                       setBioReport(null);
                       setScanStage('scanning');
@@ -6785,8 +6880,8 @@ export function KioskBiometricLoginView({
                     !isFrameSpoof &&
                     faceBoxWidth >= minFaceBoxW &&
                     faceBoxHeight >= minFaceBoxH &&
-                    Math.abs(liveness.yawDeg) <= 36 &&
-                    Math.abs(liveness.pitchDeg) <= 32;
+                    Math.abs(liveness.yawDeg) <= 38 &&
+                    Math.abs(liveness.pitchDeg) <= 34;
 
                   if (!faceReadyForFastScan) {
                     unreadyFrameStreak += 1;
@@ -6823,8 +6918,8 @@ export function KioskBiometricLoginView({
                   unreadyFrameStreak = 0;
                   profilerRef.current.markFaceReady(now);
                   if (
-                    Math.abs(liveness.yawDeg) <= Math.max(STRICT_LOGIN_MAX_YAW_DEG, 22) &&
-                    Math.abs(liveness.pitchDeg) <= Math.max(STRICT_LOGIN_MAX_PITCH_DEG, 20)
+                    Math.abs(liveness.yawDeg) <= Math.max(STRICT_LOGIN_MAX_YAW_DEG, 38) &&
+                    Math.abs(liveness.pitchDeg) <= Math.max(STRICT_LOGIN_MAX_PITCH_DEG, 34)
                   ) {
                     updateReadinessHint(null);
                   }

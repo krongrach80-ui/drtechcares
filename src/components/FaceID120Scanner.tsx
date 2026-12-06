@@ -1839,10 +1839,18 @@ export default function FaceID120Scanner({
         let lastSubCueCache = '';
         let lastWrongDirCache: string | null = null;
 
-        const isEnrollmentReadyToFinalize = () =>
-          ringTrackerRef.current.isComplete() &&
-          (bucketCountsRef.current.center ?? 0) >= MIN_ENROLL_CENTER_NEURAL_SAMPLES &&
-          samplesRef.current.length >= MIN_ENROLL_TOTAL_NEURAL_SAMPLES;
+        const isEnrollmentReadyToFinalize = () => {
+          const counts = bucketCountsRef.current;
+          const coveredTurnedBuckets = (['left', 'right', 'up', 'down'] as const).filter(
+            (k) => (counts[k] ?? 0) >= 1,
+          ).length;
+          return (
+            ringTrackerRef.current.isComplete() &&
+            (counts.center ?? 0) >= MIN_ENROLL_CENTER_NEURAL_SAMPLES &&
+            samplesRef.current.length >= MIN_ENROLL_TOTAL_NEURAL_SAMPLES &&
+            (coveredTurnedBuckets >= 3 || samplesRef.current.length >= 13)
+          );
+        };
 
         const recordAppleFaceSample = (sample: CapturedSample) => {
           if (cancelled || completedRef.current || unmountedRef.current) return false;
@@ -2463,11 +2471,16 @@ export default function FaceID120Scanner({
             }
           }
 
-          // Extract real 1024-D Deep FaceRes + 3D Craniofacial (+ Ocular Iris on frontal center frames)
+          // Extract real 1024-D Deep FaceRes + 3D Craniofacial (+ Ocular Iris on frontal center frames).
+          // Accelerate extraction on under-sampled turned angles (left/right/up/down < 2) so every
+          // 360-deg head roll captures genuine multi-angle 1024-D vectors for ALL 5 directions.
+          const currentBucketCount = captureBucket ? (bucketCountsRef.current[captureBucket] ?? 0) : 0;
           const extractIntervalMs =
-            captureBucket === 'center' && centerNeuralCount < MIN_ENROLL_CENTER_NEURAL_SAMPLES
-              ? 200
-              : 300;
+            captureBucket && captureBucket !== 'center' && currentBucketCount < 2
+              ? 90
+              : captureBucket === 'center' && centerNeuralCount < MIN_ENROLL_CENTER_NEURAL_SAMPLES
+                ? 200
+                : 300;
           if (
             captureBucket &&
             meanEar >= minOpenEar &&
