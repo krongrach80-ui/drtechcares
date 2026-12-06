@@ -165,6 +165,58 @@ describe('Face ID 3D Enrollment Auto-Zoom Until Satisfied Gate', () => {
     gate.dispose();
   });
 
+  it('never deadlocks at 74% on softly-lit 720p indoor webcams (sharpness ~2.4, zoom ~2.1x) or medium-distance faces (rawH=0.29)', () => {
+    // Regression 1: user sitting ~1m away on softly-lit 720p webcam where Laplacian sharpness reads 2.4
+    const indoorGate = new EnrollmentAutoZoomGate();
+    const indoorBox = { x: 0.42, y: 0.36, width: 0.15, height: 0.21 };
+    let indoorReport = indoorGate.step({
+      hasFace: true,
+      faceBox: indoorBox,
+      faceCount: 1,
+      sharpness: 2.4,
+      dtMs: 33.3,
+    });
+    for (let i = 0; i < 60; i += 1) {
+      indoorReport = indoorGate.step({
+        hasFace: true,
+        faceBox: indoorBox,
+        faceCount: 1,
+        sharpness: 2.4,
+        dtMs: 33.3,
+      });
+      if (indoorReport.canStartScan) break;
+    }
+    expect(indoorReport.phase).toBe('SATISFIED_SCANNING');
+    expect(indoorReport.canStartScan).toBe(true);
+    expect(indoorReport.displayZoom).toBeGreaterThanOrEqual(1.9);
+    indoorGate.dispose();
+
+    // Regression 2: user at medium laptop distance (rawH=0.29, zoom stays 1.0x) must NOT deadlock
+    const mediumGate = new EnrollmentAutoZoomGate();
+    const mediumBox = { x: 0.39, y: 0.33, width: 0.22, height: 0.29 };
+    let mediumReport = mediumGate.step({
+      hasFace: true,
+      faceBox: mediumBox,
+      faceCount: 1,
+      sharpness: 18,
+      dtMs: 33.3,
+    });
+    for (let i = 0; i < 20; i += 1) {
+      mediumReport = mediumGate.step({
+        hasFace: true,
+        faceBox: mediumBox,
+        faceCount: 1,
+        sharpness: 18,
+        dtMs: 33.3,
+      });
+      if (mediumReport.canStartScan) break;
+    }
+    expect(mediumReport.phase).toBe('SATISFIED_SCANNING');
+    expect(mediumReport.canStartScan).toBe(true);
+    expect(mediumReport.displayZoom).toBe(1);
+    mediumGate.dispose();
+  });
+
   it('applies hardware optical zoom assist when supported and renders FaceID120Scanner Auto-Zoom stage with zero emojis', () => {
     const applyConstraints = vi.fn().mockResolvedValue(undefined);
     const mockStream = {
@@ -179,6 +231,21 @@ describe('Face ID 3D Enrollment Auto-Zoom Until Satisfied Gate', () => {
     expect(tryApplyHardwareOpticalZoom(mockStream, 2.2, lastOptical)).toBe(true);
     expect(applyConstraints).toHaveBeenCalledTimes(1);
     expect(lastOptical.current).toBeGreaterThan(1.4);
+
+    // Cached capabilities prevent repeated UVC driver queries across 60FPS frames
+    const getCapabilitiesSpy = vi.fn(() => ({ zoom: { min: 1, max: 3, step: 0.1 } }));
+    const mockCachedTrack = {
+      getCapabilities: getCapabilitiesSpy,
+      applyConstraints: vi.fn().mockResolvedValue(undefined),
+    };
+    const cachedStream = {
+      getVideoTracks: () => [mockCachedTrack],
+    } as unknown as MediaStream;
+    const optRef = { current: 1 };
+    tryApplyHardwareOpticalZoom(cachedStream, 1.8, optRef);
+    tryApplyHardwareOpticalZoom(cachedStream, 2.1, optRef);
+    tryApplyHardwareOpticalZoom(cachedStream, 2.4, optRef);
+    expect(getCapabilitiesSpy).toHaveBeenCalledTimes(1);
 
     // Render FaceID120Scanner cleanly with Auto-Zoom circular stage and telemetry pill
     const html = renderToStaticMarkup(

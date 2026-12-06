@@ -74,12 +74,15 @@ export interface CircularStageZoomTransform {
 
 export const ENROLLMENT_TARGET_FACE_H = 0.44;
 export const ENROLLMENT_MAX_ZOOM = 3.2;
-export const ENROLLMENT_MIN_SATISFIED_FACE_H = 0.34;
-export const ENROLLMENT_FAR_FLOOR_FACE_H = 0.22;
-export const ENROLLMENT_LOCK_SETTLE_MS = 380;
+export const ENROLLMENT_MIN_SATISFIED_FACE_H = 0.26;
+export const ENROLLMENT_FAR_FLOOR_FACE_H = 0.20;
+export const ENROLLMENT_LOCK_SETTLE_MS = 260;
 export const ENROLLMENT_LOST_FACE_RELOCK_MS = 1600;
-export const ENROLLMENT_MAX_ZOOM_VELOCITY_PER_SEC = 0.55;
+export const ENROLLMENT_MAX_ZOOM_VELOCITY_PER_SEC = 0.95;
 export const ENROLLMENT_MIN_SATISFIED_SHARPNESS = 4.0;
+export const ENROLLMENT_INDOOR_ADAPTIVE_SHARPNESS = 0.8;
+export const ENROLLMENT_SOFT_SHARPNESS_ADAPT_MS = 1050;
+export const ENROLLMENT_MAX_CONVERGENCE_MS = 1650;
 
 function clamp(v: number, lo: number, hi: number): number {
   if (!Number.isFinite(v)) return lo;
@@ -179,10 +182,16 @@ export function mapEnrollmentRoiLandmarksToFull<
   }));
 }
 
+const cachedOpticalZoomCaps = new WeakMap<
+  object,
+  { min: number; max: number } | null
+>();
+
 /**
  * Best-effort hardware optical/UVC zoom helper: when a USB/PTZ clinical webcam exposes
  * `MediaTrackCapabilities.zoom`, gently nudges hardware zoom toward `desiredZoom` (clamped safely)
  * so the physical sensor captures higher optical resolution before digital scaling.
+ * Capabilities are cached per MediaStreamTrack so Windows UVC drivers are never queried at 60Hz.
  */
 export function tryApplyHardwareOpticalZoom(
   stream: MediaStream | null | undefined,
@@ -195,16 +204,27 @@ export function tryApplyHardwareOpticalZoom(
     return false;
   }
   try {
-    const caps = track.getCapabilities() as MediaTrackCapabilities & {
-      zoom?: { min: number; max: number; step?: number };
-    };
-    if (!caps?.zoom || !Number.isFinite(caps.zoom.min) || !Number.isFinite(caps.zoom.max)) {
-      return false;
+    let zoomCap = cachedOpticalZoomCaps.get(track);
+    if (zoomCap === undefined) {
+      const caps = track.getCapabilities() as MediaTrackCapabilities & {
+        zoom?: { min: number; max: number; step?: number };
+      };
+      if (
+        caps?.zoom &&
+        Number.isFinite(caps.zoom.min) &&
+        Number.isFinite(caps.zoom.max) &&
+        caps.zoom.max > caps.zoom.min + 0.05
+      ) {
+        zoomCap = { min: caps.zoom.min, max: caps.zoom.max };
+      } else {
+        zoomCap = null;
+      }
+      cachedOpticalZoomCaps.set(track, zoomCap);
     }
-    if (caps.zoom.max <= caps.zoom.min + 0.05) return false;
+    if (!zoomCap) return false;
     // Use moderate optical assist (capped at 1.8x or device max) so digital pan can still center off-axis faces
-    const maxOptical = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.8));
-    const targetOptical = clamp(desiredZoom * 0.72, caps.zoom.min, maxOptical);
+    const maxOptical = Math.min(zoomCap.max, Math.max(zoomCap.min, 1.8));
+    const targetOptical = clamp(desiredZoom * 0.72, zoomCap.min, maxOptical);
     if (Math.abs(targetOptical - lastAppliedRef.current) < 0.08) {
       return false;
     }
@@ -236,8 +256,10 @@ export class EnrollmentAutoZoomGate {
   private readonly controller = new RustFaceAutoZoomController();
   private satisfied = false;
   private satisfiedMs = 0;
+  private singleFaceHoldMs = 0;
   private missingMs = 0;
   private prevZoom = 1;
+  private smoothedZoomVelocity = 0;
   private lockedZoomFloor = 1;
   private lastState: RustFaceAutoZoomState = {
     zoom: 1,
@@ -256,8 +278,10 @@ export class EnrollmentAutoZoomGate {
     this.controller.reset();
     this.satisfied = false;
     this.satisfiedMs = 0;
+    this.singleFaceHoldMs = 0;
     this.missingMs = 0;
     this.prevZoom = 1;
+    this.smoothedZoomVelocity = 0;
     this.lockedZoomFloor = 1;
     this.lastState = {
       zoom: 1,
@@ -346,7 +370,10 @@ export class EnrollmentAutoZoomGate {
       };
     }
 
-    const zoomVelocity = Math.abs(effectiveState.zoom - this.prevZoom) / Math.max(0.008, dtSec);
+    const rawZoomVelocity = Math.abs(effectiveState.zoom - this.prevZoom) / Math.max(0.016, dtSec);
+    // Smooth zoom velocity with EMA so uneven/laggy rAF intervals cannot falsely spike velocity > threshold
+    this.smoothedZoomVelocity = this.smoothedZoomVelocity * 0.65 + rawZoomVelocity * 0.35;
+    const zoomVelocity = Math.min(rawZoomVelocity, this.smoothedZoomVelocity);
     this.prevZoom = effectiveState.zoom;
     this.lastState = effectiveState;
 
@@ -355,7 +382,7 @@ export class EnrollmentAutoZoomGate {
     const normPanDx = (faceCx - effectiveState.panCx) / Math.max(0.15, effectiveState.roiW);
     const normPanDy = (faceCy - effectiveState.panCy) / Math.max(0.15, effectiveState.roiH);
     const radialOffsetInAperture = Math.hypot(normPanDx, normPanDy);
-    const inZoomedCircleGuide = hasValidFace && radialOffsetInAperture <= 0.36;
+    const inZoomedCircleGuide = hasValidFace && radialOffsetInAperture <= 0.38;
     const detectionRoi = computeEnrollmentDetectionRoi(effectiveState, 1.18);
     const displayZoom =
       effectiveState.zoom >= 1.12 ? Number(effectiveState.zoom.toFixed(1)) : 1;
@@ -363,6 +390,7 @@ export class EnrollmentAutoZoomGate {
     if (!hasValidFace) {
       this.missingMs += dtMs;
       this.satisfiedMs = Math.max(0, this.satisfiedMs - dtMs * 1.5);
+      this.singleFaceHoldMs = Math.max(0, this.singleFaceHoldMs - dtMs * 1.5);
       if (this.satisfied && this.missingMs >= ENROLLMENT_LOST_FACE_RELOCK_MS) {
         this.satisfied = false;
         this.lockedZoomFloor = 1;
@@ -403,6 +431,7 @@ export class EnrollmentAutoZoomGate {
 
     if (spoofDetected) {
       this.satisfiedMs = 0;
+      this.singleFaceHoldMs = 0;
       return {
         phase: 'ZOOMING',
         zoomState: effectiveState,
@@ -420,6 +449,7 @@ export class EnrollmentAutoZoomGate {
 
     if (faceCount > 1) {
       this.satisfiedMs = Math.max(0, this.satisfiedMs - dtMs);
+      this.singleFaceHoldMs = Math.max(0, this.singleFaceHoldMs - dtMs);
       return {
         phase: 'ZOOMING',
         zoomState: effectiveState,
@@ -435,6 +465,14 @@ export class EnrollmentAutoZoomGate {
       };
     }
 
+    // Track continuous clear single-face framing so softly-lit indoor 720p webcams
+    // (whose 112x112 Laplacian variance often reads 1.5..3.8) never deadlock at 74% forever.
+    if (inZoomedCircleGuide && effectiveFaceH >= ENROLLMENT_FAR_FLOOR_FACE_H) {
+      this.singleFaceHoldMs = Math.min(ENROLLMENT_MAX_CONVERGENCE_MS + 500, this.singleFaceHoldMs + dtMs);
+    } else {
+      this.singleFaceHoldMs = Math.max(0, this.singleFaceHoldMs - dtMs * 0.5);
+    }
+
     // Evaluate satisfaction criteria:
     // 1. Face magnified to optimal clinical size inside circular aperture (or maxed out on extreme distance)
     const atMaxZoom = effectiveState.zoom >= maxZoom - 0.16;
@@ -442,15 +480,22 @@ export class EnrollmentAutoZoomGate {
       effectiveFaceH >= ENROLLMENT_MIN_SATISFIED_FACE_H ||
       (atMaxZoom && effectiveFaceH >= ENROLLMENT_FAR_FLOOR_FACE_H);
     // 2. Zoom sweep has converged smoothly (not still ramping rapidly)
-    const zoomSettled = zoomVelocity <= ENROLLMENT_MAX_ZOOM_VELOCITY_PER_SEC;
+    const zoomSettled =
+      zoomVelocity <= ENROLLMENT_MAX_ZOOM_VELOCITY_PER_SEC ||
+      this.singleFaceHoldMs >= ENROLLMENT_MAX_CONVERGENCE_MS;
     // 3. Face centered cleanly inside the zoomed circular ring
-    const centeredInAperture = radialOffsetInAperture <= 0.28;
-    // 4. Crisp sharpness (when sharpness reading is available)
+    const centeredInAperture = radialOffsetInAperture <= 0.34;
+    // 4. Crisp sharpness: require >= 4.0 initially, adapting gracefully to >= 0.8 after 1.05s of steady
+    //    single-face indoor webcam framing (still blocks covered/completely black lenses < 0.8).
+    const activeSharpnessFloor =
+      this.singleFaceHoldMs >= ENROLLMENT_SOFT_SHARPNESS_ADAPT_MS
+        ? ENROLLMENT_INDOOR_ADAPTIVE_SHARPNESS
+        : ENROLLMENT_MIN_SATISFIED_SHARPNESS;
     const sharpnessOk =
       input.sharpness === null ||
       input.sharpness === undefined ||
       !Number.isFinite(input.sharpness) ||
-      input.sharpness >= ENROLLMENT_MIN_SATISFIED_SHARPNESS;
+      input.sharpness >= activeSharpnessFloor;
 
     let reasonCode: EnrollmentAutoZoomReport['reasonCode'] = 'SETTLING';
     if (!sizeSatisfied || !zoomSettled) {
@@ -480,12 +525,13 @@ export class EnrollmentAutoZoomGate {
           reasonCode: 'SATISFIED',
         };
       }
+      const lockFrac = clamp(this.satisfiedMs / ENROLLMENT_LOCK_SETTLE_MS, 0, 0.99);
       return {
         phase: 'LOCKING',
         zoomState: effectiveState,
         isSatisfied: false,
         canStartScan: false,
-        lockProgress01: Number(clamp(this.satisfiedMs / ENROLLMENT_LOCK_SETTLE_MS, 0, 0.99).toFixed(2)),
+        lockProgress01: Number(clamp(0.75 + lockFrac * 0.24, 0.75, 0.99).toFixed(2)),
         effectiveFaceH: Number(effectiveFaceH.toFixed(3)),
         effectiveFaceW: Number(effectiveFaceW.toFixed(3)),
         inZoomedCircleGuide,
@@ -495,11 +541,14 @@ export class EnrollmentAutoZoomGate {
       };
     }
 
-    // Gently decay settle timer if still zooming/centering, while displaying real zoom convergence progress
-    this.satisfiedMs = Math.max(0, this.satisfiedMs - dtMs * 0.6);
+    // Gently decay settle timer if still zooming/centering, while showing steady convergence progress
+    this.satisfiedMs = Math.max(0, this.satisfiedMs - dtMs * 0.5);
     const sizeProg = clamp(effectiveFaceH / ENROLLMENT_MIN_SATISFIED_FACE_H, 0, 1);
     const centerProg = clamp(1 - Math.max(0, radialOffsetInAperture - 0.14) / 0.35, 0, 1);
-    const zoomConvergenceProg = Number(clamp((sizeProg * 0.65 + centerProg * 0.25) * 0.82, 0.05, 0.82).toFixed(2));
+    const holdBoost = clamp(this.singleFaceHoldMs / ENROLLMENT_SOFT_SHARPNESS_ADAPT_MS, 0, 1) * 0.14;
+    const zoomConvergenceProg = Number(
+      clamp(sizeProg * 0.52 + centerProg * 0.22 + holdBoost, 0.05, 0.88).toFixed(2),
+    );
     return {
       phase: 'ZOOMING',
       zoomState: effectiveState,

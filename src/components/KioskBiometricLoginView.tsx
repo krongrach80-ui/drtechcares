@@ -1857,7 +1857,7 @@ export function KioskVerifiedConfirmationCard({
   const progressText = `${heldSecStr} / ${totalSec.toFixed(0)}.0 วิ (${pctInt}%)`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0F4C81]/45 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-backdrop-fade">
+    <div className="fixed inset-0 z-50 bg-[#0F4C81]/75 flex items-center justify-center p-3 sm:p-6 animate-backdrop-fade">
       <div className="w-[95vw] max-w-4xl max-h-[95dvh] overflow-y-auto rounded-[40px] bg-white border-[4px] border-emerald-500/70 shadow-2xl px-6 py-6 sm:px-10 sm:py-8 md:px-12 md:py-10 text-center animate-popup-spring">
         {/* 3-Language Selector Bar & Senior Voice Toggle inside Verified Patient Modal */}
         <div className="mb-4 flex flex-col items-center gap-3">
@@ -1970,7 +1970,7 @@ export function KioskVerifiedConfirmationCard({
                 {confirmAutoZoomFactor >= 1.15 ? (
                   <span
                     data-testid="kiosk-confirm-auto-zoom-badge"
-                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-900/80 backdrop-blur-md text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
+                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-900/90 text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
                   >
                     <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                     <span>
@@ -1984,7 +1984,7 @@ export function KioskVerifiedConfirmationCard({
                 ) : confirmFarSearchActive ? (
                   <span
                     data-testid="kiosk-confirm-far-search-badge"
-                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-sky-700/90 backdrop-blur-md text-white border border-sky-300/75 inline-flex items-center gap-1.5 shrink-0"
+                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-sky-700/95 text-white border border-sky-300/75 inline-flex items-center gap-1.5 shrink-0"
                   >
                     <span className="h-2 w-2 rounded-full bg-sky-200 animate-ping" />
                     <span>
@@ -2015,7 +2015,7 @@ export function KioskVerifiedConfirmationCard({
                 {confirmAutoZoomFactor >= 1.15 ? (
                   <span
                     data-testid="kiosk-confirm-auto-zoom-badge"
-                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-900/80 backdrop-blur-md text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
+                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-900/90 text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
                   >
                     <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                     <span>
@@ -2029,7 +2029,7 @@ export function KioskVerifiedConfirmationCard({
                 ) : confirmFarSearchActive ? (
                   <span
                     data-testid="kiosk-confirm-far-search-badge"
-                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-sky-700/90 backdrop-blur-md text-white border border-sky-300/75 inline-flex items-center gap-1.5 shrink-0"
+                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-sky-700/95 text-white border border-sky-300/75 inline-flex items-center gap-1.5 shrink-0"
                   >
                     <span className="h-2 w-2 rounded-full bg-sky-200 animate-ping" />
                     <span>
@@ -7645,7 +7645,7 @@ export function KioskBiometricLoginView({
                     data-testid="kiosk-scan-progress-pill"
                   >
                     <div
-                      className={`rounded-[32px] bg-slate-950/92 border-2 shadow-[0_14px_36px_rgba(2,6,23,0.5)] px-6 py-3.5 text-white backdrop-blur-md transition-all duration-200 ${
+                      className={`rounded-[32px] bg-slate-950/92 border-2 shadow-[0_14px_36px_rgba(2,6,23,0.5)] px-6 py-3.5 text-white transition-all duration-200 ${
                         readinessHint ? 'border-amber-400/80' : 'border-emerald-400/75'
                       }`}
                     >

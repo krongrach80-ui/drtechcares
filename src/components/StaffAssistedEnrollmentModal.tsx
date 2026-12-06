@@ -1162,7 +1162,7 @@ export function StaffAssistedEnrollmentModal({
   const phoneDigitCount = phone.replace(/\D/g, '').length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/40 p-2 sm:p-4 backdrop-blur-sm animate-backdrop-fade">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1E38]/75 p-2 sm:p-4 animate-backdrop-fade">
       <div
         className={`relative flex max-h-[96vh] w-full flex-col overflow-hidden rounded-[28px] bg-white shadow-[0_28px_80px_-14px_rgba(15,76,129,0.5)] border-2 border-sky-200/90 transition-all animate-popup-spring ${
           step === 1 ? 'max-w-[960px]' : step === 3 ? 'max-w-4xl' : 'max-w-2xl'
