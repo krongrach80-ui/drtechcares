@@ -31,6 +31,9 @@ import {
   HAND21_INDEX,
   PHASE_2_LOWER_ARM_PROMPT_BANNER_TH,
   POSE_INDEX,
+  WRONG_FORM_LOWER_HANDS_SUBTITLE_TH,
+  WRONG_FORM_LOWER_HANDS_TITLE_TH,
+  WRONG_FORM_LOWER_HANDS_TTS_TH,
   RustByteTrackPatientLockHandle,
   RustClinicalMotionTracker,
   RustFallSafetyGuard,
@@ -39,6 +42,7 @@ import {
   computeJointAngle3D,
   computePoseTorsoCropNormalized,
   createRepPlaneTrajectoryLockState,
+  createWrongFormLowerGateState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
   glideRenderPoseLandmarks,
@@ -51,6 +55,7 @@ import {
   stabilizeArmIdentity,
   stepElderlyHoldAndRepStateMachine,
   stepRepPlaneTrajectoryLock,
+  stepWrongFormLowerGate,
   wasmExtractRehabTorsoSig48,
   wasmStepClinicalRomSmoother,
   type RustByteTrackOwnerFaceBox,
@@ -63,6 +68,8 @@ import {
   type Hand21Biomechanics,
   type RepPlaneTrajectoryLockState,
   type RotationCycleEvaluation,
+  type WrongFormLowerGateReason,
+  type WrongFormLowerGateState,
 } from '@drtechcares/pose-engine';
 import {
   getCachedHandLandmarker,
@@ -809,6 +816,11 @@ export function resolveUnifiedKioskCoachingBanner(params: {
   validReps: number;
   targetReps: number;
   calibrationMessageTh?: string | null;
+  wrongFormLowerLock?: {
+    locked: boolean;
+    reason: WrongFormLowerGateReason;
+    detailTh: string | null;
+  } | null;
 }): UnifiedCoachingBannerSpec {
   const activeSide =
     resolveExerciseSideFromMeta(params.exercise, params.exercise.target_joint, params.expectedPlane) ??
@@ -837,6 +849,15 @@ export function resolveUnifiedKioskCoachingBanner(params: {
         ? 'กรุณาให้คนไข้ตัวจริงเข้าฝึกครับ ระบบจะไม่นับรอบให้บุคคลอื่น'
         : 'กรุณาให้คนไข้ยืนหน้ากล้องเพียงลำพัง ระบบจึงจะนับรอบการฝึกต่อครับ',
       badgeTh: params.isImpostor ? 'LOCKED' : 'PAUSED',
+    };
+  }
+
+  if (params.wrongFormLowerLock?.locked) {
+    return {
+      tone: 'rose',
+      titleTh: WRONG_FORM_LOWER_HANDS_TITLE_TH,
+      subtitleTh: params.wrongFormLowerLock.detailTh ?? WRONG_FORM_LOWER_HANDS_SUBTITLE_TH,
+      badgeTh: 'เอามือลงก่อน',
     };
   }
 
@@ -1323,6 +1344,7 @@ export function drawLivePoseOverlayOnCanvas(
     wrongSideBannerTh?: string | null;
     wrongPlaneRaised?: boolean;
     wrongPlaneBannerTh?: string | null;
+    wrongFormLocked?: boolean;
     lowVisibilityAlertTh?: string | null;
     postureBannerTh?: string | null;
     repSuccessBannerTh?: string | null;
@@ -1496,7 +1518,7 @@ export function drawLivePoseOverlayOnCanvas(
   };
 
   const activeColor =
-    opts.isImpostorOrEmergency || opts.wrongSideRaised
+    opts.isImpostorOrEmergency || opts.wrongSideRaised || opts.wrongFormLocked
       ? '#EF4444'
       : opts.postureBannerTh || opts.wrongPlaneRaised || opts.isMultiPerson || opts.trunkTiltDeg > 18 || opts.lowVisibilityAlertTh
         ? '#F59E0B'
@@ -2799,6 +2821,7 @@ export function SmartRehabKioskUI({
     } else {
       setLivePoseActive(false);
       setLiveFramingHintTh(null);
+      setWrongFormLowerLock(null);
       toggleDemoMode(true);
     }
   };
@@ -2844,6 +2867,11 @@ export function SmartRehabKioskUI({
   }>({ kinematics: null, rotationEval: null, rustClinical: null });
   const lastAiHudEmitAtRef = useRef<number>(0);
   const [caregiverAlert, setCaregiverAlert] = useState<CaregiverAlertPayload | null>(null);
+  const [wrongFormLowerLock, setWrongFormLowerLock] = useState<{
+    locked: boolean;
+    reason: WrongFormLowerGateReason;
+    detailTh: string | null;
+  } | null>(null);
   const caregiverAlertTimerRef = useRef<number | null>(null);
   const peakRomInSetRef = useRef<number>(0);
 
@@ -2897,6 +2925,7 @@ export function SmartRehabKioskUI({
     setHoldElapsedUiSec(0);
     setIsWaitLowerArmUi(false);
     setRepSuccessToastTh(null);
+    setWrongFormLowerLock(null);
     if (holdProgressBarRef.current) {
       holdProgressBarRef.current.style.width = '0%';
     }
@@ -3136,6 +3165,7 @@ export function SmartRehabKioskUI({
     targetRomDeg: effectiveTargetRomDeg,
     validReps: rep_counter.valid_reps,
     targetReps: selectedExercise.target_reps,
+    wrongFormLowerLock,
     calibrationMessageTh:
       !isDemoMode && livePoseActive && !isEdgeDirectCamera && !cameraReady && !cameraError
         ? 'กำลังเปิดกล้องตรวจจับท่าทาง...'
@@ -3677,6 +3707,8 @@ export function SmartRehabKioskUI({
     let wrongPlaneStreak = 0;
     let armSwapStickyFrames = 0;
     let repPlaneLock: RepPlaneTrajectoryLockState = createRepPlaneTrajectoryLockState();
+    let wrongFormGate: WrongFormLowerGateState = createWrongFormLowerGateState();
+    let lastWrongFormLockKey = '';
     let swayStartedAtMs = 0;
     let dropStartedAtMs = 0;
     let dropStartHeadY: number | null = null;
@@ -3751,6 +3783,9 @@ export function SmartRehabKioskUI({
       smoothedRenderKeypointsRef.current = null;
       allRawKeypointsRef.current = [];
       setLiveFramingHintTh(null);
+      wrongFormGate = createWrongFormLowerGateState();
+      lastWrongFormLockKey = '';
+      setWrongFormLowerLock(null);
       if (rvfcId !== null && videoRef.current) {
         const vidRvfc = videoRef.current as HTMLVideoElement & {
           cancelVideoFrameCallback?: (handle: number) => void;
@@ -3994,6 +4029,11 @@ export function SmartRehabKioskUI({
           wrongPlaneStreak = 0;
           armSwapStickyFrames = 0;
           repPlaneLock = createRepPlaneTrajectoryLockState();
+          wrongFormGate = createWrongFormLowerGateState();
+          if (lastWrongFormLockKey !== '') {
+            lastWrongFormLockKey = '';
+            setWrongFormLowerLock(null);
+          }
           swayStartedAtMs = 0;
           dropStartedAtMs = 0;
           dropStartHeadY = null;
@@ -4316,6 +4356,12 @@ export function SmartRehabKioskUI({
               latestSideViolation = 'NONE';
               latestWrongSideRaised = false;
               latestWrongSideBannerTh = null;
+              repPlaneLock = createRepPlaneTrajectoryLockState();
+              wrongFormGate = createWrongFormLowerGateState();
+              if (lastWrongFormLockKey !== '') {
+                lastWrongFormLockKey = '';
+                setWrongFormLowerLock(null);
+              }
             } else if (demoPresetRef.current !== 'IMPOSTOR' || !stepACheckIdentity) {
               const detectedRaw = chosenPoseIdx >= 0 ? (allLandmarks[chosenPoseIdx] ?? null) : null;
               let rawLandmarks: NormalizedLandmark[] | null = null;
@@ -4382,6 +4428,9 @@ export function SmartRehabKioskUI({
                 if (lastEmittedFramingHint !== null) {
                   lastEmittedFramingHint = null;
                   setLiveFramingHintTh(null);
+      wrongFormGate = createWrongFormLowerGateState();
+      lastWrongFormLockKey = '';
+      setWrongFormLowerLock(null);
                 }
                 const stabilizedResult = sanitizeAndStabilizePoseLandmarks(
                   rawLandmarks,
@@ -5227,7 +5276,76 @@ export function SmartRehabKioskUI({
               checkTrunk && latestRawTiltDeg > 18
                 ? 'ลำตัวเอียงมากกว่า 18° กรุณาค่อยๆ ปรับลำตัวให้ตรง'
                 : null;
+
+            const curLoopJointMode = classifyExerciseJointMode(curEx);
+            const curExSide = resolveExerciseSideFromMeta(curEx, curEx.target_joint, curExpectedPlane);
+            const isSmallRomEx =
+              curLoopJointMode === 'neck' ||
+              curLoopJointMode === 'neck_turn' ||
+              curLoopJointMode === 'wrist_finger' ||
+              curLoopJointMode === 'forearm_turn' ||
+              curLoopJointMode === 'thumb_pinch' ||
+              (effectiveTargetRomRef.current <= 70 && curLoopJointMode !== 'shoulder_rotation');
+            const activeLms = latestMeasureLandmarks ?? smoothedRenderKeypointsRef.current ?? rawKeypointsRef.current;
+
+            const isNonArmExForLowerGate =
+              curEx.target_joint.includes('knee') ||
+              curEx.target_joint === 'spine' ||
+              curLoopJointMode === 'neck' ||
+              curLoopJointMode === 'neck_turn';
+            const bothWristsLoweredNow = isNonArmExForLowerGate
+              ? false
+              : evaluateActiveWristsLowered({
+                  landmarks: activeLms,
+                  exerciseSide: 'BOTH',
+                  isSmallRomOrKnee: false,
+                });
+            const inWaitLowerGatePhase = repPhaseRef.current === 'PHASE_2_WAIT_LOWER_TO_SCORE';
+            const wrongFormRes = stepWrongFormLowerGate(wrongFormGate, {
+              wrongSideConfirmed: effWrongSideRaised,
+              wrongPlaneConfirmed: effWrongPlaneRaised,
+              wrongSideBannerTh: effWrongSideBannerTh,
+              wrongPlaneBannerTh: effWrongPlaneBannerTh,
+              leftArmRomDeg: latestLeftArmRom,
+              rightArmRomDeg: latestRightArmRom,
+              rawRomDeg: latestRawPrimaryRomDeg,
+              bothWristsLowered: bothWristsLoweredNow,
+              isWaitingLowerPhase: inWaitLowerGatePhase || exercisePrepLockedRef.current,
+              isNonArmExercise: isNonArmExForLowerGate,
+            });
+            wrongFormGate = wrongFormRes.nextState;
+            const nextLockKey = wrongFormRes.locked
+              ? `${wrongFormGate.reason ?? ''}|${wrongFormGate.detailTh ?? ''}`
+              : '';
+            if (nextLockKey !== lastWrongFormLockKey) {
+              lastWrongFormLockKey = nextLockKey;
+              setWrongFormLowerLock(
+                wrongFormRes.locked
+                  ? {
+                      locked: true,
+                      reason: wrongFormGate.reason,
+                      detailTh: wrongFormGate.detailTh,
+                    }
+                  : null,
+              );
+            }
+            if (wrongFormRes.justUnlocked) {
+              repPlaneLock = createRepPlaneTrajectoryLockState();
+              wrongPlaneStreak = 0;
+              wrongSideStreak = 0;
+              latestWrongPlaneRaised = false;
+              latestWrongPlaneBannerTh = null;
+              latestWrongSideRaised = false;
+              latestWrongSideBannerTh = null;
+            }
+            if (wrongFormRes.locked && !inWaitLowerGatePhase && holdElapsedSecRef.current > 0) {
+              holdElapsedSecRef.current = 0;
+              setHoldElapsedUiSec(0);
+              setDemoHoldRemainingSec(holdTargetSec);
+            }
+
             targetRomDeg =
+              wrongFormRes.locked ||
               effWrongPlaneRaised ||
               (effWrongSideRaised && effSideViolation !== 'SINGLE_ARM_IN_BOTH_MODE')
                 ? 0
@@ -5310,18 +5428,9 @@ export function SmartRehabKioskUI({
               multiPersonConfirmed ||
               ownerGuardLockedNow ||
               (demoPresetRef.current === 'MULTI_PERSON' && checkIdentity) ||
-              countingLockedRef.current;
+              countingLockedRef.current ||
+              wrongFormRes.locked;
 
-            const curLoopJointMode = classifyExerciseJointMode(curEx);
-            const curExSide = resolveExerciseSideFromMeta(curEx, curEx.target_joint, curExpectedPlane);
-            const isSmallRomEx =
-              curLoopJointMode === 'neck' ||
-              curLoopJointMode === 'neck_turn' ||
-              curLoopJointMode === 'wrist_finger' ||
-              curLoopJointMode === 'forearm_turn' ||
-              curLoopJointMode === 'thumb_pinch' ||
-              (effectiveTargetRomRef.current <= 70 && curLoopJointMode !== 'shoulder_rotation');
-            const activeLms = latestMeasureLandmarks ?? smoothedRenderKeypointsRef.current ?? rawKeypointsRef.current;
             // Only apply wrist-drop lower shortcut for true overhead/shoulder-elevation raises;
             // chest/waist/elbow/rotation/neck/fine-motor exercises MUST return to rest ROM (prevents auto-spamming reps).
             const usesOverheadWristLowerGate =
@@ -5444,6 +5553,11 @@ export function SmartRehabKioskUI({
 
             if (repStep.justCompletedRep || repStep.unlockedToReady) {
               repPlaneLock = createRepPlaneTrajectoryLockState();
+              wrongFormGate = createWrongFormLowerGateState();
+              if (lastWrongFormLockKey !== '') {
+                lastWrongFormLockKey = '';
+                setWrongFormLowerLock(null);
+              }
               wrongPlaneStreak = 0;
               wrongSideStreak = 0;
               latestWrongPlaneRaised = false;
@@ -5650,6 +5764,7 @@ export function SmartRehabKioskUI({
               wrongSideBannerTh: effWrongSideBannerTh,
               wrongPlaneRaised: effWrongPlaneRaised,
               wrongPlaneBannerTh: effWrongPlaneBannerTh,
+              wrongFormLocked: wrongFormRes.locked,
               lowVisibilityAlertTh: latestLowVisibilityAlertTh,
               postureBannerTh: effPostureBannerTh,
               repSuccessBannerTh: repSuccessToastRef.current,
@@ -5790,6 +5905,7 @@ export function SmartRehabKioskUI({
     setHoldElapsedUiSec(0);
     setIsWaitLowerArmUi(false);
     setRepSuccessToastTh(null);
+    setWrongFormLowerLock(null);
     if (holdProgressBarRef.current) {
       holdProgressBarRef.current.style.width = '0%';
     }
@@ -5999,7 +6115,9 @@ export function SmartRehabKioskUI({
   const rawVoiceTextTh =
     effectiveOwnerIdentityStatus === 'UNAUTHORIZED_PERSON'
       ? OWNER_GUARD_UNAUTHORIZED_TTS_TH
-      : rehabSafetyAlert?.messageTh ?? telemetry_analysis.safety_guard_banner_th ?? tts_voice_th;
+      : wrongFormLowerLock?.locked
+        ? WRONG_FORM_LOWER_HANDS_TTS_TH
+        : rehabSafetyAlert?.messageTh ?? telemetry_analysis.safety_guard_banner_th ?? tts_voice_th;
   const cleanSpeechText = sanitizeSpeechText(rawVoiceTextTh);
   const displayedVoiceSubtitle =
     rehabBriefingPhase === 'SPEAKING_BRIEFING'
@@ -6594,6 +6712,36 @@ export function SmartRehabKioskUI({
               </button>
             </motion.div>
           )}
+
+          {!isEmergency &&
+            effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
+            !isMultiPersonState &&
+            !exercisePrepLocked &&
+            Boolean(wrongFormLowerLock?.locked) && (
+              <div
+                role="alert"
+                data-testid="wrong-form-lower-hands-overlay"
+                className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 z-25 flex justify-center"
+              >
+                <div className="w-full max-w-lg rounded-3xl border-[3px] border-rose-600 bg-white/95 px-6 py-4 text-center shadow-2xl">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1 text-xs sm:text-sm font-black text-white shadow-xs">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>ทำท่าไม่ถูกต้อง</span>
+                  </div>
+                  <h3 className="mt-2.5 text-xl sm:text-2xl font-black text-rose-700 leading-snug">
+                    {WRONG_FORM_LOWER_HANDS_TITLE_TH}
+                  </h3>
+                  {wrongFormLowerLock?.detailTh && (
+                    <p className="mt-1 text-sm sm:text-base font-bold text-slate-800">
+                      {wrongFormLowerLock.detailTh}
+                    </p>
+                  )}
+                  <div className="mt-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs sm:text-sm font-extrabold text-rose-800">
+                    {WRONG_FORM_LOWER_HANDS_SUBTITLE_TH}
+                  </div>
+                </div>
+              </div>
+            )}
 
           {/* Top-Left Compact Standing Distance Badge + Rust ByteTrack Bystander Shield */}
           <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-col items-start gap-1.5">

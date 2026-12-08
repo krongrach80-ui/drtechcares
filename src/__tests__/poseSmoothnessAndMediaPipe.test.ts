@@ -7,9 +7,12 @@ import {
   CLINICAL_POSE_ONE_EURO_PRESET,
   ClinicalHandOneEuroFilter,
   ClinicalOneEuroLandmarkFilter,
+  WRONG_FORM_LOWER_HANDS_TITLE_TH,
   computeDtNormalizedLerpAlpha,
+  createWrongFormLowerGateState,
   glideRenderPoseLandmarks,
   stabilizeArmIdentity,
+  stepWrongFormLowerGate,
 } from '@drtechcares/pose-engine';
 import {
   getNextMonotonicHandDetectTs,
@@ -26,7 +29,10 @@ import {
   projectRoiHandToFullVideo,
   stabilizeStraightArmElbows,
 } from '../lib/poseSkeletonSafety';
-import { drawLivePoseOverlayOnCanvas } from '../components/SmartRehabKioskUI';
+import {
+  drawLivePoseOverlayOnCanvas,
+  resolveUnifiedKioskCoachingBanner,
+} from '../components/SmartRehabKioskUI';
 
 function makeStandingPose(
   overrides: Partial<Record<number, Partial<NormalizedLandmark>>> = {},
@@ -533,6 +539,142 @@ describe('Cached MediaPipe monotonic timestamps & GPU canvas zero-shadowBlur ren
     expect(yAt010).toBeLessThan(0.415);
     expect(yAt012).toBeLessThan(yAt010);
     expect(yAt015).toBeLessThan(yAt012);
+  });
+
+  it('locks wrong-form posture and requires lowering both hands for 3 frames before continuing', () => {
+    // 1. Wrong side raised -> locks immediately, stays locked while wrong arm stays raised even if wrongSideConfirmed flips false,
+    //    and unlocks ONLY after both arms drop <= 46 deg for 3 consecutive frames.
+    let gate = createWrongFormLowerGateState();
+    const lockSide = stepWrongFormLowerGate(gate, {
+      wrongSideConfirmed: true,
+      wrongPlaneConfirmed: false,
+      wrongSideBannerTh: 'กรุณาลดแขนซ้ายลงและยกเฉพาะแขนขวาครับ',
+      leftArmRomDeg: 112,
+      rightArmRomDeg: 15,
+    });
+    expect(lockSide.locked).toBe(true);
+    expect(lockSide.justLocked).toBe(true);
+    expect(lockSide.titleTh).toBe(WRONG_FORM_LOWER_HANDS_TITLE_TH);
+    gate = lockSide.nextState;
+
+    const stillRaisedLeft = stepWrongFormLowerGate(gate, {
+      wrongSideConfirmed: false,
+      wrongPlaneConfirmed: false,
+      leftArmRomDeg: 95,
+      rightArmRomDeg: 10,
+    });
+    expect(stillRaisedLeft.locked).toBe(true);
+    gate = stillRaisedLeft.nextState;
+
+    for (let f = 0; f < 2; f += 1) {
+      const lowerTick = stepWrongFormLowerGate(gate, {
+        wrongSideConfirmed: false,
+        wrongPlaneConfirmed: false,
+        leftArmRomDeg: 28,
+        rightArmRomDeg: 18,
+        bothWristsLowered: true,
+      });
+      expect(lowerTick.locked).toBe(true);
+      gate = lowerTick.nextState;
+    }
+    const unlockedSide = stepWrongFormLowerGate(gate, {
+      wrongSideConfirmed: false,
+      wrongPlaneConfirmed: false,
+      leftArmRomDeg: 25,
+      rightArmRomDeg: 16,
+      bothWristsLowered: true,
+    });
+    expect(unlockedSide.locked).toBe(false);
+    expect(unlockedSide.justUnlocked).toBe(true);
+
+    // 2. Wrong plane -> locks and stays locked when user swings horizontally to front without lowering arm
+    let planeGate = createWrongFormLowerGateState();
+    planeGate = stepWrongFormLowerGate(planeGate, {
+      wrongSideConfirmed: false,
+      wrongPlaneConfirmed: true,
+      wrongPlaneBannerTh: 'กรุณาลดแขนลงแล้วเริ่มยกตรงไปด้านหน้าใหม่ครับ',
+      rightArmRomDeg: 88,
+      leftArmRomDeg: 12,
+    }).nextState;
+    expect(planeGate.locked).toBe(true);
+
+    const swungFrontNoLower = stepWrongFormLowerGate(planeGate, {
+      wrongSideConfirmed: false,
+      wrongPlaneConfirmed: false,
+      rightArmRomDeg: 115,
+      leftArmRomDeg: 12,
+    });
+    expect(swungFrontNoLower.locked).toBe(true);
+    planeGate = swungFrontNoLower.nextState;
+
+    for (let f = 0; f < 3; f += 1) {
+      planeGate = stepWrongFormLowerGate(planeGate, {
+        wrongSideConfirmed: false,
+        wrongPlaneConfirmed: false,
+        rightArmRomDeg: 24,
+        leftArmRomDeg: 14,
+      }).nextState;
+    }
+    expect(planeGate.locked).toBe(false);
+
+    // 3. Never locks during isWaitingLowerPhase or isNonArmExercise (neck/knee)
+    const waitPhaseRes = stepWrongFormLowerGate(createWrongFormLowerGateState(), {
+      wrongSideConfirmed: true,
+      wrongPlaneConfirmed: true,
+      isWaitingLowerPhase: true,
+    });
+    expect(waitPhaseRes.locked).toBe(false);
+
+    const neckRes = stepWrongFormLowerGate(createWrongFormLowerGateState(), {
+      wrongSideConfirmed: true,
+      wrongPlaneConfirmed: true,
+      isNonArmExercise: true,
+    });
+    expect(neckRes.locked).toBe(false);
+
+    // 4. Unified banner & Kiosk UI overlay wiring check
+    const lockedBanner = resolveUnifiedKioskCoachingBanner({
+      exercise: {
+        name_th: 'ยกแขนขวาไปด้านหน้า',
+        name_en: 'Right Shoulder Flexion',
+        target_joint: 'right_shoulder',
+        prescribed_side: 'RIGHT',
+        hold_sec: 1.5,
+        target_reps: 10,
+        target_rom_deg: 180,
+      },
+      expectedPlane: 'flexion',
+      kioskState: 'ACTIVE_REP',
+      wrongLimbAlert: false,
+      wrongPlaneAlert: false,
+      trunkLeanAlert: false,
+      shoulderHikeAlert: false,
+      tooFastAlert: false,
+      isMultiPerson: false,
+      isImpostor: false,
+      holdRemainingSec: 1.5,
+      holdTargetSec: 1.5,
+      currentRomDeg: 0,
+      targetRomDeg: 180,
+      validReps: 0,
+      targetReps: 10,
+      wrongFormLowerLock: {
+        locked: true,
+        reason: 'WRONG_PLANE',
+        detailTh: 'กรุณายกตรงไปด้านหน้า',
+      },
+    });
+    expect(lockedBanner.tone).toBe('rose');
+    expect(lockedBanner.titleTh).toBe(WRONG_FORM_LOWER_HANDS_TITLE_TH);
+    expect(lockedBanner.badgeTh).toBe('เอามือลงก่อน');
+
+    const kioskUiSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/SmartRehabKioskUI.tsx'),
+      'utf8',
+    );
+    expect(kioskUiSrc).toContain('wrong-form-lower-hands-overlay');
+    expect(kioskUiSrc).toContain('stepWrongFormLowerGate');
+    expect(kioskUiSrc).toContain('WRONG_FORM_LOWER_HANDS_TITLE_TH');
   });
 
   it('contains zero Unicode emojis and zero active ctx.shadowBlur > 0 calls across all updated pose/camera modules', () => {

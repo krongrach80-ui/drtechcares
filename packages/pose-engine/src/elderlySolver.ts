@@ -2800,3 +2800,201 @@ export function stepRepPlaneTrajectoryLock(
     bannerTh: null,
   };
 }
+
+export const WRONG_FORM_UNLOCK_LOWER_STREAK_FRAMES = 3;
+export const WRONG_FORM_LOWER_MAX_ROM_DEG = 46;
+export const WRONG_FORM_LOWER_HANDS_TITLE_TH =
+  'ทำท่าไม่ถูกต้อง กรุณาเอามือลงก่อนเพื่อทำต่อ';
+export const WRONG_FORM_LOWER_HANDS_SUBTITLE_TH =
+  'กรุณาลดมือทั้งสองข้างลงข้างลำตัวก่อน ระบบจะปลดล็อกให้ทำต่ออัตโนมัติ';
+export const WRONG_FORM_LOWER_HANDS_TTS_TH =
+  'ทำท่าไม่ถูกต้องครับ กรุณาเอามือลงก่อนถึงจะทำต่อได้นะครับ';
+
+export type WrongFormLowerGateReason = 'WRONG_SIDE' | 'WRONG_PLANE' | null;
+
+export interface WrongFormLowerGateState {
+  locked: boolean;
+  reason: WrongFormLowerGateReason;
+  detailTh: string | null;
+  loweredHandsStreak: number;
+}
+
+export interface WrongFormLowerGateInput {
+  wrongSideConfirmed: boolean;
+  wrongPlaneConfirmed: boolean;
+  wrongSideBannerTh?: string | null;
+  wrongPlaneBannerTh?: string | null;
+  leftArmRomDeg?: number | null;
+  rightArmRomDeg?: number | null;
+  rawRomDeg?: number | null;
+  bothWristsLowered?: boolean;
+  isWaitingLowerPhase?: boolean;
+  isNonArmExercise?: boolean;
+}
+
+export interface WrongFormLowerGateResult {
+  nextState: WrongFormLowerGateState;
+  locked: boolean;
+  justLocked: boolean;
+  justUnlocked: boolean;
+  titleTh: string | null;
+  detailTh: string | null;
+}
+
+export function createWrongFormLowerGateState(): WrongFormLowerGateState {
+  return {
+    locked: false,
+    reason: null,
+    detailTh: null,
+    loweredHandsStreak: 0,
+  };
+}
+
+/**
+ * Sticky Wrong-Form Lower-Hands Gate:
+ * Locks rep counting & hold progression immediately whenever confirmed wrong-side or wrong-plane
+ * execution occurs, prompting the patient to lower BOTH hands back to resting posture for
+ * `WRONG_FORM_UNLOCK_LOWER_STREAK_FRAMES` consecutive frames before automatically resuming.
+ */
+export function stepWrongFormLowerGate(
+  prev: WrongFormLowerGateState,
+  input: WrongFormLowerGateInput,
+): WrongFormLowerGateResult {
+  if (input.isNonArmExercise || input.isWaitingLowerPhase) {
+    const clean = createWrongFormLowerGateState();
+    return {
+      nextState: clean,
+      locked: false,
+      justLocked: false,
+      justUnlocked: prev.locked,
+      titleTh: null,
+      detailTh: null,
+    };
+  }
+
+  const violationReason: WrongFormLowerGateReason = input.wrongSideConfirmed
+    ? 'WRONG_SIDE'
+    : input.wrongPlaneConfirmed
+      ? 'WRONG_PLANE'
+      : null;
+
+  const violationDetailTh =
+    violationReason === 'WRONG_SIDE'
+      ? (input.wrongSideBannerTh || 'กรุณาใช้แขนข้างที่ถูกต้องตามท่าที่กำหนด')
+      : violationReason === 'WRONG_PLANE'
+        ? (input.wrongPlaneBannerTh || 'กรุณาเคลื่อนไหวในทิศทางที่ถูกต้องตามท่าที่กำหนด')
+        : null;
+
+  const isArmAtRest = (armRom: number | null | undefined): boolean => {
+    if (armRom === null || armRom === undefined || !Number.isFinite(armRom)) return true;
+    return (
+      armRom <= WRONG_FORM_LOWER_MAX_ROM_DEG ||
+      (Boolean(input.bothWristsLowered) && armRom <= 55)
+    );
+  };
+
+  const hasPerArmRom =
+    (input.leftArmRomDeg !== null &&
+      input.leftArmRomDeg !== undefined &&
+      Number.isFinite(input.leftArmRomDeg)) ||
+    (input.rightArmRomDeg !== null &&
+      input.rightArmRomDeg !== undefined &&
+      Number.isFinite(input.rightArmRomDeg));
+
+  const bothHandsLoweredNow = hasPerArmRom
+    ? isArmAtRest(input.leftArmRomDeg) && isArmAtRest(input.rightArmRomDeg)
+    : (input.rawRomDeg !== null &&
+        input.rawRomDeg !== undefined &&
+        Number.isFinite(input.rawRomDeg) &&
+        input.rawRomDeg <= WRONG_FORM_LOWER_MAX_ROM_DEG) ||
+      Boolean(input.bothWristsLowered);
+
+  if (!prev.locked) {
+    if (violationReason !== null) {
+      const next: WrongFormLowerGateState = {
+        locked: true,
+        reason: violationReason,
+        detailTh: violationDetailTh,
+        loweredHandsStreak: 0,
+      };
+      return {
+        nextState: next,
+        locked: true,
+        justLocked: true,
+        justUnlocked: false,
+        titleTh: WRONG_FORM_LOWER_HANDS_TITLE_TH,
+        detailTh: next.detailTh,
+      };
+    }
+    const clean = createWrongFormLowerGateState();
+    return {
+      nextState: clean,
+      locked: false,
+      justLocked: false,
+      justUnlocked: false,
+      titleTh: null,
+      detailTh: null,
+    };
+  }
+
+  if (violationReason !== null) {
+    const next: WrongFormLowerGateState = {
+      locked: true,
+      reason: violationReason,
+      detailTh: violationDetailTh ?? prev.detailTh,
+      loweredHandsStreak: 0,
+    };
+    return {
+      nextState: next,
+      locked: true,
+      justLocked: false,
+      justUnlocked: false,
+      titleTh: WRONG_FORM_LOWER_HANDS_TITLE_TH,
+      detailTh: next.detailTh,
+    };
+  }
+
+  if (bothHandsLoweredNow) {
+    const nextStreak = prev.loweredHandsStreak + 1;
+    if (nextStreak >= WRONG_FORM_UNLOCK_LOWER_STREAK_FRAMES) {
+      const clean = createWrongFormLowerGateState();
+      return {
+        nextState: clean,
+        locked: false,
+        justLocked: false,
+        justUnlocked: true,
+        titleTh: null,
+        detailTh: null,
+      };
+    }
+    const next: WrongFormLowerGateState = {
+      locked: true,
+      reason: prev.reason,
+      detailTh: prev.detailTh,
+      loweredHandsStreak: nextStreak,
+    };
+    return {
+      nextState: next,
+      locked: true,
+      justLocked: false,
+      justUnlocked: false,
+      titleTh: WRONG_FORM_LOWER_HANDS_TITLE_TH,
+      detailTh: next.detailTh,
+    };
+  }
+
+  const next: WrongFormLowerGateState = {
+    locked: true,
+    reason: prev.reason,
+    detailTh: prev.detailTh,
+    loweredHandsStreak: 0,
+  };
+  return {
+    nextState: next,
+    locked: true,
+    justLocked: false,
+    justUnlocked: false,
+    titleTh: WRONG_FORM_LOWER_HANDS_TITLE_TH,
+    detailTh: next.detailTh,
+  };
+}
