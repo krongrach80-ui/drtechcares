@@ -41,6 +41,7 @@ import {
   createRepPlaneTrajectoryLockState,
   evaluateActiveWristsLowered,
   formatRepScoredBannerTh,
+  glideRenderPoseLandmarks,
   initRustPoseWasm,
   isRustPoseWasmReady,
   parseExerciseCodeAndSide,
@@ -3556,23 +3557,23 @@ export function SmartRehabKioskUI({
       CLINICAL_POSE_ONE_EURO_PRESET.dCutoff,
     );
     const handOneEuroFilter = new ClinicalHandOneEuroFilter(
-      CLINICAL_HAND_ONE_EURO_PRESET.minCutoff,
-      CLINICAL_HAND_ONE_EURO_PRESET.beta,
+      1.25,
+      12.0,
       CLINICAL_HAND_ONE_EURO_PRESET.dCutoff,
     );
     const handWorldOneEuroFilter = new ClinicalHandOneEuroFilter(
-      CLINICAL_HAND_ONE_EURO_PRESET.minCutoff,
-      CLINICAL_HAND_ONE_EURO_PRESET.beta,
+      1.25,
+      12.0,
       CLINICAL_HAND_ONE_EURO_PRESET.dCutoff,
     );
     // Rust Pose WASM v6.0 Zero-Lag Trackers:
-    // - Render tracker uses velocity-adaptive phase-lead + 60-120FPS sub-frame extrapolation
-    //   so skeleton lines stick 1:1 onto moving limbs with zero rubber-band lag or overshoot.
-    // - Measure & 3D World trackers use leadMs = 0 (zero overshoot) with high-responsiveness
-    //   velocity cutoff so clinical joint ROM angles lock instantly to exact anatomical degrees.
-    const realtimeRenderTracker = new RustRealtimePoseTracker(33, 3.6, 48.0, 0.036);
-    const realtimeMeasureTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
-    const realtimeWorldTracker = new RustRealtimePoseTracker(33, 3.8, 52.0, 0.0);
+    // - Render tracker uses conservative stationary-gated phase-lead + 60-120FPS sub-frame extrapolation
+    //   so skeleton lines stay rock-steady when still and glide 1:1 on deliberate limb motion.
+    // - Measure & 3D World trackers use leadMs = 0 (zero overshoot) with tuned cutoff
+    //   so clinical joint ROM angles stay clean and free of MediaPipe jitter spikes.
+    const realtimeRenderTracker = new RustRealtimePoseTracker(33, 1.15, 16.0, 0.022);
+    const realtimeMeasureTracker = new RustRealtimePoseTracker(33, 1.45, 22.0, 0.0);
+    const realtimeWorldTracker = new RustRealtimePoseTracker(33, 1.45, 22.0, 0.0);
     // Rust Pose WASM v10.0 SIMD128 Mini-ByteTrack Multi-Person Patient Lock + 48-D Torso Re-ID:
     // Isolates the verified patient cleanly when nurses/relatives walk through frame without false pause.
     const byteTrackPatientLock = new RustByteTrackPatientLockHandle();
@@ -4454,10 +4455,9 @@ export function SmartRehabKioskUI({
                 });
                 prevKinematicPose = kinematicSafeLandmarks;
 
-                // Dynamic phase-lead cancels measured camera + MediaPipe inference delay so the drawn
-                // skeleton stays glued 1:1 onto moving limbs, while measurement landmarks use leadMs=0
-                // for crisp, zero-overshoot clinical joint angles.
-                const dynamicLeadMs = Math.min(34, Math.max(14, avgPoseInferMs + 12));
+                // Dynamic phase-lead cancels measured camera + MediaPipe inference delay on genuine motion
+                // without amplifying stationary micro-jitter, while measurement landmarks use leadMs=0.
+                const dynamicLeadMs = Math.min(20, Math.max(8, avgPoseInferMs * 0.65));
                 const landmarks = !enableCustomSmooth
                   ? kinematicSafeLandmarks
                   : smoothingMode === 'one_euro'
@@ -5156,11 +5156,15 @@ export function SmartRehabKioskUI({
             });
           } else if (rawKeypointsRef.current) {
             if (enableCustomSmooth && smoothingMode === 'one_euro') {
-              // Rust WASM v6.0 Zero-Lag 60-120FPS sub-frame extrapolation: glides directly on top
-              // of live moving limbs between camera frames with zero rubber-band lerp lag!
+              // Rust WASM v6.0 Zero-Lag 60-120FPS sub-frame extrapolation + speed-adaptive micro-glider:
+              // suppresses stationary sawtooth noise while gliding directly on moving limbs with zero lag.
               const extrapolated = realtimeRenderTracker.extrapolate(now, rawKeypointsRef.current);
-              smoothedRenderKeypointsRef.current =
-                (extrapolated as NormalizedLandmark[] | null) ?? rawKeypointsRef.current;
+              const renderTarget = (extrapolated as NormalizedLandmark[] | null) ?? rawKeypointsRef.current;
+              smoothedRenderKeypointsRef.current = glideRenderPoseLandmarks(
+                smoothedRenderKeypointsRef.current,
+                renderTarget,
+                wallDtMs,
+              ) as NormalizedLandmark[];
             } else {
               const renderAlpha = computeDtNormalizedLerpAlpha(wallDtMs, 16);
               smoothedRenderKeypointsRef.current = lerpPoseLandmarksAlpha(

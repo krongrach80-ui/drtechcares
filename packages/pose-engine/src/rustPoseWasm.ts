@@ -1186,7 +1186,7 @@ export class RustRealtimePoseTracker {
       return { x: j.x, y: j.y, z: j.z, visibility: j.vis };
     }
     const speed2d = Math.hypot(j.vx, j.vy);
-    const gate = rtClamp((speed2d - 0.055) / 0.18, 0, 1);
+    const gate = rtClamp((speed2d - 0.14) / 0.24, 0, 1);
     if (gate <= 0) {
       return { x: j.x, y: j.y, z: j.z, visibility: j.vis };
     }
@@ -1267,7 +1267,7 @@ export class RustRealtimePoseTracker {
       }
 
       const needsReset =
-        !j.init || !Number.isFinite(timestampMs) || timestampMs <= j.lastTs || timestampMs - j.lastTs > 350;
+        !j.init || !Number.isFinite(timestampMs) || timestampMs <= j.lastTs || timestampMs - j.lastTs > 650;
       if (needsReset) {
         j.init = true;
         j.x = rx;
@@ -1291,27 +1291,47 @@ export class RustRealtimePoseTracker {
       const px = j.x;
       const py = j.y;
       const pz = j.z;
-      const alphaD = rtAlpha(1.5, dt);
-      j.dx = alphaD * ((rx - px) / dt) + (1 - alphaD) * j.dx;
-      j.dy = alphaD * ((ry - py) / dt) + (1 - alphaD) * j.dy;
-      j.dz = alphaD * ((rz - pz) / dt) + (1 - alphaD) * j.dz;
+
+      // Clamp single-frame MediaPipe outlier teleport spikes while joint is calm
+      const rawStep2d = Math.hypot(rx - px, ry - py);
+      const prevSpeed2d = Math.hypot(j.dx, j.dy);
+      let effRx = rx;
+      let effRy = ry;
+      let effRz = rz;
+      if (dt <= 0.08 && rawStep2d > 0.12 && prevSpeed2d < 0.45) {
+        const s = 0.055 / rawStep2d;
+        effRx = px + (rx - px) * s;
+        effRy = py + (ry - py) * s;
+        effRz = pz + (rz - pz) * s;
+      }
+
+      const alphaD = rtAlpha(1.0, dt);
+      j.dx = alphaD * ((effRx - px) / dt) + (1 - alphaD) * j.dx;
+      j.dy = alphaD * ((effRy - py) / dt) + (1 - alphaD) * j.dy;
+      j.dz = alphaD * ((effRz - pz) / dt) + (1 - alphaD) * j.dz;
 
       const filtSpeed = Math.hypot(j.dx, j.dy);
       const cutoff = Math.min(140, this.minCutoff + this.beta * filtSpeed);
       let alphaX = rtAlpha(cutoff, dt);
-      if (Math.hypot(rx - px, ry - py) < 0.0016 && filtSpeed < 0.06) {
-        alphaX *= 0.45;
+      const step2d = Math.hypot(effRx - px, effRy - py);
+      const deadband = 0.0075;
+      if (step2d < deadband && filtSpeed < 0.22) {
+        const stepT = rtClamp(step2d / deadband, 0, 1);
+        const speedT = rtClamp(filtSpeed / 0.22, 0, 1);
+        const motionT = Math.max(stepT, speedT);
+        alphaX *= 0.10 + 0.90 * (motionT * motionT);
       }
 
-      j.x = alphaX * rx + (1 - alphaX) * px;
-      j.y = alphaX * ry + (1 - alphaX) * py;
-      j.z = alphaX * rz + (1 - alphaX) * pz;
+      j.x = alphaX * effRx + (1 - alphaX) * px;
+      j.y = alphaX * effRy + (1 - alphaX) * py;
+      j.z = alphaX * effRz + (1 - alphaX) * pz;
 
       const updateVel = (prevV: number, effV: number): number => {
         let nextV: number;
-        if (effV * prevV < 0) nextV = effV * 0.25;
-        else if (Math.abs(effV) < 0.025 && Math.abs(prevV) > 0.06) nextV = prevV * 0.2;
-        else nextV = prevV * 0.32 + effV * 0.68;
+        if (step2d < 0.0025 && filtSpeed < 0.10) nextV = prevV * 0.35;
+        else if (effV * prevV < 0) nextV = effV * 0.20;
+        else if (Math.abs(effV) < 0.03 && Math.abs(prevV) > 0.06) nextV = prevV * 0.15;
+        else nextV = prevV * 0.46 + effV * 0.54;
         return rtClamp(nextV, -3.2, 3.2);
       };
       j.vx = updateVel(j.vx, (j.x - px) / dt);

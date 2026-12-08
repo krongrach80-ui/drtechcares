@@ -375,45 +375,65 @@ export function applyKinematicSkeletonLock<T extends ScoredLandmark>(params: {
     const rawLm = out[idx];
     if (!rawLm) continue;
     const rawPt = mapVideoPointToCoverCanvas(rawLm.x, rawLm.y, videoW, videoH, cw, ch, isMirrored);
+
+    const prevLm = prevSmoothed?.[idx];
+    const prevPt = prevLm
+      ? mapVideoPointToCoverCanvas(prevLm.x, prevLm.y, videoW, videoH, cw, ch, isMirrored)
+      : null;
+    const prevValid = Boolean(
+      prevLm &&
+        prevPt &&
+        isJointValidInFrame({
+          lm: prevLm,
+          canvasPt: prevPt,
+          canvasW: cw,
+          canvasH: ch,
+          minScore: SKELETON_JOINT_MIN_SCORE,
+        }),
+    );
+
+    // Hysteresis keep-alive prevents ON/OFF bone flicker during transient confidence dips (0.38..0.51)
+    const entryMinScore = prevValid ? 0.38 : SKELETON_JOINT_MIN_SCORE;
     const inFrameNow = isJointValidInFrame({
       lm: rawLm,
       canvasPt: rawPt,
       canvasW: cw,
       canvasH: ch,
-      minScore: SKELETON_JOINT_MIN_SCORE,
+      minScore: entryMinScore,
     });
     if (!inFrameNow) {
       out[idx] = invalidateLimbJoint(rawLm);
       continue;
     }
 
-    const prevLm = prevSmoothed?.[idx];
-    if (!prevLm) continue;
-    const prevPt = mapVideoPointToCoverCanvas(prevLm.x, prevLm.y, videoW, videoH, cw, ch, isMirrored);
-    const prevValid = isJointValidInFrame({
-      lm: prevLm,
-      canvasPt: prevPt,
-      canvasW: cw,
-      canvasH: ch,
-      minScore: SKELETON_JOINT_MIN_SCORE,
-    });
-    if (!prevValid) continue;
+    if (prevValid && (typeof rawLm.visibility !== 'number' || rawLm.visibility < SKELETON_JOINT_MIN_SCORE)) {
+      out[idx] = {
+        ...rawLm,
+        visibility: SKELETON_JOINT_MIN_SCORE,
+        ...(typeof rawLm.score === 'number' && rawLm.score < SKELETON_JOINT_MIN_SCORE
+          ? { score: SKELETON_JOINT_MIN_SCORE }
+          : {}),
+      };
+    }
 
+    if (!prevValid || !prevLm || !prevPt) continue;
+
+    const activeLm = out[idx];
     const jumpPx = Math.hypot(rawPt.x - prevPt.x, rawPt.y - prevPt.y);
     if (jumpPx > effectiveTeleportRatio * shoulderWidthPx) {
       teleportedCount += 1;
       const nearBorder =
-        rawLm.x < 0.05 || rawLm.x > 0.95 || rawLm.y < 0.05 || rawLm.y > 0.95;
-      const conf = Math.min(rawLm.visibility ?? 1, rawLm.score ?? 1);
+        activeLm.x < 0.05 || activeLm.x > 0.95 || activeLm.y < 0.05 || activeLm.y > 0.95;
+      const conf = Math.min(activeLm.visibility ?? 1, activeLm.score ?? 1);
       if (nearBorder || conf < 0.65) {
-        out[idx] = invalidateLimbJoint(rawLm);
+        out[idx] = invalidateLimbJoint(activeLm);
       } else {
         const stepRatio = (effectiveClampStepRatio * shoulderWidthPx) / jumpPx;
         out[idx] = {
-          ...rawLm,
-          x: prevLm.x + (rawLm.x - prevLm.x) * stepRatio,
-          y: prevLm.y + (rawLm.y - prevLm.y) * stepRatio,
-          z: (prevLm.z ?? 0) + ((rawLm.z ?? 0) - (prevLm.z ?? 0)) * stepRatio,
+          ...activeLm,
+          x: prevLm.x + (activeLm.x - prevLm.x) * stepRatio,
+          y: prevLm.y + (activeLm.y - prevLm.y) * stepRatio,
+          z: (prevLm.z ?? 0) + ((activeLm.z ?? 0) - (prevLm.z ?? 0)) * stepRatio,
         };
       }
     }
@@ -601,25 +621,29 @@ export function stabilizeStraightArmElbows<T extends ScoredLandmark>(params: {
       blend = Math.max(0, Math.min(0.92, (worldElbowDeg - 154) / 18));
     }
 
-    // Rule 2: Monocular forward-occlusion sag repair (arm extended straight toward camera)
+    // Rule 2: Monocular forward-occlusion sag repair (smooth continuous ramp to prevent pop/vibration)
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
     const wristForwardDz = (sh.z ?? 0) - (wr.z ?? 0);
-    const isForwardTowardCamera =
+    const forwardFactor =
       allowForwardOcclusionRepair &&
-      wristForwardDz >= 0.11 &&
       lenSW <= shSpan * 1.18 &&
       Math.abs(wr.y - sh.y) <= shSpan * 0.58 &&
-      el.y <= sh.y + shSpan * 0.55;
+      el.y <= sh.y + shSpan * 0.55
+        ? clamp01((wristForwardDz - 0.09) / 0.06)
+        : 0;
 
-    if (isForwardTowardCamera && (worldElbowDeg === null || worldElbowDeg >= 120)) {
-      const elbowSagBelowRay = el.y > Math.max(sh.y, wr.y) + 0.012;
-      const elbowPushedPastMid = projT > 0.66 || projT < 0.28;
+    if (forwardFactor > 0 && (worldElbowDeg === null || worldElbowDeg >= 120)) {
       const kinkRatio = perpDist / Math.max(0.03, lenSW);
-      if (elbowSagBelowRay || elbowPushedPastMid || kinkRatio >= 0.14) {
-        const occlBlend =
+      const sagFactor = clamp01((el.y - Math.max(sh.y, wr.y) - 0.006) / 0.018);
+      const pushFactor = Math.max(clamp01((projT - 0.62) / 0.10), clamp01((0.32 - projT) / 0.10));
+      const kinkFactor = clamp01((kinkRatio - 0.10) / 0.10);
+      const triggerStrength = Math.max(sagFactor, pushFactor, kinkFactor);
+      if (triggerStrength > 0) {
+        const maxOcclBlend =
           worldElbowDeg !== null && worldElbowDeg < 138
             ? 0.55
             : 0.86;
-        blend = Math.max(blend, occlBlend);
+        blend = Math.max(blend, maxOcclBlend * forwardFactor * triggerStrength);
       }
     }
 

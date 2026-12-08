@@ -8,6 +8,7 @@ import {
   ClinicalHandOneEuroFilter,
   ClinicalOneEuroLandmarkFilter,
   computeDtNormalizedLerpAlpha,
+  glideRenderPoseLandmarks,
   stabilizeArmIdentity,
 } from '@drtechcares/pose-engine';
 import {
@@ -18,6 +19,8 @@ import {
   resetBiometricVisionCacheForTests,
 } from '../lib/biometricVisionCache';
 import {
+  SKELETON_JOINT_MIN_SCORE,
+  applyKinematicSkeletonLock,
   computeHandRoiCropBox,
   filterAndAssignDetectedHands,
   projectRoiHandToFullVideo,
@@ -477,6 +480,59 @@ describe('Cached MediaPipe monotonic timestamps & GPU canvas zero-shadowBlur ren
     expect(projLeft[0].x).toBeCloseTo((leftCrop!.x + 0.5 * leftCrop!.size) / 1280, 4);
     expect(projLeft[0].y).toBeCloseTo((leftCrop!.y + 0.5 * leftCrop!.size) / 720, 4);
     expect(projLeft[0].visibility).toBe(1);
+  });
+
+  it('glides 60FPS render jitter smoothly, keeps transient confidence dips steady, and ramps elbow repair without popping', () => {
+    // 1. glideRenderPoseLandmarks damps micro-jitter (d=0.003), tracks fast motion (d=0.03), and hides visibility=0
+    const prevPose = makeStandingPose({ 16: { x: 0.32, y: 0.68, visibility: 0.96 } });
+    const microJitterTarget = makeStandingPose({ 16: { x: 0.32, y: 0.683, visibility: 0.96 } });
+    const glidedMicro = glideRenderPoseLandmarks(prevPose, microJitterTarget, 16.7);
+    expect(glidedMicro[16].y - prevPose[16].y).toBeLessThan(0.0014);
+
+    const fastMoveTarget = makeStandingPose({
+      15: { x: 0.68, y: 0.5, visibility: 0 },
+      16: { x: 0.32, y: 0.65, visibility: 0.96 },
+    });
+    const glidedFast = glideRenderPoseLandmarks(prevPose, fastMoveTarget, 16.7);
+    expect(prevPose[16].y - glidedFast[16].y).toBeGreaterThan(0.024);
+    expect(glidedFast[15].visibility).toBe(0);
+
+    // 2. applyKinematicSkeletonLock hysteresis keeps transient 0.45 confidence dip steady while rejecting < 0.38 or clipped edge
+    const dipRaw = makeStandingPose({
+      16: { x: 0.32, y: 0.67, visibility: 0.45 },
+      15: { x: 0.68, y: 0.67, visibility: 0.31 },
+    });
+    const lockedDip = applyKinematicSkeletonLock({
+      prevSmoothed: prevPose,
+      rawLandmarks: dipRaw,
+      videoW: 640,
+      videoH: 480,
+      canvasW: 640,
+      canvasH: 480,
+    });
+    expect(lockedDip.landmarks[16].visibility).toBeGreaterThanOrEqual(SKELETON_JOINT_MIN_SCORE);
+    expect(lockedDip.landmarks[15].visibility).toBe(0);
+
+    // 3. stabilizeStraightArmElbows smoothly ramps across wristForwardDz boundary (0.10 -> 0.12 -> 0.15)
+    const sampleElbowYAtDz = (dz: number) => {
+      const p = makeStandingPose({
+        11: { x: 0.65, y: 0.38, z: 0.0, visibility: 0.99 },
+        12: { x: 0.33, y: 0.38, z: 0.0, visibility: 0.99 },
+        14: { x: 0.22, y: 0.415, z: -dz * 0.5, visibility: 0.88 },
+        16: { x: 0.205, y: 0.36, z: -dz, visibility: 0.95 },
+      });
+      return stabilizeStraightArmElbows({
+        landmarks: p,
+        allowForwardOcclusionRepair: true,
+        videoAspect: 4 / 3,
+      })[14].y;
+    };
+    const yAt010 = sampleElbowYAtDz(0.10);
+    const yAt012 = sampleElbowYAtDz(0.12);
+    const yAt015 = sampleElbowYAtDz(0.15);
+    expect(yAt010).toBeLessThan(0.415);
+    expect(yAt012).toBeLessThan(yAt010);
+    expect(yAt015).toBeLessThan(yAt012);
   });
 
   it('contains zero Unicode emojis and zero active ctx.shadowBlur > 0 calls across all updated pose/camera modules', () => {

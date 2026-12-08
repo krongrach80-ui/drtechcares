@@ -1696,7 +1696,7 @@ impl RealtimePoseTracker {
         let count = landmark_count.clamp(1, 128);
         Self {
             joints: vec![RealtimeJointState::new(); count],
-            min_cutoff: clamp_f64(min_cutoff, 0.5, 25.0),
+            min_cutoff: clamp_f64(min_cutoff, 0.25, 25.0),
             beta: clamp_f64(beta, 0.0, 200.0),
             max_lead_disp: clamp_f64(max_lead_disp, 0.0, 0.12),
             any_initialized: false,
@@ -1716,7 +1716,8 @@ impl RealtimePoseTracker {
             return [j.x[0] as f32, j.x[1] as f32, j.x[2] as f32, j.vis];
         }
         let speed_2d = j.vel[0].hypot(j.vel[1]);
-        let motion_gate = clamp_f64((speed_2d - 0.055) / 0.18, 0.0, 1.0);
+        // Only apply forward velocity phase-lead on genuine deliberate limb motion, never stationary noise
+        let motion_gate = clamp_f64((speed_2d - 0.14) / 0.24, 0.0, 1.0);
         if motion_gate <= 0.0 {
             return [j.x[0] as f32, j.x[1] as f32, j.x[2] as f32, j.vis];
         }
@@ -1764,7 +1765,7 @@ impl RealtimePoseTracker {
             let needs_reset = !j.initialized
                 || !ts_ms.is_finite()
                 || ts_ms <= j.last_ts_ms
-                || (ts_ms - j.last_ts_ms) > 350.0;
+                || (ts_ms - j.last_ts_ms) > 650.0;
 
             if needs_reset {
                 j.initialized = true;
@@ -1783,33 +1784,54 @@ impl RealtimePoseTracker {
             }
 
             let dt = clamp_f64((ts_ms - j.last_ts_ms) * 0.001, 0.004, 0.25);
-            let raw = [rx, ry, safe_rz];
             let prev_x = j.x;
 
-            let alpha_d = realtime_one_euro_alpha(1.5, dt);
+            // Clamp single-frame MediaPipe outlier teleport spikes while joint is calm
+            let raw_step_2d = (rx - prev_x[0]).hypot(ry - prev_x[1]);
+            let prev_speed_2d = j.dx[0].hypot(j.dx[1]);
+            let eff_raw = if dt <= 0.08 && raw_step_2d > 0.12 && prev_speed_2d < 0.45 {
+                let s = 0.055 / raw_step_2d;
+                [
+                    prev_x[0] + (rx - prev_x[0]) * s,
+                    prev_x[1] + (ry - prev_x[1]) * s,
+                    prev_x[2] + (safe_rz - prev_x[2]) * s,
+                ]
+            } else {
+                [rx, ry, safe_rz]
+            };
+
+            let alpha_d = realtime_one_euro_alpha(1.0, dt);
             for k in 0..3 {
-                let raw_v = (raw[k] - prev_x[k]) / dt;
+                let raw_v = (eff_raw[k] - prev_x[k]) / dt;
                 j.dx[k] = alpha_d * raw_v + (1.0 - alpha_d) * j.dx[k];
             }
 
             let filt_speed_2d = j.dx[0].hypot(j.dx[1]);
             let cutoff = (self.min_cutoff + self.beta * filt_speed_2d).min(140.0);
             let mut alpha_x = realtime_one_euro_alpha(cutoff, dt);
-            let step_2d = (rx - prev_x[0]).hypot(ry - prev_x[1]);
-            if step_2d < 0.0016 && filt_speed_2d < 0.06 {
-                alpha_x *= 0.45;
+            let step_2d = (eff_raw[0] - prev_x[0]).hypot(eff_raw[1] - prev_x[1]);
+            let deadband = 0.0075_f64;
+            if step_2d < deadband && filt_speed_2d < 0.22 {
+                // Smooth quadratic soft-knee micro-jitter deadband for rock-steady stationary joints
+                let step_t = clamp_f64(step_2d / deadband, 0.0, 1.0);
+                let speed_t = clamp_f64(filt_speed_2d / 0.22, 0.0, 1.0);
+                let motion_t = step_t.max(speed_t);
+                let damp = 0.10 + 0.90 * (motion_t * motion_t);
+                alpha_x *= damp;
             }
 
             for k in 0..3 {
-                j.x[k] = alpha_x * raw[k] + (1.0 - alpha_x) * prev_x[k];
+                j.x[k] = alpha_x * eff_raw[k] + (1.0 - alpha_x) * prev_x[k];
                 let eff_v = (j.x[k] - prev_x[k]) / dt;
-                // Instant reversal brake: if velocity changes sign or sharply stops, suppress overshoot immediately
-                if eff_v * j.vel[k] < 0.0 {
-                    j.vel[k] = eff_v * 0.25;
-                } else if eff_v.abs() < 0.025 && j.vel[k].abs() > 0.06 {
-                    j.vel[k] *= 0.20;
+                // Instant reversal brake + stationary velocity bleed prevents overshoot and buzzing
+                if step_2d < 0.0025 && filt_speed_2d < 0.10 {
+                    j.vel[k] *= 0.35;
+                } else if eff_v * j.vel[k] < 0.0 {
+                    j.vel[k] = eff_v * 0.20;
+                } else if eff_v.abs() < 0.03 && j.vel[k].abs() > 0.06 {
+                    j.vel[k] *= 0.15;
                 } else {
-                    j.vel[k] = j.vel[k] * 0.32 + eff_v * 0.68;
+                    j.vel[k] = j.vel[k] * 0.46 + eff_v * 0.54;
                 }
                 j.vel[k] = clamp_f64(j.vel[k], -3.2, 3.2);
             }
@@ -5494,6 +5516,47 @@ mod tests {
             "stopped wrist must settle cleanly without overshoot: got={} target={}",
             rt_out[16 * 4 + 1],
             last_raw_y
+        );
+    }
+
+    #[test]
+    fn realtime_pose_tracker_suppresses_realistic_mediapipe_jitter_and_single_frame_spikes() {
+        let mut rt = RealtimePoseTracker::new(33, 1.15, 16.0, 0.022);
+        let mut inp = make_pose33_arm_overhead();
+        let mut out = vec![0.0_f32; 33 * 4];
+
+        // Seed calm initial baseline
+        inp[16 * 4 + 1] = 0.60;
+        rt.update(&inp, &mut out, 0.0, 18.0);
+
+        // 1. Realistic +/- 0.0055 stationary MediaPipe webcam jitter at 30fps
+        let mut min_y = f32::MAX;
+        let mut max_y = f32::MIN;
+        for step in 1..=30 {
+            let jitter = if step % 2 == 0 { 0.0055_f32 } else { -0.0055_f32 };
+            inp[16 * 4 + 1] = 0.60 + jitter;
+            rt.update(&inp, &mut out, (step as f64) * 33.3, 18.0);
+            if step >= 6 {
+                let y = out[16 * 4 + 1];
+                min_y = min_y.min(y);
+                max_y = max_y.max(y);
+            }
+        }
+        assert!(
+            (max_y - min_y) < 0.0022,
+            "peak-to-peak jitter must stay < 0.0022: min={} max={} span={}",
+            min_y,
+            max_y,
+            max_y - min_y
+        );
+
+        // 2. Single-frame MediaPipe teleport glitch (+0.20) while calm must be absorbed (< 0.05 deflection)
+        inp[16 * 4 + 1] = 0.80;
+        rt.update(&inp, &mut out, 31.0 * 33.3, 18.0);
+        assert!(
+            (out[16 * 4 + 1] - 0.60).abs() < 0.05,
+            "single-frame spike must be suppressed: got={}",
+            out[16 * 4 + 1]
         );
     }
 

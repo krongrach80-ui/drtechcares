@@ -16,6 +16,42 @@ export function computeDtNormalizedLerpAlpha(dtMs: number, tauMs = 16): number {
   return Math.max(0.12, Math.min(1, 1 - Math.exp(-safeDt / safeTau)));
 }
 
+/**
+ * Speed-adaptive display-frame micro-glider for 60FPS canvas skeleton rendering:
+ * gently absorbs sub-frame camera/extrapolation sawtooth jitter when joints are calm (`d <= 0.004`),
+ * while tracking deliberate limb movement (`d >= 0.016`) nearly 1:1 with zero rubber-band lag.
+ */
+export function glideRenderPoseLandmarks<T extends PoseLandmark>(
+  prev: readonly T[] | null,
+  target: readonly T[],
+  dtMs: number,
+): T[] {
+  const safeDt = Math.max(1, Math.min(100, Number.isFinite(dtMs) ? dtMs : 16.7));
+  return target.map((tLm, idx) => {
+    const pLm = prev?.[idx];
+    if (!pLm || (tLm.visibility ?? 1) < 0.05 || (pLm.visibility ?? 1) < 0.05) {
+      return { ...tLm };
+    }
+    const dx = tLm.x - pLm.x;
+    const dy = tLm.y - pLm.y;
+    const dist2d = Math.hypot(dx, dy);
+    if (!Number.isFinite(dist2d) || dist2d > 0.18) {
+      return { ...tLm };
+    }
+    const motionT = Math.max(0, Math.min(1, (dist2d - 0.004) / 0.012));
+    const tauMs = 38 - motionT * (38 - 9);
+    const alpha = Math.max(0.18, Math.min(0.92, 1 - Math.exp(-safeDt / tauMs)));
+    const pz = pLm.z ?? 0;
+    const tz = tLm.z ?? pz;
+    return {
+      ...tLm,
+      x: pLm.x + dx * alpha,
+      y: pLm.y + dy * alpha,
+      z: pz + (tz - pz) * alpha,
+    };
+  });
+}
+
 class LowPassFilter {
   private initialized = false;
   private yPrev = 0;

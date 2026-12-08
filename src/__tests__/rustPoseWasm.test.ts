@@ -308,6 +308,45 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
     }
   });
 
+  it('suppresses realistic +/-0.0055 MediaPipe stationary jitter and absorbs 1-frame teleport spikes in WASM', () => {
+    const tracker = new RustRealtimePoseTracker(33, 1.15, 16.0, 0.022);
+    try {
+      const seed = buildPose33ArmOverhead();
+      seed[16] = { ...seed[16], y: 0.6 };
+      tracker.update(seed, 0, 18);
+
+      let minY = Number.POSITIVE_INFINITY;
+      let maxY = Number.NEGATIVE_INFINITY;
+      for (let i = 1; i <= 30; i += 1) {
+        const frame = buildPose33ArmOverhead();
+        frame[16] = { ...frame[16], y: 0.6 + (i % 2 === 0 ? 0.0055 : -0.0055) };
+        const out = tracker.update(frame, i * 33.3, 18);
+        if (i >= 6) {
+          minY = Math.min(minY, out[16].y);
+          maxY = Math.max(maxY, out[16].y);
+        }
+      }
+      expect(maxY - minY).toBeLessThan(0.0022);
+
+      // 1-frame teleport glitch (+0.20) is clamped/absorbed cleanly
+      const spikeFrame = buildPose33ArmOverhead();
+      spikeFrame[16] = { ...spikeFrame[16], y: 0.8 };
+      const spikeOut = tracker.update(spikeFrame, 31 * 33.3, 18);
+      expect(Math.abs(spikeOut[16].y - 0.6)).toBeLessThan(0.05);
+
+      // Deliberate fast arm raise (0.60 -> 0.25 over 10 frames) still tracks cleanly
+      let trackedY = spikeOut[16].y;
+      for (let step = 1; step <= 10; step += 1) {
+        const moveFrame = buildPose33ArmOverhead();
+        moveFrame[16] = { ...moveFrame[16], y: 0.6 - step * 0.035 };
+        trackedY = tracker.update(moveFrame, (31 + step) * 33.3, 18)[16].y;
+      }
+      expect(trackedY).toBeLessThan(0.32);
+    } finally {
+      tracker.dispose();
+    }
+  });
+
   it('runs v8.0 Rust Rehab Owner Continuity Engine: CLAHE shadow recovery, HSV torso lock, SIMD bank scoring & zero false lockouts mid-rep', () => {
     // 1. CLAHE + Shadow-Lift Gamma lifts backlit shadowed face pixels cleanly inside WASM memory
     const w = 64;
