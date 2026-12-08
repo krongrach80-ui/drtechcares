@@ -6013,10 +6013,11 @@ export function SmartRehabKioskUI({
     ownerBiometricsProp?.hn || patient?.hn || patientProp?.hn || '';
   const mirroredOwnerFaceBox = useMemo(() => {
     if (!ownerFaceGuard.active || !ownerFaceGuard.trackedRawBox) return null;
-    const vidW = videoRef.current?.videoWidth || 640;
-    const vidH = videoRef.current?.videoHeight || 360;
-    const contW = canvasSizeRef.current.w || 640;
-    const contH = canvasSizeRef.current.h || 360;
+    const vidEl = videoRef.current;
+    const vidW = vidEl?.videoWidth || 640;
+    const vidH = vidEl?.videoHeight || 360;
+    const contW = vidEl?.clientWidth || canvasSizeRef.current.w || 640;
+    const contH = vidEl?.clientHeight || canvasSizeRef.current.h || 360;
     return projectRawFaceBoxToMirroredCover(
       ownerFaceGuard.trackedRawBox,
       vidW,

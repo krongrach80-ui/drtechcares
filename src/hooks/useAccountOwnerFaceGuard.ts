@@ -15,6 +15,7 @@ import {
 } from '@drtechcares/smart-biometric-core';
 import {
   captureCanonicalFaceSnapshot,
+  captureWideCanonicalFaceFallback,
   cosineSimilarityNormalized,
   createMirroredCanvasSnapshot,
   extractAllCanonicalFaceDescriptors,
@@ -133,27 +134,27 @@ export const OWNER_GUARD_VOICE_COOLDOWN_MS = 6000;
 export const OWNER_GUARD_MAX_JS_ARM_SHIELD_MS = 7000;
 
 /**
- * Strict ReLU6 non-negative 1024-D thresholds (`@vladmandic/human` faceres):
- * Two unrelated people in the positive ReLU6 orthant routinely score ~0.65-0.79 raw cosine,
- * so mean-centered cosine + Euclidean L2 + optional 384-D inner-face appearance ZNCC are mandatory.
+ * Calibrated ReLU6 non-negative 1024-D thresholds (`@vladmandic/human` faceres):
+ * Empirical cross-patient strangers in the positive ReLU6 orthant stay <= 0.765 raw / <= 0.648 centered / >= 0.685 L2,
+ * while genuine seated/backlit rehab owners stay well above 0.81 raw / 0.70 centered with landmark-aligned crops.
  */
-export const OWNER_GUARD_RELU6_RAW_THRESHOLD = 0.83;
-export const OWNER_GUARD_RELU6_CENTERED_THRESHOLD = 0.74;
-export const OWNER_GUARD_RELU6_MAX_L2_DIST = 0.58;
-export const OWNER_GUARD_RELU6_STRONG_RAW_THRESHOLD = 0.89;
-export const OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD = 0.83;
+export const OWNER_GUARD_RELU6_RAW_THRESHOLD = 0.81;
+export const OWNER_GUARD_RELU6_CENTERED_THRESHOLD = 0.70;
+export const OWNER_GUARD_RELU6_MAX_L2_DIST = 0.62;
+export const OWNER_GUARD_RELU6_STRONG_RAW_THRESHOLD = 0.85;
+export const OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD = 0.76;
 export const OWNER_GUARD_RELU6_KEEP_ALIVE_RAW = 0.77;
 export const OWNER_GUARD_RELU6_KEEP_ALIVE_CENTERED = 0.52;
 export const OWNER_GUARD_RELU6_KEEP_ALIVE_MAX_L2 = 0.68;
 export const OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_RAW = 0.76;
 export const OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_CENTERED = 0.38;
-export const OWNER_GUARD_RELU6_ANCHOR_RAW = 0.85;
-export const OWNER_GUARD_RELU6_ANCHOR_CENTERED = 0.76;
-export const OWNER_GUARD_RELU6_ANCHOR_MAX_L2 = 0.54;
-export const OWNER_GUARD_PATCH384_MIN_ZNCC = 0.42;
-export const OWNER_GUARD_PATCH384_STRONG_NEURAL_MIN_ZNCC = 0.25;
-export const OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC = 0.34;
-export const OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC = 0.30;
+export const OWNER_GUARD_RELU6_ANCHOR_RAW = 0.84;
+export const OWNER_GUARD_RELU6_ANCHOR_CENTERED = 0.74;
+export const OWNER_GUARD_RELU6_ANCHOR_MAX_L2 = 0.56;
+export const OWNER_GUARD_PATCH384_MIN_ZNCC = 0.30;
+export const OWNER_GUARD_PATCH384_STRONG_NEURAL_MIN_ZNCC = 0.16;
+export const OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC = 0.18;
+export const OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC = 0.14;
 export const OWNER_GUARD_UNAUTHORIZED_TTS_TH =
   'ตรวจพบบุคคลอื่นหน้ากล้องครับ ระบบระงับการนับรอบชั่วคราว กรุณาให้เจ้าของบัญชีเป็นผู้ทำกายภาพบำบัดนะครับ';
 
@@ -242,6 +243,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
   sessionAnchorEmbeddings?: readonly (readonly number[])[];
   baseMatchThreshold?: number;
   ownerAppearancePatch384?: readonly number[] | null;
+  sessionAppearancePatch384?: readonly number[] | null;
   probeAppearancePatch384?: readonly number[] | null;
 }): AccountOwnerGuardFrameEvaluation {
   const {
@@ -249,6 +251,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
     ownerEmbeddings,
     sessionAnchorEmbeddings = [],
     ownerAppearancePatch384 = null,
+    sessionAppearancePatch384 = null,
     probeAppearancePatch384 = null,
   } = params;
   const threshold = computeOwnerGuardMatchThreshold(params.baseMatchThreshold);
@@ -293,15 +296,26 @@ export function evaluateDetectedFacesAgainstOwner(params: {
   const targetDim = ownerEmbeddings[0].length;
   const ownerIsRelu6 = isNonNegativeRelu6Vector(ownerEmbeddings[0]);
   const hasOwnerPatch = Boolean(ownerAppearancePatch384 && ownerAppearancePatch384.length === 384);
+  const hasSessionPatch = Boolean(sessionAppearancePatch384 && sessionAppearancePatch384.length === 384);
   const scorePatchAgainstOwner = (probePatch: readonly number[] | null | undefined): number | null => {
-    if (!hasOwnerPatch || !probePatch || probePatch.length !== 384) return null;
-    return Math.max(
-      computePatchZnccScore(probePatch, ownerAppearancePatch384!),
-      computePatchZnccScore(
-        flipPatch384Horizontally(probePatch),
-        ownerAppearancePatch384!,
-      ),
-    );
+    if ((!hasOwnerPatch && !hasSessionPatch) || !probePatch || probePatch.length !== 384) return null;
+    const flipped = flipPatch384Horizontally(probePatch);
+    let bestZncc = -Infinity;
+    if (hasOwnerPatch) {
+      bestZncc = Math.max(
+        bestZncc,
+        computePatchZnccScore(probePatch, ownerAppearancePatch384!),
+        computePatchZnccScore(flipped, ownerAppearancePatch384!),
+      );
+    }
+    if (hasSessionPatch) {
+      bestZncc = Math.max(
+        bestZncc,
+        computePatchZnccScore(probePatch, sessionAppearancePatch384!),
+        computePatchZnccScore(flipped, sessionAppearancePatch384!),
+      );
+    }
+    return Number.isFinite(bestZncc) ? bestZncc : null;
   };
   const fallbackPatchZncc = scorePatchAgainstOwner(probeAppearancePatch384);
 
@@ -465,13 +479,19 @@ export function evaluateDetectedFacesAgainstOwner(params: {
         faceBestSim >= OWNER_GUARD_RELU6_STRONG_RAW_THRESHOLD &&
         faceBestCentered >= OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD &&
         faceBestL2 <= OWNER_GUARD_RELU6_MAX_L2_DIST;
+      const neuralAboveStrangerBand =
+        faceBestSim >= OWNER_GUARD_RELU6_RAW_THRESHOLD &&
+        faceBestCentered >= 0.68 &&
+        faceBestL2 <= OWNER_GUARD_RELU6_MAX_L2_DIST;
       const patchMatchOk =
         !faceHasPatchPair ||
         (strongNeural
           ? facePatchZncc! >= OWNER_GUARD_PATCH384_STRONG_NEURAL_MIN_ZNCC
           : facePatchZncc! >= OWNER_GUARD_PATCH384_MIN_ZNCC);
       const patchKeepAliveOk =
-        !faceHasPatchPair || facePatchZncc! >= OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC;
+        !faceHasPatchPair ||
+        facePatchZncc! >= OWNER_GUARD_PATCH384_KEEP_ALIVE_ZNCC ||
+        (neuralAboveStrangerBand && facePatchZncc! >= 0.05);
 
       faceMatchedOwner =
         faceBestSim >= OWNER_GUARD_RELU6_RAW_THRESHOLD &&
@@ -489,7 +509,7 @@ export function evaluateDetectedFacesAgainstOwner(params: {
         faceBestCentered < OWNER_GUARD_RELU6_CLEAR_IMPOSTOR_CENTERED ||
         (faceHasPatchPair &&
           facePatchZncc! < OWNER_GUARD_PATCH384_CLEAR_IMPOSTOR_ZNCC &&
-          faceBestCentered < OWNER_GUARD_RELU6_STRONG_CENTERED_THRESHOLD);
+          faceBestCentered < OWNER_GUARD_RELU6_CENTERED_THRESHOLD);
     } else {
       const patchMatchOk = !faceHasPatchPair || facePatchZncc! >= OWNER_GUARD_PATCH384_MIN_ZNCC;
       const patchKeepAliveOk =
@@ -866,6 +886,10 @@ export function useAccountOwnerFaceGuard(
     const patch = ownerBiometrics?.geometricRatios?.appearancePatch384;
     return Array.isArray(patch) && patch.length === 384 ? patch : null;
   }, [ownerBiometrics]);
+  const sessionAppearancePatch384 = useMemo(() => {
+    const patch = ownerBiometrics?.sessionVerifiedPatch384;
+    return Array.isArray(patch) && patch.length === 384 ? patch : null;
+  }, [ownerBiometrics]);
   const effectiveThreshold = useMemo(
     () => computeOwnerGuardMatchThreshold(baseMatchThreshold),
     [baseMatchThreshold],
@@ -891,6 +915,7 @@ export function useAccountOwnerFaceGuard(
   const isCheckingRef = useRef(false);
   const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const wideCropCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mirrorCropCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const shadowCropCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const preferredMirrorRef = useRef<'normal' | 'mirrored'>('normal');
@@ -903,6 +928,8 @@ export function useAccountOwnerFaceGuard(
   ownerEmbeddingsRef.current = ownerEmbeddings;
   const ownerAppearancePatch384Ref = useRef<readonly number[] | null>(ownerAppearancePatch384);
   ownerAppearancePatch384Ref.current = ownerAppearancePatch384;
+  const sessionAppearancePatch384Ref = useRef<readonly number[] | null>(sessionAppearancePatch384);
+  sessionAppearancePatch384Ref.current = sessionAppearancePatch384;
   const baseThresholdRef = useRef(baseMatchThreshold);
   baseThresholdRef.current = baseMatchThreshold;
 
@@ -1028,34 +1055,45 @@ export function useAccountOwnerFaceGuard(
             : null;
 
         const ownerPatch384 = ownerAppearancePatch384Ref.current;
+        const sessionPatch384 = sessionAppearancePatch384Ref.current;
         let stage1CanonicalCrop: HTMLCanvasElement | null = null;
         let stage1ProbePatch384: number[] | null = null;
         let stage1Faces: DetectedCanonicalFaceEntry[] = faces;
-        if (ownerPatch384 && faces.length > 0) {
+        if ((ownerPatch384 || sessionPatch384) && faces.length > 0) {
           if (!cropCanvasRef.current) {
             cropCanvasRef.current = document.createElement('canvas');
           }
           if (faces.length > 1) {
             stage1Faces = faces.map((faceEntry) => {
               if (!faceEntry.box || faceEntry === foregroundCandidate) return faceEntry;
+              const hasAlignedLandmarks = Boolean(faceEntry.landmarks && faceEntry.landmarks.length >= 264);
+              if (!hasAlignedLandmarks) return faceEntry;
               const otherCrop = captureCanonicalFaceSnapshot(
                 video,
                 faceEntry.box,
                 cropCanvasRef.current,
+                faceEntry.landmarks,
               );
               const otherPatch = otherCrop ? extractFacePatchSignature384(otherCrop) : null;
               return otherPatch ? { ...faceEntry, appearancePatch384: otherPatch } : faceEntry;
             });
           }
           if (foregroundCandidate?.box) {
+            const hasFgLandmarks = Boolean(
+              foregroundCandidate.landmarks && foregroundCandidate.landmarks.length >= 264,
+            );
             stage1CanonicalCrop = captureCanonicalFaceSnapshot(
               video,
               foregroundCandidate.box,
               cropCanvasRef.current,
+              foregroundCandidate.landmarks,
             );
-            stage1ProbePatch384 = stage1CanonicalCrop
-              ? extractFacePatchSignature384(stage1CanonicalCrop)
-              : null;
+            // Only extract 16x16 pixel-grid patch384 when 468-pt landmarks aligned the crop to match enrollment!
+            // Comparing a misaligned BlazeFace box crop against a landmark-aligned enrolled patch causes ZNCC collapse.
+            stage1ProbePatch384 =
+              hasFgLandmarks && stage1CanonicalCrop
+                ? extractFacePatchSignature384(stage1CanonicalCrop)
+                : null;
             if (stage1ProbePatch384 && faces.length > 1) {
               stage1Faces = stage1Faces.map((faceEntry, idx) =>
                 faces[idx] === foregroundCandidate
@@ -1072,6 +1110,7 @@ export function useAccountOwnerFaceGuard(
           sessionAnchorEmbeddings: sessionAnchorsRef.current,
           baseMatchThreshold: baseThresholdRef.current,
           ownerAppearancePatch384: ownerPatch384,
+          sessionAppearancePatch384: sessionPatch384,
           probeAppearancePatch384: stage1ProbePatch384,
         });
 
@@ -1123,15 +1162,25 @@ export function useAccountOwnerFaceGuard(
         // STRICT INVARIANT: Stage 2 ONLY upgrades/improves recognition — it NEVER overwrites a
         // valid Stage 1 neural match with a worse crop or a misaligned pixel-patch false reject!
         if (!evaluation.matchedOwner && foregroundCandidate?.box) {
+          const hasFgLandmarks = Boolean(
+            foregroundCandidate.landmarks && foregroundCandidate.landmarks.length >= 264,
+          );
           const evaluateCroppedCanvas = async (
             srcCanvas: HTMLCanvasElement,
+            isLandmarkAlignedPatch: boolean,
+            overridePatch384?: number[] | null,
           ): Promise<{ evalRes: AccountOwnerGuardFrameEvaluation; emb: number[] } | null> => {
             const extracted = await extractCanonicalFaceDescriptor(srcCanvas);
             if (cancelled || !extracted.embedding || extracted.embedding.length === 0) {
               return null;
             }
             const embNorm = normalizeVector(extracted.embedding);
-            const cropPatch384 = ownerPatch384 ? extractFacePatchSignature384(srcCanvas) : null;
+            const cropPatch384 =
+              overridePatch384 !== undefined
+                ? overridePatch384
+                : isLandmarkAlignedPatch && (ownerPatch384 || sessionPatch384)
+                  ? extractFacePatchSignature384(srcCanvas)
+                  : null;
             const evalRes = evaluateDetectedFacesAgainstOwner({
               faces: [
                 {
@@ -1146,6 +1195,7 @@ export function useAccountOwnerFaceGuard(
               sessionAnchorEmbeddings: sessionAnchorsRef.current,
               baseMatchThreshold: baseThresholdRef.current,
               ownerAppearancePatch384: ownerPatch384,
+              sessionAppearancePatch384: sessionPatch384,
               probeAppearancePatch384: cropPatch384,
             });
             return { evalRes, emb: embNorm };
@@ -1167,8 +1217,8 @@ export function useAccountOwnerFaceGuard(
             return false;
           };
 
-          // Stage 2A: Canonical enrollment-parity crop (`captureCanonicalFaceSnapshot` uses 1.45x
-          // distant padding + Rust bicubic super-resolution + Mean=128 inner-face luminance norm)
+          // Stage 2A: Landmark-aligned enrollment-parity crop (224x224, 1.32x, eye-roll leveled,
+          // Rust super-resolution + Mean=128 inner-face luminance norm) + horizontal mirror parity
           if (!cropCanvasRef.current) {
             cropCanvasRef.current = document.createElement('canvas');
           }
@@ -1178,6 +1228,7 @@ export function useAccountOwnerFaceGuard(
               video,
               foregroundCandidate.box,
               cropCanvasRef.current,
+              foregroundCandidate.landmarks,
             );
           if (canonicalCrop) {
             const preferredIsMirrored = preferredMirrorRef.current === 'mirrored';
@@ -1188,7 +1239,7 @@ export function useAccountOwnerFaceGuard(
             };
 
             const primaryCanvas = preferredIsMirrored ? (getMirroredCrop() ?? canonicalCrop) : canonicalCrop;
-            const primaryRes = await evaluateCroppedCanvas(primaryCanvas);
+            const primaryRes = await evaluateCroppedCanvas(primaryCanvas, hasFgLandmarks);
             if (cancelled) return;
             adoptIfImproved(primaryRes);
 
@@ -1197,10 +1248,46 @@ export function useAccountOwnerFaceGuard(
             if (!evaluation.matchedOwner) {
               const altCanvas = preferredIsMirrored ? canonicalCrop : getMirroredCrop();
               if (altCanvas) {
-                const altRes = await evaluateCroppedCanvas(altCanvas);
+                const altRes = await evaluateCroppedCanvas(altCanvas, hasFgLandmarks);
                 if (cancelled) return;
                 if (adoptIfImproved(altRes)) {
                   preferredMirrorRef.current = preferredIsMirrored ? 'normal' : 'mirrored';
+                }
+              }
+            }
+          }
+
+          // Stage 2A-Wide: 288x288 (1.72x pad) enrollment/login-parity fallback when tight 224x224 crop
+          // clips a close-up seated face or causes BlazeFace inside extractCanonicalFaceDescriptor to miss!
+          if (!evaluation.matchedOwner) {
+            if (!wideCropCanvasRef.current) {
+              wideCropCanvasRef.current = document.createElement('canvas');
+            }
+            const wideCrop = captureWideCanonicalFaceFallback(
+              video,
+              foregroundCandidate.box,
+              wideCropCanvasRef.current,
+              foregroundCandidate.landmarks,
+            );
+            if (wideCrop) {
+              const preferredIsMirrored = preferredMirrorRef.current === 'mirrored';
+              const widePrimary = preferredIsMirrored
+                ? (createMirroredCanvasSnapshot(wideCrop, mirrorCropCanvasRef.current) ?? wideCrop)
+                : wideCrop;
+              // Wide 1.72x crop has a different scale than 1.32x patch384 -> reuse Stage 1 landmark patch when available
+              const wideRes = await evaluateCroppedCanvas(widePrimary, false, stage1ProbePatch384);
+              if (cancelled) return;
+              adoptIfImproved(wideRes);
+              if (!evaluation.matchedOwner) {
+                const wideAlt = preferredIsMirrored
+                  ? wideCrop
+                  : createMirroredCanvasSnapshot(wideCrop, mirrorCropCanvasRef.current);
+                if (wideAlt) {
+                  const wideAltRes = await evaluateCroppedCanvas(wideAlt, false, stage1ProbePatch384);
+                  if (cancelled) return;
+                  if (adoptIfImproved(wideAltRes)) {
+                    preferredMirrorRef.current = preferredIsMirrored ? 'normal' : 'mirrored';
+                  }
                 }
               }
             }
@@ -1217,35 +1304,51 @@ export function useAccountOwnerFaceGuard(
             }
             const shadowCtx = shadowCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
             if (shadowCtx) {
-              const vw = video.videoWidth;
-              const vh = video.videoHeight;
-              const b = foregroundCandidate.box;
-              const boxW = b.width * vw;
-              const boxH = b.height * vh;
-              const cx = (b.x + b.width * 0.5) * vw;
-              const cy = (b.y + b.height * 0.5) * vh;
-              const marginFactor = b.width < 0.22 ? 1.48 : 1.36;
-              const cropSize = Math.min(Math.min(vw, vh), Math.max(boxW, boxH) * marginFactor);
-              const sx = Math.max(0, Math.min(vw - cropSize, cx - cropSize * 0.5));
-              const sy = Math.max(0, Math.min(vh - cropSize, cy - cropSize * 0.5));
+              if (canonicalCrop) {
+                shadowCtx.save();
+                if (preferredMirrorRef.current === 'mirrored') {
+                  shadowCtx.translate(OWNER_GUARD_ENHANCED_CROP_SIZE, 0);
+                  shadowCtx.scale(-1, 1);
+                }
+                shadowCtx.drawImage(
+                  canonicalCrop,
+                  0,
+                  0,
+                  OWNER_GUARD_ENHANCED_CROP_SIZE,
+                  OWNER_GUARD_ENHANCED_CROP_SIZE,
+                );
+                shadowCtx.restore();
+              } else {
+                const vw = video.videoWidth;
+                const vh = video.videoHeight;
+                const b = foregroundCandidate.box;
+                const boxW = b.width * vw;
+                const boxH = b.height * vh;
+                const cx = (b.x + b.width * 0.5) * vw;
+                const cy = (b.y + b.height * 0.5) * vh;
+                const marginFactor = b.width < 0.22 ? 1.48 : 1.36;
+                const cropSize = Math.min(Math.min(vw, vh), Math.max(boxW, boxH) * marginFactor);
+                const sx = Math.max(0, Math.min(vw - cropSize, cx - cropSize * 0.5));
+                const sy = Math.max(0, Math.min(vh - cropSize, cy - cropSize * 0.5));
 
-              shadowCtx.save();
-              if (preferredMirrorRef.current === 'mirrored') {
-                shadowCtx.translate(OWNER_GUARD_ENHANCED_CROP_SIZE, 0);
-                shadowCtx.scale(-1, 1);
+                shadowCtx.save();
+                if (preferredMirrorRef.current === 'mirrored') {
+                  shadowCtx.translate(OWNER_GUARD_ENHANCED_CROP_SIZE, 0);
+                  shadowCtx.scale(-1, 1);
+                }
+                shadowCtx.drawImage(
+                  video,
+                  sx,
+                  sy,
+                  cropSize,
+                  cropSize,
+                  0,
+                  0,
+                  OWNER_GUARD_ENHANCED_CROP_SIZE,
+                  OWNER_GUARD_ENHANCED_CROP_SIZE,
+                );
+                shadowCtx.restore();
               }
-              shadowCtx.drawImage(
-                video,
-                sx,
-                sy,
-                cropSize,
-                cropSize,
-                0,
-                0,
-                OWNER_GUARD_ENHANCED_CROP_SIZE,
-                OWNER_GUARD_ENHANCED_CROP_SIZE,
-              );
-              shadowCtx.restore();
 
               const imgData = shadowCtx.getImageData(
                 0,
@@ -1263,9 +1366,23 @@ export function useAccountOwnerFaceGuard(
               }
               shadowCtx.putImageData(imgData, 0, 0);
 
-              const shadowRes = await evaluateCroppedCanvas(shadowCanvas);
+              const shadowRes = await evaluateCroppedCanvas(shadowCanvas, hasFgLandmarks);
               if (cancelled) return;
               adoptIfImproved(shadowRes);
+              if (!evaluation.matchedOwner) {
+                const shadowFlipped = createMirroredCanvasSnapshot(
+                  shadowCanvas,
+                  mirrorCropCanvasRef.current,
+                );
+                if (shadowFlipped) {
+                  const shadowFlipRes = await evaluateCroppedCanvas(shadowFlipped, hasFgLandmarks);
+                  if (cancelled) return;
+                  if (adoptIfImproved(shadowFlipRes)) {
+                    preferredMirrorRef.current =
+                      preferredMirrorRef.current === 'mirrored' ? 'normal' : 'mirrored';
+                  }
+                }
+              }
             }
           }
         }

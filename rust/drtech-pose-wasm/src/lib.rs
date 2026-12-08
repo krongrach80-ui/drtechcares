@@ -2829,8 +2829,16 @@ impl RehabOwnerGuardEngine {
         };
         let patch_zncc = p[20] as f64;
         let has_patch_zncc = patch_zncc.is_finite() && patch_zncc >= 0.0;
-        let patch_mismatch = has_patch_zncc && patch_zncc < 0.25;
-        let patch_supports_continuity = has_patch_zncc && patch_zncc >= 0.55;
+        let neural_strongly_owner =
+            (is_relu6 && best_raw_cos >= 0.81 && best_centered_cos >= 0.68)
+                || (!is_relu6 && best_raw_cos >= 0.72);
+        let patch_mismatch = has_patch_zncc
+            && (if neural_strongly_owner {
+                patch_zncc < 0.14
+            } else {
+                patch_zncc < 0.25
+            });
+        let patch_supports_continuity = has_patch_zncc && patch_zncc >= 0.45;
         let enrolled_raw_cos = (p[21] as f64).clamp(0.0, 1.0);
         let enrolled_centered_cos = (p[22] as f64).clamp(-1.0, 1.0);
 

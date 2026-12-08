@@ -5197,6 +5197,10 @@ export function KioskBiometricLoginView({
                           ].slice(-12),
                           biometricEngine: serverOwnTemplate.biometricEngine ?? BIOMETRIC_ENGINE_ID,
                           geometricRatios: serverOwnTemplate.geometricRatios ?? usedGeometricRatios,
+                          ...(usedGeometricRatios?.appearancePatch384?.length === 384
+                            ? { sessionVerifiedPatch384: usedGeometricRatios.appearancePatch384 }
+                            : {}),
+                          verifiedByFaceLogin: true,
                         }
                       : {
                           patientId: matchedPat.id,
@@ -5212,6 +5216,10 @@ export function KioskBiometricLoginView({
                           },
                           biometricEngine: BIOMETRIC_ENGINE_ID,
                           geometricRatios: usedGeometricRatios,
+                          ...(usedGeometricRatios?.appearancePatch384?.length === 384
+                            ? { sessionVerifiedPatch384: usedGeometricRatios.appearancePatch384 }
+                            : {}),
+                          verifiedByFaceLogin: true,
                         };
                   const nextPayload = buildKioskLoginSuccessPayload({
                     patient: matchedPat,

@@ -24,6 +24,10 @@ export interface OwnerBiometricTemplate {
   exemplarEmbeddings?: number[][];
   biometricEngine?: 'human-faceres-1024d' | 'arcface-onnx' | 'hybrid-512d';
   geometricRatios?: GeometricAnthropometricRatios;
+  /** Optional 384-D inner-face appearance patch captured during the verified Face ID login that opened this session. */
+  sessionVerifiedPatch384?: number[];
+  /** True ONLY when the session was opened via verified Face ID (never set on PIN login). */
+  verifiedByFaceLogin?: boolean;
 }
 
 export interface Point2DPx {

@@ -526,10 +526,115 @@ describe('Continuous Account-Owner Face Guard & Biometric Exercise Lock', () => 
       'utf8',
     );
     expect(guardHookSrc).toContain('captureCanonicalFaceSnapshot');
+    expect(guardHookSrc).toContain('captureWideCanonicalFaceFallback');
     expect(guardHookSrc).toContain('createMirroredCanvasSnapshot');
     expect(guardHookSrc).toContain('isStrictlyBetterEvaluation');
+    expect(guardHookSrc).toContain('sessionAppearancePatch384');
     expect(guardHookSrc).not.toContain('needsPatchCrossCheck');
     expect(rehabUiSrc).toContain('sustainedMultiPose');
+
+    const engineSrc = fs.readFileSync(
+      path.join(root, 'src', 'lib', 'biometricEngine.ts'),
+      'utf8',
+    );
+    expect(engineSrc).toContain('face.meshRaw');
+  });
+
+  it('prevents false red-box lockout for seated backlit ReLU6 owner with strong neural match or session login patch while still locking strangers', () => {
+    const makeRelu6Vec = (seed: number): number[] => {
+      const out = new Array<number>(1024);
+      let s = (seed * 2654435761) >>> 0;
+      for (let i = 0; i < 1024; i += 1) {
+        s = (s * 1664525 + 1013904223 + i * 29) >>> 0;
+        const raw = ((s % 1000) / 1000) * 0.85 + 0.15 * Math.abs(Math.sin((i + 1) * seed * 0.13));
+        out[i] = Math.max(0, raw);
+      }
+      return l2Normalize(out);
+    };
+    const makePatch = (seed: number): number[] => {
+      const vals = new Array<number>(384);
+      for (let i = 0; i < 384; i += 1) {
+        vals[i] = Math.sin((i + 1) * seed * 0.19) + 0.45 * Math.cos((i + 5) * seed * 0.37);
+      }
+      const mean = vals.reduce((acc, v) => acc + v, 0) / vals.length;
+      const std = Math.sqrt(vals.reduce((acc, v) => acc + (v - mean) ** 2, 0) / vals.length) || 1;
+      return vals.map((v) => Number(((v - mean) / std).toFixed(4)));
+    };
+    const blendPatch = (a: readonly number[], b: readonly number[], wa: number): number[] => {
+      const wb = 1 - wa;
+      const raw = a.map((v, i) => v * wa + b[i] * wb);
+      const mean = raw.reduce((acc, v) => acc + v, 0) / raw.length;
+      const std = Math.sqrt(raw.reduce((acc, v) => acc + (v - mean) ** 2, 0) / raw.length) || 1;
+      return raw.map((v) => Number(((v - mean) / std).toFixed(4)));
+    };
+
+    const ownerMaster = makeRelu6Vec(474929);
+    const noiseVec = makeRelu6Vec(88123);
+    const strangerVec = makeRelu6Vec(99111);
+    const ownerEnrolledPatch = makePatch(474929);
+    const shadowNoisePatch = makePatch(55123);
+    const strangerPatch = makePatch(99111);
+
+    // 1. Real seated owner under dim/backlit lighting: strong neural match (~0.87 raw / ~0.78+ centered)
+    //    with a shadowed patch (~0.22 ZNCC) MUST stay VERIFIED_OWNER (never clear impostor!)
+    const backlitStrongOwnerVec = blendNormalized(ownerMaster, noiseVec, 0.72);
+    const dimmedPatch = blendPatch(ownerEnrolledPatch, shadowNoisePatch, 0.22);
+    const backlitRes = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: backlitStrongOwnerVec,
+          embeddingDim: 1024,
+          score: 0.93,
+          box: { x: 0.35, y: 0.28, width: 0.26, height: 0.32 },
+          appearancePatch384: dimmedPatch,
+        },
+      ],
+      ownerEmbeddings: [ownerMaster],
+      ownerAppearancePatch384: ownerEnrolledPatch,
+      probeAppearancePatch384: dimmedPatch,
+    });
+    expect(backlitRes.matchedOwner).toBe(true);
+    expect(backlitRes.isClearImpostor).toBe(false);
+
+    // 2. Session-verified Face ID login patch (current room lighting) matches smoothly even if enrolled patch differed
+    const roomLightingPatch = makePatch(77202);
+    const sessionMatchedRes = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: blendNormalized(ownerMaster, noiseVec, 0.65),
+          embeddingDim: 1024,
+          score: 0.91,
+          box: { x: 0.35, y: 0.28, width: 0.26, height: 0.32 },
+          appearancePatch384: roomLightingPatch,
+        },
+      ],
+      ownerEmbeddings: [ownerMaster],
+      ownerAppearancePatch384: ownerEnrolledPatch,
+      sessionAppearancePatch384: roomLightingPatch,
+      probeAppearancePatch384: roomLightingPatch,
+    });
+    expect(sessionMatchedRes.matchedOwner).toBe(true);
+    expect(sessionMatchedRes.isClearImpostor).toBe(false);
+
+    // 3. Real stranger STILL fails immediately as clear impostor even when session patch is present
+    const strangerRes = evaluateDetectedFacesAgainstOwner({
+      faces: [
+        {
+          embedding: strangerVec,
+          embeddingDim: 1024,
+          score: 0.94,
+          box: { x: 0.34, y: 0.26, width: 0.27, height: 0.34 },
+          appearancePatch384: strangerPatch,
+        },
+      ],
+      ownerEmbeddings: [ownerMaster],
+      ownerAppearancePatch384: ownerEnrolledPatch,
+      sessionAppearancePatch384: roomLightingPatch,
+      probeAppearancePatch384: strangerPatch,
+    });
+    expect(strangerRes.matchedOwner).toBe(false);
+    expect(strangerRes.keepAliveMatched).toBe(false);
+    expect(strangerRes.isClearImpostor).toBe(true);
   });
 
   it('enforces UI lock copy, zero emojis, and 60FPS non-blocking guardrails across modified files', () => {

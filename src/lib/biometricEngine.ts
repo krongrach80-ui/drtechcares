@@ -599,11 +599,13 @@ export interface DetectedCanonicalFaceEntry {
   embeddingDim: number;
   score: number;
   box: { x: number; y: number; width: number; height: number } | null;
+  /** Optional 468-pt FaceMesh normalized landmarks (`face.meshRaw`) for enrollment-parity aligned crops */
+  landmarks?: { x: number; y: number; z?: number }[];
   appearancePatch384?: number[] | null;
 }
 
 /**
- * Extracts L2-normalized neural face embeddings and normalized raw boxes for ALL faces
+ * Extracts L2-normalized neural face embeddings, normalized raw boxes, and 468-pt landmarks for ALL faces
  * visible in a lightweight offscreen frame (non-blocking, mutex-queued through `detectRunQueue`).
  */
 export async function extractAllCanonicalFaceDescriptors(
@@ -634,11 +636,19 @@ export async function extractAllCanonicalFaceDescriptors(
             height: Math.max(0.01, Math.min(1, face.boxRaw[3])),
           }
         : null;
+    const landmarks = Array.isArray(face.meshRaw) && face.meshRaw.length >= 264
+      ? face.meshRaw.map((pt) => ({
+          x: pt[0] ?? 0.5,
+          y: pt[1] ?? 0.5,
+          z: pt[2] ?? 0,
+        }))
+      : undefined;
     return {
       embedding,
       embeddingDim: embedding?.length ?? 0,
       score: typeof face.score === 'number' ? face.score : face.boxScore ?? 0,
       box,
+      ...(landmarks ? { landmarks } : {}),
     };
   });
 }
