@@ -1,5 +1,6 @@
 import React from 'react';
-import { BellRing, CheckCircle2, ShieldAlert, X } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, X } from 'lucide-react';
+import { DrTechCareLogo } from './DrTechCareLogo';
 
 export interface CaregiverAlertPayload {
   id: string;
@@ -45,12 +46,16 @@ export function CaregiverLineAlertPreview({
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/20">
-            {isSafety ? <ShieldAlert className="h-3.5 w-3.5" /> : <BellRing className="h-3.5 w-3.5" />}
-          </span>
+          {isSafety ? (
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/20">
+              <ShieldAlert className="h-4 w-4" />
+            </span>
+          ) : (
+            <DrTechCareLogo variant="icon" className="h-7 w-7 rounded-lg bg-white/15 p-0.5 ring-1 ring-white/30" />
+          )}
           <div className="min-w-0">
             <div className="text-xs font-black tracking-tight truncate">
-              Dr.Tech.Care Family Bot (LINE Care)
+              หมอเทค Dr.Tech.Care Family Bot (LINE Care)
             </div>
             <div className="text-[10px] font-bold text-white/90">
               แจ้งเตือนญาติและนักกายภาพ • {alert.timestampLabel}

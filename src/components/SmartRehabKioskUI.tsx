@@ -106,6 +106,7 @@ import {
   stabilizeStraightArmElbows,
   validateTetheredHandLandmarks21,
 } from '../lib/poseSkeletonSafety';
+import { DrTechCareLogo } from './DrTechCareLogo';
 import {
   Activity,
   AlertOctagon,
@@ -6127,12 +6128,10 @@ export function SmartRehabKioskUI({
         {/* Row 1: Brand, Status Pill, Quick Reset, Return/Navigation */}
         <div className="flex items-center justify-between gap-2.5 flex-nowrap">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-xs">
-              <Shield className="h-5 w-5" />
-            </div>
+            <DrTechCareLogo variant="icon" className="h-9 w-9 drop-shadow-xs" />
             <div className="flex items-baseline gap-2.5 min-w-0 truncate">
               <h1 className="font-black text-blue-950 text-base sm:text-lg md:text-xl truncate">
-                Dr.Tech.Care • {isPoseTestMode ? 'โหมดทดสอบท่าทาง' : 'Smart Rehab Kiosk'}
+                หมอเทค Dr.Tech.Care • {isPoseTestMode ? 'โหมดทดสอบท่าทาง' : 'Smart Rehab Kiosk'}
               </h1>
               {patientRevealed && patient && (
                 <span className={isPoseTestMode ? 'sr-only' : 'hidden sm:inline text-sm md:text-base font-extrabold text-sky-700 truncate'}>

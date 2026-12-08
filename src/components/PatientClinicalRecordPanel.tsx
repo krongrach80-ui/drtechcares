@@ -9,6 +9,7 @@ import type {
   UserAccount,
 } from '@drtechcares/api-client';
 import { CLINICAL_EXERCISES, parseExerciseCodeAndSide } from '@drtechcares/pose-engine';
+import { DrTechCareLogo } from './DrTechCareLogo';
 import {
   Activity,
   ArrowDownRight,
@@ -2576,16 +2577,12 @@ export function PatientClinicalRecordPanel({
         className="sticky top-0 z-20 rounded-2xl border border-slate-200/95 bg-white/95 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.05)] px-3 sm:px-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 min-h-[58px]">
-          {/* Left: Google Classroom Brand + Quick Patient Room Switcher */}
+          {/* Left: Dr.Tech.Care Classroom Brand + Quick Patient Room Switcher */}
           <div className="flex items-center gap-2.5 min-w-0 py-1.5">
-            <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs ${activeClassroomTheme.accentBg}`}
-            >
-              <BookOpen className="h-4.5 w-4.5" />
-            </span>
+            <DrTechCareLogo variant="icon" className="h-9 w-9 drop-shadow-xs" />
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 leading-none">
-                Dr.Tech.Care Classroom
+                หมอเทค Dr.Tech.Care Classroom
               </div>
               <select
                 aria-label="เลือกผู้ป่วยรายบุคคล"

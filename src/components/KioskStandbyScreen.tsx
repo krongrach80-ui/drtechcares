@@ -10,6 +10,7 @@ import {
 import { wasmComputeFrameMotionGate } from '../lib/rustBiometricsWasm';
 import { playGameSfx } from '../lib/gameUiSfx';
 import { MorTechMascot } from './MorTechMascot';
+import { DrTechCareLogo } from './DrTechCareLogo';
 import {
   INITIAL_STANDBY_HAND_HOLD_STATE,
   STANDBY_HAND_WAKE_HOLD_MS,
@@ -584,38 +585,13 @@ export function KioskBrandIntroOverlay({
 
           <div
             data-testid="kiosk-intro-logo"
-            className="standby-intro-logo relative overflow-hidden flex h-28 w-28 sm:h-36 sm:w-36 items-center justify-center rounded-[32px] border border-white/45 shadow-[0_24px_65px_rgba(2,132,199,0.55)]"
-            style={{
-              background: 'linear-gradient(135deg, #2596e8 0%, #1bc4b8 65%, #10b981 100%)',
-            }}
+            className="standby-intro-logo relative overflow-hidden flex h-28 w-28 sm:h-36 sm:w-36 items-center justify-center rounded-[32px] drop-shadow-[0_24px_45px_rgba(2,132,199,0.55)]"
           >
+            <DrTechCareLogo variant="icon" className="relative z-10 h-full w-full" />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/20 to-white/35"
+              className="pointer-events-none absolute inset-0 rounded-[32px] bg-gradient-to-tr from-transparent via-white/15 to-white/25"
             />
-            <svg
-              viewBox="0 0 48 48"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-              className="relative z-10 h-16 w-16 sm:h-20 sm:w-20"
-            >
-              <path
-                d="M24 40 C24 40 7.5 29.8 7.5 17.8 C7.5 12.2 11.9 8 17.2 8 C20.4 8 23.1 9.6 24 12.1 C24.9 9.6 27.6 8 30.8 8 C36.1 8 40.5 12.2 40.5 17.8 C40.5 29.8 24 40 24 40 Z"
-                stroke="#ffffff"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                className="standby-intro-ecg-line"
-                d="M10.5 23 H17.5 L20.5 16 L24.5 30 L28 20.5 L30.5 23 H37.5"
-                stroke="#ffffff"
-                strokeWidth="2.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
           </div>
         </div>
 
@@ -941,42 +917,18 @@ export function KioskStandbyView({
       >
         <div
           ref={motionRefs?.emblemRef}
-          className="standby-gpu-layer relative overflow-hidden w-12 h-12 sm:w-16 sm:h-16 md:w-[70px] md:h-[70px] rounded-2xl flex items-center justify-center ring-1 ring-white/40 shadow-[0_12px_28px_rgba(3,37,76,0.38)] shrink-0"
-          style={{
-            background: 'linear-gradient(135deg, #2596e8 0%, #1bc4b8 100%)',
-          }}
+          className="standby-gpu-layer relative overflow-hidden w-14 h-14 sm:w-16 sm:h-16 md:w-[74px] md:h-[74px] rounded-2xl flex items-center justify-center drop-shadow-[0_12px_24px_rgba(3,37,76,0.42)] shrink-0"
         >
+          <DrTechCareLogo variant="icon" className="relative z-10 w-full h-full" />
           <div
             ref={motionRefs?.emblemSheenRef}
             aria-hidden="true"
-            className="standby-gpu-layer pointer-events-none absolute inset-y-0 -left-1/2 w-1/2"
+            className="standby-gpu-layer pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 z-20"
             style={{
               background:
-                'linear-gradient(105deg, transparent 15%, rgba(255,255,255,0.42) 50%, transparent 85%)',
+                'linear-gradient(105deg, transparent 15%, rgba(255,255,255,0.38) 50%, transparent 85%)',
             }}
           />
-          <svg
-            viewBox="0 0 48 48"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-            className="relative z-10 w-7 h-7 sm:w-10 sm:h-10 md:w-11 md:h-11"
-          >
-            <path
-              d="M24 40 C24 40 7.5 29.8 7.5 17.8 C7.5 12.2 11.9 8 17.2 8 C20.4 8 23.1 9.6 24 12.1 C24.9 9.6 27.6 8 30.8 8 C36.1 8 40.5 12.2 40.5 17.8 C40.5 29.8 24 40 24 40 Z"
-              stroke="#ffffff"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M11 23 H17.5 L20.5 16.5 L24.5 29.5 L28 20.5 L30.5 23 H37"
-              stroke="#ffffff"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
         </div>
 
         <h1 className="text-[26px] sm:text-4xl md:text-[46px] font-extrabold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(3,28,66,0.3)] leading-none whitespace-nowrap">

@@ -189,6 +189,7 @@ import {
   KineticEmblemSvg,
 } from './KineticAuthStatusBadge';
 import { DrTechCareMascot } from './DrTechCareMascot';
+import { DrTechCareLogo } from './DrTechCareLogo';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -196,7 +197,6 @@ import {
   Camera,
   CameraOff,
   FlipHorizontal2,
-  HeartPulse,
   Info,
   KeyRound,
   Moon,
@@ -7268,8 +7268,8 @@ export function KioskBiometricLoginView({
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 w-full">
             {/* Left Brand Identity — Never crushed or overlapped */}
             <div className="flex items-center gap-3.5 shrink-0 min-w-0 max-w-full">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-tr from-[#0EA5E9] to-[#10B981] flex items-center justify-center text-white ring-2 ring-white/45 shadow-md shrink-0">
-                <HeartPulse className="w-7 h-7 sm:w-8 sm:h-8" />
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 p-0.5 flex items-center justify-center ring-2 ring-white/45 shadow-md shrink-0 overflow-hidden">
+                <DrTechCareLogo variant="icon" className="w-full h-full" />
               </div>
               <div className="leading-snug min-w-0">
                 <div className="flex items-center gap-2.5">
@@ -8217,11 +8217,9 @@ export function KioskBiometricLoginView({
               <X className="w-6 h-6" />
             </button>
             <div className="flex items-center gap-4 mb-5">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#0EA5E9] to-[#10B981] text-white flex items-center justify-center shrink-0">
-                <HeartPulse className="w-9 h-9" />
-              </div>
+              <DrTechCareLogo variant="icon" className="w-16 h-16 drop-shadow-md" />
               <div>
-                <h3 className="text-2xl sm:text-3xl font-black text-slate-900">Dr.Tech.Care AI Kiosk</h3>
+                <h3 className="text-2xl sm:text-3xl font-black text-slate-900">หมอเทค Dr.Tech.Care AI Kiosk</h3>
                 <p className="text-base sm:text-lg font-bold text-slate-500">Clinical Biometrics &amp; Rehab Platform</p>
               </div>
             </div>

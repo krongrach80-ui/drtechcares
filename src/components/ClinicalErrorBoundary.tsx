@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
+import { DrTechCareLogo } from './DrTechCareLogo';
 
 interface ClinicalErrorBoundaryState {
   hasError: boolean;
@@ -58,8 +59,11 @@ export class ClinicalErrorBoundary extends React.Component<
         className="animate-view-enter min-h-screen w-full bg-gradient-to-br from-[#EAF8F5] via-[#EFF6FF] to-white flex items-center justify-center p-6 text-[#0F4C81] font-sans"
       >
         <div className="w-full max-w-lg rounded-3xl bg-white border-2 border-sky-200 shadow-2xl p-7 sm:p-9 text-center space-y-5 animate-popup-spring">
-          <div className="mx-auto w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shadow-inner">
-            <AlertTriangle className="w-8 h-8" />
+          <div className="flex flex-col items-center gap-3">
+            <DrTechCareLogo variant="full" className="h-20 w-auto drop-shadow-xs" />
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shadow-inner">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
           </div>
 
           <div className="space-y-1.5">

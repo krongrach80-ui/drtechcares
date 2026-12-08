@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Calendar, CheckCircle2, RotateCcw } from 'lucide-react';
 import type { ClinicalLang } from '@drtechcares/clinical-i18n';
 import { DrTechCareMascot } from './DrTechCareMascot';
+import { DrTechCareLogo } from './DrTechCareLogo';
 import { GameCelebrationBurst, GameStarRating } from './GameJuiceEffects';
 import {
   PatientProgressSummaryModal,
@@ -233,6 +234,7 @@ export function KioskCompletedTodayScreen({
     >
       <div className="shrink-0 bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-sm border-b border-white/20">
         <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
+          <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-white/15 p-0.5 ring-1 ring-white/35 shadow-xs" />
           <span className="px-3.5 py-1 rounded-full bg-emerald-400/25 border border-emerald-200/40 text-white text-sm sm:text-base">
             {completedHeaderBadge}
           </span>

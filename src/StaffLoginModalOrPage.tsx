@@ -19,6 +19,7 @@ import {
   KINETIC_AUTH_HOLD_DELAY_MS,
   KineticAuthStatusBadge,
 } from './components/KineticAuthStatusBadge';
+import { DrTechCareLogo } from './components/DrTechCareLogo';
 import { playGameSfx } from './lib/gameUiSfx';
 
 export type StaffLoginAnimStatus = 'idle' | 'checking' | 'success' | 'not_found';
@@ -725,41 +726,16 @@ export function StaffLoginModalOrPage({
                   ))}
                 </div>
 
-                {/* Official Dr.Tech.Care Heart-ECG Logo Emblem */}
+                {/* Official หมอเทค Dr.Tech.Care Logo Emblem */}
                 <div
                   data-testid="staff-welcome-project-logo"
-                  className="auth-welcome-logo relative overflow-hidden flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-[30px] shadow-[0_22px_50px_-10px_rgba(14,165,233,0.48)] ring-4 ring-emerald-50"
-                  style={{
-                    background: 'linear-gradient(135deg, #0F4C81 0%, #0ea5e9 52%, #10b981 100%)',
-                  }}
+                  className="auth-welcome-logo relative overflow-hidden flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-[30px] drop-shadow-[0_20px_35px_rgba(14,165,233,0.45)]"
                 >
+                  <DrTechCareLogo variant="icon" className="relative z-10 h-full w-full" />
                   <div
                     aria-hidden="true"
-                    className="auth-success-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                    className="auth-success-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 z-20 bg-gradient-to-r from-transparent via-white/40 to-transparent"
                   />
-                  <svg
-                    viewBox="0 0 48 48"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                    className="relative z-10 h-16 w-16 sm:h-18 sm:w-18"
-                  >
-                    <path
-                      d="M24 40 C24 40 7.5 29.8 7.5 17.8 C7.5 12.2 11.9 8 17.2 8 C20.4 8 23.1 9.6 24 12.1 C24.9 9.6 27.6 8 30.8 8 C36.1 8 40.5 12.2 40.5 17.8 C40.5 29.8 24 40 24 40 Z"
-                      stroke="#ffffff"
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      className="standby-intro-ecg-line"
-                      d="M10.5 23 H17.5 L20.5 16 L24.5 30 L28 20.5 L30.5 23 H37.5"
-                      stroke="#ffffff"
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
                 </div>
               </div>
 
@@ -840,13 +816,13 @@ export function StaffLoginModalOrPage({
         </div>
 
         {/* Header Section */}
-        <div className="pt-6 sm:pt-9 pb-3 px-6 sm:px-10 text-center flex flex-col items-center">
-          <div
+        <div className="pt-6 sm:pt-8 pb-3 px-6 sm:px-10 text-center flex flex-col items-center">
+          <DrTechCareLogo
             key={mode}
-            className="animate-card-enter w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white shadow-xl shadow-emerald-950/20 mb-3.5"
-          >
-            {mode === 'register' ? <UserPlus className="w-8 h-8" /> : <Shield className="w-8 h-8" />}
-          </div>
+            variant="full"
+            data-testid="staff-login-brand-logo"
+            className="animate-card-enter h-24 sm:h-28 w-auto mb-3 drop-shadow-sm"
+          />
 
           <span className="inline-block px-3.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold tracking-wide mb-2.5">
             {isRegistrationMode ? copy.registrationBadge : copy.badge}

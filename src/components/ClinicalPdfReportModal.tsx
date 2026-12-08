@@ -7,6 +7,7 @@ import type { RehabStockIndexSummary } from '../utils/rehabStockScoreEngine';
 import type { UnifiedRehabMinigameSummary } from '../utils/unifiedRehabMinigameSummary';
 import { formatThaiClinicalDate } from '../utils/clinicalChartAnalytics';
 import { ClinicalQrCodeSvg } from '../utils/qrCodeSvg';
+import { DrTechCareLogo } from './DrTechCareLogo';
 
 export interface ClinicalPdfReportModalProps {
   open: boolean;
@@ -112,13 +113,11 @@ export function ClinicalPdfReportModal({
           {/* Document Letterhead + Real Scannable QR Code */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#0F4C81] pb-4">
             <div className="space-y-1.5 min-w-0 flex-1">
-              <div className="inline-flex items-center gap-2">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#0F4C81] text-white font-black text-sm">
-                  DT
-                </span>
+              <div className="inline-flex items-center gap-2.5">
+                <DrTechCareLogo variant="icon" className="h-11 w-11 drop-shadow-xs" />
                 <div>
                   <div className="text-base sm:text-lg font-black tracking-tight text-[#0F4C81] leading-none">
-                    DR.TECH.CARE • Smart AI Rehabilitation Report
+                    หมอเทค DR.TECH.CARE • Smart AI Rehabilitation Report
                   </div>
                   <div className="text-xs font-bold text-slate-600 mt-0.5">
                     แบบรายงานสรุปพัฒนาการกายภาพบำบัดและฝึกสมองผู้สูงอายุ (เกณฑ์มหิดล 0-6)

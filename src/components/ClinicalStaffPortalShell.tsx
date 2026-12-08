@@ -78,6 +78,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { POSE_TEST_PATIENT, buildAll15ClinicalExercisePrescriptions } from '../hooks/useKioskSocket';
+import { DrTechCareLogo } from './DrTechCareLogo';
 import { PatientClinicalRecordPanel } from './PatientClinicalRecordPanel';
 import { ExercisesAndModpacksWorkspace } from './ExercisesAndModpacksWorkspace';
 import { RustTurboBadge } from './RustTurboBadge';
@@ -2829,12 +2830,12 @@ export function ClinicalStaffPortalShell({
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div className="flex h-14 items-center justify-between gap-1.5 px-3 border-b border-white/20">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-300 to-white text-[#0F4C81] shadow-sm">
-                <HeartHandshake className="h-4 w-4" />
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 p-0.5 ring-1 ring-white/35 shadow-sm overflow-hidden">
+                <DrTechCareLogo variant="icon" className="h-full w-full" />
               </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0">
-                  <div className="text-[13px] font-black tracking-tight text-white truncate">Dr.Tech.Care</div>
+                  <div className="text-[13px] font-black tracking-tight text-white truncate">หมอเทค Dr.Tech.Care</div>
                   <div className="inline-flex items-center gap-1 rounded-full bg-white/20 px-1.5 py-0.5 text-[9.5px] font-bold text-white whitespace-nowrap">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shrink-0" />
                     <span className="truncate">{isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}</span>
@@ -3022,9 +3023,7 @@ export function ClinicalStaffPortalShell({
         {activeTab === 'exercises' ? (
           <header className="shrink-0 bg-white border-b border-slate-200/90 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#00A86B] text-white flex items-center justify-center shadow-xs shrink-0">
-                <Activity className="w-5 h-5" />
-              </div>
+              <DrTechCareLogo variant="icon" className="w-10 h-10 drop-shadow-xs" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <h1 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">
