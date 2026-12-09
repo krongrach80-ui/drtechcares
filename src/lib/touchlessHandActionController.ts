@@ -1,11 +1,20 @@
 import { POSE_INDEX, type PoseLandmark } from '@drtechcares/pose-engine';
 import type { ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
+  computeObjectCoverLayout,
   evaluateOwnerBoundKinematicHands,
+  isPoseSkeletonLinkedToOwnerFace,
+  projectMirroredNormToCoverViewport,
+  projectRawNormToCoverCanvas,
   type OwnerBoundHandEvaluation,
+  type OwnerBoundPalmPoint,
   type OwnerFaceBoxMetrics,
   type OwnerLockStatus,
 } from './ownerBiometricLock';
+
+export const OWNER_TOUCHLESS_CLOSE_FACE_H = 0.14;
+export const OWNER_TOUCHLESS_MAX_WINGSPAN_FACE_W = 1.95;
+export const OWNER_TOUCHLESS_FAR_POSE_MAX_REACH_FACE_W = 2.2;
 
 export type TouchlessHandGesture = 'left' | 'right' | 'both';
 export type DetectedHandGestureState = TouchlessHandGesture | 'none';
@@ -283,13 +292,155 @@ export function resolveOwnerGatedTouchlessGesture(
   input: OwnerGatedTouchlessGestureInput,
 ): OwnerGatedTouchlessGestureResult {
   const lang = input.lang ?? 'th';
+  let sanitizedHands = input.hands;
+  let sanitizedPose = input.pose ?? null;
+
+  if (
+    input.ownerFaceVerified &&
+    input.faceCount === 1 &&
+    input.ownerFaceBox &&
+    (typeof input.poseCount !== 'number' || input.poseCount <= 1)
+  ) {
+    const box = input.ownerFaceBox;
+    const layout = computeObjectCoverLayout(
+      input.videoW,
+      input.videoH,
+      input.canvasW,
+      input.canvasH,
+    );
+    const poseLinked = input.pose
+      ? isPoseSkeletonLinkedToOwnerFace(input.pose, box, layout)
+      : false;
+
+    const raisedHands = input.hands.filter(isDeliberatelyRaisedHand);
+    const acceptedHands: Array<ReadonlyArray<HandLandmarkPoint>> = [];
+    const rejectedIntruderPalms: OwnerBoundPalmPoint[] = [];
+
+    for (const h of raisedHands) {
+      const anchor = h[9] ?? h[0];
+      if (!anchor) continue;
+      const sv = projectMirroredNormToCoverViewport(anchor.x, anchor.y, layout);
+      const rp = projectRawNormToCoverCanvas(anchor.x, anchor.y, layout);
+      const pt: OwnerBoundPalmPoint = {
+        rawX: rp.x,
+        rawY: rp.y,
+        screenNormX: sv.x,
+        screenNormY: sv.y,
+      };
+
+      if (Math.abs(sv.x - box.centerX) > OWNER_TOUCHLESS_MAX_WINGSPAN_FACE_W * box.width) {
+        rejectedIntruderPalms.push(pt);
+        continue;
+      }
+
+      if (sv.y > Math.min(0.86, box.yMax + 0.85 * box.height)) {
+        continue;
+      }
+
+      if (poseLinked && input.pose && input.pose.length >= 21) {
+        const isLeftSide = sv.x < box.centerX;
+        const sh = input.pose[isLeftSide ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER];
+        const wr = input.pose[isLeftSide ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
+        if (sh && (sh.visibility ?? 0) >= 0.45 && wr && (wr.visibility ?? 0) >= 0.55) {
+          const wrSv = projectMirroredNormToCoverViewport(wr.x, wr.y, layout);
+          const ownerArmClearlyDown = wr.y > sh.y + 0.14;
+          const handDetachedFromOwnerWrist =
+            Math.hypot(sv.x - wrSv.x, sv.y - wrSv.y) > Math.max(0.18, 1.15 * box.width);
+          if (ownerArmClearlyDown && handDetachedFromOwnerWrist) {
+            rejectedIntruderPalms.push(pt);
+            continue;
+          }
+        }
+      }
+
+      acceptedHands.push(h);
+    }
+
+    if (rejectedIntruderPalms.length > 0) {
+      const alertText = formatTouchlessOwnerGuardText('INTRUDER_HAND', false, input.ownerName, lang);
+      const intruderEval: OwnerBoundHandEvaluation = {
+        status: 'INTRUDER_HAND',
+        leftUp: false,
+        rightUp: false,
+        bothUp: false,
+        singleOnly: false,
+        intruderHandDetected: true,
+        poseLinkedToOwner: poseLinked,
+        alertBannerTh:
+          formatTouchlessOwnerGuardText('INTRUDER_HAND', false, input.ownerName, 'th') ?? undefined,
+        alertBannerEn:
+          formatTouchlessOwnerGuardText('INTRUDER_HAND', false, input.ownerName, 'en') ?? undefined,
+        alertBannerCn:
+          formatTouchlessOwnerGuardText('INTRUDER_HAND', false, input.ownerName, 'cn') ?? undefined,
+        intruderPalms: rejectedIntruderPalms,
+      };
+      return {
+        gesture: 'none',
+        leftRaised: false,
+        rightRaised: false,
+        blocked: true,
+        verifying: false,
+        status: 'INTRUDER_HAND',
+        alertText,
+        handEval: intruderEval,
+      };
+    }
+
+    sanitizedHands = acceptedHands;
+
+    if (
+      box.height < OWNER_TOUCHLESS_CLOSE_FACE_H &&
+      poseLinked &&
+      input.pose &&
+      input.pose.length >= 21
+    ) {
+      const clonedPose = input.pose.map((pt) => ({ ...pt }));
+      for (const side of ['left', 'right'] as const) {
+        const shIdx = side === 'left' ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER;
+        const elIdx = side === 'left' ? POSE_INDEX.LEFT_ELBOW : POSE_INDEX.RIGHT_ELBOW;
+        const wrIdx = side === 'left' ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST;
+        const sh = clonedPose[shIdx];
+        const el = clonedPose[elIdx];
+        const wr = clonedPose[wrIdx];
+        if (!wr) continue;
+
+        const wrSv = projectMirroredNormToCoverViewport(wr.x, wr.y, layout);
+        const shoulderVisible = Boolean(sh && (sh.visibility ?? 0) >= 0.5);
+        const wristVisible = (wr.visibility ?? 0) >= 0.55;
+        const wristRaisedAboveShoulder = Boolean(sh && wr.y <= sh.y - 0.04);
+        const elbowLowDrop = Boolean(
+          sh && el && (el.visibility ?? 0) >= 0.45 && el.y > sh.y + 0.06,
+        );
+        const reachDist = sh ? Math.hypot(wr.x - sh.x, wr.y - sh.y) : Infinity;
+        const reachTooFar =
+          reachDist > Math.max(0.28, OWNER_TOUCHLESS_FAR_POSE_MAX_REACH_FACE_W * box.width);
+        const outsideWingspan =
+          Math.abs(wrSv.x - box.centerX) > OWNER_TOUCHLESS_MAX_WINGSPAN_FACE_W * box.width;
+
+        if (
+          !shoulderVisible ||
+          !wristVisible ||
+          !wristRaisedAboveShoulder ||
+          elbowLowDrop ||
+          reachTooFar ||
+          outsideWingspan
+        ) {
+          clonedPose[wrIdx] = { ...wr, visibility: 0 };
+        }
+      }
+      sanitizedPose = clonedPose;
+    } else {
+      sanitizedPose = null;
+    }
+  }
+
   const handEval = evaluateOwnerBoundKinematicHands({
     ownerFaceVerified: input.ownerFaceVerified,
     ownerFaceBox: input.ownerFaceBox,
     faceCount: input.faceCount,
     ownerName: input.ownerName,
-    hands: input.hands,
-    pose: input.pose,
+    hands: sanitizedHands,
+    pose: sanitizedPose,
     poseCount: input.poseCount,
     videoW: input.videoW,
     videoH: input.videoH,

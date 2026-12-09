@@ -37,7 +37,9 @@ import {
 import { computeBoundingBoxFromLandmarks } from '../lib/faceMatcher';
 import {
   CONFIRM_OWNER_ANCHOR_HOLD_MS,
+  computeObjectCoverLayout,
   computeOwnerFaceBoxMetrics,
+  isPoseSkeletonLinkedToOwnerFace,
   selectOwnerAnchoredFace,
   smoothOwnerFaceBoxMetrics,
   verifyOwnerFace1to1,
@@ -345,10 +347,10 @@ export function useTouchlessHandActionSession({
           : Promise.resolve<FaceLandmarker | null>(null);
         const warmHandPromise = getCachedHandLandmarker({
           numHands: ownerLockActive ? 4 : 2,
-          minConfidence: 0.35,
+          minConfidence: ownerLockActive ? 0.48 : 0.35,
         });
         const warmPosePromise = getCachedPoseLandmarker({
-          numPoses: ownerLockActive ? 2 : 1,
+          numPoses: ownerLockActive ? 3 : 1,
         });
 
         let preferredCameraId: string | undefined;
@@ -624,7 +626,22 @@ export function useTouchlessHandActionSession({
                     const pRes = poseLandmarker.detectForVideo(downscaled, poseTs);
                     const allPoses = pRes.landmarks ?? [];
                     cachedPoseCount = allPoses.length;
-                    cachedPose = allPoses[0] ?? null;
+                    let selectedPose = allPoses[0] ?? null;
+                    if (allPoses.length > 0 && cachedFaceBox) {
+                      const poseLayout = computeObjectCoverLayout(
+                        vw,
+                        vh,
+                        PREVIEW_CANVAS_W,
+                        PREVIEW_CANVAS_H,
+                      );
+                      selectedPose =
+                        allPoses.find((p) =>
+                          isPoseSkeletonLinkedToOwnerFace(p, cachedFaceBox, poseLayout),
+                        ) ??
+                        allPoses[0] ??
+                        null;
+                    }
+                    cachedPose = selectedPose;
                     cachedPoseAt = nowMs;
                   } catch {
                     cachedPose = null;

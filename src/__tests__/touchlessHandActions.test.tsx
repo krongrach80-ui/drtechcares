@@ -545,4 +545,237 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
     expect(appSource).toContain('<TouchlessOwnerBiometricsContext.Provider value={touchlessOwnerBiometrics}>');
     expect(appSource).toContain('return withOwnerLock(');
   });
+
+  it('rejects bystander-as-arm pose hallucinations and detached bystander hands while preserving genuine owner raises', () => {
+    const ownerName = 'นายครองราช เหล่าพาณิชยางกูร';
+    const closeOwnerFaceBox: OwnerFaceBoxMetrics = {
+      xMin: 0.39,
+      xMax: 0.61,
+      yMin: 0.28,
+      yMax: 0.62,
+      centerX: 0.5,
+      centerY: 0.45,
+      width: 0.22,
+      height: 0.3,
+      rawPx: {
+        xMin: 62,
+        xMax: 98,
+        yMin: 27,
+        yMax: 58,
+        centerX: 80,
+        centerY: 43,
+        width: 35,
+        height: 29,
+      },
+    };
+
+    const makeLinkedPose = (opts: {
+      headX?: number;
+      headY?: number;
+      leftWrist?: { x: number; y: number; visibility?: number };
+      rightWrist?: { x: number; y: number; visibility?: number };
+      leftElbow?: { x: number; y: number; visibility?: number };
+      leftShoulder?: { x: number; y: number; visibility?: number };
+    }) => {
+      const pose = makePoseWithArms(false, false);
+      const hx = opts.headX ?? 0.5;
+      const hy = opts.headY ?? 0.45;
+      pose[0] = { x: hx, y: hy, visibility: 0.95 };
+      pose[2] = { x: hx - 0.02, y: hy - 0.02, visibility: 0.95 };
+      pose[5] = { x: hx + 0.02, y: hy - 0.02, visibility: 0.95 };
+      if (opts.leftShoulder) {
+        pose[POSE_INDEX.LEFT_SHOULDER] = {
+          x: opts.leftShoulder.x,
+          y: opts.leftShoulder.y,
+          visibility: opts.leftShoulder.visibility ?? 0.95,
+        };
+      }
+      if (opts.leftElbow) {
+        pose[POSE_INDEX.LEFT_ELBOW] = {
+          x: opts.leftElbow.x,
+          y: opts.leftElbow.y,
+          visibility: opts.leftElbow.visibility ?? 0.95,
+        };
+      }
+      if (opts.leftWrist) {
+        pose[POSE_INDEX.LEFT_WRIST] = {
+          x: opts.leftWrist.x,
+          y: opts.leftWrist.y,
+          visibility: opts.leftWrist.visibility ?? 0.95,
+        };
+      }
+      if (opts.rightWrist) {
+        pose[POSE_INDEX.RIGHT_WRIST] = {
+          x: opts.rightWrist.x,
+          y: opts.rightWrist.y,
+          visibility: opts.rightWrist.visibility ?? 0.95,
+        };
+      }
+      return pose;
+    };
+
+    // 1. Reproduces screenshot: owner sitting close with hands DOWN (`hands: []`) while Pose stretches
+    //    `LEFT_WRIST` onto a neighboring person sitting beside them -> must stay `'none'` (0% bar).
+    const poseBystanderHallucination = makeLinkedPose({
+      leftWrist: { x: 0.8, y: 0.42, visibility: 0.95 },
+      leftElbow: { x: 0.72, y: 0.48, visibility: 0.95 },
+    });
+    const screenshotRepro = resolveOwnerGatedTouchlessGesture({
+      ownerFaceVerified: true,
+      hasCompletedFirstVerify: true,
+      ownerFaceBox: closeOwnerFaceBox,
+      faceCount: 1,
+      ownerName,
+      hands: [],
+      pose: poseBystanderHallucination,
+      poseCount: 1,
+      videoW: 640,
+      videoH: 360,
+      canvasW: 160,
+      canvasH: 96,
+      lang: 'th',
+    });
+    expect(screenshotRepro.gesture).toBe('none');
+    expect(screenshotRepro.leftRaised).toBe(false);
+    expect(screenshotRepro.rightRaised).toBe(false);
+    expect(screenshotRepro.blocked).toBe(false);
+
+    // 2. Owner's own arms clearly down while a bystander raises a hand beside them (detached from
+    //    owner's lowered wrist OR beyond tighter 1.95*faceW wingspan) -> INTRUDER_HAND block.
+    const loweredArmsPose = makeLinkedPose({
+      leftWrist: { x: 0.64, y: 0.86, visibility: 0.95 },
+      rightWrist: { x: 0.36, y: 0.86, visibility: 0.95 },
+    });
+    const detachedBystanderHand = resolveOwnerGatedTouchlessGesture({
+      ownerFaceVerified: true,
+      hasCompletedFirstVerify: true,
+      ownerFaceBox: closeOwnerFaceBox,
+      faceCount: 1,
+      ownerName,
+      hands: [makeHand(0.76, 0.48)],
+      pose: loweredArmsPose,
+      poseCount: 1,
+      videoW: 640,
+      videoH: 360,
+      canvasW: 160,
+      canvasH: 96,
+      lang: 'th',
+    });
+    expect(detachedBystanderHand.blocked).toBe(true);
+    expect(detachedBystanderHand.status).toBe('INTRUDER_HAND');
+    expect(detachedBystanderHand.gesture).toBe('none');
+
+    const outsideTightWingspan = resolveOwnerGatedTouchlessGesture({
+      ownerFaceVerified: true,
+      hasCompletedFirstVerify: true,
+      ownerFaceBox: closeOwnerFaceBox,
+      faceCount: 1,
+      ownerName,
+      hands: [makeHand(0.92, 0.48)],
+      pose: null,
+      poseCount: 1,
+      videoW: 640,
+      videoH: 360,
+      canvasW: 160,
+      canvasH: 96,
+      lang: 'th',
+    });
+    expect(outsideTightWingspan.blocked).toBe(true);
+    expect(outsideTightWingspan.status).toBe('INTRUDER_HAND');
+    expect(outsideTightWingspan.gesture).toBe('none');
+
+    // 3. Far-distance owner (`faceH: 0.11`, `hands: []`): genuine above-shoulder arm raise passes,
+    //    while stretched/below-shoulder limbs are ignored.
+    const farOwnerFaceBox: OwnerFaceBoxMetrics = {
+      xMin: 0.455,
+      xMax: 0.545,
+      yMin: 0.365,
+      yMax: 0.475,
+      centerX: 0.5,
+      centerY: 0.42,
+      width: 0.09,
+      height: 0.11,
+      rawPx: {
+        xMin: 73,
+        xMax: 87,
+        yMin: 35,
+        yMax: 46,
+        centerX: 80,
+        centerY: 40,
+        width: 14,
+        height: 11,
+      },
+    };
+    const farGenuineLeftPose = makeLinkedPose({
+      headX: 0.5,
+      headY: 0.42,
+      leftShoulder: { x: 0.56, y: 0.58, visibility: 0.95 },
+      leftElbow: { x: 0.6, y: 0.5, visibility: 0.95 },
+      leftWrist: { x: 0.62, y: 0.4, visibility: 0.95 },
+    });
+    const farGenuine = resolveOwnerGatedTouchlessGesture({
+      ownerFaceVerified: true,
+      hasCompletedFirstVerify: true,
+      ownerFaceBox: farOwnerFaceBox,
+      faceCount: 1,
+      ownerName,
+      hands: [],
+      pose: farGenuineLeftPose,
+      poseCount: 1,
+      videoW: 640,
+      videoH: 360,
+      canvasW: 160,
+      canvasH: 96,
+      lang: 'th',
+    });
+    expect(farGenuine.blocked).toBe(false);
+    expect(farGenuine.gesture).toBe('left');
+
+    const farStretchedBystanderPose = makeLinkedPose({
+      headX: 0.5,
+      headY: 0.42,
+      leftShoulder: { x: 0.56, y: 0.58, visibility: 0.95 },
+      leftElbow: { x: 0.72, y: 0.5, visibility: 0.95 },
+      leftWrist: { x: 0.85, y: 0.42, visibility: 0.95 },
+    });
+    const farStretched = resolveOwnerGatedTouchlessGesture({
+      ownerFaceVerified: true,
+      hasCompletedFirstVerify: true,
+      ownerFaceBox: farOwnerFaceBox,
+      faceCount: 1,
+      ownerName,
+      hands: [],
+      pose: farStretchedBystanderPose,
+      poseCount: 1,
+      videoW: 640,
+      videoH: 360,
+      canvasW: 160,
+      canvasH: 96,
+      lang: 'th',
+    });
+    expect(farStretched.gesture).toBe('none');
+
+    // 4. Legitimate close-range owner hand raise WITH owner Pose arms lifted works cleanly
+    const ownerRaisedLeftPose = makeLinkedPose({
+      leftWrist: { x: 0.72, y: 0.44, visibility: 0.95 },
+      rightWrist: { x: 0.36, y: 0.86, visibility: 0.95 },
+    });
+    const genuineCloseLeft = resolveOwnerGatedTouchlessGesture({
+      ownerFaceVerified: true,
+      hasCompletedFirstVerify: true,
+      ownerFaceBox: closeOwnerFaceBox,
+      faceCount: 1,
+      ownerName,
+      hands: [makeHand(0.74, 0.52)],
+      pose: ownerRaisedLeftPose,
+      poseCount: 1,
+      videoW: 640,
+      videoH: 360,
+      canvasW: 160,
+      canvasH: 96,
+      lang: 'th',
+    });
+    expect(genuineCloseLeft.blocked).toBe(false);
+    expect(genuineCloseLeft.gesture).toBe('left');
+  });
 });
