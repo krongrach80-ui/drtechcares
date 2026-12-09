@@ -8,10 +8,17 @@ import {
   TOUCHLESS_ACTION_HOLD_MS,
   TouchlessHandActionTracker,
   assignRandomHandGestures,
+  formatTouchlessOwnerGuardText,
   getTouchlessGestureCopy,
   resolveDetectedHandGesture,
+  resolveOwnerGatedTouchlessGesture,
   type HandLandmarkPoint,
 } from '../lib/touchlessHandActionController';
+import {
+  TouchlessHandStatusBanner,
+  type TouchlessHandActionSessionHandle,
+} from '../components/TouchlessHandActionBar';
+import type { OwnerFaceBoxMetrics } from '../lib/ownerBiometricLock';
 import { KioskCompletedTodayScreen } from '../components/KioskCompletedTodayScreen';
 import {
   KioskOverviewTouchlessStart,
@@ -354,5 +361,188 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
     const appSource = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(appSource).toContain('<KioskOverviewTouchlessStart');
     expect(appSource).toContain('handSide: overviewStartHandSide');
+  });
+
+  it('locks touchless hand-raise loading bars strictly to the verified account owner', () => {
+    const ownerName = 'นายครองราช เหล่าพาณิชยางกูร';
+    const ownerFaceBox: OwnerFaceBoxMetrics = {
+      xMin: 0.39,
+      xMax: 0.61,
+      yMin: 0.28,
+      yMax: 0.62,
+      centerX: 0.5,
+      centerY: 0.45,
+      width: 0.22,
+      height: 0.34,
+      rawPx: {
+        xMin: 62,
+        xMax: 98,
+        yMin: 27,
+        yMax: 60,
+        centerX: 80,
+        centerY: 43,
+        width: 35,
+        height: 33,
+      },
+    };
+    const baseInput = {
+      ownerFaceVerified: true,
+      hasCompletedFirstVerify: true,
+      ownerFaceBox,
+      faceCount: 1,
+      ownerName,
+      hands: [makeHand(0.74, 0.52)],
+      pose: null,
+      poseCount: 1,
+      videoW: 640,
+      videoH: 360,
+      canvasW: 160,
+      canvasH: 96,
+      lang: 'th' as const,
+    };
+
+    // 1. Multiple judges/bystanders in frame (faceCount > 1 or poseCount > 1) -> HARD BLOCK
+    const multiFace = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      faceCount: 2,
+      hands: [makeHand(0.26, 0.52), makeHand(0.74, 0.52)],
+    });
+    expect(multiFace.blocked).toBe(true);
+    expect(multiFace.gesture).toBe('none');
+    expect(multiFace.status).toBe('MULTI_PERSON');
+    expect(multiFace.alertText).toContain('พบผู้อื่นอยู่ในเฟรม');
+
+    const multiPose = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      faceCount: 1,
+      poseCount: 2,
+    });
+    expect(multiPose.blocked).toBe(true);
+    expect(multiPose.gesture).toBe('none');
+    expect(multiPose.status).toBe('MULTI_PERSON');
+
+    // 2. Owner face missing -> BLOCKED
+    const noOwnerFace = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      faceCount: 0,
+      ownerFaceBox: null,
+    });
+    expect(noOwnerFace.blocked).toBe(true);
+    expect(noOwnerFace.gesture).toBe('none');
+    expect(noOwnerFace.status).toBe('NO_OWNER_FACE');
+    expect(noOwnerFace.alertText).toContain('ไม่พบใบหน้าเจ้าของบัญชี');
+
+    // 3. Pending first 1:1 embedding check -> verifying lock (blocks loading without impostor flash)
+    const verifyingPending = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      ownerFaceVerified: false,
+      hasCompletedFirstVerify: false,
+    });
+    expect(verifyingPending.blocked).toBe(true);
+    expect(verifyingPending.verifying).toBe(true);
+    expect(verifyingPending.gesture).toBe('none');
+    expect(verifyingPending.alertText).toBe('กำลังยืนยันตัวตนเจ้าของบัญชี...');
+
+    // 4. Verified mismatch (impostor sitting in front of camera) -> HARD BLOCK
+    const impostor = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      ownerFaceVerified: false,
+      hasCompletedFirstVerify: true,
+    });
+    expect(impostor.blocked).toBe(true);
+    expect(impostor.verifying).toBe(false);
+    expect(impostor.gesture).toBe('none');
+    expect(impostor.status).toBe('IMPOSTOR_FACE');
+    expect(impostor.alertText).toContain(ownerName);
+
+    // 5. Intruder hand (3rd hand or poking outside owner's 2.8*faceW wingspan) -> HARD BLOCK
+    const threeHands = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      hands: [makeHand(0.26, 0.52), makeHand(0.74, 0.52), makeHand(0.88, 0.45)],
+    });
+    expect(threeHands.blocked).toBe(true);
+    expect(threeHands.gesture).toBe('none');
+    expect(threeHands.status).toBe('INTRUDER_HAND');
+
+    const outsideWingspan = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      ownerFaceBox: { ...ownerFaceBox, width: 0.14, xMin: 0.43, xMax: 0.57 },
+      hands: [makeHand(0.95, 0.45)],
+    });
+    expect(outsideWingspan.blocked).toBe(true);
+    expect(outsideWingspan.gesture).toBe('none');
+    expect(outsideWingspan.status).toBe('INTRUDER_HAND');
+
+    // 6. Verified owner alone lifting left, right, or both hands -> ALLOWED cleanly
+    const ownerLeft = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      hands: [makeHand(0.74, 0.52)],
+    });
+    expect(ownerLeft.blocked).toBe(false);
+    expect(ownerLeft.gesture).toBe('left');
+
+    const ownerRight = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      hands: [makeHand(0.26, 0.52)],
+    });
+    expect(ownerRight.blocked).toBe(false);
+    expect(ownerRight.gesture).toBe('right');
+
+    const ownerBoth = resolveOwnerGatedTouchlessGesture({
+      ...baseInput,
+      hands: [makeHand(0.26, 0.52), makeHand(0.74, 0.52)],
+    });
+    expect(ownerBoth.blocked).toBe(false);
+    expect(ownerBoth.gesture).toBe('both');
+
+    // 7. Status banner renders owner lock states cleanly without Unicode emojis
+    const baseSession: TouchlessHandActionSessionHandle = {
+      enabled: true,
+      activeLayerKey: 'kiosk_overview_start',
+      cameraReady: true,
+      detectorReady: true,
+      cameraUnavailable: false,
+      detectedGesture: 'none',
+      waitingForHandLower: false,
+      stream: null,
+      ownerLockEnabled: true,
+      ownerVerified: false,
+      ownerVerifying: false,
+      ownerName,
+      ownerGuardStatus: 'MULTI_PERSON',
+      ownerGuardBlocked: true,
+      ownerGuardText: formatTouchlessOwnerGuardText('MULTI_PERSON', false, ownerName, 'th'),
+      registerProgressBar: () => {},
+      registerProgressLabel: () => {},
+      registerPreviewCanvas: () => {},
+    };
+
+    const blockedBannerHtml = renderToStaticMarkup(
+      <TouchlessHandStatusBanner session={baseSession} lang="th" />,
+    );
+    expect(blockedBannerHtml).toContain('data-owner-guard-status="MULTI_PERSON"');
+    expect(blockedBannerHtml).toContain('พบผู้อื่นอยู่ในเฟรม');
+    expect(EMOJI_RE.test(blockedBannerHtml)).toBe(false);
+
+    const verifiedBannerHtml = renderToStaticMarkup(
+      <TouchlessHandStatusBanner
+        session={{
+          ...baseSession,
+          ownerVerified: true,
+          ownerGuardStatus: 'OK_WAITING_BOTH',
+          ownerGuardBlocked: false,
+          ownerGuardText: null,
+        }}
+        lang="th"
+      />,
+    );
+    expect(verifiedBannerHtml).toContain('data-testid="touchless-owner-verified-badge"');
+    expect(verifiedBannerHtml).toContain(ownerName);
+    expect(EMOJI_RE.test(verifiedBannerHtml)).toBe(false);
+
+    // 8. App.tsx wraps authenticated Kiosk touchless screens with TouchlessOwnerBiometricsContext.Provider
+    const appSource = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    expect(appSource).toContain('<TouchlessOwnerBiometricsContext.Provider value={touchlessOwnerBiometrics}>');
+    expect(appSource).toContain('return withOwnerLock(');
   });
 });

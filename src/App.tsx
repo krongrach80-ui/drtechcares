@@ -47,8 +47,10 @@ import {
 import {
   TouchlessGestureBadge,
   TouchlessGestureProgressFill,
+  TouchlessOwnerBiometricsContext,
 } from './components/TouchlessHandActionBar';
 import { getTouchlessGestureCopy } from './lib/touchlessHandActionController';
+import type { OwnerBiometricTemplate } from './lib/ownerBiometricLock';
 import { DrTechCareMascot } from './components/DrTechCareMascot';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
 import {
@@ -635,6 +637,19 @@ export function App() {
       care_group: p.careGroup,
       motor_assessment_score: p.motorAssessmentScore,
       universalHealthLinkCode: p.universalHealthLinkCode,
+    };
+  }, [authenticatedPatient]);
+
+  const touchlessOwnerBiometrics = useMemo<OwnerBiometricTemplate | null>(() => {
+    if (!authenticatedPatient) return null;
+    if (authenticatedPatient.biometricTemplate) {
+      return authenticatedPatient.biometricTemplate;
+    }
+    return {
+      patientId: authenticatedPatient.patient.id,
+      hn: authenticatedPatient.patient.hn,
+      fullName: authenticatedPatient.patient.fullName,
+      masterEmbedding: [],
     };
   }, [authenticatedPatient]);
 
@@ -1296,6 +1311,12 @@ export function App() {
       const { todaySchedule, hasAppointmentToday, todayExercises, hasCompletedRehabToday } =
         overviewScheduleState;
 
+      const withOwnerLock = (node: React.ReactNode) => (
+        <TouchlessOwnerBiometricsContext.Provider value={touchlessOwnerBiometrics}>
+          {node}
+        </TouchlessOwnerBiometricsContext.Provider>
+      );
+
       const saveTrainingSession = async (summary: PhysicalCardGameSummary) => {
         markDailyRehabDone();
         const accuracy = Math.round((summary.correct / Math.max(1, summary.total)) * 100);
@@ -1351,7 +1372,7 @@ export function App() {
           trainingStage,
         })
       ) {
-        return (
+        return withOwnerLock(
           <KioskCompletedTodayScreen
             lang={lang}
             completedHeaderBadge={kc.completedHeaderBadge}
@@ -1384,7 +1405,7 @@ export function App() {
                 }),
               )
             }
-          />
+          />,
         );
       }
 
@@ -1465,7 +1486,7 @@ export function App() {
       }
 
       if (trainingStage === 'overview') {
-        return (
+        return withOwnerLock(
           <div
             key="kiosk-overview"
             className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-[#EAF8F5] via-[#EFF6FF] to-[#F8FAFC] flex flex-col"
@@ -1757,7 +1778,7 @@ export function App() {
                 lang={lang}
               />
             )}
-          </div>
+          </div>,
         );
       }
 
@@ -1808,7 +1829,7 @@ export function App() {
         );
       }
 
-      return (
+      return withOwnerLock(
         <div
           key="kiosk-minigame"
           className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-[#EAF8F5] via-[#EFF6FF] to-[#F8FAFC] flex flex-col"
@@ -1875,7 +1896,7 @@ export function App() {
               }}
             />
           </div>
-        </div>
+        </div>,
       );
     }
 

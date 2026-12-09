@@ -1,5 +1,11 @@
 import { POSE_INDEX, type PoseLandmark } from '@drtechcares/pose-engine';
 import type { ClinicalLang } from '@drtechcares/clinical-i18n';
+import {
+  evaluateOwnerBoundKinematicHands,
+  type OwnerBoundHandEvaluation,
+  type OwnerFaceBoxMetrics,
+  type OwnerLockStatus,
+} from './ownerBiometricLock';
 
 export type TouchlessHandGesture = 'left' | 'right' | 'both';
 export type DetectedHandGestureState = TouchlessHandGesture | 'none';
@@ -188,6 +194,168 @@ export function resolveDetectedHandGesture(
           : 'none';
 
   return { gesture, leftRaised, rightRaised };
+}
+
+export interface OwnerGatedTouchlessGestureInput {
+  ownerFaceVerified: boolean;
+  hasCompletedFirstVerify: boolean;
+  ownerFaceBox: OwnerFaceBoxMetrics | null;
+  faceCount: number;
+  ownerName: string;
+  hands: ReadonlyArray<ReadonlyArray<HandLandmarkPoint>>;
+  pose?: ReadonlyArray<{ x: number; y: number; visibility?: number }> | null;
+  poseCount?: number;
+  videoW: number;
+  videoH: number;
+  canvasW: number;
+  canvasH: number;
+  lang?: ClinicalLang;
+}
+
+export interface OwnerGatedTouchlessGestureResult {
+  gesture: DetectedHandGestureState;
+  leftRaised: boolean;
+  rightRaised: boolean;
+  blocked: boolean;
+  verifying: boolean;
+  status: OwnerLockStatus;
+  alertText: string | null;
+  handEval: OwnerBoundHandEvaluation;
+}
+
+/**
+ * Formats localized alert/status copy matching `evaluateOwnerBoundKinematicHands`
+ * and initial 1:1 owner-verification lock states, with zero Unicode emojis.
+ */
+export function formatTouchlessOwnerGuardText(
+  status: OwnerLockStatus | null,
+  verifying: boolean,
+  ownerName: string | null,
+  lang: ClinicalLang = 'th',
+): string | null {
+  if (verifying) {
+    return lang === 'en'
+      ? 'Verifying account owner...'
+      : lang === 'cn'
+        ? '正在验证账户本人身份...'
+        : 'กำลังยืนยันตัวตนเจ้าของบัญชี...';
+  }
+  if (status === 'MULTI_PERSON') {
+    return lang === 'en'
+      ? 'Multiple people detected — account owner must be alone in front of the camera'
+      : lang === 'cn'
+        ? '画面中检测到多名人员，请仅由账户本人面向摄像头'
+        : 'พบผู้อื่นอยู่ในเฟรม กรุณาให้เจ้าของบัญชีอยู่หน้ากล้องเพียงคนเดียว';
+  }
+  if (status === 'NO_OWNER_FACE') {
+    return lang === 'en'
+      ? 'Owner face not found — please face the camera while raising hands'
+      : lang === 'cn'
+        ? '未检测到本人面部，请在举手时直视摄像头'
+        : 'ไม่พบใบหน้าเจ้าของบัญชี กรุณามองกล้องขณะยกมือ';
+  }
+  if (status === 'IMPOSTOR_FACE') {
+    const cleanName =
+      (ownerName ?? '').trim() ||
+      (lang === 'en' ? 'account owner' : lang === 'cn' ? '账户本人' : 'เจ้าของบัญชี');
+    return lang === 'en'
+      ? `Identity mismatch — you are not the account owner (${cleanName})`
+      : lang === 'cn'
+        ? `身份不匹配 — 您不是账户本人 (${cleanName})，无法代为操作`
+        : `คุณไม่ใช่เจ้าของบัญชี (${cleanName}) ไม่สามารถทำรายการแทนกันได้`;
+  }
+  if (status === 'INTRUDER_HAND') {
+    return lang === 'en'
+      ? 'Another person’s hand detected — only the account owner may raise hands'
+      : lang === 'cn'
+        ? '检测到他人手部，请仅由账户本人亲自举起双手'
+        : 'ตรวจพบมือของบุคคลอื่น กรุณาให้เจ้าของบัญชียกมือด้วยตนเองเท่านั้น';
+  }
+  return null;
+}
+
+/**
+ * Owner-bound touchless gesture gate mirroring the Face ID Verified Welcome screen:
+ * Blocks all hand-raise loading bars (`gesture: 'none'`, `blocked: true`) whenever
+ * multiple people, no owner face, an impostor face, or an external hand is detected.
+ */
+export function resolveOwnerGatedTouchlessGesture(
+  input: OwnerGatedTouchlessGestureInput,
+): OwnerGatedTouchlessGestureResult {
+  const lang = input.lang ?? 'th';
+  const handEval = evaluateOwnerBoundKinematicHands({
+    ownerFaceVerified: input.ownerFaceVerified,
+    ownerFaceBox: input.ownerFaceBox,
+    faceCount: input.faceCount,
+    ownerName: input.ownerName,
+    hands: input.hands,
+    pose: input.pose,
+    poseCount: input.poseCount,
+    videoW: input.videoW,
+    videoH: input.videoH,
+    canvasW: input.canvasW,
+    canvasH: input.canvasH,
+  });
+
+  const isBlocked =
+    handEval.status === 'IMPOSTOR_FACE' ||
+    handEval.status === 'NO_OWNER_FACE' ||
+    handEval.status === 'MULTI_PERSON' ||
+    handEval.status === 'INTRUDER_HAND';
+
+  if (handEval.status === 'IMPOSTOR_FACE' && !input.hasCompletedFirstVerify) {
+    return {
+      gesture: 'none',
+      leftRaised: false,
+      rightRaised: false,
+      blocked: true,
+      verifying: true,
+      status: handEval.status,
+      alertText: formatTouchlessOwnerGuardText(handEval.status, true, input.ownerName, lang),
+      handEval,
+    };
+  }
+
+  if (isBlocked) {
+    const alertText =
+      lang === 'en'
+        ? handEval.alertBannerEn ?? handEval.alertBannerTh ?? null
+        : lang === 'cn'
+          ? handEval.alertBannerCn ?? handEval.alertBannerTh ?? null
+          : handEval.alertBannerTh ?? null;
+    return {
+      gesture: 'none',
+      leftRaised: false,
+      rightRaised: false,
+      blocked: true,
+      verifying: false,
+      status: handEval.status,
+      alertText,
+      handEval,
+    };
+  }
+
+  const leftRaised = handEval.leftUp;
+  const rightRaised = handEval.rightUp;
+  const gesture: DetectedHandGestureState =
+    leftRaised && rightRaised
+      ? 'both'
+      : leftRaised
+        ? 'left'
+        : rightRaised
+          ? 'right'
+          : 'none';
+
+  return {
+    gesture,
+    leftRaised,
+    rightRaised,
+    blocked: false,
+    verifying: false,
+    status: handEval.status,
+    alertText: null,
+    handEval,
+  };
 }
 
 export function getTouchlessGestureCopy(

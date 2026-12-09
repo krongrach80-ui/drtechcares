@@ -1,32 +1,76 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
+  FaceLandmarker,
   HandLandmarker,
   NormalizedLandmark,
   PoseLandmarker,
 } from '@mediapipe/tasks-vision';
-import { selectClinicalCameraDeviceId } from '@drtechcares/face-client';
+import {
+  computeEyeRollAngleDeg,
+  evaluateLivenessAndPose,
+  extractGeometricAnthropometricRatios,
+  selectClinicalCameraDeviceId,
+} from '@drtechcares/face-client';
 import type { ClinicalLang } from '@drtechcares/clinical-i18n';
 import { Camera, RefreshCw } from 'lucide-react';
 import {
   getCachedHandLandmarker,
   getCachedPoseLandmarker,
+  getCachedPrimaryFaceLandmarker,
   getNextMonotonicHandDetectTs,
   getNextMonotonicPoseDetectTs,
+  getNextMonotonicVideoDetectTs,
 } from '../lib/biometricVisionCache';
+import {
+  BIOMETRIC_ENGINE_ID,
+  captureCanonicalFaceSnapshot,
+  extractCanonicalFaceDescriptor,
+} from '../lib/biometricEngine';
+import { computeBoundingBoxFromLandmarks } from '../lib/faceMatcher';
+import {
+  CONFIRM_OWNER_ANCHOR_HOLD_MS,
+  computeOwnerFaceBoxMetrics,
+  selectOwnerAnchoredFace,
+  smoothOwnerFaceBoxMetrics,
+  verifyOwnerFace1to1,
+  type OwnerBiometricTemplate,
+  type OwnerBoundHandEvaluation,
+  type OwnerFaceBoxMetrics,
+  type OwnerLockStatus,
+} from '../lib/ownerBiometricLock';
 import { playGameSfx } from '../lib/gameUiSfx';
 import {
   ALL_TOUCHLESS_HAND_GESTURES,
   TOUCHLESS_ACTION_HOLD_MS,
   TouchlessHandActionTracker,
+  formatTouchlessOwnerGuardText,
   getTouchlessGestureCopy,
   resolveDetectedHandGesture,
+  resolveOwnerGatedTouchlessGesture,
   type DetectedHandGestureState,
   type TouchlessHandGesture,
 } from '../lib/touchlessHandActionController';
 
 const INFERENCE_CANVAS_W = 256;
+const OWNER_LOCK_INFERENCE_CANVAS_W = 384;
+const PREVIEW_CANVAS_W = 160;
+const PREVIEW_CANVAS_H = 96;
 const HAND_DETECT_INTERVAL_MS = 55;
 const POSE_FALLBACK_INTERVAL_MS = 95;
+
+export const TouchlessOwnerBiometricsContext = createContext<OwnerBiometricTemplate | null>(null);
+
+export function useTouchlessOwnerBiometrics(): OwnerBiometricTemplate | null {
+  return useContext(TouchlessOwnerBiometricsContext);
+}
 
 export interface TouchlessHandActionSessionHandle {
   enabled: boolean;
@@ -37,6 +81,13 @@ export interface TouchlessHandActionSessionHandle {
   detectedGesture: DetectedHandGestureState;
   waitingForHandLower: boolean;
   stream: MediaStream | null;
+  ownerLockEnabled: boolean;
+  ownerVerified: boolean;
+  ownerVerifying: boolean;
+  ownerName: string | null;
+  ownerGuardStatus: OwnerLockStatus | null;
+  ownerGuardBlocked: boolean;
+  ownerGuardText: string | null;
   registerProgressBar: (
     layerKey: string,
     gesture: TouchlessHandGesture,
@@ -47,6 +98,7 @@ export interface TouchlessHandActionSessionHandle {
     gesture: TouchlessHandGesture,
     el: HTMLSpanElement | null,
   ) => void;
+  registerPreviewCanvas: (el: HTMLCanvasElement | null) => void;
 }
 
 export interface UseTouchlessHandActionSessionOptions {
@@ -55,14 +107,16 @@ export interface UseTouchlessHandActionSessionOptions {
   allowedGestures: readonly TouchlessHandGesture[];
   onTriggerGesture: (gesture: TouchlessHandGesture) => void;
   holdMs?: number;
+  ownerBiometrics?: OwnerBiometricTemplate | null;
 }
 
 /**
  * Single-stream, zero-lag 60FPS touchless hand-raise session shared seamlessly across
- * Screen 1 (Completed Today) and Screen 2 (Progress Summary Modal):
- * - Opens ONE lightweight 640x360 camera stream and keeps cached singleton Hand/Pose detectors warm.
- * - Runs HandLandmarker on a tiny 256x144 canvas at ~18Hz outside RAF (PoseLandmarker only runs
- *   as a distant-user fallback when 0 hands are visible).
+ * Screen 1 (Completed Today) and Screen 2 (Progress Summary Modal), plus Overview Start & Minigame Summary:
+ * - Opens ONE lightweight 640x360 camera stream and keeps cached singleton Face/Hand/Pose detectors warm.
+ * - When owner biometrics are present via props or `TouchlessOwnerBiometricsContext`, enforces
+ *   real-time 1:1 Face ID verification + anatomical wingspan locking (`evaluateOwnerBoundKinematicHands`)
+ *   so only the verified account owner can raise hands and fill button progress bars.
  * - Animates button progress fills & percentage labels at silky 60FPS via direct DOM transforms
  *   (ZERO React setState per frame).
  */
@@ -72,22 +126,39 @@ export function useTouchlessHandActionSession({
   allowedGestures,
   onTriggerGesture,
   holdMs = TOUCHLESS_ACTION_HOLD_MS,
+  ownerBiometrics,
 }: UseTouchlessHandActionSessionOptions): TouchlessHandActionSessionHandle {
+  const contextOwnerBiometrics = useTouchlessOwnerBiometrics();
+  const effectiveOwnerBiometrics =
+    ownerBiometrics !== undefined ? ownerBiometrics : contextOwnerBiometrics;
+  const ownerLockEnabled = Boolean(effectiveOwnerBiometrics);
+  const ownerName = effectiveOwnerBiometrics?.fullName ?? null;
+  const ownerTemplatePatientId = effectiveOwnerBiometrics?.patientId ?? null;
+  const ownerTemplateMasterLen = effectiveOwnerBiometrics?.masterEmbedding.length ?? 0;
+
   const [cameraReady, setCameraReady] = useState(false);
   const [detectorReady, setDetectorReady] = useState(false);
   const [cameraUnavailable, setCameraUnavailable] = useState(false);
   const [detectedGesture, setDetectedGesture] = useState<DetectedHandGestureState>('none');
   const [waitingForHandLower, setWaitingForHandLower] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [ownerVerified, setOwnerVerified] = useState(false);
+  const [ownerVerifying, setOwnerVerifying] = useState(false);
+  const [ownerGuardStatus, setOwnerGuardStatus] = useState<OwnerLockStatus | null>(null);
+  const [ownerGuardBlocked, setOwnerGuardBlocked] = useState(false);
+  const [ownerGuardText, setOwnerGuardText] = useState<string | null>(null);
 
   const activeLayerKeyRef = useRef(activeLayerKey);
   const allowedGesturesRef = useRef<readonly TouchlessHandGesture[]>(allowedGestures);
   const onTriggerRef = useRef(onTriggerGesture);
+  const ownerBiometricsRef = useRef<OwnerBiometricTemplate | null>(effectiveOwnerBiometrics);
   const trackerRef = useRef<TouchlessHandActionTracker | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   activeLayerKeyRef.current = activeLayerKey;
   allowedGesturesRef.current = allowedGestures;
   onTriggerRef.current = onTriggerGesture;
+  ownerBiometricsRef.current = effectiveOwnerBiometrics;
 
   // Direct DOM element registries keyed by `${layerKey}:${gesture}` for 0-re-render 60FPS progress fills
   const barElementsRef = useRef<Map<string, HTMLSpanElement>>(new Map());
@@ -127,6 +198,10 @@ export function useTouchlessHandActionSession({
     [],
   );
 
+  const registerPreviewCanvas = useCallback((el: HTMLCanvasElement | null) => {
+    previewCanvasRef.current = el;
+  }, []);
+
   // Whenever switching between Screen 1 and Screen 2, reset hold state and require brief hand lower
   // so the raised hand that opened/closed the modal never accidentally triggers the next screen.
   const prevLayerRef = useRef(activeLayerKey);
@@ -149,15 +224,26 @@ export function useTouchlessHandActionSession({
       setDetectedGesture('none');
       setWaitingForHandLower(false);
       setStream(null);
+      setOwnerVerified(false);
+      setOwnerVerifying(false);
+      setOwnerGuardStatus(null);
+      setOwnerGuardBlocked(false);
+      setOwnerGuardText(null);
       resetAllDomProgress();
       return;
     }
+
+    const activeTemplate = ownerBiometricsRef.current;
+    const ownerLockActive = Boolean(activeTemplate);
+    const hasOwnerEmbedding = (activeTemplate?.masterEmbedding.length ?? 0) > 0;
 
     let active = true;
     let localStream: MediaStream | null = null;
     let hiddenVideo: HTMLVideoElement | null = null;
     let offscreenCanvas: HTMLCanvasElement | null = null;
+    let snapCanvas: HTMLCanvasElement | null = null;
     let rafId = 0;
+    let faceLandmarker: FaceLandmarker | null = null;
     let handLandmarker: HandLandmarker | null = null;
     let poseLandmarker: PoseLandmarker | null = null;
     let inferInFlight = false;
@@ -168,6 +254,47 @@ export function useTouchlessHandActionSession({
     let latestDetected: DetectedHandGestureState = 'none';
     let lastUiDetected: DetectedHandGestureState = 'none';
     let lastUiWaiting = false;
+
+    let ownerRawFaceBox: { x: number; y: number; width: number; height: number } | null = null;
+    let ownerLastSeenAt = 0;
+    let faceCycle = 0;
+    let embedInFlight = false;
+    let cachedOwnerVerified = false;
+    let hasCompletedFirstVerify = !hasOwnerEmbedding;
+    let cachedFaceCount = 0;
+    let cachedFaceBox: OwnerFaceBoxMetrics | null = null;
+    let cachedExtraFaceBoxes: OwnerFaceBoxMetrics[] = [];
+    let smoothedFaceBox: OwnerFaceBoxMetrics | null = null;
+    let cachedPose: NormalizedLandmark[] | null = null;
+    let cachedPoseCount = 0;
+    let cachedPoseAt = 0;
+    let cachedHandEval: OwnerBoundHandEvaluation | null = null;
+
+    let latestOwnerVerified = false;
+    let latestOwnerVerifying = ownerLockActive && hasOwnerEmbedding;
+    let latestOwnerStatus: OwnerLockStatus | null = ownerLockActive ? 'NO_OWNER_FACE' : null;
+    let latestOwnerBlocked = ownerLockActive;
+    let latestOwnerAlertText: string | null =
+      ownerLockActive && activeTemplate
+        ? formatTouchlessOwnerGuardText(
+            'NO_OWNER_FACE',
+            hasOwnerEmbedding,
+            activeTemplate.fullName,
+            'th',
+          )
+        : null;
+
+    let lastUiOwnerVerified = latestOwnerVerified;
+    let lastUiOwnerVerifying = latestOwnerVerifying;
+    let lastUiOwnerStatus: OwnerLockStatus | null = latestOwnerStatus;
+    let lastUiOwnerBlocked = latestOwnerBlocked;
+    let lastUiOwnerText: string | null = latestOwnerAlertText;
+
+    setOwnerVerified(latestOwnerVerified);
+    setOwnerVerifying(latestOwnerVerifying);
+    setOwnerGuardStatus(latestOwnerStatus);
+    setOwnerGuardBlocked(latestOwnerBlocked);
+    setOwnerGuardText(latestOwnerAlertText);
 
     const tracker = new TouchlessHandActionTracker({ holdMs });
     trackerRef.current = tracker;
@@ -195,6 +322,11 @@ export function useTouchlessHandActionSession({
         }
         hiddenVideo = null;
       }
+      if (previewCanvasRef.current) {
+        const pCtx = previewCanvasRef.current.getContext('2d');
+        pCtx?.clearRect(0, 0, previewCanvasRef.current.width, previewCanvasRef.current.height);
+      }
+      faceLandmarker = null;
       handLandmarker = null;
       poseLandmarker = null;
       trackerRef.current = null;
@@ -208,8 +340,16 @@ export function useTouchlessHandActionSession({
           return;
         }
 
-        const warmHandPromise = getCachedHandLandmarker({ numHands: 2, minConfidence: 0.35 });
-        const warmPosePromise = getCachedPoseLandmarker({ numPoses: 1 });
+        const warmFacePromise = ownerLockActive
+          ? getCachedPrimaryFaceLandmarker().catch(() => null)
+          : Promise.resolve<FaceLandmarker | null>(null);
+        const warmHandPromise = getCachedHandLandmarker({
+          numHands: ownerLockActive ? 4 : 2,
+          minConfidence: 0.35,
+        });
+        const warmPosePromise = getCachedPoseLandmarker({
+          numPoses: ownerLockActive ? 2 : 1,
+        });
 
         let preferredCameraId: string | undefined;
         try {
@@ -281,10 +421,17 @@ export function useTouchlessHandActionSession({
         setCameraReady(true);
         setCameraUnavailable(false);
 
-        const [handRes, poseRes] = await Promise.allSettled([warmHandPromise, warmPosePromise]);
+        const [faceRes, handRes, poseRes] = await Promise.allSettled([
+          warmFacePromise,
+          warmHandPromise,
+          warmPosePromise,
+        ]);
         if (!active) {
           cleanup();
           return;
+        }
+        if (faceRes.status === 'fulfilled') {
+          faceLandmarker = faceRes.value;
         }
         if (handRes.status === 'fulfilled') {
           handLandmarker = handRes.value.instance;
@@ -292,7 +439,7 @@ export function useTouchlessHandActionSession({
         if (poseRes.status === 'fulfilled') {
           poseLandmarker = poseRes.value.instance;
         }
-        if (!handLandmarker && !poseLandmarker) {
+        if ((ownerLockActive && hasOwnerEmbedding && !faceLandmarker) || (!handLandmarker && !poseLandmarker)) {
           cleanup();
           setStream(null);
           setCameraReady(false);
@@ -301,13 +448,16 @@ export function useTouchlessHandActionSession({
         }
         setDetectorReady(true);
 
-        const getDownscaledCanvas = (v: HTMLVideoElement): HTMLVideoElement | HTMLCanvasElement => {
+        const getDownscaledCanvas = (
+          v: HTMLVideoElement,
+          targetW: number,
+        ): HTMLVideoElement | HTMLCanvasElement => {
           if (!offscreenCanvas) {
             offscreenCanvas = document.createElement('canvas');
           }
           const rawW = v.videoWidth || 640;
           const rawH = v.videoHeight || 360;
-          const offW = INFERENCE_CANVAS_W;
+          const offW = targetW;
           const offH = Math.max(120, Math.round((offW * rawH) / Math.max(1, rawW)));
           if (offscreenCanvas.width !== offW || offscreenCanvas.height !== offH) {
             offscreenCanvas.width = offW;
@@ -326,13 +476,136 @@ export function useTouchlessHandActionSession({
           inferInFlight = true;
           lastHandInferAt = nowMs;
           lastVideoTime = v.currentTime;
-          const downscaled = getDownscaledCanvas(v);
+          const vw = v.videoWidth || 640;
+          const vh = v.videoHeight || 360;
+          const downscaled = getDownscaledCanvas(
+            v,
+            ownerLockActive ? OWNER_LOCK_INFERENCE_CANVAS_W : INFERENCE_CANVAS_W,
+          );
 
           window.setTimeout(() => {
             try {
               if (!active) return;
               let hands: NormalizedLandmark[][] = [];
               let pose: NormalizedLandmark[] | null = null;
+              let poseCount = 0;
+
+              if (ownerLockActive && activeTemplate && faceLandmarker) {
+                faceCycle += 1;
+                try {
+                  const faceTs = getNextMonotonicVideoDetectTs(performance.now());
+                  const fRes = faceLandmarker.detectForVideo(downscaled, faceTs);
+                  const rawFaces = fRes.faceLandmarks ?? [];
+                  const anchored = selectOwnerAnchoredFace(rawFaces, ownerRawFaceBox, null);
+                  cachedFaceCount = anchored.effectiveFaceCount;
+
+                  if (
+                    ownerRawFaceBox &&
+                    ownerLastSeenAt > 0 &&
+                    nowMs - ownerLastSeenAt >= CONFIRM_OWNER_ANCHOR_HOLD_MS
+                  ) {
+                    ownerRawFaceBox = null;
+                  }
+
+                  if (!anchored.primaryFace || anchored.effectiveFaceCount === 0) {
+                    cachedFaceBox = null;
+                    cachedExtraFaceBoxes = [];
+                    cachedOwnerVerified = false;
+                    if (activeTemplate.masterEmbedding.length > 0) {
+                      hasCompletedFirstVerify = false;
+                    }
+                    if (
+                      ownerLastSeenAt === 0 ||
+                      nowMs - ownerLastSeenAt >= CONFIRM_OWNER_ANCHOR_HOLD_MS
+                    ) {
+                      ownerRawFaceBox = null;
+                    }
+                  } else {
+                    ownerLastSeenAt = nowMs;
+                    const liveRawBox = computeBoundingBoxFromLandmarks(anchored.primaryFace);
+                    if (
+                      anchored.effectiveFaceCount === 1 &&
+                      (cachedOwnerVerified || !ownerRawFaceBox)
+                    ) {
+                      ownerRawFaceBox = liveRawBox;
+                    }
+                    cachedFaceBox = computeOwnerFaceBoxMetrics(
+                      anchored.primaryFace,
+                      vw,
+                      vh,
+                      PREVIEW_CANVAS_W,
+                      PREVIEW_CANVAS_H,
+                    );
+                    cachedExtraFaceBoxes = anchored.extraFaces
+                      .map((lm) =>
+                        computeOwnerFaceBoxMetrics(lm, vw, vh, PREVIEW_CANVAS_W, PREVIEW_CANVAS_H),
+                      )
+                      .filter((b): b is OwnerFaceBoxMetrics => b !== null);
+
+                    if (anchored.effectiveFaceCount > 1) {
+                      cachedOwnerVerified = false;
+                    } else if (activeTemplate.masterEmbedding.length === 0) {
+                      cachedOwnerVerified = true;
+                      hasCompletedFirstVerify = true;
+                    } else if (
+                      !embedInFlight &&
+                      (faceCycle === 1 || faceCycle % 5 === 0 || !cachedOwnerVerified)
+                    ) {
+                      if (!snapCanvas) {
+                        snapCanvas = document.createElement('canvas');
+                      }
+                      const captured = captureCanonicalFaceSnapshot(
+                        v,
+                        liveRawBox,
+                        snapCanvas,
+                        anchored.primaryFace,
+                      );
+                      if (captured) {
+                        const snapLm = anchored.primaryFace.map((p) => ({
+                          x: p.x,
+                          y: p.y,
+                          z: p.z,
+                        }));
+                        const snapEffCount = anchored.effectiveFaceCount;
+                        const snapW = vw;
+                        const snapH = vh;
+                        const snapTemplate = activeTemplate;
+                        embedInFlight = true;
+                        void extractCanonicalFaceDescriptor(captured)
+                          .then((extracted) => {
+                            if (!active || !extracted.embedding) {
+                              return;
+                            }
+                            const livePose = evaluateLivenessAndPose(snapLm, null, snapEffCount);
+                            const rollDeg = computeEyeRollAngleDeg(snapLm, snapW, snapH);
+                            const probeRatios = extractGeometricAnthropometricRatios(snapLm);
+                            const ownerCheck = verifyOwnerFace1to1({
+                              probeVector: extracted.embedding,
+                              probeEngine: BIOMETRIC_ENGINE_ID,
+                              yawDeg: -livePose.yawDeg,
+                              pitchDeg: livePose.pitchDeg,
+                              rollDeg,
+                              probeRatios,
+                              ownerTemplate: snapTemplate,
+                            });
+                            hasCompletedFirstVerify = true;
+                            if (ownerCheck.hasTemplate) {
+                              cachedOwnerVerified = ownerCheck.matched;
+                            }
+                          })
+                          .catch(() => {
+                            // Retry cleanly on the next scheduled cycle
+                          })
+                          .finally(() => {
+                            embedInFlight = false;
+                          });
+                      }
+                    }
+                  }
+                } catch {
+                  // Keep inference loop resilient across transient MediaPipe face errors
+                }
+              }
 
               if (handLandmarker) {
                 try {
@@ -343,9 +616,28 @@ export function useTouchlessHandActionSession({
                 }
               }
 
-              // Zero-lag optimization: only run PoseLandmarker when HandLandmarker sees < 2 hands
-              // (handles distant seated users > 1.8m or second arm rising off-angle without 2x model cost).
-              if (
+              if (ownerLockActive) {
+                if (poseLandmarker && nowMs - lastPoseInferAt >= POSE_FALLBACK_INTERVAL_MS) {
+                  lastPoseInferAt = nowMs;
+                  try {
+                    const poseTs = getNextMonotonicPoseDetectTs(performance.now());
+                    const pRes = poseLandmarker.detectForVideo(downscaled, poseTs);
+                    const allPoses = pRes.landmarks ?? [];
+                    cachedPoseCount = allPoses.length;
+                    cachedPose = allPoses[0] ?? null;
+                    cachedPoseAt = nowMs;
+                  } catch {
+                    cachedPose = null;
+                    cachedPoseCount = 0;
+                  }
+                }
+                if (nowMs - cachedPoseAt > 350) {
+                  cachedPose = null;
+                  cachedPoseCount = 0;
+                }
+                pose = cachedPose;
+                poseCount = cachedPoseCount;
+              } else if (
                 poseLandmarker &&
                 hands.length < 2 &&
                 nowMs - lastPoseInferAt >= POSE_FALLBACK_INTERVAL_MS
@@ -360,8 +652,33 @@ export function useTouchlessHandActionSession({
                 }
               }
 
-              const classified = resolveDetectedHandGesture(hands, pose);
-              latestDetected = classified.gesture;
+              if (ownerLockActive && activeTemplate) {
+                const gated = resolveOwnerGatedTouchlessGesture({
+                  ownerFaceVerified: cachedOwnerVerified,
+                  hasCompletedFirstVerify,
+                  ownerFaceBox: cachedFaceBox,
+                  faceCount: cachedFaceCount,
+                  ownerName: activeTemplate.fullName,
+                  hands,
+                  pose,
+                  poseCount,
+                  videoW: vw,
+                  videoH: vh,
+                  canvasW: PREVIEW_CANVAS_W,
+                  canvasH: PREVIEW_CANVAS_H,
+                  lang: 'th',
+                });
+                latestDetected = gated.gesture;
+                latestOwnerVerified = cachedOwnerVerified && !gated.blocked;
+                latestOwnerVerifying = gated.verifying;
+                latestOwnerStatus = gated.status;
+                latestOwnerBlocked = gated.blocked;
+                latestOwnerAlertText = gated.alertText;
+                cachedHandEval = gated.handEval;
+              } else {
+                const classified = resolveDetectedHandGesture(hands, pose);
+                latestDetected = classified.gesture;
+              }
             } finally {
               inferInFlight = false;
             }
@@ -373,7 +690,7 @@ export function useTouchlessHandActionSession({
           const dtMs = lastRafAt > 0 ? Math.min(100, Math.max(1, frameNow - lastRafAt)) : 16;
           lastRafAt = frameNow;
 
-          // Dispatch lightweight non-blocking gesture inference at ~18Hz
+          // Dispatch lightweight non-blocking inference at ~18Hz
           if (
             hiddenVideo &&
             hiddenVideo.readyState >= 2 &&
@@ -384,29 +701,130 @@ export function useTouchlessHandActionSession({
             runAsyncGestureInference(hiddenVideo, frameNow);
           }
 
-          // Advance 60FPS pure state machine & paint DOM progress bars with zero React re-renders
-          const stepRes = tracker.step({
-            detectedGesture: latestDetected,
-            allowedGestures: allowedGesturesRef.current,
-            nowMs: frameNow,
-            dtMs,
-          });
-
-          const currentLayer = activeLayerKeyRef.current;
-          for (const g of ALL_TOUCHLESS_HAND_GESTURES) {
-            const pct = stepRes.progress[g];
-            const barEl = barElementsRef.current.get(`${currentLayer}:${g}`);
-            if (barEl) {
-              barEl.style.transform = `scaleX(${pct.toFixed(4)})`;
+          if (ownerLockActive && previewCanvasRef.current) {
+            const pCanvas = previewCanvasRef.current;
+            if (pCanvas.width !== PREVIEW_CANVAS_W || pCanvas.height !== PREVIEW_CANVAS_H) {
+              pCanvas.width = PREVIEW_CANVAS_W;
+              pCanvas.height = PREVIEW_CANVAS_H;
             }
-            const labelEl = labelElementsRef.current.get(`${currentLayer}:${g}`);
-            if (labelEl) {
-              const rounded = Math.round(pct * 100);
-              labelEl.textContent = rounded >= 5 ? `${rounded}%` : '';
+            const pCtx = pCanvas.getContext('2d');
+            if (pCtx) {
+              pCtx.clearRect(0, 0, PREVIEW_CANVAS_W, PREVIEW_CANVAS_H);
+              smoothedFaceBox = smoothOwnerFaceBoxMetrics(smoothedFaceBox, cachedFaceBox, dtMs);
+
+              const drawFaceColor = latestOwnerBlocked
+                ? latestOwnerVerifying
+                  ? '#F59E0B'
+                  : '#F43F5E'
+                : '#10B981';
+
+              if (smoothedFaceBox) {
+                const fx = smoothedFaceBox.xMin * PREVIEW_CANVAS_W;
+                const fy = smoothedFaceBox.yMin * PREVIEW_CANVAS_H;
+                const fw = Math.max(4, smoothedFaceBox.width * PREVIEW_CANVAS_W);
+                const fh = Math.max(4, smoothedFaceBox.height * PREVIEW_CANVAS_H);
+                pCtx.save();
+                pCtx.strokeStyle = drawFaceColor;
+                pCtx.lineWidth = 2;
+                pCtx.strokeRect(fx, fy, fw, fh);
+                pCtx.restore();
+              }
+
+              for (const extra of cachedExtraFaceBoxes) {
+                pCtx.save();
+                pCtx.strokeStyle = '#F43F5E';
+                pCtx.lineWidth = 2;
+                pCtx.strokeRect(
+                  extra.xMin * PREVIEW_CANVAS_W,
+                  extra.yMin * PREVIEW_CANVAS_H,
+                  Math.max(4, extra.width * PREVIEW_CANVAS_W),
+                  Math.max(4, extra.height * PREVIEW_CANVAS_H),
+                );
+                pCtx.restore();
+              }
+
+              if (!latestOwnerBlocked && smoothedFaceBox && cachedHandEval) {
+                const cx = smoothedFaceBox.centerX * PREVIEW_CANVAS_W;
+                const cy = smoothedFaceBox.centerY * PREVIEW_CANVAS_H;
+                for (const palm of [
+                  cachedHandEval.boundLeftPalm,
+                  cachedHandEval.boundRightPalm,
+                ]) {
+                  if (!palm) continue;
+                  const px = palm.screenNormX * PREVIEW_CANVAS_W;
+                  const py = palm.screenNormY * PREVIEW_CANVAS_H;
+                  pCtx.save();
+                  pCtx.strokeStyle = '#10B981';
+                  pCtx.lineWidth = 1.5;
+                  pCtx.setLineDash([3, 3]);
+                  pCtx.beginPath();
+                  pCtx.moveTo(cx, cy);
+                  pCtx.lineTo(px, py);
+                  pCtx.stroke();
+                  pCtx.setLineDash([]);
+                  pCtx.fillStyle = '#10B981';
+                  pCtx.beginPath();
+                  pCtx.arc(px, py, 3.5, 0, Math.PI * 2);
+                  pCtx.fill();
+                  pCtx.restore();
+                }
+              }
+
+              if (cachedHandEval?.intruderPalms.length) {
+                for (const ip of cachedHandEval.intruderPalms) {
+                  const ix = ip.screenNormX * PREVIEW_CANVAS_W;
+                  const iy = ip.screenNormY * PREVIEW_CANVAS_H;
+                  pCtx.save();
+                  pCtx.strokeStyle = '#F43F5E';
+                  pCtx.lineWidth = 2;
+                  pCtx.beginPath();
+                  pCtx.moveTo(ix - 4, iy - 4);
+                  pCtx.lineTo(ix + 4, iy + 4);
+                  pCtx.moveTo(ix + 4, iy - 4);
+                  pCtx.lineTo(ix - 4, iy + 4);
+                  pCtx.stroke();
+                  pCtx.restore();
+                }
+              }
             }
           }
 
-          // Only update React UI state when discrete badge state actually changes
+          let stepRes;
+          if (ownerLockActive && latestOwnerBlocked) {
+            // Immediately wipe loading bars on any owner-guard block (do not coast through glitchGraceMs)
+            tracker.reset(frameNow, false);
+            resetAllDomProgress();
+            stepRes = {
+              activeGesture: 'none' as DetectedHandGestureState,
+              progress: { left: 0, right: 0, both: 0 },
+              triggeredGesture: null,
+              waitingForHandLower: false,
+            };
+          } else {
+            // Advance 60FPS pure state machine & paint DOM progress bars with zero React re-renders
+            stepRes = tracker.step({
+              detectedGesture: latestDetected,
+              allowedGestures: allowedGesturesRef.current,
+              nowMs: frameNow,
+              dtMs,
+            });
+
+            const currentLayer = activeLayerKeyRef.current;
+            for (const g of ALL_TOUCHLESS_HAND_GESTURES) {
+              const pct = stepRes.progress[g];
+              const barEl = barElementsRef.current.get(`${currentLayer}:${g}`);
+              if (barEl) {
+                barEl.style.transform = `scaleX(${pct.toFixed(4)})`;
+              }
+              const labelEl = labelElementsRef.current.get(`${currentLayer}:${g}`);
+              if (labelEl) {
+                const rounded = Math.round(pct * 100);
+                labelEl.textContent = rounded >= 5 ? `${rounded}%` : '';
+              }
+            }
+          }
+
+          // Only update React UI state when discrete badge or owner-guard state actually changes
           if (stepRes.activeGesture !== lastUiDetected) {
             lastUiDetected = stepRes.activeGesture;
             setDetectedGesture(stepRes.activeGesture);
@@ -414,6 +832,28 @@ export function useTouchlessHandActionSession({
           if (stepRes.waitingForHandLower !== lastUiWaiting) {
             lastUiWaiting = stepRes.waitingForHandLower;
             setWaitingForHandLower(stepRes.waitingForHandLower);
+          }
+          if (ownerLockActive) {
+            if (latestOwnerVerified !== lastUiOwnerVerified) {
+              lastUiOwnerVerified = latestOwnerVerified;
+              setOwnerVerified(latestOwnerVerified);
+            }
+            if (latestOwnerVerifying !== lastUiOwnerVerifying) {
+              lastUiOwnerVerifying = latestOwnerVerifying;
+              setOwnerVerifying(latestOwnerVerifying);
+            }
+            if (latestOwnerStatus !== lastUiOwnerStatus) {
+              lastUiOwnerStatus = latestOwnerStatus;
+              setOwnerGuardStatus(latestOwnerStatus);
+            }
+            if (latestOwnerBlocked !== lastUiOwnerBlocked) {
+              lastUiOwnerBlocked = latestOwnerBlocked;
+              setOwnerGuardBlocked(latestOwnerBlocked);
+            }
+            if (latestOwnerAlertText !== lastUiOwnerText) {
+              lastUiOwnerText = latestOwnerAlertText;
+              setOwnerGuardText(latestOwnerAlertText);
+            }
           }
 
           if (stepRes.triggeredGesture) {
@@ -440,7 +880,14 @@ export function useTouchlessHandActionSession({
 
     void startSession();
     return cleanup;
-  }, [enabled, holdMs, resetAllDomProgress]);
+  }, [
+    enabled,
+    holdMs,
+    ownerLockEnabled,
+    ownerTemplatePatientId,
+    ownerTemplateMasterLen,
+    resetAllDomProgress,
+  ]);
 
   return useMemo(
     () => ({
@@ -452,8 +899,16 @@ export function useTouchlessHandActionSession({
       detectedGesture,
       waitingForHandLower,
       stream,
+      ownerLockEnabled,
+      ownerVerified,
+      ownerVerifying,
+      ownerName,
+      ownerGuardStatus,
+      ownerGuardBlocked,
+      ownerGuardText,
       registerProgressBar,
       registerProgressLabel,
+      registerPreviewCanvas,
     }),
     [
       enabled,
@@ -464,8 +919,16 @@ export function useTouchlessHandActionSession({
       detectedGesture,
       waitingForHandLower,
       stream,
+      ownerLockEnabled,
+      ownerVerified,
+      ownerVerifying,
+      ownerName,
+      ownerGuardStatus,
+      ownerGuardBlocked,
+      ownerGuardText,
       registerProgressBar,
       registerProgressLabel,
+      registerPreviewCanvas,
     ],
   );
 }
@@ -527,6 +990,12 @@ export function TouchlessHandStatusBanner({
   testId?: string;
 }) {
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const setPreviewCanvasRef = useCallback(
+    (el: HTMLCanvasElement | null) => {
+      session.registerPreviewCanvas(el);
+    },
+    [session],
+  );
 
   useEffect(() => {
     const v = previewVideoRef.current;
@@ -544,6 +1013,34 @@ export function TouchlessHandStatusBanner({
     };
   }, [session.stream]);
 
+  const localizedGuardText = session.ownerGuardBlocked
+    ? formatTouchlessOwnerGuardText(
+        session.ownerGuardStatus,
+        session.ownerVerifying,
+        session.ownerName,
+        lang,
+      ) ?? session.ownerGuardText
+    : null;
+
+  const isHardOwnerDanger =
+    session.ownerGuardBlocked &&
+    !session.ownerVerifying &&
+    (session.ownerGuardStatus === 'IMPOSTOR_FACE' ||
+      session.ownerGuardStatus === 'MULTI_PERSON' ||
+      session.ownerGuardStatus === 'INTRUDER_HAND');
+
+  const verifiedBadgeLabel =
+    session.ownerLockEnabled &&
+    session.ownerVerified &&
+    !session.ownerGuardBlocked &&
+    session.ownerName
+      ? lang === 'en'
+        ? `Owner verified: ${session.ownerName}`
+        : lang === 'cn'
+          ? `已验证本人: ${session.ownerName}`
+          : `ยืนยันเจ้าของบัญชี: ${session.ownerName}`
+      : null;
+
   const statusText = (() => {
     if (session.cameraUnavailable) {
       return lang === 'en'
@@ -558,6 +1055,9 @@ export function TouchlessHandStatusBanner({
         : lang === 'cn'
           ? '正在启动举手识别...'
           : 'กำลังเตรียมกล้องตรวจจับการยกมือ...';
+    }
+    if (session.ownerGuardBlocked && localizedGuardText) {
+      return localizedGuardText;
     }
     if (session.waitingForHandLower) {
       return lang === 'en'
@@ -576,36 +1076,51 @@ export function TouchlessHandStatusBanner({
         : 'ควบคุมแบบไร้สัมผัส: ยกมือตามป้ายบนปุ่มค้างไว้ ~1 วินาทีเพื่อเลือกอัตโนมัติ';
   })();
 
-  const bannerTone =
-    session.detectedGesture === 'left'
-      ? 'border-sky-300 bg-sky-50/95 text-sky-950'
-      : session.detectedGesture === 'right'
-        ? 'border-emerald-300 bg-emerald-50/95 text-emerald-950'
-        : session.detectedGesture === 'both'
-          ? 'border-amber-300 bg-amber-50/95 text-amber-950'
-          : 'border-teal-200/90 bg-gradient-to-r from-teal-50/90 via-sky-50/90 to-emerald-50/90 text-slate-800';
+  const bannerTone = isHardOwnerDanger
+    ? 'border-rose-400 bg-rose-50/95 text-rose-900'
+    : session.ownerGuardBlocked
+      ? 'border-amber-300 bg-amber-50/95 text-amber-950'
+      : session.detectedGesture === 'left'
+        ? 'border-sky-300 bg-sky-50/95 text-sky-950'
+        : session.detectedGesture === 'right'
+          ? 'border-emerald-300 bg-emerald-50/95 text-emerald-950'
+          : session.detectedGesture === 'both'
+            ? 'border-amber-300 bg-amber-50/95 text-amber-950'
+            : 'border-teal-200/90 bg-gradient-to-r from-teal-50/90 via-sky-50/90 to-emerald-50/90 text-slate-800';
 
   return (
     <div
       data-testid={testId}
+      data-owner-guard-status={
+        session.ownerGuardBlocked ? (session.ownerGuardStatus ?? 'LOCKED') : undefined
+      }
       className={`flex items-center justify-between gap-3 rounded-2xl border-2 transition-colors ${
         compact ? 'px-3 py-2' : 'px-4 py-2.5'
       } ${bannerTone}`}
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 min-w-0 flex-1">
         <div
           className={`relative shrink-0 overflow-hidden rounded-xl border-2 border-white shadow-sm bg-slate-900 ${
             compact ? 'h-10 w-16' : 'h-12 w-20'
           }`}
         >
           {session.stream && !session.cameraUnavailable ? (
-            <video
-              ref={previewVideoRef}
-              muted
-              playsInline
-              autoPlay
-              className="h-full w-full object-cover -scale-x-100"
-            />
+            <>
+              <video
+                ref={previewVideoRef}
+                muted
+                playsInline
+                autoPlay
+                className="h-full w-full object-cover -scale-x-100"
+              />
+              {session.ownerLockEnabled && (
+                <canvas
+                  ref={setPreviewCanvasRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full"
+                />
+              )}
+            </>
           ) : (
             <div className="h-full w-full flex items-center justify-center text-slate-400">
               <Camera className="h-4 w-4" />
@@ -613,20 +1128,34 @@ export function TouchlessHandStatusBanner({
           )}
           <span
             className={`absolute top-1 left-1 h-2 w-2 rounded-full ${
-              session.detectorReady
-                ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
-                : 'bg-amber-400 animate-pulse'
+              !session.detectorReady
+                ? 'bg-amber-400 animate-pulse'
+                : session.ownerGuardBlocked
+                  ? isHardOwnerDanger
+                    ? 'bg-rose-500 animate-pulse'
+                    : 'bg-amber-400 animate-pulse'
+                  : 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
             }`}
           />
         </div>
-        <div className="min-w-0 text-left">
-          <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black tracking-tight">
-            {session.detectedGesture !== 'none' && (
+        <div className="min-w-0 flex-1 text-left">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-black tracking-tight">
+            {!session.ownerGuardBlocked && session.detectedGesture !== 'none' && (
               <HandGestureIcon gesture={session.detectedGesture} className="h-4 w-4 shrink-0" />
             )}
-            <span className="truncate">{statusText}</span>
+            <span className={session.ownerGuardBlocked ? 'leading-snug' : 'truncate'}>
+              {statusText}
+            </span>
+            {verifiedBadgeLabel && (
+              <span
+                data-testid="touchless-owner-verified-badge"
+                className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-100/90 px-2 py-0.5 text-[10px] sm:text-xs font-extrabold text-emerald-900 whitespace-nowrap"
+              >
+                {verifiedBadgeLabel}
+              </span>
+            )}
           </div>
-          {!compact && session.detectorReady && (
+          {!compact && session.detectorReady && !session.ownerGuardBlocked && (
             <p className="text-[11px] sm:text-xs font-semibold text-slate-600 truncate">
               ระบบสุ่มท่ายกมือใหม่ให้ทุกปุ่มโดยอัตโนมัติ (ซ้าย / ขวา / สองมือ)
             </p>
@@ -672,6 +1201,7 @@ export function TouchlessGestureBadge({
   const isActive =
     session.activeLayerKey === layerKey &&
     !session.waitingForHandLower &&
+    !session.ownerGuardBlocked &&
     session.detectedGesture === gesture;
 
   const setLabelRef = useCallback(
