@@ -9,7 +9,9 @@ import {
   type NormalizePatientOptions,
   type PatientHydrationInspection,
   type PatientRecord,
+  type UserAccount,
 } from '@drtechcares/api-client';
+import { normalizeHnKey } from '../utils/unifyPatientDirectory';
 
 export {
   buildPatientDualWriteColumns,
@@ -101,11 +103,16 @@ function isRowSoftDeletedOrArchived(row: Record<string, unknown>, deletedSet: Se
  */
 export async function fetchAllPatientsUnified(
   apiClient: Pick<DrTechCaresApiClient, 'listPatients' | 'getSupabaseClient'>,
-  options?: { forceRefresh?: boolean; skipApi?: boolean },
+  options?: { forceRefresh?: boolean; skipApi?: boolean; scope?: PatientScopeFilter; ptUserId?: string },
 ): Promise<SupabasePatientSyncResult> {
   const syncedAtIso = new Date().toISOString();
   const deletedSet = DrTechCaresApiClient.readDeletedTombstones();
   const supabase = typeof apiClient.getSupabaseClient === 'function' ? apiClient.getSupabaseClient() : null;
+  const ptOwnerId = (options?.ptUserId ?? '').trim();
+  const scopePatientsForRole = (list: PatientRecord[]): PatientRecord[] =>
+    ptOwnerId
+      ? list.filter((p) => p.assignedPtId === ptOwnerId || p.delegatedToPtId === ptOwnerId)
+      : list;
 
   const fetchDirectSupabase = async (): Promise<{
     patients: PatientRecord[] | null;
@@ -181,7 +188,7 @@ export async function fetchAllPatientsUnified(
     }
     try {
       const rows = await apiClient.listPatients({
-        scope: 'all',
+        scope: options?.scope ?? 'all',
         refresh: options?.forceRefresh,
       });
       if (Array.isArray(rows)) {
@@ -241,7 +248,7 @@ export async function fetchAllPatientsUnified(
       }
     }
     return {
-      patients: orderedIds.map((id) => mergedById.get(id)!),
+      patients: scopePatientsForRole(orderedIds.map((id) => mergedById.get(id)!)),
       syncedFromSupabase: true,
       source: apiPatients && apiPatients.length > 0 ? 'merged' : 'supabase',
       errorMessage: null,
@@ -252,7 +259,7 @@ export async function fetchAllPatientsUnified(
 
   if (apiPatients && apiPatients.length > 0) {
     return {
-      patients: apiPatients,
+      patients: scopePatientsForRole(apiPatients),
       syncedFromSupabase: true,
       source: 'worker_api',
       errorMessage: supabaseErrorMsg,
@@ -341,6 +348,47 @@ export function filterAdminPortalPatients(
       (p.hn || '').toLowerCase().includes(q) ||
       (p.phone || '').toLowerCase().includes(q) ||
       (p.diagnosis || '').toLowerCase().includes(q)
+    );
+  });
+}
+
+/**
+ * Role-based Staff & User Directory visibility gate for Tab 1 (`จัดการบุคลากรและผู้ใช้`):
+ * - Admin (`isAdmin === true`): sees ALL accounts (`super_admin`, all `pt`, all `patient`).
+ * - Physical Therapist (`isAdmin === false`): sees ONLY their own account and patients assigned/delegated
+ *   to `currentUserId` — never Admin accounts, other PTs, or other PTs' patients.
+ */
+export function filterPortalStaffUsersByRole(
+  users: readonly UserAccount[],
+  options: {
+    isAdmin: boolean;
+    currentUserId: string;
+    allowedPatients: readonly PatientRecord[];
+  },
+): UserAccount[] {
+  if (options.isAdmin) {
+    return [...users];
+  }
+  const uid = (options.currentUserId ?? '').trim();
+  const allowedIds = new Set<string>();
+  const allowedHns = new Set<string>();
+  for (const p of options.allowedPatients) {
+    if (uid && p.assignedPtId !== uid && p.delegatedToPtId !== uid) continue;
+    const pid = (p.id ?? '').trim().toLowerCase();
+    const hnKey = normalizeHnKey(p.hn);
+    if (pid) allowedIds.add(pid);
+    if (hnKey) allowedHns.add(hnKey);
+  }
+  return users.filter((u) => {
+    if (uid && u.id === uid) return true;
+    if (u.role !== 'patient') return false;
+    const uidLo = (u.id ?? '').trim().toLowerCase();
+    const pidLo = (u.patientId ?? '').trim().toLowerCase();
+    const uHn = normalizeHnKey(u.username);
+    return (
+      allowedIds.has(uidLo) ||
+      (Boolean(pidLo) && allowedIds.has(pidLo)) ||
+      (Boolean(uHn) && allowedHns.has(uHn))
     );
   });
 }

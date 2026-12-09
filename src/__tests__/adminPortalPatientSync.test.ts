@@ -16,6 +16,7 @@ import { ClinicalStaffPortalShell } from '../components/ClinicalStaffPortalShell
 import {
   fetchAllPatientsUnified,
   filterAdminPortalPatients,
+  filterPortalStaffUsersByRole,
   normalizePatientRecord,
 } from '../lib/patientHydration';
 
@@ -300,8 +301,101 @@ describe('Admin Portal Supabase Patient List Sync & Clinic Scope Filtering', () 
     expect(EMOJI_RE.test(errorViewHtml)).toBe(false);
   });
 
-  it('supports GET /api/patients?scope=all on Worker router for clinical staff and hydrates directly when cold cache is empty', async () => {
+  it('enforces strict per-PT patient & directory isolation in ClinicalStaffPortalShell and Worker router while Admin sees everyone', async () => {
+    const poomHydrated = normalizePatientRecord(makePoomRawSupabaseRow());
+    const adminPendingPatient = makeAdminAssignedPendingPatient();
+    const allPatients = [poomHydrated, adminPendingPatient];
+    const poomPtUser: UserAccount = {
+      id: POOM_ASSIGNED_PT_ID,
+      username: 'pt_poom',
+      role: 'pt',
+      fullName: 'กภ.ดูแลคุณภูมิ',
+      phone: '081-000-0002',
+      specialty: 'Geriatric Rehab',
+      licenseNo: 'PT-20001',
+      active: true,
+      createdAt: '2026-11-01T00:00:00.000Z',
+    };
+    const otherPtUser: UserAccount = {
+      id: '00000000-0000-4000-8000-000000000002',
+      username: 'pt_somchai',
+      role: 'pt',
+      fullName: 'กภ.สมชาย ใจดี',
+      phone: '081-111-2233',
+      specialty: 'Orthopedic',
+      licenseNo: 'PT-20002',
+      active: true,
+      createdAt: '2026-11-01T00:00:00.000Z',
+    };
+    const allStaffUsers: UserAccount[] = [ADMIN_USER, poomPtUser, otherPtUser];
+
+    // Pure staff-directory role filter check
+    const adminVisibleStaff = filterPortalStaffUsersByRole(allStaffUsers, {
+      isAdmin: true,
+      currentUserId: ADMIN_USER.id,
+      allowedPatients: allPatients,
+    });
+    expect(adminVisibleStaff).toHaveLength(3);
+
+    const ptVisibleStaff = filterPortalStaffUsersByRole(allStaffUsers, {
+      isAdmin: false,
+      currentUserId: POOM_ASSIGNED_PT_ID,
+      allowedPatients: [poomHydrated],
+    });
+    expect(ptVisibleStaff.map((u) => u.id)).toEqual([POOM_ASSIGNED_PT_ID]);
+
+    const apiClient = new DrTechCaresApiClient();
+    // PT on Tab 1 ('staff') sees ONLY self + own assigned patient Poom (HN-410382); NEVER Admin, other PT, or other PT's patient
+    const ptStaffTabHtml = renderToStaticMarkup(
+      React.createElement(
+        ClinicalI18nProvider,
+        null,
+        React.createElement(ClinicalStaffPortalShell, {
+          apiClient,
+          currentUser: poomPtUser,
+          onLogout: () => {},
+          initialTab: 'staff',
+          initialUsers: allStaffUsers,
+          initialPatients: allPatients,
+        }),
+      ),
+    );
+    expect(ptStaffTabHtml).toContain('กภ.ดูแลคุณภูมิ');
+    expect(ptStaffTabHtml).toContain('Poom');
+    expect(ptStaffTabHtml).not.toContain('นพ.สมชาย ผู้อำนวยการโรงพยาบาล');
+    expect(ptStaffTabHtml).not.toContain('กภ.สมชาย ใจดี');
+    expect(ptStaffTabHtml).not.toContain('คุณสมศรี รอสแกนหน้า');
+
+    // PT on Tab 2 ('patients') sees ONLY own patient (HN-410382) and never shows the clinic-wide "All" toggle
+    const ptPatientsTabHtml = renderToStaticMarkup(
+      React.createElement(
+        ClinicalI18nProvider,
+        null,
+        React.createElement(ClinicalStaffPortalShell, {
+          apiClient,
+          currentUser: poomPtUser,
+          onLogout: () => {},
+          initialTab: 'patients',
+          initialUsers: allStaffUsers,
+          initialPatients: allPatients,
+        }),
+      ),
+    );
+    expect(ptPatientsTabHtml).toContain('HN-410382');
+    expect(ptPatientsTabHtml).not.toContain('HN-990001');
+    expect(ptPatientsTabHtml).not.toContain('data-testid="patient-scope-all"');
+    expect(EMOJI_RE.test(ptStaffTabHtml)).toBe(false);
+    expect(EMOJI_RE.test(ptPatientsTabHtml)).toBe(false);
+
+    // Worker router RBAC check: PT is strictly isolated even when passing ?scope=all, while Admin sees all patients & Admin account
     const poomRow = makePoomRawSupabaseRow();
+    const somchaiOwnRow = {
+      ...makePoomRawSupabaseRow(),
+      id: '5104db15-5634-45e5-ab65-f2f008a15e99',
+      hn: 'HN-770002',
+      full_name: 'คนไข้ของกภ.สมชาย',
+      assigned_pt_id: '00000000-0000-4000-8000-000000000002',
+    };
     const origFetch = globalThis.fetch;
     try {
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -335,7 +429,7 @@ describe('Admin Portal Supabase Patient List Sync & Clinic Scope Filtering', () 
           );
         }
         if (method === 'GET' && url.includes('/rest/v1/patients')) {
-          return new Response(JSON.stringify([poomRow]), {
+          return new Response(JSON.stringify([poomRow, somchaiOwnRow]), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
           });
@@ -363,15 +457,28 @@ describe('Admin Portal Supabase Patient List Sync & Clinic Scope Filtering', () 
       expect(loginPt.status).toBe(200);
       const { token: ptToken } = (await loginPt.json()) as { token: string };
 
-      const allRes = await router(
+      const ptPatientsRes = await router(
         new Request('https://drtechcares.workers.dev/api/patients?scope=all&refresh=1', {
           method: 'GET',
           headers: { Authorization: `Bearer ${ptToken}` },
         }),
       );
-      expect(allRes.status).toBe(200);
-      const allJson = (await allRes.json()) as { patients: PatientRecord[] };
-      expect(allJson.patients.some((p) => p.hn === 'HN-410382' && p.fullName === 'Poom')).toBe(true);
+      expect(ptPatientsRes.status).toBe(200);
+      const ptPatientsJson = (await ptPatientsRes.json()) as { patients: PatientRecord[] };
+      expect(ptPatientsJson.patients.map((p) => p.hn)).toEqual(['HN-770002']);
+      expect(ptPatientsJson.patients.some((p) => p.hn === 'HN-410382')).toBe(false);
+
+      const ptUsersRes = await router(
+        new Request('https://drtechcares.workers.dev/api/users', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${ptToken}` },
+        }),
+      );
+      expect(ptUsersRes.status).toBe(200);
+      const ptUsersJson = (await ptUsersRes.json()) as { users: UserAccount[] };
+      expect(ptUsersJson.users.some((u) => u.role === 'super_admin')).toBe(false);
+      expect(ptUsersJson.users.some((u) => u.username === 'hn410382')).toBe(false);
+      expect(ptUsersJson.users.some((u) => u.username === 'hn770002')).toBe(true);
 
       const loginAdmin = await router(
         new Request('https://drtechcares.workers.dev/api/auth/login', {
@@ -391,6 +498,19 @@ describe('Admin Portal Supabase Patient List Sync & Clinic Scope Filtering', () 
       expect(adminPatientsRes.status).toBe(200);
       const adminPatientsJson = (await adminPatientsRes.json()) as { patients: PatientRecord[] };
       expect(adminPatientsJson.patients.some((p) => p.hn === 'HN-410382' && p.fullName === 'Poom')).toBe(true);
+      expect(adminPatientsJson.patients.some((p) => p.hn === 'HN-770002')).toBe(true);
+
+      const adminUsersRes = await router(
+        new Request('https://drtechcares.workers.dev/api/users', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        }),
+      );
+      expect(adminUsersRes.status).toBe(200);
+      const adminUsersJson = (await adminUsersRes.json()) as { users: UserAccount[] };
+      expect(adminUsersJson.users.some((u) => u.role === 'super_admin')).toBe(true);
+      expect(adminUsersJson.users.some((u) => u.username === 'hn410382')).toBe(true);
+      expect(adminUsersJson.users.some((u) => u.username === 'hn770002')).toBe(true);
     } finally {
       globalThis.fetch = origFetch;
     }

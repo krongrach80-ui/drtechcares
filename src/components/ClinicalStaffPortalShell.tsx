@@ -90,6 +90,7 @@ import {
 import {
   fetchAllPatientsUnified,
   filterAdminPortalPatients,
+  filterPortalStaffUsersByRole,
   normalizePatientRecord,
   type PatientScopeFilter,
 } from '../lib/patientHydration';
@@ -1471,9 +1472,18 @@ export function ClinicalStaffPortalShell({
       ? initialPatients.map((p) => normalizePatientRecord(p, { requireRealVectorsForVerified: false }))
       : [],
   );
-  const { patients } = useMemo(
-    () => unifyClinicPatientsDetailed(rawPatients, users),
-    [rawPatients, users],
+  const { patients: allUnifiedPatients } = useMemo(
+    () => unifyClinicPatientsDetailed(rawPatients, isAdmin ? users : []),
+    [rawPatients, users, isAdmin],
+  );
+  const patients = useMemo(
+    () =>
+      isAdmin
+        ? allUnifiedPatients
+        : allUnifiedPatients.filter(
+            (p) => p.assignedPtId === currentUser.id || p.delegatedToPtId === currentUser.id,
+          ),
+    [allUnifiedPatients, isAdmin, currentUser.id],
   );
   const [patientsSyncing, setPatientsSyncing] = useState(false);
   const [patientSyncError, setPatientSyncError] = useState<string | null>(initialPatientSyncError ?? null);
@@ -1548,7 +1558,7 @@ export function ClinicalStaffPortalShell({
   const [patientSearch, setPatientSearch] = useState('');
   const [patientFaceFilter, setPatientFaceFilter] = useState<'all' | 'enrolled' | 'pending'>('all');
   const [patientScopeFilter, setPatientScopeFilter] = useState<PatientScopeFilter>(
-    initialPatientScope ?? 'all',
+    initialPatientScope ?? (isAdmin ? 'all' : 'assigned'),
   );
 
   const [ptSearch, setPtSearch] = useState('');
@@ -1690,6 +1700,9 @@ export function ClinicalStaffPortalShell({
 
   const reconcileBrowserBiometricVaultWithCloudRoster = useCallback(
     (cloudPatients: readonly PatientRecord[]) => {
+      // Only clinic Admin maintains the full clinic biometric vault cache on Kiosk devices;
+      // scoped PT logins must never prune other PTs' patients from the shared local Face ID cache.
+      if (!isAdmin) return;
       const allowedKeys = new Set<string>();
       for (const p of cloudPatients) {
         const pid = (p.id ?? '').trim().toLowerCase();
@@ -1707,14 +1720,18 @@ export function ClinicalStaffPortalShell({
       }
       void reconcileLocalBiometricCachesWithCloud(allowedKeys);
     },
-    [],
+    [isAdmin],
   );
 
   const syncPatientsFromSupabase = useCallback(
     async (options?: { showSuccessToast?: boolean; silent?: boolean }) => {
       setPatientsSyncing(true);
       try {
-        const res = await fetchAllPatientsUnified(apiClient, { forceRefresh: true });
+        const res = await fetchAllPatientsUnified(apiClient, {
+          forceRefresh: true,
+          scope: isAdmin ? 'all' : 'assigned',
+          ptUserId: isAdmin ? undefined : currentUser.id,
+        });
         if (res.authError) {
           if (await handleAuthFailureIfExpired(res.authError)) return res;
         }
@@ -1734,10 +1751,15 @@ export function ClinicalStaffPortalShell({
           reconcileBrowserBiometricVaultWithCloudRoster([]);
         }
         if (options?.showSuccessToast) {
-          const unifiedCount = unifyClinicPatientsDetailed(
+          const allSyncedPatients = unifyClinicPatientsDetailed(
             res.patients.length > 0 ? res.patients : rawPatients,
-            users,
-          ).patients.length;
+            isAdmin ? users : [],
+          ).patients;
+          const unifiedCount = isAdmin
+            ? allSyncedPatients.length
+            : allSyncedPatients.filter(
+                (p) => p.assignedPtId === currentUser.id || p.delegatedToPtId === currentUser.id,
+              ).length;
           if (res.errorMessage && res.patients.length === 0) {
             flashBanner('error', `ไม่สามารถซิงก์ข้อมูลจาก Supabase ได้: ${res.errorMessage}`);
           } else {
@@ -1752,8 +1774,10 @@ export function ClinicalStaffPortalShell({
     [
       apiClient,
       applyPatientDelegationOverrides,
+      currentUser.id,
       flashBanner,
       handleAuthFailureIfExpired,
+      isAdmin,
       rawPatients,
       reconcileBrowserBiometricVaultWithCloudRoster,
       users,
@@ -1769,7 +1793,11 @@ export function ClinicalStaffPortalShell({
           listUsersError = err;
           return null;
         }),
-        fetchAllPatientsUnified(apiClient, { forceRefresh: true }),
+        fetchAllPatientsUnified(apiClient, {
+          forceRefresh: true,
+          scope: isAdmin ? 'all' : 'assigned',
+          ptUserId: isAdmin ? undefined : currentUser.id,
+        }),
         apiClient.listExercises().catch(() => []),
         apiClient.listModpacks().catch(() => []),
         apiClient.listRehabSessions().catch(() => []),
@@ -1823,7 +1851,7 @@ export function ClinicalStaffPortalShell({
         setPatientSyncError(null);
         reconcileBrowserBiometricVaultWithCloudRoster([]);
       }
-      if (nextUsers && patientSyncRes.patients.length === 0) {
+      if (isAdmin && nextUsers && patientSyncRes.patients.length === 0) {
         const mirroredOnly = unifyClinicPatientsDetailed([], nextUsers).patients;
         if (mirroredOnly.length > 0) {
           setSelectedSchedulePatientId((prev) => prev || mirroredOnly[0].id);
@@ -2132,10 +2160,20 @@ export function ClinicalStaffPortalShell({
     [users, patients],
   );
 
+  const roleScopedStaffUsers = useMemo(
+    () =>
+      filterPortalStaffUsersByRole(unifiedStaffUsers, {
+        isAdmin,
+        currentUserId: currentUser.id,
+        allowedPatients: patients,
+      }),
+    [unifiedStaffUsers, isAdmin, currentUser.id, patients],
+  );
+
   const filteredStaff = useMemo(() => {
     const q = staffSearch.trim().toLowerCase();
     const qNormHn = normalizeHnKey(q);
-    return unifiedStaffUsers.filter((u) => {
+    return roleScopedStaffUsers.filter((u) => {
       if (staffRoleFilter !== 'all' && u.role !== staffRoleFilter) return false;
       if (staffStatusFilter === 'active' && !u.active) return false;
       if (staffStatusFilter === 'inactive' && u.active) return false;
@@ -2149,7 +2187,7 @@ export function ClinicalStaffPortalShell({
         (u.phone || '').toLowerCase().includes(q)
       );
     });
-  }, [unifiedStaffUsers, staffSearch, staffRoleFilter, staffStatusFilter]);
+  }, [roleScopedStaffUsers, staffSearch, staffRoleFilter, staffStatusFilter]);
 
   const assignedPatientsCount = useMemo(
     () =>
@@ -2162,17 +2200,18 @@ export function ClinicalStaffPortalShell({
   const filteredPatients = useMemo(
     () =>
       filterAdminPortalPatients(patients, {
-        scopeFilter: patientScopeFilter,
+        scopeFilter: isAdmin ? patientScopeFilter : 'assigned',
         faceFilter: patientFaceFilter,
         searchQuery: patientSearch,
         currentUserId: currentUser.id,
       }),
-    [patients, patientScopeFilter, patientFaceFilter, patientSearch, currentUser.id],
+    [patients, isAdmin, patientScopeFilter, patientFaceFilter, patientSearch, currentUser.id],
   );
 
   const filteredPts = useMemo(() => {
     const q = ptSearch.trim().toLowerCase();
     return ptUsers.filter((pt) => {
+      if (!isAdmin && pt.id !== currentUser.id) return false;
       if (!q) return true;
       return (
         pt.fullName.toLowerCase().includes(q) ||
@@ -2181,7 +2220,7 @@ export function ClinicalStaffPortalShell({
         (pt.specialty || '').toLowerCase().includes(q)
       );
     });
-  }, [ptUsers, ptSearch]);
+  }, [ptUsers, ptSearch, isAdmin, currentUser.id]);
 
   const filteredAuditLogs = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
@@ -3261,7 +3300,7 @@ export function ClinicalStaffPortalShell({
                     className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700"
                   >
                     <option value="all">{locale.staff.allRoles}</option>
-                    <option value="super_admin">{locale.staff.roleAdmin}</option>
+                    {isAdmin && <option value="super_admin">{locale.staff.roleAdmin}</option>}
                     <option value="pt">{locale.staff.rolePt}</option>
                     <option value="patient">{locale.staff.rolePatient}</option>
                   </select>
@@ -3498,41 +3537,43 @@ export function ClinicalStaffPortalShell({
                       data-testid="patient-scope-toggle"
                       className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 gap-0.5"
                     >
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={patientScopeFilter === 'all'}
-                        data-testid="patient-scope-all"
-                        onClick={() => setPatientScopeFilter('all')}
-                        className={`btn-tactile whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${patientScopeFilter === 'all'
-                            ? 'bg-white text-sky-800 shadow-xs ring-1 ring-sky-200'
-                            : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                      >
-                        <span>คนไข้ทั้งหมดในคลินิก (All)</span>
-                        <span
-                          className={`rounded-full px-1.5 text-[10px] font-extrabold ${patientScopeFilter === 'all'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-slate-200 text-slate-600'
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={patientScopeFilter === 'all'}
+                          data-testid="patient-scope-all"
+                          onClick={() => setPatientScopeFilter('all')}
+                          className={`btn-tactile whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${patientScopeFilter === 'all'
+                              ? 'bg-white text-sky-800 shadow-xs ring-1 ring-sky-200'
+                              : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                          {patients.length}
-                        </span>
-                      </button>
+                          <span>คนไข้ทั้งหมดในคลินิก (All)</span>
+                          <span
+                            className={`rounded-full px-1.5 text-[10px] font-extrabold ${patientScopeFilter === 'all'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : 'bg-slate-200 text-slate-600'
+                              }`}
+                          >
+                            {patients.length}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         role="tab"
-                        aria-selected={patientScopeFilter === 'assigned'}
+                        aria-selected={isAdmin ? patientScopeFilter === 'assigned' : true}
                         data-testid="patient-scope-assigned"
                         onClick={() => setPatientScopeFilter('assigned')}
-                        className={`btn-tactile whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${patientScopeFilter === 'assigned'
+                        className={`btn-tactile whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${(isAdmin ? patientScopeFilter === 'assigned' : true)
                             ? 'bg-white text-sky-800 shadow-xs ring-1 ring-sky-200'
                             : 'text-slate-600 hover:text-slate-900'
                           }`}
                       >
                         <span>คนไข้ในความดูแลของฉัน (Assigned)</span>
                         <span
-                          className={`rounded-full px-1.5 text-[10px] font-extrabold ${patientScopeFilter === 'assigned'
+                          className={`rounded-full px-1.5 text-[10px] font-extrabold ${(isAdmin ? patientScopeFilter === 'assigned' : true)
                               ? 'bg-sky-100 text-sky-700'
                               : 'bg-slate-200 text-slate-600'
                             }`}

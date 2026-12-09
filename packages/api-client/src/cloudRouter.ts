@@ -3179,10 +3179,30 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       const deletedPatientSet = new Set(
         (state.deleted_patient_ids ?? []).map((v) => v.trim().toLowerCase()),
       );
-      const baseUsers =
-        authUser!.role === 'super_admin'
-          ? state.users
-          : state.users.filter((u) => u.role === 'pt' || u.role === 'patient');
+      const isSuperAdmin = authUser!.role === 'super_admin';
+      const ownedPatients = isSuperAdmin
+        ? state.patients
+        : state.patients.filter(
+            (p) =>
+              (p.registrationStatus ?? 'active') === 'active' &&
+              (p.assignedPtId === authUser!.id || p.delegatedToPtId === authUser!.id),
+          );
+      const ownedPatientIds = new Set(ownedPatients.map((p) => p.id.toLowerCase()));
+      const ownedPatientHns = new Set(
+        ownedPatients.map((p) => normalizeHnLookupKey(p.hn)).filter(Boolean),
+      );
+      const baseUsers = isSuperAdmin
+        ? state.users
+        : state.users.filter((u) => {
+            if (u.role === 'pt') return true;
+            if (u.role !== 'patient') return false;
+            const uHn = normalizeHnLookupKey(u.username);
+            return (
+              ownedPatientIds.has(u.id.toLowerCase()) ||
+              Boolean(u.patientId && ownedPatientIds.has(u.patientId.toLowerCase())) ||
+              Boolean(uHn && ownedPatientHns.has(uHn))
+            );
+          });
       const unifiedUsers: UserAccount[] = baseUsers.map(publicUser);
       const existingIds = new Set(unifiedUsers.map((u) => u.id.toLowerCase()));
       const existingPatientIds = new Set(
@@ -3200,7 +3220,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
           .map((u) => normalizeNameLookupKey(u.fullName))
           .filter(Boolean),
       );
-      for (const p of state.patients) {
+      for (const p of ownedPatients) {
         if ((p.registrationStatus ?? 'active') !== 'active') continue;
         const pidLo = p.id.toLowerCase();
         const pHnNorm = normalizeHnLookupKey(p.hn);
@@ -6425,7 +6445,6 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       const err = requireAuth(authUser);
       if (err) return err;
       const actor = authUser!;
-      const scopeParam = (reqUrl.searchParams.get('scope') ?? '').trim().toLowerCase();
       const wantRefresh =
         reqUrl.searchParams.get('refresh') === '1' || reqUrl.searchParams.get('refresh') === 'true';
 
@@ -6585,7 +6604,7 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       }
 
       let list = state.patients;
-      if (actor.role === 'pt' && scopeParam !== 'all') {
+      if (actor.role === 'pt') {
         list = list.filter((p) => p.assignedPtId === actor.id || p.delegatedToPtId === actor.id);
       } else if (actor.role === 'patient') {
         list = list.filter((p) => p.id === actor.patientId);
