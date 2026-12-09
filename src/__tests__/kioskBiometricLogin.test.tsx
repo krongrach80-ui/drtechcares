@@ -24,15 +24,18 @@ import {
   evaluatePassiveWebcamLiveness,
   formatKioskSupabaseSyncBadgeLabel,
   getKioskVerifiedModalCopy,
+  getVerifiedBackHandBadgeLabel,
   isClearFaceForFastScan,
   matchLocalEnrolledPatientsStrict,
   mergeEnrolledPatientIntoKioskList,
+  pickRandomVerifiedBackHandSide,
   resolveKioskFaceBoundingBoxOverlay,
   resolveKioskUnifiedScanProgress,
   resolvePostMatchActiveVideoElement,
   shouldTriggerFastNotFoundVerdict,
   stepFastScanStreakWithGrace,
   stepPostMatchGestureGateFrame,
+  stepVerifiedBackHandHold,
   type KioskLoginSuccessPayload,
 } from '../components/KioskBiometricLoginView';
 import type { PatientRecord } from '@drtechcares/api-client';
@@ -901,5 +904,141 @@ describe('Kiosk Fast 60FPS Biometric Login, Multi-Angle 2-Frame Lock & 2.0s Two-
     expect(farSearchHtml).toContain('กลับไป');
     expect(farSearchHtml).not.toContain('เปิดหน้าจอวิเคราะห์ชีวกลศาสตร์');
     expect(EMOJI_RE.test(farSearchHtml)).toBe(false);
+
+    // 7. Randomized Back-arm button displays assigned Left/Right arm hold cue without interfering with 2-hand start
+    const backRightHtml = renderToStaticMarkup(
+      <KioskVerifiedConfirmationCard
+        lang="th"
+        verifiedModalPayload={payload}
+        modalCopy={copy}
+        scanGeneration={4}
+        verifiedAnimDone={true}
+        voiceMuted={false}
+        isWelcomeSpeechDone={true}
+        raisedDuringSpeech={false}
+        twoHandCameraReady={true}
+        twoHandDetectorReady={true}
+        twoHandDetected={false}
+        twoHandProgress={0}
+        leftHandUpState={false}
+        rightHandUpState={true}
+        ownerGuardBanner={null}
+        confirmVideoRef={makeCardRef<HTMLVideoElement>()}
+        confirmCanvasRef={makeCardRef<HTMLCanvasElement>()}
+        confirmAutoZoomStageRef={makeCardRef<HTMLDivElement>()}
+        confirmProgressFillRef={makeCardRef<HTMLDivElement>()}
+        confirmProgressTextRef={makeCardRef<HTMLSpanElement>()}
+        confirmPillLabelRef={makeCardRef<HTMLSpanElement>()}
+        confirmBtnFillRef={makeCardRef<HTMLSpanElement>()}
+        confirmBtnLabelRef={makeCardRef<HTMLSpanElement>()}
+        backHandSide="right"
+        confirmBackBtnFillRef={makeCardRef<HTMLSpanElement>()}
+        confirmBackBtnPctRef={makeCardRef<HTMLSpanElement>()}
+        onSelectLang={() => {}}
+        onToggleVoiceMute={() => {}}
+        onProceedToExercise={() => {}}
+        onRejectWrongMatch={() => {}}
+      />,
+    );
+    expect(backRightHtml).toContain('data-back-hand-side="right"');
+    expect(backRightHtml).toContain('data-testid="kiosk-confirm-back-hand-badge"');
+    expect(backRightHtml).toContain('กลับไป');
+    expect(backRightHtml).toContain('ยกแขนขวาค้าง 1.5 วิ');
+    expect(EMOJI_RE.test(backRightHtml)).toBe(false);
+
+    const backLeftHtml = renderToStaticMarkup(
+      <KioskVerifiedConfirmationCard
+        lang="th"
+        verifiedModalPayload={payload}
+        modalCopy={copy}
+        scanGeneration={5}
+        verifiedAnimDone={true}
+        voiceMuted={false}
+        isWelcomeSpeechDone={true}
+        raisedDuringSpeech={false}
+        twoHandCameraReady={true}
+        twoHandDetectorReady={true}
+        twoHandDetected={false}
+        twoHandProgress={0}
+        leftHandUpState={true}
+        rightHandUpState={false}
+        ownerGuardBanner={null}
+        confirmVideoRef={makeCardRef<HTMLVideoElement>()}
+        confirmCanvasRef={makeCardRef<HTMLCanvasElement>()}
+        confirmAutoZoomStageRef={makeCardRef<HTMLDivElement>()}
+        confirmProgressFillRef={makeCardRef<HTMLDivElement>()}
+        confirmProgressTextRef={makeCardRef<HTMLSpanElement>()}
+        confirmPillLabelRef={makeCardRef<HTMLSpanElement>()}
+        confirmBtnFillRef={makeCardRef<HTMLSpanElement>()}
+        confirmBtnLabelRef={makeCardRef<HTMLSpanElement>()}
+        backHandSide="left"
+        onSelectLang={() => {}}
+        onToggleVoiceMute={() => {}}
+        onProceedToExercise={() => {}}
+        onRejectWrongMatch={() => {}}
+      />,
+    );
+    expect(backLeftHtml).toContain('data-back-hand-side="left"');
+    expect(backLeftHtml).toContain('ยกแขนซ้ายค้าง 1.5 วิ');
+    expect(EMOJI_RE.test(backLeftHtml)).toBe(false);
+  });
+
+  it('steps randomized Back single-arm hold cleanly to 1.5s confirmation and resets whenever both hands rise or blocked', () => {
+    expect(pickRandomVerifiedBackHandSide(() => 0.25)).toBe('left');
+    expect(pickRandomVerifiedBackHandSide(() => 0.75)).toBe('right');
+    expect(getVerifiedBackHandBadgeLabel('left', 'th')).toBe('ยกแขนซ้ายค้าง 1.5 วิ');
+    expect(getVerifiedBackHandBadgeLabel('right', 'th')).toBe('ยกแขนขวาค้าง 1.5 วิ');
+
+    // Raising opposite arm does not progress
+    const wrongArm = stepVerifiedBackHandHold({
+      leftUp: false,
+      rightUp: true,
+      targetSide: 'left',
+      blocked: false,
+      dtMs: 100,
+      holdMs: 0,
+    });
+    expect(wrongArm.active).toBe(false);
+    expect(wrongArm.holdMs).toBe(0);
+
+    // Raising assigned single arm for 1500ms confirms Back cleanly
+    let holdMs = 0;
+    let confirmed = false;
+    for (let i = 0; i < 15; i += 1) {
+      const step = stepVerifiedBackHandHold({
+        leftUp: true,
+        rightUp: false,
+        targetSide: 'left',
+        blocked: false,
+        dtMs: 100,
+        holdMs,
+      });
+      holdMs = step.holdMs;
+      confirmed = step.confirmed;
+    }
+    expect(confirmed).toBe(true);
+    expect(holdMs).toBe(1500);
+
+    // Raising BOTH hands immediately clears Back progress (never conflicts with 2-hand Start)
+    const bothUpReset = stepVerifiedBackHandHold({
+      leftUp: true,
+      rightUp: true,
+      targetSide: 'left',
+      blocked: false,
+      dtMs: 100,
+      holdMs: 900,
+    });
+    expect(bothUpReset).toEqual({ active: false, holdMs: 0, progress: 0, confirmed: false });
+
+    // Blocked (speech or security guard) immediately clears Back progress
+    const blockedReset = stepVerifiedBackHandHold({
+      leftUp: true,
+      rightUp: false,
+      targetSide: 'left',
+      blocked: true,
+      dtMs: 100,
+      holdMs: 900,
+    });
+    expect(blockedReset).toEqual({ active: false, holdMs: 0, progress: 0, confirmed: false });
   });
 });

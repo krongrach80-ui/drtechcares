@@ -1784,6 +1784,71 @@ const COPY: Record<
   },
 };
 
+export type VerifiedBackHandSide = 'left' | 'right';
+
+export const VERIFIED_BACK_HAND_HOLD_MS = 1500;
+
+function getBackHandCryptoRandomUnit(): number {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+    const buf = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(buf);
+    return buf[0] / 4294967296;
+  }
+  return Math.random();
+}
+
+export function pickRandomVerifiedBackHandSide(
+  rng: () => number = getBackHandCryptoRandomUnit,
+): VerifiedBackHandSide {
+  const raw = rng();
+  const unit = Number.isFinite(raw) ? raw : 0.5;
+  return unit < 0.5 ? 'left' : 'right';
+}
+
+export function getVerifiedBackHandBadgeLabel(
+  side: VerifiedBackHandSide,
+  lang: ClinicalLang = 'th',
+): string {
+  const isLeft = side === 'left';
+  if (lang === 'en') {
+    return isLeft ? 'Hold Left Arm 1.5s' : 'Hold Right Arm 1.5s';
+  }
+  if (lang === 'cn') {
+    return isLeft ? '举起左臂保持 1.5 秒' : '举起右臂保持 1.5 秒';
+  }
+  return isLeft ? 'ยกแขนซ้ายค้าง 1.5 วิ' : 'ยกแขนขวาค้าง 1.5 วิ';
+}
+
+export function stepVerifiedBackHandHold(input: {
+  leftUp: boolean;
+  rightUp: boolean;
+  targetSide: VerifiedBackHandSide;
+  blocked: boolean;
+  dtMs: number;
+  holdMs: number;
+  holdTargetMs?: number;
+}): { active: boolean; holdMs: number; progress: number; confirmed: boolean } {
+  const targetMs = Math.max(400, input.holdTargetMs ?? VERIFIED_BACK_HAND_HOLD_MS);
+  const safeDt = Math.max(0, Math.min(120, Number.isFinite(input.dtMs) ? input.dtMs : 16));
+  if (input.blocked || (input.leftUp && input.rightUp)) {
+    return { active: false, holdMs: 0, progress: 0, confirmed: false };
+  }
+  const singleTargetActive =
+    input.targetSide === 'left'
+      ? input.leftUp && !input.rightUp
+      : input.rightUp && !input.leftUp;
+  const nextHold = singleTargetActive
+    ? Math.min(targetMs, input.holdMs + safeDt)
+    : Math.max(0, input.holdMs - safeDt * 1.4);
+  const progress = Math.min(1, nextHold / targetMs);
+  return {
+    active: singleTargetActive,
+    holdMs: nextHold,
+    progress,
+    confirmed: nextHold >= targetMs,
+  };
+}
+
 export interface KioskVerifiedConfirmationCardProps {
   lang: ClinicalLang;
   verifiedModalPayload: KioskLoginSuccessPayload;
@@ -1810,6 +1875,9 @@ export interface KioskVerifiedConfirmationCardProps {
   confirmPillLabelRef: React.RefObject<HTMLSpanElement | null>;
   confirmBtnFillRef: React.RefObject<HTMLSpanElement | null>;
   confirmBtnLabelRef: React.RefObject<HTMLSpanElement | null>;
+  backHandSide?: VerifiedBackHandSide;
+  confirmBackBtnFillRef?: React.RefObject<HTMLSpanElement | null>;
+  confirmBackBtnPctRef?: React.RefObject<HTMLSpanElement | null>;
   onSelectLang: (nextLang: ClinicalLang) => void;
   onToggleVoiceMute: () => void;
   onProceedToExercise: () => void;
@@ -1844,6 +1912,9 @@ export function KioskVerifiedConfirmationCard({
   confirmPillLabelRef,
   confirmBtnFillRef,
   confirmBtnLabelRef,
+  backHandSide = 'left',
+  confirmBackBtnFillRef,
+  confirmBackBtnPctRef,
   onSelectLang,
   onToggleVoiceMute,
   onProceedToExercise,
@@ -1855,6 +1926,13 @@ export function KioskVerifiedConfirmationCard({
   const heldSecStr = (clampedProgress * totalSec).toFixed(1);
   const pctInt = Math.round(clampedProgress * 100);
   const progressText = `${heldSecStr} / ${totalSec.toFixed(0)}.0 วิ (${pctInt}%)`;
+  const backSideHoldingNow = Boolean(
+    isWelcomeSpeechDone &&
+      !ownerGuardBanner &&
+      (backHandSide === 'left'
+        ? leftHandUpState && !rightHandUpState
+        : rightHandUpState && !leftHandUpState),
+  );
 
   return (
     <div className="fixed inset-0 z-50 bg-[#0F4C81]/75 flex items-center justify-center p-3 sm:p-6 animate-backdrop-fade">
@@ -2214,11 +2292,39 @@ export function KioskVerifiedConfirmationCard({
           <button
             type="button"
             data-testid="kiosk-confirm-back-btn"
+            data-back-hand-side={backHandSide}
             onClick={onBack ?? onRejectWrongMatch}
-            className="btn-tactile w-full py-4 sm:py-5 px-6 rounded-2xl bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 text-slate-800 text-lg sm:text-2xl font-extrabold flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
+            className={`btn-tactile relative overflow-hidden w-full py-4 sm:py-5 px-6 rounded-2xl border-2 text-lg sm:text-2xl font-extrabold flex items-center justify-center gap-2.5 cursor-pointer transition-colors ${
+              backSideHoldingNow
+                ? backHandSide === 'left'
+                  ? 'border-sky-500 bg-sky-50 text-sky-950'
+                  : 'border-amber-500 bg-amber-50 text-amber-950'
+                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+            }`}
           >
-            <ArrowLeft className="w-6 h-6 shrink-0" />
-            <span>{modalCopy.backBtn}</span>
+            <span
+              ref={confirmBackBtnFillRef}
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 w-full origin-left ${
+                backHandSide === 'left' ? 'bg-sky-300/45' : 'bg-amber-300/45'
+              }`}
+              style={{ transform: 'scaleX(0)', willChange: 'transform' }}
+            />
+            <span className="relative z-10 flex flex-wrap items-center justify-center gap-2.5">
+              <ArrowLeft className="w-6 h-6 shrink-0" />
+              <span>{modalCopy.backBtn}</span>
+              <span
+                data-testid="kiosk-confirm-back-hand-badge"
+                className={`rounded-xl border px-3 py-1 text-xs sm:text-base font-black ${
+                  backHandSide === 'left'
+                    ? 'border-sky-300 bg-sky-100 text-sky-900'
+                    : 'border-amber-300 bg-amber-100 text-amber-900'
+                }`}
+              >
+                <span>{getVerifiedBackHandBadgeLabel(backHandSide, lang)}</span>
+                <span ref={confirmBackBtnPctRef} className="font-mono empty:hidden" />
+              </span>
+            </span>
           </button>
           <button
             type="button"
@@ -2823,6 +2929,13 @@ export function KioskBiometricLoginView({
   const confirmPillLabelRef = useRef<HTMLSpanElement | null>(null);
   const confirmBtnFillRef = useRef<HTMLSpanElement | null>(null);
   const confirmBtnLabelRef = useRef<HTMLSpanElement | null>(null);
+  const [verifiedBackHandSide, setVerifiedBackHandSide] = useState<VerifiedBackHandSide>(() =>
+    pickRandomVerifiedBackHandSide(),
+  );
+  const verifiedBackHandSideRef = useRef<VerifiedBackHandSide>(verifiedBackHandSide);
+  verifiedBackHandSideRef.current = verifiedBackHandSide;
+  const confirmBackBtnFillRef = useRef<HTMLSpanElement | null>(null);
+  const confirmBackBtnPctRef = useRef<HTMLSpanElement | null>(null);
   const alignCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const contextCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const roiCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -2895,6 +3008,15 @@ export function KioskBiometricLoginView({
     setVerifiedModalPayload(payload);
     // Warm the heavy Rehab PoseLandmarker ONLY after face login succeeds, never mid-face-scan!
     void preloadRehabPosePipeline();
+    if (confirmBackBtnFillRef.current) {
+      confirmBackBtnFillRef.current.style.transform = 'scaleX(0)';
+    }
+    if (confirmBackBtnPctRef.current) {
+      confirmBackBtnPctRef.current.textContent = '';
+    }
+    const nextBackSide = pickRandomVerifiedBackHandSide();
+    verifiedBackHandSideRef.current = nextBackSide;
+    setVerifiedBackHandSide(nextBackSide);
   }, []);
   useEffect(() => {
     // Keep camera MediaStream live across the Success confirmation card:
@@ -3380,6 +3502,8 @@ export function KioskBiometricLoginView({
     // instead of immediately re-triggering the Success modal while standing in front of the camera.
     backMatchCooldownUntilRef.current = Date.now() + 3000;
   }, [handleRestartScan]);
+  const handleBackFromVerifiedModalRef = useRef(handleBackFromVerifiedModal);
+  handleBackFromVerifiedModalRef.current = handleBackFromVerifiedModal;
 
   const handleRejectWrongMatchAndRescan = useCallback(() => {
     const wrong = verifiedModalPayloadRef.current?.patient;
@@ -3704,8 +3828,11 @@ export function KioskBiometricLoginView({
     let lastPoseFallbackAt = 0;
     let lastGestureFrameAt = 0;
     let gestureHoldMs = 0;
+    let backGestureHoldMs = 0;
     let lastAnyHandRaisedAt = -Infinity;
     let latestAnyHandUp = false;
+    let persistedBackLeftUp = false;
+    let persistedBackRightUp = false;
     let lastReportedHolding = false;
     let lastReportedDetected = false;
     let twoHandCameraReadySent = false;
@@ -5426,8 +5553,11 @@ export function KioskBiometricLoginView({
                 lastGestureVideoTime = -1;
                 lastOwnerGuardKey = '';
                 gestureHoldMs = 0;
+                backGestureHoldMs = 0;
                 lastAnyHandRaisedAt = -Infinity;
                 latestAnyHandUp = false;
+                persistedBackLeftUp = false;
+                persistedBackRightUp = false;
                 gestureTriggered = false;
                 confirmFarPyramidScanner.reset();
                 lastConfirmFarSearchHud = false;
@@ -5861,8 +5991,11 @@ export function KioskBiometricLoginView({
                 // Speech-First Relay Lock: hold 4.0s gesture timer at 0% until welcome voice
                 // completes (or 2500ms stall timeout fires), while STILL rendering the 60FPS live face box!
                 gestureHoldMs = 0;
+                backGestureHoldMs = 0;
                 lastAnyHandRaisedAt = -Infinity;
                 latestAnyHandUp = false;
+                persistedBackLeftUp = false;
+                persistedBackRightUp = false;
                 cachedConfirmHandEval = null;
                 if (lastReportedHolding) {
                   lastReportedHolding = false;
@@ -5881,6 +6014,12 @@ export function KioskBiometricLoginView({
                 }
                 if (confirmBtnFillRef.current) {
                   confirmBtnFillRef.current.style.transform = 'scaleX(0)';
+                }
+                if (confirmBackBtnFillRef.current) {
+                  confirmBackBtnFillRef.current.style.transform = 'scaleX(0)';
+                }
+                if (confirmBackBtnPctRef.current && confirmBackBtnPctRef.current.textContent !== '') {
+                  confirmBackBtnPctRef.current.textContent = '';
                 }
                 if (
                   confirmProgressTextRef.current &&
@@ -6093,7 +6232,10 @@ export function KioskBiometricLoginView({
                     latestLeftUp = false;
                     latestRightUp = false;
                     latestAnyHandUp = false;
+                    persistedBackLeftUp = false;
+                    persistedBackRightUp = false;
                     gestureHoldMs = 0;
+                    backGestureHoldMs = 0;
                     lastAnyHandRaisedAt = -Infinity;
                     const activeLangNow = langRef.current;
                     const alertStr =
@@ -6117,6 +6259,8 @@ export function KioskBiometricLoginView({
                     latestLeftUp = handEval.leftUp;
                     latestRightUp = handEval.rightUp;
                     latestAnyHandUp = handEval.bothUp;
+                    persistedBackLeftUp = handEval.leftUp;
+                    persistedBackRightUp = handEval.rightUp;
                   }
 
                   setLeftHandUpState((prev) => (prev === latestLeftUp ? prev : latestLeftUp));
@@ -6192,6 +6336,34 @@ export function KioskBiometricLoginView({
                   proceedToExerciseSession(verifiedPayload);
                   return;
                 }
+
+                const backStep = stepVerifiedBackHandHold({
+                  leftUp: persistedBackLeftUp && !isLockedByOwnerSecurity,
+                  rightUp: persistedBackRightUp && !isLockedByOwnerSecurity,
+                  targetSide: verifiedBackHandSideRef.current,
+                  blocked: speechBlocked || isLockedByOwnerSecurity || gestureTriggered,
+                  dtMs: dt,
+                  holdMs: backGestureHoldMs,
+                });
+                backGestureHoldMs = backStep.holdMs;
+                if (confirmBackBtnFillRef.current) {
+                  confirmBackBtnFillRef.current.style.transform = `scaleX(${backStep.progress.toFixed(4)})`;
+                }
+                if (confirmBackBtnPctRef.current) {
+                  const nextPctText =
+                    backStep.progress > 0 ? ` ${Math.round(backStep.progress * 100)}%` : '';
+                  if (confirmBackBtnPctRef.current.textContent !== nextPctText) {
+                    confirmBackBtnPctRef.current.textContent = nextPctText;
+                  }
+                }
+                if (backStep.confirmed && !gestureTriggered) {
+                  gestureTriggered = true;
+                  backGestureHoldMs = 0;
+                  persistedBackLeftUp = false;
+                  persistedBackRightUp = false;
+                  handleBackFromVerifiedModalRef.current();
+                  return;
+                }
               } else {
                 drawLiveConfirmOverlay(cachedConfirmHandEval);
               }
@@ -6200,6 +6372,9 @@ export function KioskBiometricLoginView({
 
             if (lastConfirmedPatientId !== null) {
               lastConfirmedPatientId = null;
+              backGestureHoldMs = 0;
+              persistedBackLeftUp = false;
+              persistedBackRightUp = false;
               confirmOwnerRawFaceBox = null;
               confirmOwnerLastSeenAt = 0;
               confirmAutoZoom.reset();
@@ -8204,6 +8379,9 @@ export function KioskBiometricLoginView({
           confirmPillLabelRef={confirmPillLabelRef}
           confirmBtnFillRef={confirmBtnFillRef}
           confirmBtnLabelRef={confirmBtnLabelRef}
+          backHandSide={verifiedBackHandSide}
+          confirmBackBtnFillRef={confirmBackBtnFillRef}
+          confirmBackBtnPctRef={confirmBackBtnPctRef}
           onSelectLang={handleSelectLang}
           onToggleVoiceMute={handleToggleVoiceMute}
           onProceedToExercise={() => proceedToExerciseSession(verifiedModalPayload)}
