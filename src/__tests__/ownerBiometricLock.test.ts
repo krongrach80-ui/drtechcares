@@ -562,5 +562,127 @@ describe('Continuous 1:1 Owner Lock, Full-Bleed Cover Math & Owner-Bound Hand Fi
     expect(evalRes.status).toBe('OK_BOTH_HANDS');
     expect(evalRes.bothUp).toBe(true);
   });
+
+  it('rejects small distant background hands via 3D perspective scale gate while accepting foreground owner open hands and fists', () => {
+    const mkRealisticHand = (
+      centerX: number,
+      wristY: number,
+      handHeight: number,
+      curledFist = false,
+    ) => {
+      const pts = Array.from({ length: 21 }, () => ({
+        x: centerX,
+        y: wristY - handHeight * 0.42,
+      }));
+      pts[0] = { x: centerX, y: wristY };
+      pts[5] = { x: centerX - handHeight * 0.16, y: wristY - handHeight * 0.42 };
+      pts[9] = { x: centerX, y: wristY - handHeight * 0.45 };
+      pts[17] = { x: centerX + handHeight * 0.16, y: wristY - handHeight * 0.42 };
+      if (!curledFist) {
+        pts[4] = { x: centerX - handHeight * 0.22, y: wristY - handHeight * 0.55 };
+        pts[8] = { x: centerX - handHeight * 0.14, y: wristY - handHeight * 0.92 };
+        pts[12] = { x: centerX, y: wristY - handHeight };
+        pts[16] = { x: centerX + handHeight * 0.14, y: wristY - handHeight * 0.92 };
+        pts[20] = { x: centerX + handHeight * 0.2, y: wristY - handHeight * 0.78 };
+      }
+      return pts;
+    };
+
+    // Foreground owner sitting in close-up (height ~0.435 of 360p viewport)
+    const fgOwnerFaceLandmarks = [
+      { x: 0.38, y: 0.26 },
+      { x: 0.62, y: 0.26 },
+      { x: 0.5, y: 0.43 },
+      { x: 0.39, y: 0.6 },
+      { x: 0.61, y: 0.6 },
+      { x: 0.38, y: 0.42 },
+      { x: 0.62, y: 0.42 },
+      { x: 0.44, y: 0.35 },
+      { x: 0.56, y: 0.35 },
+      { x: 0.5, y: 0.27 },
+    ];
+    const fgBox = computeOwnerFaceBoxMetrics(fgOwnerFaceLandmarks, 1280, 720, 640, 360)!;
+    expect(fgBox).not.toBeNull();
+    expect(fgBox.height).toBeCloseTo(0.435, 2);
+
+    // 1. Reproduces screenshot: owner has hands DOWN, two distant background friends raise small hands
+    //    (handHeight=0.11, ratio ~0.25) while FaceLandmarker/Pose see only 1 -> MUST block as INTRUDER_HAND!
+    const bgLeftHand = mkRealisticHand(0.76, 0.5, 0.11);
+    const bgRightHand = mkRealisticHand(0.24, 0.56, 0.11);
+    const blockedBgRes = evaluateOwnerBoundKinematicHands({
+      ownerFaceVerified: true,
+      ownerFaceBox: fgBox,
+      faceCount: 1,
+      poseCount: 1,
+      ownerName: 'นายครองราช เหล่าพาณิชยางกูร',
+      hands: [bgLeftHand, bgRightHand],
+      videoW: 1280,
+      videoH: 720,
+      canvasW: 640,
+      canvasH: 360,
+      strictHandScaleAndPoseAttachment: true,
+    });
+    expect(blockedBgRes.status).toBe('INTRUDER_HAND');
+    expect(blockedBgRes.intruderHandDetected).toBe(true);
+    expect(blockedBgRes.bothUp).toBe(false);
+    expect(blockedBgRes.leftUp).toBe(false);
+    expect(blockedBgRes.rightUp).toBe(false);
+    expect(blockedBgRes.intruderPalms.length).toBe(2);
+
+    // 2. Foreground owner alone raising open hands (handHeight=0.34, ratio ~0.78) -> PASSES!
+    const fgOpenLeft = mkRealisticHand(0.74, 0.56, 0.34);
+    const fgOpenRight = mkRealisticHand(0.26, 0.56, 0.34);
+    const openOwnerRes = evaluateOwnerBoundKinematicHands({
+      ownerFaceVerified: true,
+      ownerFaceBox: fgBox,
+      faceCount: 1,
+      poseCount: 1,
+      ownerName: 'นายครองราช เหล่าพาณิชยางกูร',
+      hands: [fgOpenLeft, fgOpenRight],
+      videoW: 1280,
+      videoH: 720,
+      canvasW: 640,
+      canvasH: 360,
+      strictHandScaleAndPoseAttachment: true,
+    });
+    expect(openOwnerRes.status).toBe('OK_BOTH_HANDS');
+    expect(openOwnerRes.bothUp).toBe(true);
+
+    // 3. Foreground owner raising closed fists (palmCore=0.18 -> effective ~0.33, ratio ~0.76) -> PASSES!
+    const fgFistLeft = mkRealisticHand(0.74, 0.56, 0.4, true);
+    const fgFistRight = mkRealisticHand(0.26, 0.56, 0.4, true);
+    const fistOwnerRes = evaluateOwnerBoundKinematicHands({
+      ownerFaceVerified: true,
+      ownerFaceBox: fgBox,
+      faceCount: 1,
+      poseCount: 1,
+      ownerName: 'นายครองราช เหล่าพาณิชยางกูร',
+      hands: [fgFistLeft, fgFistRight],
+      videoW: 1280,
+      videoH: 720,
+      canvasW: 640,
+      canvasH: 360,
+      strictHandScaleAndPoseAttachment: true,
+    });
+    expect(fistOwnerRes.status).toBe('OK_BOTH_HANDS');
+    expect(fistOwnerRes.bothUp).toBe(true);
+
+    // 4. Multi-person pose (poseCount: 2 or 3) -> MULTI_PERSON lock!
+    const multiPoseRes = evaluateOwnerBoundKinematicHands({
+      ownerFaceVerified: true,
+      ownerFaceBox: fgBox,
+      faceCount: 1,
+      poseCount: 3,
+      ownerName: 'นายครองราช เหล่าพาณิชยางกูร',
+      hands: [fgOpenLeft, fgOpenRight],
+      videoW: 1280,
+      videoH: 720,
+      canvasW: 640,
+      canvasH: 360,
+      strictHandScaleAndPoseAttachment: true,
+    });
+    expect(multiPoseRes.status).toBe('MULTI_PERSON');
+    expect(multiPoseRes.bothUp).toBe(false);
+  });
 });
 

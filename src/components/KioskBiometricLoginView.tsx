@@ -92,9 +92,11 @@ import {
   computeConfirmAutoZoomRoi,
   computeConfirmAutoZoomTransform,
   computeConfirmGestureAutoZoomRoi,
+  computeObjectCoverLayout,
   computeOwnerFaceBoxMetrics,
   drawOwnerBiometricOverlayOnCanvas,
   evaluateOwnerBoundKinematicHands,
+  isPoseSkeletonLinkedToOwnerFace,
   mapRoiLandmarksToFullFrame,
   seedConfirmAutoZoomFromBox,
   selectOwnerAnchoredFace,
@@ -3826,6 +3828,10 @@ export function KioskBiometricLoginView({
     let lastGestureVideoTime = -1;
     let lastGestureInferenceAt = 0;
     let lastPoseFallbackAt = 0;
+    let cachedConfirmPose: NormalizedLandmark[] | null = null;
+    let cachedConfirmPoseCount = 0;
+    let cachedConfirmPoseAt = 0;
+    let confirmFullPoseCanvas: HTMLCanvasElement | null = null;
     let lastGestureFrameAt = 0;
     let gestureHoldMs = 0;
     let backGestureHoldMs = 0;
@@ -3954,8 +3960,8 @@ export function KioskBiometricLoginView({
     async function warmupGestureDetectors() {
       setTwoHandDetectorReady(false);
       const [handResult, poseResult] = await Promise.allSettled([
-        getCachedHandLandmarker({ numHands: 4, minConfidence: 0.35 }),
-        getCachedPoseLandmarker({ numPoses: 1 }),
+        getCachedHandLandmarker({ numHands: 4, minConfidence: 0.45 }),
+        getCachedPoseLandmarker({ numPoses: 3 }),
       ]);
       if (!active) return;
       let anyReady = false;
@@ -5548,6 +5554,9 @@ export function KioskBiometricLoginView({
                 smoothedConfirmFaceBox = null;
                 cachedConfirmExtraFaceBoxes = [];
                 cachedConfirmHandEval = null;
+                cachedConfirmPose = null;
+                cachedConfirmPoseCount = 0;
+                cachedConfirmPoseAt = 0;
                 lastConfirmFaceDetectAt = 0;
                 lastConfirmFaceVideoTime = -1;
                 lastGestureVideoTime = -1;
@@ -6186,26 +6195,73 @@ export function KioskBiometricLoginView({
                       // Keep gesture loop running across transient MediaPipe frame errors
                     }
                   }
-                  // Run PoseLandmarker whenever HandLandmarker is unavailable OR detects fewer than 2 hands
-                  // (0 or 1 hand) so raised upper-body wrists always provide reliable dual-detector coverage!
-                  if (
-                    poseLandmarker &&
-                    (!handLandmarker ||
-                      (detectedHands.length < 2 && now - lastPoseFallbackAt >= 90))
-                  ) {
+                  // Run PoseLandmarker across the FULL uncropped camera frame (numPoses: 3)
+                  // even when >= 2 hands are detected, so background spectators always trigger MULTI_PERSON
+                  // and foreground hand-to-pose wrist attachment stays synchronized.
+                  if (poseLandmarker && now - lastPoseFallbackAt >= 110) {
                     lastPoseFallbackAt = now;
                     try {
+                      let poseSource: HTMLVideoElement | HTMLCanvasElement = inferenceSource;
+                      if (appliedGestureRoi) {
+                        if (!confirmFullPoseCanvas) {
+                          confirmFullPoseCanvas = document.createElement('canvas');
+                        }
+                        const fullW = 384;
+                        const fullH = Math.max(
+                          216,
+                          Math.round(
+                            fullW * ((activeVideo.videoHeight || 720) / (activeVideo.videoWidth || 1280)),
+                          ),
+                        );
+                        if (
+                          confirmFullPoseCanvas.width !== fullW ||
+                          confirmFullPoseCanvas.height !== fullH
+                        ) {
+                          confirmFullPoseCanvas.width = fullW;
+                          confirmFullPoseCanvas.height = fullH;
+                        }
+                        const fullPoseCtx = confirmFullPoseCanvas.getContext('2d', {
+                          alpha: false,
+                        });
+                        if (fullPoseCtx) {
+                          fullPoseCtx.drawImage(activeVideo, 0, 0, fullW, fullH);
+                          poseSource = confirmFullPoseCanvas;
+                        } else {
+                          poseSource = activeVideo;
+                        }
+                      }
                       const poseTs = getNextMonotonicPoseDetectTs(now);
-                      const poseRes = poseLandmarker.detectForVideo(inferenceSource, poseTs);
-                      detectedPoseCount = (poseRes.landmarks ?? []).length;
-                      const firstPose = poseRes.landmarks?.[0] ?? null;
-                      detectedPose = firstPose
-                        ? mapRoiLandmarksToFullFrame(firstPose, appliedGestureRoi)
-                        : null;
+                      const poseRes = poseLandmarker.detectForVideo(poseSource, poseTs);
+                      const allPoses = poseRes.landmarks ?? [];
+                      cachedConfirmPoseCount = allPoses.length;
+                      let selectedPose = allPoses[0] ?? null;
+                      if (allPoses.length > 0 && cachedConfirmFaceBox) {
+                        const poseLayout = computeObjectCoverLayout(
+                          activeVideo.videoWidth,
+                          activeVideo.videoHeight,
+                          cw,
+                          ch,
+                        );
+                        selectedPose =
+                          allPoses.find((p) =>
+                            isPoseSkeletonLinkedToOwnerFace(p, cachedConfirmFaceBox, poseLayout),
+                          ) ??
+                          allPoses[0] ??
+                          null;
+                      }
+                      cachedConfirmPose = selectedPose;
+                      cachedConfirmPoseAt = now;
                     } catch {
-                      // Keep gesture loop running across transient MediaPipe frame errors
+                      cachedConfirmPose = null;
+                      cachedConfirmPoseCount = 0;
                     }
                   }
+                  if (now - cachedConfirmPoseAt > 350) {
+                    cachedConfirmPose = null;
+                    cachedConfirmPoseCount = 0;
+                  }
+                  detectedPose = cachedConfirmPose;
+                  detectedPoseCount = cachedConfirmPoseCount;
 
                   const handEval = evaluateOwnerBoundKinematicHands({
                     ownerFaceVerified: cachedConfirmOwnerVerified,
@@ -6219,6 +6275,7 @@ export function KioskBiometricLoginView({
                     videoH: activeVideo.videoHeight,
                     canvasW: cw,
                     canvasH: ch,
+                    strictHandScaleAndPoseAttachment: true,
                   });
                   cachedConfirmHandEval = handEval;
 

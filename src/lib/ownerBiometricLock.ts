@@ -598,15 +598,77 @@ export function isPoseSkeletonLinkedToOwnerFace(
   return visibleHeadCount === 0;
 }
 
+export const OWNER_STRICT_MIN_HAND_FACE_SCALE = 0.44;
+export const OWNER_STRICT_MAX_HAND_FACE_SCALE = 2.6;
+export const OWNER_STRICT_MAX_WINGSPAN_FACE_W = 1.95;
+export const OWNER_STRICT_CLOSE_FACE_H = 0.14;
+export const OWNER_STRICT_FAR_POSE_MAX_REACH_FACE_W = 2.2;
+
+/**
+ * Computes isotropic 2D pixel ratio of a detected 21-pt hand relative to the owner's face height
+ * in the visible rendered viewport. Distant background hands shrink roughly with 1/z (~0.15-0.36),
+ * whereas hands held up by the foreground owner typically measure ~0.50-1.40x owner face height.
+ */
+export function computeOwnerHandToFaceScaleRatio(
+  hand: ReadonlyArray<{ x: number; y: number }>,
+  ownerFaceBox: OwnerFaceBoxMetrics,
+  layout: ObjectCoverLayout,
+): number {
+  const wrist = hand[0];
+  if (!wrist || !Number.isFinite(wrist.x) || !Number.isFinite(wrist.y)) return 0;
+
+  let maxFingerLenPx = 0;
+  for (const idx of [4, 8, 12, 16, 20]) {
+    const tip = hand[idx];
+    if (!tip || !Number.isFinite(tip.x) || !Number.isFinite(tip.y)) continue;
+    const lenPx = Math.hypot(
+      (tip.x - wrist.x) * layout.renderW,
+      (tip.y - wrist.y) * layout.renderH,
+    );
+    if (lenPx > maxFingerLenPx) {
+      maxFingerLenPx = lenPx;
+    }
+  }
+
+  const middleMcp = hand[9];
+  const palmCoreLenPx =
+    middleMcp && Number.isFinite(middleMcp.x) && Number.isFinite(middleMcp.y)
+      ? Math.hypot(
+          (middleMcp.x - wrist.x) * layout.renderW,
+          (middleMcp.y - wrist.y) * layout.renderH,
+        )
+      : 0;
+
+  const indexMcp = hand[5];
+  const pinkyMcp = hand[17];
+  const palmWidthPx =
+    indexMcp &&
+    pinkyMcp &&
+    Number.isFinite(indexMcp.x) &&
+    Number.isFinite(indexMcp.y) &&
+    Number.isFinite(pinkyMcp.x) &&
+    Number.isFinite(pinkyMcp.y)
+      ? Math.hypot(
+          (pinkyMcp.x - indexMcp.x) * layout.renderW,
+          (pinkyMcp.y - indexMcp.y) * layout.renderH,
+        )
+      : 0;
+
+  const effectiveHandPx = Math.max(maxFingerLenPx, palmCoreLenPx * 1.85, palmWidthPx * 1.95);
+  const ownerFaceHeightPx = Math.max(16, ownerFaceBox.height * layout.canvasH);
+  return effectiveHandPx / ownerFaceHeightPx;
+}
+
 /**
  * Owner-Bound Kinematic Hand Filter:
  * - Blocks immediately when owner face is missing, multi-person (`faceCount > 1`),
  *   impostor face (`!ownerFaceVerified`), or `hands.length > 2`.
  * - Accepts ONLY hands inside the Owner Anatomical Envelope anchored to `ownerFaceBox`:
- *   - Left hand (viewer left): `centerX - 2.8 * faceW <= handX <= centerX - 0.15 * faceW`
- *   - Right hand (viewer right): `centerX + 0.15 * faceW <= handX <= centerX + 2.8 * faceW`
- *   - Elevation height: `topY - 0.8 * faceH <= handY <= bottomY + 1.2 * faceH`
- * - Rejects external hands poking from far edges, behind, or from unlinked skeletons.
+ *   - Left hand (viewer left): `centerX - wingspan * faceW <= handX <= centerX - 0.06 * faceW`
+ *   - Right hand (viewer right): `centerX + 0.06 * faceW <= handX <= centerX + wingspan * faceW`
+ *   - Elevation height: `topY - 1.5 * faceH <= handY <= bottomY + 1.2 * faceH`
+ * - When `strictHandScaleAndPoseAttachment` is enabled, also enforces 3D perspective hand-to-face
+ *   scale gating, owner-pose wrist attachment, and disables close-range Pose-only wrist fallback.
  */
 export function evaluateOwnerBoundKinematicHands(input: {
   ownerFaceVerified: boolean;
@@ -620,6 +682,7 @@ export function evaluateOwnerBoundKinematicHands(input: {
   videoH: number;
   canvasW: number;
   canvasH: number;
+  strictHandScaleAndPoseAttachment?: boolean;
 }): OwnerBoundHandEvaluation {
   const layout = computeObjectCoverLayout(
     input.videoW,
@@ -703,10 +766,12 @@ export function evaluateOwnerBoundKinematicHands(input: {
     };
   }
 
-  const leftMinX = box.centerX - 2.8 * box.width;
+  const strict = Boolean(input.strictHandScaleAndPoseAttachment);
+  const wingspanFactor = strict ? OWNER_STRICT_MAX_WINGSPAN_FACE_W : 2.8;
+  const leftMinX = box.centerX - wingspanFactor * box.width;
   const leftMaxX = box.centerX - 0.06 * box.width;
   const rightMinX = box.centerX + 0.06 * box.width;
-  const rightMaxX = box.centerX + 2.8 * box.width;
+  const rightMaxX = box.centerX + wingspanFactor * box.width;
   // Allow elderly users to raise hands anywhere from chest/mid-frame (y <= 0.72+) up to top of frame
   const minHandY = Math.min(-0.08, box.yMin - 1.5 * box.height);
   const maxHandY = Math.min(0.92, Math.max(0.76, box.yMax + 1.2 * box.height));
@@ -738,7 +803,7 @@ export function evaluateOwnerBoundKinematicHands(input: {
       sv.y >= minHandY && (sv.y <= maxHandY || anchor.y < 0.72);
 
     if (!horizontalInOwnerSpan) {
-      // Hand pokes in horizontally outside owner's 2.8 * faceW wingspan
+      // Hand pokes in horizontally outside owner's anatomical wingspan
       intruderHandDetected = true;
       intruderPalms.push(pt);
       continue;
@@ -746,6 +811,37 @@ export function evaluateOwnerBoundKinematicHands(input: {
 
     if (!verticalInRaiseWindow) {
       continue;
+    }
+
+    if (strict) {
+      // 3D perspective depth check: distant background hands appear much smaller than owner's face
+      const scaleRatio = computeOwnerHandToFaceScaleRatio(h, box, layout);
+      if (
+        scaleRatio < OWNER_STRICT_MIN_HAND_FACE_SCALE ||
+        scaleRatio > OWNER_STRICT_MAX_HAND_FACE_SCALE
+      ) {
+        intruderHandDetected = true;
+        intruderPalms.push(pt);
+        continue;
+      }
+
+      // Owner-Pose wrist attachment check: reject bystander hand if owner's own arm is clearly down
+      if (poseLinkedToOwner && input.pose && input.pose.length >= 21) {
+        const isLeftSide = sv.x < box.centerX;
+        const sh = input.pose[isLeftSide ? POSE_INDEX.LEFT_SHOULDER : POSE_INDEX.RIGHT_SHOULDER];
+        const wr = input.pose[isLeftSide ? POSE_INDEX.LEFT_WRIST : POSE_INDEX.RIGHT_WRIST];
+        if (sh && (sh.visibility ?? 0) >= 0.45 && wr && (wr.visibility ?? 0) >= 0.55) {
+          const wrSv = projectMirroredNormToCoverViewport(wr.x, wr.y, layout);
+          if (
+            wr.y > sh.y + 0.14 &&
+            Math.hypot(sv.x - wrSv.x, sv.y - wrSv.y) > Math.max(0.18, 1.15 * box.width)
+          ) {
+            intruderHandDetected = true;
+            intruderPalms.push(pt);
+            continue;
+          }
+        }
+      }
     }
 
     validInEnvelopePalms.push(pt);
@@ -792,9 +888,12 @@ export function evaluateOwnerBoundKinematicHands(input: {
     }
   }
 
-  // Dual-Detector Fallback: owner-linked upper-body Pose wrist keypoints (left_wrist / right_wrist)
-  // raised above chest/shoulder level (wrist.y < shoulder.y + 0.06 with confidence >= 0.35)
+  // Dual-Detector Fallback: owner-linked upper-body Pose wrist keypoints (left_wrist / right_wrist).
+  // In strict mode, close-range users must show real 21-pt HandLandmarker hands (prevents Pose
+  // from stretching onto neighboring bystanders), and far-range Pose requires above-shoulder reach checks.
+  const allowPoseWristFallback = !strict || box.height < OWNER_STRICT_CLOSE_FACE_H;
   if (
+    allowPoseWristFallback &&
     !intruderHandDetected &&
     poseLinkedToOwner &&
     input.pose &&
@@ -803,17 +902,30 @@ export function evaluateOwnerBoundKinematicHands(input: {
   ) {
     const lSh = input.pose[POSE_INDEX.LEFT_SHOULDER];
     const rSh = input.pose[POSE_INDEX.RIGHT_SHOULDER];
+    const lEl = input.pose[POSE_INDEX.LEFT_ELBOW];
+    const rEl = input.pose[POSE_INDEX.RIGHT_ELBOW];
     const lWr = input.pose[POSE_INDEX.LEFT_WRIST];
     const rWr = input.pose[POSE_INDEX.RIGHT_WRIST];
     const fallbackShY = Math.max(0.66, box.yMax + 0.08);
     const lShY = lSh && (lSh.visibility ?? 1) >= 0.3 ? lSh.y : fallbackShY;
     const rShY = rSh && (rSh.visibility ?? 1) >= 0.3 ? rSh.y : fallbackShY;
 
-    for (const [wr, shY] of [
-      [lWr, lShY],
-      [rWr, rShY],
+    for (const [wr, sh, el, shY] of [
+      [lWr, lSh, lEl, lShY],
+      [rWr, rSh, rEl, rShY],
     ] as const) {
-      if (!wr || (wr.visibility ?? 0) < 0.35 || wr.y > Math.min(0.84, shY + 0.06)) continue;
+      if (!wr) continue;
+      if (strict) {
+        if (!sh || (sh.visibility ?? 0) < 0.5 || (wr.visibility ?? 0) < 0.55) continue;
+        if (wr.y > sh.y - 0.04) continue;
+        if (el && (el.visibility ?? 0) >= 0.45 && el.y > sh.y + 0.06) continue;
+        const reachDist = Math.hypot(wr.x - sh.x, wr.y - sh.y);
+        if (reachDist > Math.max(0.28, OWNER_STRICT_FAR_POSE_MAX_REACH_FACE_W * box.width)) {
+          continue;
+        }
+      } else {
+        if ((wr.visibility ?? 0) < 0.35 || wr.y > Math.min(0.84, shY + 0.06)) continue;
+      }
       const sv = projectMirroredNormToCoverViewport(wr.x, wr.y, layout);
       const rp = projectRawNormToCoverCanvas(wr.x, wr.y, layout);
       if (sv.y < minHandY || sv.y > maxHandY) continue;

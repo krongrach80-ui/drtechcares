@@ -777,5 +777,30 @@ describe('Randomized Touchless Hand-Raise Controls (Completed Screen & Progress 
     });
     expect(genuineCloseLeft.blocked).toBe(false);
     expect(genuineCloseLeft.gesture).toBe('left');
+
+    // 5. Distant background spectator small hand inside horizontal envelope (`0.08` span vs `0.30` faceH -> ~0.27x)
+    //    MUST be blocked as INTRUDER_HAND via 3D perspective hand-to-face scale check.
+    const tinyDistantHand = Array.from({ length: 21 }, (_, idx) => ({
+      x: 0.72,
+      y: idx === 0 ? 0.5 : idx === 12 ? 0.42 : 0.46,
+    }));
+    const tinyBgBlocked = resolveOwnerGatedTouchlessGesture({
+      ownerFaceVerified: true,
+      hasCompletedFirstVerify: true,
+      ownerFaceBox: closeOwnerFaceBox,
+      faceCount: 1,
+      ownerName,
+      hands: [tinyDistantHand],
+      pose: null,
+      poseCount: 1,
+      videoW: 640,
+      videoH: 360,
+      canvasW: 160,
+      canvasH: 96,
+      lang: 'th',
+    });
+    expect(tinyBgBlocked.blocked).toBe(true);
+    expect(tinyBgBlocked.status).toBe('INTRUDER_HAND');
+    expect(tinyBgBlocked.gesture).toBe('none');
   });
 });
