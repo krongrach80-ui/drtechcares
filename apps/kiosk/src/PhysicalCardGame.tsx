@@ -5,7 +5,13 @@ import {
   getNextMonotonicHandDetectTs,
   type VisionDelegate,
 } from '../../../src/lib/biometricVisionCache';
-import { useClinicalI18n } from '@drtechcares/clinical-i18n';
+import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
+import {
+  TouchlessGestureBadge,
+  TouchlessGestureProgressFill,
+  TouchlessHandStatusBanner,
+  useTouchlessHandActionSession,
+} from '../../../src/components/TouchlessHandActionBar';
 import {
   AudioChimeSynthesizer,
   cancelAllKioskVoiceSpeech,
@@ -998,6 +1004,173 @@ function MinigameVoiceBar({
           <Volume2 className={`h-3.5 w-3.5 shrink-0 text-emerald-700 ${isSpeaking ? 'animate-pulse' : ''}`} />
         )}
         <span>{voiceMuted ? 'เสียง AI: ปิด' : 'เสียง AI: เปิด'}</span>
+      </button>
+    </div>
+  );
+}
+
+export type MinigameSummaryCloseSide = 'left' | 'right';
+
+export interface MinigameSummaryCloseCopy {
+  sideLabel: string;
+  buttonLabel: string;
+  wrongArmWarning: string;
+  bothArmsWarning: string;
+}
+
+function getCryptoSummaryRandomUnit(): number {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+    const buf = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(buf);
+    return buf[0] / 4294967296;
+  }
+  return Math.random();
+}
+
+export function pickRandomMinigameSummaryCloseSide(
+  rng: () => number = getCryptoSummaryRandomUnit,
+): MinigameSummaryCloseSide {
+  const raw = rng();
+  const unit = Number.isFinite(raw) ? raw : 0.5;
+  return unit < 0.5 ? 'left' : 'right';
+}
+
+export function getMinigameSummaryCloseCopy(
+  side: MinigameSummaryCloseSide,
+  lang: ClinicalLang = 'th',
+): MinigameSummaryCloseCopy {
+  const isLeft = side === 'left';
+  if (lang === 'en') {
+    const sideLabel = isLeft ? 'Left Arm' : 'Right Arm';
+    return {
+      sideLabel,
+      buttonLabel: `Raise ${sideLabel} & Hold to Close`,
+      wrongArmWarning: `Other arm detected — please raise your ${sideLabel.toLowerCase()} instead`,
+      bothArmsWarning: `Please raise only your ${sideLabel.toLowerCase()} (one arm)`,
+    };
+  }
+  if (lang === 'cn') {
+    const sideLabel = isLeft ? '左臂' : '右臂';
+    return {
+      sideLabel,
+      buttonLabel: `举起${sideLabel}保持以关闭窗口`,
+      wrongArmWarning: `检测到另一侧手臂 — 请改举${sideLabel}`,
+      bothArmsWarning: `请仅举起${sideLabel}单侧手臂`,
+    };
+  }
+  const sideLabel = isLeft ? 'แขนซ้าย' : 'แขนขวา';
+  return {
+    sideLabel,
+    buttonLabel: `ยก${sideLabel}ค้างไว้เพื่อปิดหน้าต่าง`,
+    wrongArmWarning: `ตรวจพบแขนอีกข้าง — กรุณายก${sideLabel}แทนครับ`,
+    bothArmsWarning: `กรุณายกเฉพาะ${sideLabel}ข้างเดียวครับ`,
+  };
+}
+
+function MinigameSummaryTouchlessClose({
+  lang,
+  onConfirmClose,
+  initialSide,
+}: {
+  lang: ClinicalLang;
+  onConfirmClose: () => void;
+  initialSide?: MinigameSummaryCloseSide;
+}) {
+  const [targetSide, setTargetSide] = useState<MinigameSummaryCloseSide>(
+    () => initialSide ?? pickRandomMinigameSummaryCloseSide(),
+  );
+  const triggeredRef = useRef(false);
+  const onConfirmRef = useRef(onConfirmClose);
+  onConfirmRef.current = onConfirmClose;
+
+  const triggerCloseOnce = useCallback(() => {
+    if (triggeredRef.current) return;
+    triggeredRef.current = true;
+    onConfirmRef.current();
+  }, []);
+
+  const allowedGestures = React.useMemo(() => [targetSide], [targetSide]);
+
+  const handleTriggerGesture = useCallback(
+    (gesture: 'left' | 'right' | 'both') => {
+      if (gesture !== targetSide) return;
+      triggerCloseOnce();
+    },
+    [targetSide, triggerCloseOnce],
+  );
+
+  const session = useTouchlessHandActionSession({
+    enabled: true,
+    activeLayerKey: 'minigame_summary_close',
+    allowedGestures,
+    onTriggerGesture: handleTriggerGesture,
+  });
+
+  const handleReshuffle = useCallback(() => {
+    setTargetSide((prev) => (prev === 'left' ? 'right' : 'left'));
+  }, []);
+
+  const copy = React.useMemo(() => getMinigameSummaryCloseCopy(targetSide, lang), [targetSide, lang]);
+  const oppositeSide: MinigameSummaryCloseSide = targetSide === 'left' ? 'right' : 'left';
+  const wrongSideDetected = Boolean(
+    !session.waitingForHandLower && session.detectedGesture === oppositeSide,
+  );
+  const bothHandsDetected = Boolean(
+    !session.waitingForHandLower && session.detectedGesture === 'both',
+  );
+
+  return (
+    <div
+      data-testid="minigame-summary-touchless-close"
+      className="w-full max-w-xl mx-auto space-y-2.5"
+    >
+      <TouchlessHandStatusBanner
+        session={session}
+        lang={lang}
+        compact
+        onReshuffle={handleReshuffle}
+        testId="minigame-summary-hand-status-banner"
+      />
+
+      {(wrongSideDetected || bothHandsDetected) && (
+        <div
+          role="status"
+          data-testid="minigame-summary-wrong-hand-banner"
+          className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm sm:text-base font-black text-amber-900 animate-toast-in"
+        >
+          {bothHandsDetected ? copy.bothArmsWarning : copy.wrongArmWarning}
+        </div>
+      )}
+
+      <button
+        type="button"
+        data-testid="minigame-summary-close-btn"
+        data-target-side={targetSide}
+        onClick={triggerCloseOnce}
+        className={`mg-summary-btn btn-primary-sheen relative overflow-hidden w-full inline-flex items-center justify-center gap-3 rounded-3xl min-h-[84px] px-6 sm:px-8 py-4 font-black text-white shadow-lg transition cursor-pointer ${
+          targetSide === 'left'
+            ? 'bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-sky-500 hover:brightness-105'
+            : 'btn-game-3d-emerald bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105'
+        }`}
+      >
+        <TouchlessGestureProgressFill
+          gesture={targetSide}
+          layerKey="minigame_summary_close"
+          session={session}
+          onDark
+        />
+        <span className="relative z-10 inline-flex flex-wrap items-center justify-center gap-3">
+          <CheckCircle2 className="h-7 w-7 shrink-0" />
+          <span>{copy.buttonLabel}</span>
+          <TouchlessGestureBadge
+            gesture={targetSide}
+            layerKey="minigame_summary_close"
+            session={session}
+            lang={lang}
+            onDark
+            compact
+          />
+        </span>
       </button>
     </div>
   );
@@ -2544,7 +2717,7 @@ export function PhysicalCardGame({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-5 pt-2">
+        <div className="w-full flex flex-col items-center justify-center gap-4 pt-2">
           {allowReplay && (
             <button
               type="button"
@@ -2554,17 +2727,14 @@ export function PhysicalCardGame({
               <RotateCcw className="h-8 w-8 shrink-0" /> เล่นใหม่อีกครั้ง
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
+          <MinigameSummaryTouchlessClose
+            lang={lang}
+            onConfirmClose={() => {
               stopMinigameSpeech();
               stopCameraTracks();
               onComplete(completedSummary);
             }}
-            className="mg-summary-btn btn-primary-sheen btn-game-3d-emerald inline-flex items-center gap-3 rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-600 min-h-[84px] px-10 py-5 font-black text-white hover:brightness-105 transition cursor-pointer"
-          >
-            <CheckCircle2 className="h-8 w-8 shrink-0" /> ปิดหน้าต่าง
-          </button>
+          />
         </div>
       </div>
     );
