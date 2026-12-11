@@ -332,30 +332,46 @@ interface StandbyBgSparkSeed {
   swayAmp: number;
   swayFreq: number;
   radius: number;
+  depth: number;
   isGold: boolean;
   phase: number;
 }
 
 const STANDBY_BG_SPARK_SEEDS: ReadonlyArray<StandbyBgSparkSeed> = Array.from(
-  { length: 32 },
+  { length: 48 },
   (_, i) => ({
     xNorm: (((i * 43 + 11) % 96) + 2) / 100,
     yStart: ((i * 61 + 7) % 100) / 100,
-    speedY: 0.018 + (i % 6) * 0.007,
+    speedY: 0.016 + (i % 6) * 0.0065,
     swayAmp: 0.006 + (i % 3) * 0.004,
-    swayFreq: 0.7 + (i % 4) * 0.28,
-    radius: 1.0 + (i % 4) * 0.55,
+    swayFreq: 0.65 + (i % 4) * 0.28,
+    radius: 0.85 + (i % 4) * 0.55,
+    depth: 0.4 + ((i * 19) % 7) * 0.1,
     isGold: i % 4 === 0,
     phase: i * 0.91,
   }),
 );
 
-const STANDBY_BG_CROSS_ANCHORS: ReadonlyArray<{ x: number; y: number; r: number; phase: number }> = [
-  { x: 0.86, y: 0.125, r: 0.055, phase: 0.0 },
-  { x: 0.13, y: 0.205, r: 0.032, phase: 0.28 },
-  { x: 0.815, y: 0.63, r: 0.036, phase: 0.52 },
-  { x: 0.215, y: 0.815, r: 0.055, phase: 0.76 },
-];
+interface StandbyWavePhotonSeed {
+  strandIdx: number;
+  secondary: boolean;
+  speed: number;
+  phase: number;
+  dir: 1 | -1;
+  isGold: boolean;
+}
+
+const STANDBY_WAVE_PHOTON_SEEDS: ReadonlyArray<StandbyWavePhotonSeed> = Array.from(
+  { length: 18 },
+  (_, i) => ({
+    strandIdx: i % 2 === 0 ? (i * 5) % 13 : (i * 3) % 9,
+    secondary: i % 2 === 1,
+    speed: 0.16 + (i % 5) * 0.045,
+    phase: (i * 0.37) % 1,
+    dir: i % 3 === 0 ? -1 : 1,
+    isGold: i % 4 === 0,
+  }),
+);
 
 const STANDBY_HAND_EDGE_MASK =
   'radial-gradient(ellipse 92% 84% at 50% 48%, #000 58%, rgba(0,0,0,0.58) 78%, transparent 98%)';
@@ -370,9 +386,10 @@ function evalEcgSpikeOffset(localU: number): number {
 }
 
 /**
- * Renders live 60FPS ambient sci-fi background animations (holographic wave mesh,
- * grid light packets, dual ECG pulse comets, medical-cross halo pulses, and sparks)
- * onto `standby-bg-fx-canvas` without `.shadowBlur`.
+ * Renders live 60FPS futuristic sci-fi animations (22-strand 3D silk fiber-optic
+ * wave ribbons, 18 wave-surfing photons, center telemetry core & synaptic hand arcs,
+ * grid data packets + intersection pings, dual ECG comets, and 48 bokeh sparks)
+ * split pixel-for-pixel along the rising monochrome-to-color frontier (Zero shadowBlur).
  */
 function drawStandbyBackgroundFx(
   ctx: CanvasRenderingContext2D,
@@ -380,187 +397,389 @@ function drawStandbyBackgroundFx(
   bh: number,
   tSec: number,
   activeProg: number,
+  topInsetPct: number,
 ): void {
   if (bw <= 0 || bh <= 0) return;
   ctx.clearRect(0, 0, bw, bh);
 
-  const isColored = activeProg > 0.02;
   const colorStrength = Math.max(0, Math.min(1, activeProg));
-  const bandCenterY = bh * 0.53;
-  const bandHeight = bh * 0.16;
+  const waveSpeed = 0.85 + colorStrength * 0.65;
+  const bandCenterY = bh * 0.51;
+  const primaryBandH = bh * 0.24;
+  const secondaryBandH = bh * 0.2;
+  const frontierY = Math.max(0, Math.min(bh, (topInsetPct / 100) * bh));
 
-  // 1. Live Undulating Fiber-Optic Wave Mesh Ribbons (6 strands)
-  const waveColors = ['#22d3ee', '#38bdf8', '#2dd4bf', '#67e8f9', '#38bdf8', '#22d3ee'];
-  const waveSteps = 26;
-  for (let s = 0; s < 6; s += 1) {
-    const isLead = s === 2;
-    ctx.beginPath();
-    for (let k = 0; k <= waveSteps; k += 1) {
-      const xNorm = k / waveSteps;
-      const x = xNorm * bw;
-      const y = sampleStandbySilkWaveY(
+  const evalRibbonY = (xNorm: number, strandIdx: number, secondary: boolean): number => {
+    if (!secondary) {
+      return sampleStandbySilkWaveY(
         xNorm,
-        s,
-        6,
-        tSec * (0.7 + colorStrength * 0.5),
+        strandIdx,
+        13,
+        tSec * waveSpeed,
         bandCenterY,
-        bandHeight,
-        s % 2 === 1,
+        primaryBandH,
+        false,
       );
-      if (k === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
     }
-    const baseWaveAlpha = isColored
-      ? (isLead ? 0.26 : 0.12) + colorStrength * (isLead ? 0.34 : 0.2)
-      : (isLead ? 0.14 : 0.075);
-    ctx.strokeStyle = isColored ? waveColors[s] : '#cbd5e1';
-    ctx.globalAlpha = baseWaveAlpha;
-    ctx.lineWidth = isLead ? 1.5 : 0.95;
-    ctx.stroke();
+    const diagShift = Math.sin(xNorm * Math.PI * 1.4 - tSec * 0.5) * bh * 0.025;
+    return (
+      sampleStandbySilkWaveY(
+        xNorm,
+        strandIdx,
+        9,
+        tSec * waveSpeed,
+        bandCenterY,
+        secondaryBandH,
+        true,
+      ) + diagShift
+    );
+  };
 
-    if (isLead) {
-      ctx.globalAlpha = baseWaveAlpha * 0.32;
-      ctx.lineWidth = 4.5;
-      ctx.stroke();
-    }
-  }
+  const renderScene = (isColored: boolean) => {
+    // A. 22-Strand Living 3D Silk Fiber-Optic Wave Ribbon Mesh (13 primary + 9 secondary)
+    const primaryPalette = ['#22d3ee', '#38bdf8', '#2dd4bf', '#67e8f9'];
+    const secondaryPalette = ['#2dd4bf', '#22d3ee', '#fbbf24'];
+    const waveSteps = 30;
 
-  // 2. Traveling Cybernetic Grid Light Packets along 44px tracks
-  const gridStep = 44;
-  const hTracks = Math.max(2, Math.floor(bh / gridStep));
-  const vTracks = Math.max(2, Math.floor(bw / gridStep));
-  for (let g = 0; g < 3; g += 1) {
-    const rowIdx = Math.max(1, Math.min(hTracks - 1, Math.round(hTracks * (0.22 + g * 0.27))));
-    const gy = rowIdx * gridStep;
-    const uH = computeEcgSweepProgress(tSec, 4.8 + g * 1.1, g * 0.34);
-    const dirH = g % 2 === 0;
-    const headX = dirH ? uH * (bw + 120) - 60 : bw + 60 - uH * (bw + 120);
-    const tailX = dirH ? headX - 84 : headX + 84;
-    const gradH = ctx.createLinearGradient(tailX, gy, headX, gy);
-    const packetColor = isColored ? (g === 1 ? '251,191,36' : '34,211,238') : '226,232,240';
-    const packetAlpha = isColored ? 0.5 + colorStrength * 0.38 : 0.24;
-    gradH.addColorStop(0, `rgba(${packetColor}, 0)`);
-    gradH.addColorStop(1, `rgba(${packetColor}, ${packetAlpha.toFixed(2)})`);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = gradH;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(tailX, gy);
-    ctx.lineTo(headX, gy);
-    ctx.stroke();
+    const strokeRibbonCurtain = (count: number, secondary: boolean) => {
+      for (let s = 0; s < count; s += 1) {
+        const isLead = secondary ? s === 4 : s === 3 || s === 6 || s === 9;
+        const isCenterCore = !secondary && s === 6;
+        ctx.beginPath();
+        for (let k = 0; k <= waveSteps; k += 1) {
+          const xNorm = k / waveSteps;
+          const x = xNorm * bw;
+          const y = evalRibbonY(xNorm, s, secondary);
+          if (k === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
 
-    const colIdx = Math.max(1, Math.min(vTracks - 1, Math.round(vTracks * (0.18 + g * 0.31))));
-    const gx = colIdx * gridStep;
-    const uV = computeEcgSweepProgress(tSec, 5.4 + g * 1.3, 0.2 + g * 0.31);
-    const headY = uV * (bh + 120) - 60;
-    const tailY = headY - 76;
-    const gradV = ctx.createLinearGradient(gx, tailY, gx, headY);
-    gradV.addColorStop(0, `rgba(${packetColor}, 0)`);
-    gradV.addColorStop(1, `rgba(${packetColor}, ${(packetAlpha * 0.85).toFixed(2)})`);
-    ctx.strokeStyle = gradV;
-    ctx.beginPath();
-    ctx.moveTo(gx, tailY);
-    ctx.lineTo(gx, headY);
-    ctx.stroke();
-  }
+        const monoAlpha = isCenterCore ? 0.44 : isLead ? 0.34 : secondary ? 0.16 : 0.21;
+        const colorAlpha = isCenterCore
+          ? 0.62 + colorStrength * 0.23
+          : isLead
+            ? 0.46 + colorStrength * 0.24
+            : 0.28 + colorStrength * 0.22;
 
-  // 3. Dual Live ECG Heartbeat Pulse Comets (Right Gold & Bottom-Left Cyan/Gold)
-  const ecgTracks = [
-    {
-      xStart: bw * 0.66,
-      xSpan: bw * 0.34,
-      yBase: bh * 0.378,
-      amp: Math.min(34, bh * 0.036),
-      u: computeEcgSweepProgress(tSec, 3.2, 0.1),
-      coreHex: isColored ? '#fde047' : '#e2e8f0',
-      haloRgb: isColored ? '251,191,36' : '226,232,240',
-    },
-    {
-      xStart: 0,
-      xSpan: bw * 0.4,
-      yBase: bh * 0.822,
-      amp: Math.min(36, bh * 0.038),
-      u: computeEcgSweepProgress(tSec, 3.7, 0.55),
-      coreHex: isColored ? '#67e8f9' : '#e2e8f0',
-      haloRgb: isColored ? '34,211,238' : '226,232,240',
-    },
-  ];
-  for (const track of ecgTracks) {
-    const tailSteps = 18;
-    const tailLen = 0.22;
-    ctx.lineWidth = isColored ? 2.1 : 1.35;
-    for (let s = 0; s < tailSteps; s += 1) {
-      const f0 = Math.max(0, track.u - tailLen * (1 - s / tailSteps));
-      const f1 = Math.max(0, track.u - tailLen * (1 - (s + 1) / tailSteps));
-      const x0 = track.xStart + f0 * track.xSpan;
-      const y0 = track.yBase + evalEcgSpikeOffset(f0) * track.amp;
-      const x1 = track.xStart + f1 * track.xSpan;
-      const y1 = track.yBase + evalEcgSpikeOffset(f1) * track.amp;
-      ctx.globalAlpha = ((s + 1) / tailSteps) * (isColored ? 0.55 + colorStrength * 0.4 : 0.32);
-      ctx.strokeStyle = track.coreHex;
+        ctx.strokeStyle = isColored
+          ? secondary
+            ? secondaryPalette[s % secondaryPalette.length]
+            : isCenterCore
+              ? '#67e8f9'
+              : primaryPalette[s % primaryPalette.length]
+          : isLead
+            ? '#e2e8f0'
+            : '#cbd5e1';
+        ctx.globalAlpha = isColored ? colorAlpha : monoAlpha;
+        ctx.lineWidth = isCenterCore ? 1.85 : isLead ? 1.45 : 0.95;
+        ctx.stroke();
+
+        if (isLead) {
+          ctx.globalAlpha = (isColored ? colorAlpha : monoAlpha) * 0.28;
+          ctx.lineWidth = isCenterCore ? 6.0 : 4.2;
+          ctx.stroke();
+        }
+      }
+    };
+
+    strokeRibbonCurtain(13, false);
+    strokeRibbonCurtain(9, true);
+
+    // B. 18 Wave-Riding Photon Pulses Surfing Along Live Center Ribbons
+    for (let i = 0; i < STANDBY_WAVE_PHOTON_SEEDS.length; i += 1) {
+      const photon = STANDBY_WAVE_PHOTON_SEEDS[i];
+      const u = computeEcgSweepProgress(
+        tSec,
+        1 / (photon.speed * (1 + colorStrength * 0.55)),
+        photon.phase,
+      );
+      const headXNorm = photon.dir === 1 ? u : 1 - u;
+      const tailSpan = 0.085;
+      const photonColor = isColored
+        ? photon.isGold
+          ? '#fbbf24'
+          : '#67e8f9'
+        : '#f8fafc';
+      const haloRgb = isColored
+        ? photon.isGold
+          ? '251,191,36'
+          : '34,211,238'
+        : '226,232,240';
+
+      ctx.lineWidth = isColored ? 2.1 : 1.45;
+      for (let tStep = 0; tStep < 6; tStep += 1) {
+        const f0 = tStep / 6;
+        const f1 = (tStep + 1) / 6;
+        const x0N = Math.max(0, Math.min(1, headXNorm - photon.dir * tailSpan * (1 - f0)));
+        const x1N = Math.max(0, Math.min(1, headXNorm - photon.dir * tailSpan * (1 - f1)));
+        const y0 = evalRibbonY(x0N, photon.strandIdx, photon.secondary);
+        const y1 = evalRibbonY(x1N, photon.strandIdx, photon.secondary);
+        ctx.globalAlpha =
+          ((tStep + 1) / 6) * (isColored ? 0.5 + colorStrength * 0.38 : 0.32);
+        ctx.strokeStyle = photonColor;
+        ctx.beginPath();
+        ctx.moveTo(x0N * bw, y0);
+        ctx.lineTo(x1N * bw, y1);
+        ctx.stroke();
+      }
+
+      const px = headXNorm * bw;
+      const py = evalRibbonY(headXNorm, photon.strandIdx, photon.secondary);
+      const haloR = 10 + colorStrength * 5;
+      const halo = ctx.createRadialGradient(px, py, 0, px, py, haloR);
+      halo.addColorStop(0, `rgba(${haloRgb}, ${(isColored ? 0.72 : 0.38).toFixed(2)})`);
+      halo.addColorStop(1, `rgba(${haloRgb}, 0)`);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.stroke();
+      ctx.arc(px, py, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = photonColor;
+      ctx.beginPath();
+      ctx.arc(px, py, isColored ? 2.5 : 1.9, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    const tipX = track.xStart + track.u * track.xSpan;
-    const tipY = track.yBase + evalEcgSpikeOffset(track.u) * track.amp;
-    const haloR = 16;
-    const haloGrad = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, haloR);
-    haloGrad.addColorStop(0, `rgba(${track.haloRgb}, ${(isColored ? 0.75 : 0.4).toFixed(2)})`);
-    haloGrad.addColorStop(1, `rgba(${track.haloRgb}, 0)`);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = haloGrad;
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, haloR, 0, Math.PI * 2);
-    ctx.fill();
+    // C. Center Holographic Telemetry Core & Synaptic Hand-to-Hand Energy Arcs
+    const coreCx = bw * 0.5;
+    const coreCy = bh * 0.5;
+    const minDim = Math.min(bw, bh);
+    const coreR = minDim * (0.085 + 0.012 * Math.sin(tSec * 1.4));
 
-    ctx.fillStyle = track.coreHex;
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, isColored ? 2.8 : 2.1, 0, Math.PI * 2);
-    ctx.fill();
-  }
+    ctx.save();
+    ctx.translate(coreCx, coreCy);
 
-  // 4. Breathing Medical Cross Halo Pulses
-  const minDim = Math.min(bw, bh);
-  for (const anchor of STANDBY_BG_CROSS_ANCHORS) {
-    const p = computeEcgSweepProgress(tSec, 4.2, anchor.phase);
-    const radius = anchor.r * minDim * (0.65 + p * 1.15);
-    ctx.globalAlpha = Math.sin(p * Math.PI) * (isColored ? 0.34 + colorStrength * 0.24 : 0.14);
+    ctx.save();
+    ctx.rotate(tSec * (0.45 + colorStrength * 0.85));
     ctx.strokeStyle = isColored ? '#22d3ee' : '#cbd5e1';
-    ctx.lineWidth = isColored ? 1.4 : 1.0;
+    ctx.globalAlpha = isColored ? 0.38 + colorStrength * 0.28 : 0.18;
+    ctx.lineWidth = isColored ? 1.5 : 1.1;
+    ctx.setLineDash([12, 8, 4, 8]);
     ctx.beginPath();
-    ctx.arc(anchor.x * bw, anchor.y * bh, radius, 0, Math.PI * 2);
+    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
     ctx.stroke();
-  }
+    ctx.restore();
 
-  // 5. Floating Ambient Holographic Data Sparks
-  const sparkSpeed = 1 + colorStrength * 2.2;
-  for (let i = 0; i < STANDBY_BG_SPARK_SEEDS.length; i += 1) {
-    const sp = STANDBY_BG_SPARK_SEEDS[i];
-    const pyNorm = (((sp.yStart - tSec * sp.speedY * sparkSpeed) % 1) + 1) % 1;
-    const swayX = Math.sin(tSec * sp.swayFreq + sp.phase) * sp.swayAmp;
-    const x = (sp.xNorm + swayX) * bw;
-    const y = pyNorm * bh;
-    const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 2.2 + sp.phase));
-    const edgeFade = Math.sin(pyNorm * Math.PI);
-    const alpha = edgeFade * twinkle * (isColored ? 0.36 + colorStrength * 0.48 : 0.24);
-    if (alpha <= 0.01) continue;
-
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = isColored
-      ? sp.isGold
-        ? '#fcd34d'
-        : '#67e8f9'
-      : sp.isGold
-        ? '#f1f5f9'
-        : '#bae6fd';
+    ctx.save();
+    ctx.rotate(-tSec * (0.32 + colorStrength * 0.65));
+    ctx.strokeStyle = isColored ? '#fbbf24' : '#e2e8f0';
+    ctx.globalAlpha = isColored ? 0.42 + colorStrength * 0.26 : 0.22;
+    ctx.lineWidth = isColored ? 1.35 : 0.95;
+    ctx.setLineDash([3, 7]);
     ctx.beginPath();
-    ctx.arc(x, y, sp.radius * (1 + colorStrength * 0.35), 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(0, 0, coreR * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let tick = 0; tick < 12; tick += 1) {
+      const ang = (tick / 12) * Math.PI * 2;
+      const rIn = coreR * 1.07;
+      const rOut = coreR * (tick % 3 === 0 ? 1.22 : 1.15);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
+      ctx.lineTo(Math.cos(ang) * rOut, Math.sin(ang) * rOut);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+
+    if (colorStrength > 0.04) {
+      const leftAx = bw * 0.3;
+      const rightAx = bw * 0.7;
+      const anchorY = bh * 0.5;
+      for (let a = 0; a < 3; a += 1) {
+        const sign = a === 1 ? -1 : 1;
+        const arcOffset =
+          sign * (bh * (0.045 + a * 0.025) + Math.sin(tSec * (2.6 + a * 0.7) + a) * bh * 0.02);
+        const ctrlY = anchorY + arcOffset;
+        const ctrlX = bw * (0.5 + Math.cos(tSec * 1.7 + a * 2.1) * 0.04);
+        ctx.globalAlpha = (0.28 + colorStrength * 0.46) * (a === 0 ? 1 : 0.72);
+        ctx.strokeStyle = isColored ? (a === 1 ? '#fbbf24' : '#67e8f9') : '#e2e8f0';
+        ctx.lineWidth = isColored ? 1.65 : 1.05;
+        ctx.beginPath();
+        ctx.moveTo(leftAx, anchorY);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, rightAx, anchorY);
+        ctx.stroke();
+
+        const synU = computeEcgSweepProgress(tSec, 1.35 + a * 0.35, a * 0.31);
+        const invU = 1 - synU;
+        const px = invU * invU * leftAx + 2 * invU * synU * ctrlX + synU * synU * rightAx;
+        const py = invU * invU * anchorY + 2 * invU * synU * ctrlY + synU * synU * anchorY;
+        const synRgb = isColored ? (a === 1 ? '251,191,36' : '34,211,238') : '226,232,240';
+        const synGlow = ctx.createRadialGradient(px, py, 0, px, py, 10);
+        synGlow.addColorStop(0, `rgba(${synRgb}, 0.85)`);
+        synGlow.addColorStop(1, `rgba(${synRgb}, 0)`);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = synGlow;
+        ctx.beginPath();
+        ctx.arc(px, py, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // D. Cybernetic Grid Data Packets + Grid Intersection Flare Pings (4 H + 4 V)
+    const gridStep = 44;
+    const hTracks = Math.max(2, Math.floor(bh / gridStep));
+    const vTracks = Math.max(2, Math.floor(bw / gridStep));
+    for (let g = 0; g < 4; g += 1) {
+      const rowIdx = Math.max(1, Math.min(hTracks - 1, Math.round(hTracks * (0.16 + g * 0.22))));
+      const gy = rowIdx * gridStep;
+      const uH = computeEcgSweepProgress(tSec, 4.4 + g * 0.9, g * 0.27);
+      const dirH = g % 2 === 0;
+      const headX = dirH ? uH * (bw + 120) - 60 : bw + 60 - uH * (bw + 120);
+      const tailX = dirH ? headX - 88 : headX + 88;
+      const gradH = ctx.createLinearGradient(tailX, gy, headX, gy);
+      const packetColor = isColored ? (g % 2 === 1 ? '251,191,36' : '34,211,238') : '226,232,240';
+      const packetAlpha = isColored ? 0.56 + colorStrength * 0.36 : 0.26;
+      gradH.addColorStop(0, `rgba(${packetColor}, 0)`);
+      gradH.addColorStop(1, `rgba(${packetColor}, ${packetAlpha.toFixed(2)})`);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = gradH;
+      ctx.lineWidth = 1.65;
+      ctx.beginPath();
+      ctx.moveTo(tailX, gy);
+      ctx.lineTo(headX, gy);
+      ctx.stroke();
+
+      if ((((headX % gridStep) + gridStep) % gridStep) < 5) {
+        const pingH = ctx.createRadialGradient(headX, gy, 0, headX, gy, 9);
+        pingH.addColorStop(0, `rgba(${packetColor}, ${(packetAlpha * 0.85).toFixed(2)})`);
+        pingH.addColorStop(1, `rgba(${packetColor}, 0)`);
+        ctx.fillStyle = pingH;
+        ctx.beginPath();
+        ctx.arc(headX, gy, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const colIdx = Math.max(1, Math.min(vTracks - 1, Math.round(vTracks * (0.14 + g * 0.24))));
+      const gx = colIdx * gridStep;
+      const uV = computeEcgSweepProgress(tSec, 5.1 + g * 1.1, 0.15 + g * 0.23);
+      const headY = uV * (bh + 120) - 60;
+      const tailY = headY - 80;
+      const gradV = ctx.createLinearGradient(gx, tailY, gx, headY);
+      gradV.addColorStop(0, `rgba(${packetColor}, 0)`);
+      gradV.addColorStop(1, `rgba(${packetColor}, ${(packetAlpha * 0.88).toFixed(2)})`);
+      ctx.strokeStyle = gradV;
+      ctx.beginPath();
+      ctx.moveTo(gx, tailY);
+      ctx.lineTo(gx, headY);
+      ctx.stroke();
+
+      if ((((headY % gridStep) + gridStep) % gridStep) < 5) {
+        const pingV = ctx.createRadialGradient(gx, headY, 0, gx, headY, 9);
+        pingV.addColorStop(0, `rgba(${packetColor}, ${(packetAlpha * 0.78).toFixed(2)})`);
+        pingV.addColorStop(1, `rgba(${packetColor}, 0)`);
+        ctx.fillStyle = pingV;
+        ctx.beginPath();
+        ctx.arc(gx, headY, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // E. Dual Live ECG Heartbeat Pulse Comets (Right Gold & Bottom-Left Cyan/Gold)
+    const ecgTracks = [
+      {
+        xStart: bw * 0.66,
+        xSpan: bw * 0.34,
+        yBase: bh * 0.378,
+        amp: Math.min(34, bh * 0.036),
+        u: computeEcgSweepProgress(tSec, 3.2, 0.1),
+        coreHex: isColored ? '#fde047' : '#e2e8f0',
+        haloRgb: isColored ? '251,191,36' : '226,232,240',
+      },
+      {
+        xStart: 0,
+        xSpan: bw * 0.4,
+        yBase: bh * 0.822,
+        amp: Math.min(36, bh * 0.038),
+        u: computeEcgSweepProgress(tSec, 3.7, 0.55),
+        coreHex: isColored ? '#67e8f9' : '#e2e8f0',
+        haloRgb: isColored ? '34,211,238' : '226,232,240',
+      },
+    ];
+    for (const track of ecgTracks) {
+      const tailSteps = 18;
+      const tailLen = 0.22;
+      ctx.lineWidth = isColored ? 2.1 : 1.35;
+      for (let s = 0; s < tailSteps; s += 1) {
+        const f0 = Math.max(0, track.u - tailLen * (1 - s / tailSteps));
+        const f1 = Math.max(0, track.u - tailLen * (1 - (s + 1) / tailSteps));
+        const x0 = track.xStart + f0 * track.xSpan;
+        const y0 = track.yBase + evalEcgSpikeOffset(f0) * track.amp;
+        const x1 = track.xStart + f1 * track.xSpan;
+        const y1 = track.yBase + evalEcgSpikeOffset(f1) * track.amp;
+        ctx.globalAlpha = ((s + 1) / tailSteps) * (isColored ? 0.55 + colorStrength * 0.4 : 0.32);
+        ctx.strokeStyle = track.coreHex;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+
+      const tipX = track.xStart + track.u * track.xSpan;
+      const tipY = track.yBase + evalEcgSpikeOffset(track.u) * track.amp;
+      const haloR = 16;
+      const haloGrad = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, haloR);
+      haloGrad.addColorStop(0, `rgba(${track.haloRgb}, ${(isColored ? 0.78 : 0.42).toFixed(2)})`);
+      haloGrad.addColorStop(1, `rgba(${track.haloRgb}, 0)`);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = haloGrad;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = track.coreHex;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, isColored ? 2.8 : 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // F. 48 Multi-Depth Rising Quantum Bokeh & Spark Particles
+    const sparkSpeed = 1 + colorStrength * 2.2;
+    for (let i = 0; i < STANDBY_BG_SPARK_SEEDS.length; i += 1) {
+      const sp = STANDBY_BG_SPARK_SEEDS[i];
+      const pyNorm = (((sp.yStart - tSec * sp.speedY * sp.depth * sparkSpeed) % 1) + 1) % 1;
+      const swayX = Math.sin(tSec * sp.swayFreq + sp.phase) * sp.swayAmp;
+      const x = (sp.xNorm + swayX) * bw;
+      const y = pyNorm * bh;
+      const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 2.2 + sp.phase));
+      const edgeFade = Math.sin(pyNorm * Math.PI);
+      const alpha = edgeFade * twinkle * (0.5 + sp.depth * 0.5) * (isColored ? 0.36 + colorStrength * 0.48 : 0.25);
+      if (alpha <= 0.01) continue;
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = isColored
+        ? sp.isGold
+          ? '#fcd34d'
+          : '#67e8f9'
+        : sp.isGold
+          ? '#f1f5f9'
+          : '#bae6fd';
+      const dotR = sp.radius * (0.7 + sp.depth * 0.75) * (1 + colorStrength * 0.35);
+      ctx.beginPath();
+      ctx.arc(x, y, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  if (frontierY > 1) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, bw, frontierY);
+    ctx.clip();
+    renderScene(false);
+    ctx.restore();
   }
-  ctx.globalAlpha = 1;
+
+  if (frontierY < bh - 1) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, frontierY, bw, bh - frontierY);
+    ctx.clip();
+    renderScene(true);
+    ctx.restore();
+  }
 }
 
 /**
@@ -1971,7 +2190,14 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         if (bgCanvasLogicalW <= 1) syncParticleCanvasSize();
         const bCtx = bgCvs.getContext('2d');
         if (bCtx) {
-          drawStandbyBackgroundFx(bCtx, bgCanvasLogicalW, bgCanvasLogicalH, t, activeProg);
+          drawStandbyBackgroundFx(
+            bCtx,
+            bgCanvasLogicalW,
+            bgCanvasLogicalH,
+            t,
+            activeProg,
+            topInsetPct,
+          );
         }
       }
 
