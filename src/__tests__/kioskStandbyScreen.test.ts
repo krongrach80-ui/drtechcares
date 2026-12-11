@@ -59,10 +59,22 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(
       fs.existsSync(path.join(process.cwd(), 'public', STANDBY_HAND_LEFT_ASSET_SRC.replace(/^\//, ''))),
     ).toBe(true);
+    expect(html).toContain('data-testid="standby-top-raise-prompt"');
+    expect(html).toContain('data-testid="standby-top-raise-headline"');
+    expect(html).toContain('ยกมือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น');
+    expect(html).toContain('กำลังเปิดกล้อง AI ตรวจจับการยกมือ...');
+    expect(html.indexOf('data-testid="standby-top-raise-prompt"')).toBeLessThan(
+      html.indexOf('<header'),
+    );
+    expect(html.indexOf('data-testid="standby-top-raise-prompt"')).toBeLessThan(
+      html.indexOf('<h1'),
+    );
+    expect(html.indexOf('data-testid="standby-top-raise-prompt"')).toBeLessThan(
+      html.indexOf('data-testid="standby-two-hands-stage"'),
+    );
     expect(html).not.toContain('data-testid="standby-hold-progress-pct"');
     expect(html).not.toContain('data-testid="standby-hold-progress-bar"');
     expect(html).not.toContain('data-testid="standby-hand-status-strip"');
-    expect(html).not.toContain('ยืนหน้าตู้แล้วยกมือทั้ง 2 ข้างขึ้นพร้อมกัน');
     expect(html).toContain('data-testid="standby-left-hand-badge"');
     expect(html).toContain('data-testid="standby-right-hand-badge"');
     expect(html).toContain('data-testid="kiosk-standby-clock"');
@@ -91,6 +103,18 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
         onWake: vi.fn(),
       }),
     );
+    const thViewHtml = renderToStaticMarkup(
+      React.createElement(KioskStandbyView, {
+        timeText: '09:12',
+        lang: 'th',
+        onWake: vi.fn(),
+      }),
+    );
+    expect(thViewHtml).toContain('ยืนหน้าตู้แล้วยกมือทั้ง 2 ข้างขึ้นพร้อมกัน');
+
+    expect(enHtml).toContain('data-testid="standby-top-raise-prompt"');
+    expect(enHtml).toContain('Raise Both Hands for 3 Seconds to Start');
+    expect(enHtml).toContain('Stand in view and raise both hands together');
     expect(enHtml).toContain('Raise both hands for 3 seconds to start Dr.Tech.Care');
     expect(enHtml).not.toContain('data-testid="standby-hand-status-strip"');
     expect(enHtml).toContain('Intelligent Elderly Physical Rehabilitation System');

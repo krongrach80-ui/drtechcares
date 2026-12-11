@@ -426,15 +426,15 @@ function GlowingMedicalPlusSvg({
 export const STANDBY_HAND_LEFT_ASSET_SRC = '/assets/standby-hand-left.png';
 
 /**
- * Isolated transparent holographic palm guide (`left` or horizontally mirrored `right`)
- * rendered directly from the clean wireframe asset with 60FPS internal liquid loading fill.
+ * Isolated transparent cute 3D palm guide (`left` or horizontally mirrored `right`)
+ * rendered directly from the clean 3D hand asset with 60FPS internal liquid loading fill.
  */
 function StandbyBiometricHandGuideSvg({
   side,
   raised = false,
   isHolding = false,
   fillRef,
-  className = 'w-[min(44vw,44vh,470px)] aspect-[487/640]',
+  className = 'w-[min(42vw,40vh,430px)] aspect-[484/640]',
 }: {
   side: 'left' | 'right';
   raised?: boolean;
@@ -453,8 +453,8 @@ function StandbyBiometricHandGuideSvg({
       } ${className}`}
       style={{
         filter: isLit
-          ? 'drop-shadow(0 0 22px rgba(110, 231, 183, 0.9))'
-          : 'drop-shadow(0 0 14px rgba(56, 189, 248, 0.55))',
+          ? 'drop-shadow(0 0 24px rgba(110, 231, 183, 0.92))'
+          : 'drop-shadow(0 12px 24px rgba(3, 30, 68, 0.42))',
       }}
     >
       <div className={side === 'right' ? 'relative h-full w-full -scale-x-100' : 'relative h-full w-full'}>
@@ -465,7 +465,7 @@ function StandbyBiometricHandGuideSvg({
           className="pointer-events-none h-full w-full select-none object-contain"
         />
 
-        {/* 60FPS liquid loading energy clipped strictly inside the holographic hand silhouette */}
+        {/* 60FPS liquid loading energy clipped strictly inside the cute 3D hand silhouette */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -487,7 +487,7 @@ function StandbyBiometricHandGuideSvg({
             style={{
               transform: 'scaleY(0)',
               background:
-                'linear-gradient(0deg, rgba(14, 165, 233, 0.85) 0%, rgba(45, 212, 191, 0.92) 50%, rgba(110, 231, 183, 0.98) 90%, rgba(236, 253, 245, 1) 100%)',
+                'linear-gradient(0deg, rgba(16, 185, 129, 0.68) 0%, rgba(52, 211, 153, 0.78) 55%, rgba(167, 243, 208, 0.88) 100%)',
             }}
           />
         </div>
@@ -904,6 +904,18 @@ export function KioskStandbyView({
     remainingSec: 3,
     isHolding: false,
   };
+  const topHeadline = activeGesture.isHolding
+    ? `${copy.ctaHoldingPrefix} ${activeGesture.remainingSec} ${copy.ctaHoldingSuffix}`
+    : copy.ctaLabel;
+  const topSubline = activeGesture.isHolding
+    ? copy.sensorHolding
+    : activeGesture.leftRaised !== activeGesture.rightRaised
+      ? copy.sensorOneHand
+      : activeGesture.sensorStatus === 'connecting'
+        ? copy.sensorConnecting
+        : activeGesture.sensorStatus === 'unavailable'
+          ? copy.sensorFallback
+          : copy.sensorReady;
 
   return (
     <div
@@ -1103,10 +1115,35 @@ export function KioskStandbyView({
       )}
 
       {/* Foreground Vertical Composition */}
-      {/* 1. Top Brand Lockup */}
+      {/* 0. Top-Most Raise-Both-Hands Guidance Banner */}
+      <div
+        data-testid="standby-top-raise-prompt"
+        className="relative z-10 w-full max-w-4xl text-center pt-1 sm:pt-2 px-2"
+      >
+        <p
+          data-testid="standby-top-raise-headline"
+          className={`text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-wide leading-snug transition-colors duration-200 ${
+            activeGesture.isHolding
+              ? 'text-emerald-200 drop-shadow-[0_0_16px_rgba(110,231,183,0.75)]'
+              : 'text-white drop-shadow-[0_3px_14px_rgba(3,28,66,0.5)]'
+          }`}
+          style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
+        >
+          {topHeadline}
+        </p>
+        <p
+          data-testid="standby-top-raise-subline"
+          className="mt-1 text-sm sm:text-base md:text-lg font-semibold text-cyan-100/90 drop-shadow-[0_1px_8px_rgba(3,28,66,0.4)]"
+          style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
+        >
+          {topSubline}
+        </p>
+      </div>
+
+      {/* 1. Brand Lockup */}
       <header
         ref={motionRefs?.brandLockupRef}
-        className="standby-gpu-layer relative z-10 mt-1 sm:mt-2 flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
+        className="standby-gpu-layer relative z-10 mt-1.5 sm:mt-2 flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
       >
         <div
           ref={motionRefs?.emblemRef}
@@ -1145,7 +1182,7 @@ export function KioskStandbyView({
             }}
             className="group relative w-full border-0 bg-transparent p-0 shadow-none transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99] cursor-pointer focus:outline-none"
           >
-            {/* Large Holographic Left & Right Open Palm Guides (Internal Liquid Energy Fill) */}
+            {/* Large Cute 3D Left & Right Open Palm Guides (Internal Liquid Energy Fill) */}
             <div
               data-testid="standby-two-hands-stage"
               className="relative z-10 flex items-center justify-center gap-4 sm:gap-10 md:gap-16 lg:gap-24"
@@ -1160,7 +1197,7 @@ export function KioskStandbyView({
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.leftHandFillRef}
-                  className="w-[min(44vw,44vh,470px)] aspect-[487/640]"
+                  className="w-[min(42vw,40vh,430px)] aspect-[484/640]"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-base sm:text-lg md:text-xl font-bold tracking-wide transition-colors duration-200 ${
@@ -1184,7 +1221,7 @@ export function KioskStandbyView({
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.rightHandFillRef}
-                  className="w-[min(44vw,44vh,470px)] aspect-[487/640]"
+                  className="w-[min(42vw,40vh,430px)] aspect-[484/640]"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-base sm:text-lg md:text-xl font-bold tracking-wide transition-colors duration-200 ${
