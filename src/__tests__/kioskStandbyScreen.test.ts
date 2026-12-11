@@ -8,6 +8,7 @@ import {
   KioskBrandIntroOverlay,
   KioskStandbyScreen,
   KioskStandbyView,
+  STANDBY_HAND_LEFT_ASSET_SRC,
   STANDBY_HAND_WAKE_HOLD_MS,
   STANDBY_WELCOME_COPY,
   SevenSegmentClock,
@@ -53,6 +54,12 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('data-testid="standby-hand-guide-right"');
     expect(html).toContain('data-testid="standby-hand-fill-left"');
     expect(html).toContain('data-testid="standby-hand-fill-right"');
+    expect(html).toContain(STANDBY_HAND_LEFT_ASSET_SRC);
+    expect(html).toContain('-scale-x-100');
+    expect(html).toContain('mask-image');
+    expect(
+      fs.existsSync(path.join(process.cwd(), 'public', STANDBY_HAND_LEFT_ASSET_SRC.replace(/^\//, ''))),
+    ).toBe(true);
     expect(html).toContain('data-testid="standby-hold-progress-pct"');
     expect(html).not.toContain('data-testid="standby-hold-progress-bar"');
     expect(html).toContain('data-testid="standby-hand-status-strip"');

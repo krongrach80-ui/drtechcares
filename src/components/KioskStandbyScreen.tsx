@@ -368,8 +368,8 @@ export interface KioskStandbyMotionRefs {
   ctaGlowRef: React.RefObject<HTMLDivElement | null>;
   ctaSheenRef: React.RefObject<HTMLDivElement | null>;
   ctaProgressFillRef: React.RefObject<HTMLDivElement | null>;
-  leftHandFillRef?: React.RefObject<SVGRectElement | null>;
-  rightHandFillRef?: React.RefObject<SVGRectElement | null>;
+  leftHandFillRef?: React.RefObject<HTMLDivElement | null>;
+  rightHandFillRef?: React.RefObject<HTMLDivElement | null>;
   progressPctRef?: React.RefObject<HTMLSpanElement | null>;
   progressRingRef: React.RefObject<SVGCircleElement | null>;
   handSvgRef: React.RefObject<SVGSVGElement | null>;
@@ -421,132 +421,76 @@ function GlowingMedicalPlusSvg({
   );
 }
 
-/**
- * Crisp cybernetic wireframe palm outline guide (`left` or horizontally mirrored `right`)
- * encircled by concentric cyan/gold HUD calibration rings and glowing joint telemetry nodes.
- */
-const REALISTIC_LEFT_HAND_PATH =
-  'M 80 264 C 79 242, 71 224, 62 204 C 54 185, 48 164, 46 142 C 41 124, 34 106, 30 92 C 28 84, 33 78, 39 79 C 44 80, 48 85, 50 93 C 54 108, 57 120, 61 128 C 63 132, 66 132, 67 127 C 64 102, 59 74, 57 52 C 56 44, 62 39, 68 40 C 74 41, 78 46, 79 54 C 81 76, 82 100, 84 118 C 85 123, 89 123, 90 118 C 90 90, 90 60, 91 34 C 91 26, 97 22, 103 22 C 109 22, 114 27, 114 35 C 114 62, 113 92, 113 118 C 113 123, 117 123, 118 118 C 122 94, 127 68, 132 46 C 134 38, 140 35, 146 37 C 151 39, 154 45, 152 53 C 146 78, 141 108, 138 134 C 137 148, 143 156, 152 150 C 164 142, 178 128, 190 120 C 198 115, 206 118, 208 125 C 210 132, 205 139, 197 145 C 184 154, 172 164, 166 176 C 162 194, 157 216, 148 236 C 145 245, 144 255, 145 264 L 80 264 Z';
+export const STANDBY_HAND_LEFT_ASSET_SRC = '/assets/standby-hand-left.png';
 
 /**
- * Anatomically realistic open human palm guide (`left` or horizontally mirrored `right`)
- * with volumetric glass shading, fine palm/joint creases, and internal 60FPS liquid fill.
+ * Isolated transparent holographic palm guide (`left` or horizontally mirrored `right`)
+ * rendered directly from the clean wireframe asset with 60FPS internal liquid loading fill.
  */
 function StandbyBiometricHandGuideSvg({
   side,
   raised = false,
   isHolding = false,
   fillRef,
-  className = 'w-36 h-44 sm:w-44 sm:h-52',
+  className = 'w-40 h-48 sm:w-48 sm:h-56 md:w-52 md:h-64',
 }: {
   side: 'left' | 'right';
   raised?: boolean;
   isHolding?: boolean;
-  fillRef?: React.RefObject<SVGRectElement | null>;
+  fillRef?: React.RefObject<HTMLDivElement | null>;
   className?: string;
 }) {
   const isLit = raised || isHolding;
-  const clipId = `standby-real-hand-clip-${side}`;
-  const baseGradId = `standby-real-hand-base-${side}`;
-  const liquidGradId = `standby-real-hand-liquid-${side}`;
-  const outlineStroke = isLit ? '#a7f3d0' : '#bae6fd';
-  const creaseStroke = isLit ? '#d1fae5' : '#e0f2fe';
 
   return (
-    <svg
-      viewBox="22 14 194 256"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
+    <div
       aria-hidden="true"
       data-testid={side === 'left' ? 'standby-hand-guide-left' : 'standby-hand-guide-right'}
-      className={`${className} transition-transform duration-200 ${
+      className={`relative select-none transition-transform duration-200 ${
         isLit ? 'scale-105' : 'scale-100'
-      }`}
+      } ${className}`}
       style={{
         filter: isLit
-          ? 'drop-shadow(0 0 18px rgba(110, 231, 183, 0.85))'
-          : 'drop-shadow(0 0 12px rgba(125, 211, 252, 0.45))',
+          ? 'drop-shadow(0 0 22px rgba(110, 231, 183, 0.9))'
+          : 'drop-shadow(0 0 14px rgba(56, 189, 248, 0.55))',
       }}
     >
-      <defs>
-        <clipPath id={clipId}>
-          <path d={REALISTIC_LEFT_HAND_PATH} />
-        </clipPath>
-        <linearGradient id={baseGradId} x1="115" y1="22" x2="115" y2="264" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={isLit ? 'rgba(110, 231, 183, 0.34)' : 'rgba(224, 242, 254, 0.24)'} />
-          <stop offset="65%" stopColor={isLit ? 'rgba(16, 185, 129, 0.22)' : 'rgba(56, 189, 248, 0.14)'} />
-          <stop offset="100%" stopColor={isLit ? 'rgba(13, 148, 136, 0.12)' : 'rgba(14, 116, 144, 0.06)'} />
-        </linearGradient>
-        <linearGradient id={liquidGradId} x1="0" y1="264" x2="0" y2="20" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="rgba(14, 165, 233, 0.88)" />
-          <stop offset="45%" stopColor="rgba(45, 212, 191, 0.92)" />
-          <stop offset="85%" stopColor="rgba(110, 231, 183, 0.96)" />
-          <stop offset="100%" stopColor="rgba(236, 253, 245, 0.98)" />
-        </linearGradient>
-      </defs>
-
-      <g transform={side === 'right' ? 'translate(240 0) scale(-1 1)' : undefined}>
-        {/* Volumetric frosted glass palm silhouette */}
-        <path d={REALISTIC_LEFT_HAND_PATH} fill={`url(#${baseGradId})`} />
-
-        {/* 60FPS liquid loading energy filling upward from wrist to fingertips inside the hand */}
-        <g clipPath={`url(#${clipId})`}>
-          <rect
-            ref={fillRef}
-            data-testid={side === 'left' ? 'standby-hand-fill-left' : 'standby-hand-fill-right'}
-            x="0"
-            y="290"
-            width="240"
-            height="0"
-            fill={`url(#${liquidGradId})`}
-          />
-        </g>
-
-        {/* Crisp natural outer palm & finger contour */}
-        <path
-          d={REALISTIC_LEFT_HAND_PATH}
-          stroke={outlineStroke}
-          strokeWidth={isLit ? 2.6 : 2.1}
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      <div className={side === 'right' ? 'relative h-full w-full -scale-x-100' : 'relative h-full w-full'}>
+        <img
+          src={STANDBY_HAND_LEFT_ASSET_SRC}
+          alt=""
+          draggable={false}
+          className="pointer-events-none h-full w-full select-none object-contain"
         />
 
-        {/* Subtle realistic anatomical palm creases, thenar arc & finger joint lines */}
-        <g
-          stroke={creaseStroke}
-          strokeOpacity={isLit ? 0.62 : 0.42}
-          strokeWidth="1.25"
-          strokeLinecap="round"
+        {/* 60FPS liquid loading energy clipped strictly inside the holographic hand silhouette */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            maskImage: `url('${STANDBY_HAND_LEFT_ASSET_SRC}')`,
+            WebkitMaskImage: `url('${STANDBY_HAND_LEFT_ASSET_SRC}')`,
+            maskSize: 'contain',
+            WebkitMaskSize: 'contain',
+            maskRepeat: 'no-repeat',
+            WebkitMaskRepeat: 'no-repeat',
+            maskPosition: 'center',
+            WebkitMaskPosition: 'center',
+          }}
         >
-          {/* Major palm creases (heart, head, and thenar/life lines) */}
-          <path d="M 59 144 C 78 139, 100 139, 120 147" />
-          <path d="M 66 164 C 90 151, 114 147, 138 150" />
-          <path d="M 140 156 C 122 174, 116 206, 122 238" />
-          {/* Hypothenar inner contour & wrist flexion line */}
-          <path d="M 62 184 C 72 204, 80 224, 84 244" strokeOpacity="0.28" />
-          <path d="M 86 247 C 102 243, 122 243, 139 248" strokeOpacity="0.35" />
-
-          {/* PIP / DIP finger joint creases */}
-          <path d="M 35 98 Q 41 96 47 97" />
-          <path d="M 41 114 Q 47 112 53 114" />
-          <path d="M 60 66 Q 68 64 76 66" />
-          <path d="M 63 88 Q 71 86 79 88" />
-          <path d="M 94 52 Q 103 50 112 52" />
-          <path d="M 94 78 Q 103 76 112 78" />
-          <path d="M 129 66 Q 137 66 146 69" />
-          <path d="M 125 90 Q 134 90 142 93" />
-          <path d="M 173 136 Q 180 142 183 149" />
-          <path d="M 157 154 Q 164 161 167 170" />
-
-          {/* Subtle fingertip pad curves */}
-          <path d="M 34 86 Q 40 83 45 87" strokeOpacity="0.45" />
-          <path d="M 61 48 Q 68 44 74 48" strokeOpacity="0.45" />
-          <path d="M 96 31 Q 103 27 110 31" strokeOpacity="0.45" />
-          <path d="M 135 45 Q 142 42 148 47" strokeOpacity="0.45" />
-          <path d="M 192 126 Q 199 124 202 131" strokeOpacity="0.45" />
-        </g>
-      </g>
-    </svg>
+          <div
+            ref={fillRef}
+            data-testid={side === 'left' ? 'standby-hand-fill-left' : 'standby-hand-fill-right'}
+            className="standby-gpu-layer absolute inset-0 origin-bottom"
+            style={{
+              transform: 'scaleY(0)',
+              background:
+                'linear-gradient(0deg, rgba(14, 165, 233, 0.85) 0%, rgba(45, 212, 191, 0.92) 50%, rgba(110, 231, 183, 0.98) 90%, rgba(236, 253, 245, 1) 100%)',
+            }}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -997,7 +941,7 @@ export function KioskStandbyView({
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.leftHandFillRef}
-                  className="w-36 h-44 sm:w-44 sm:h-52 md:w-48 md:h-56"
+                  className="w-40 h-48 sm:w-48 sm:h-56 md:w-52 md:h-64"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold tracking-wide transition-colors duration-200 ${
@@ -1021,7 +965,7 @@ export function KioskStandbyView({
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.rightHandFillRef}
-                  className="w-36 h-44 sm:w-44 sm:h-52 md:w-48 md:h-56"
+                  className="w-40 h-48 sm:w-48 sm:h-56 md:w-52 md:h-64"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold tracking-wide transition-colors duration-200 ${
@@ -1511,8 +1455,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
   const ctaGlowRef = useRef<HTMLDivElement | null>(null);
   const ctaSheenRef = useRef<HTMLDivElement | null>(null);
   const ctaProgressFillRef = useRef<HTMLDivElement | null>(null);
-  const leftHandFillRef = useRef<SVGRectElement | null>(null);
-  const rightHandFillRef = useRef<SVGRectElement | null>(null);
+  const leftHandFillRef = useRef<HTMLDivElement | null>(null);
+  const rightHandFillRef = useRef<HTMLDivElement | null>(null);
   const progressPctRef = useRef<HTMLSpanElement | null>(null);
   const progressRingRef = useRef<SVGCircleElement | null>(null);
   const handSvgRef = useRef<SVGSVGElement | null>(null);
@@ -1666,16 +1610,12 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         if (ctaProgressFillRef.current) {
           ctaProgressFillRef.current.style.transform = `scaleX(${visualProg.toFixed(4)})`;
         }
-        const fillH = Math.max(0, Math.min(290, 290 * visualProg));
-        const fillY = (290 - fillH).toFixed(2);
-        const fillHStr = fillH.toFixed(2);
+        const fillScaleY = Math.max(0, Math.min(1, visualProg)).toFixed(4);
         if (leftHandFillRef.current) {
-          leftHandFillRef.current.setAttribute('y', fillY);
-          leftHandFillRef.current.setAttribute('height', fillHStr);
+          leftHandFillRef.current.style.transform = `scaleY(${fillScaleY})`;
         }
         if (rightHandFillRef.current) {
-          rightHandFillRef.current.setAttribute('y', fillY);
-          rightHandFillRef.current.setAttribute('height', fillHStr);
+          rightHandFillRef.current.style.transform = `scaleY(${fillScaleY})`;
         }
         if (progressPctRef.current) {
           const pctStr = `${Math.round(visualProg * 100)}%`;
