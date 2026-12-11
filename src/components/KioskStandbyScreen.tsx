@@ -672,20 +672,6 @@ export function KioskStandbyView({
     isHolding: false,
   };
 
-  const statusText = activeGesture.isHolding
-    ? copy.sensorHolding
-    : activeGesture.leftRaised !== activeGesture.rightRaised
-      ? copy.sensorOneHand
-      : activeGesture.sensorStatus === 'connecting'
-        ? copy.sensorConnecting
-        : activeGesture.sensorStatus === 'unavailable'
-          ? copy.sensorFallback
-          : copy.sensorReady;
-
-  const pillHeadline = activeGesture.isHolding
-    ? `${copy.ctaHoldingPrefix} ${activeGesture.remainingSec} ${copy.ctaHoldingSuffix}`
-    : copy.ctaLabel;
-
   return (
     <div
       data-testid="kiosk-standby-screen"
@@ -978,43 +964,6 @@ export function KioskStandbyView({
                   <span>{copy.rightHandLabel}</span>
                 </span>
               </div>
-            </div>
-
-            {/* Clean Floating Guidance & Live Percentage Below Hands (No Horizontal Bar) */}
-            <div
-              data-testid="standby-hand-status-strip"
-              className="relative z-10 mt-3 flex flex-col items-center gap-1 text-center"
-            >
-              <div className="inline-flex flex-wrap items-center justify-center gap-2.5">
-                <span
-                  className="text-base sm:text-xl font-extrabold tracking-wide text-white drop-shadow-[0_1px_6px_rgba(4,34,74,0.42)]"
-                  style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
-                >
-                  {pillHeadline}
-                </span>
-                {activeGesture.isHolding && (
-                  <span
-                    data-testid="standby-hold-countdown"
-                    className="font-mono text-base sm:text-xl font-black text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.85)]"
-                    key={activeGesture.remainingSec}
-                  >
-                    {activeGesture.remainingSec}s
-                  </span>
-                )}
-                <span
-                  ref={motionRefs?.progressPctRef}
-                  data-testid="standby-hold-progress-pct"
-                  className={`font-mono text-sm sm:text-base font-black tabular-nums transition-opacity duration-150 ${
-                    activeGesture.isHolding ? 'text-emerald-200 opacity-100' : 'text-cyan-100/80 opacity-85'
-                  }`}
-                >
-                  0%
-                </span>
-              </div>
-
-              <p className="text-xs sm:text-sm font-semibold text-cyan-100/90 tracking-wide text-center">
-                {statusText}
-              </p>
             </div>
           </button>
         </div>

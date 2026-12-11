@@ -47,7 +47,6 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
 
     expect(html).toContain('Dr.Tech.Care');
     expect(html).toContain('AI Kiosk');
-    expect(html).toContain('ยกมือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น');
     expect(html).toContain('ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ');
     expect(html).toContain('data-testid="standby-two-hands-stage"');
     expect(html).toContain('data-testid="standby-hand-guide-left"');
@@ -60,9 +59,10 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(
       fs.existsSync(path.join(process.cwd(), 'public', STANDBY_HAND_LEFT_ASSET_SRC.replace(/^\//, ''))),
     ).toBe(true);
-    expect(html).toContain('data-testid="standby-hold-progress-pct"');
+    expect(html).not.toContain('data-testid="standby-hold-progress-pct"');
     expect(html).not.toContain('data-testid="standby-hold-progress-bar"');
-    expect(html).toContain('data-testid="standby-hand-status-strip"');
+    expect(html).not.toContain('data-testid="standby-hand-status-strip"');
+    expect(html).not.toContain('ยืนหน้าตู้แล้วยกมือทั้ง 2 ข้างขึ้นพร้อมกัน');
     expect(html).toContain('data-testid="standby-left-hand-badge"');
     expect(html).toContain('data-testid="standby-right-hand-badge"');
     expect(html).toContain('data-testid="kiosk-standby-clock"');
@@ -91,7 +91,8 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
         onWake: vi.fn(),
       }),
     );
-    expect(enHtml).toContain('Raise Both Hands for 3 Seconds to Start');
+    expect(enHtml).toContain('Raise both hands for 3 seconds to start Dr.Tech.Care');
+    expect(enHtml).not.toContain('data-testid="standby-hand-status-strip"');
     expect(enHtml).toContain('Intelligent Elderly Physical Rehabilitation System');
 
     const introHtml = renderToStaticMarkup(
