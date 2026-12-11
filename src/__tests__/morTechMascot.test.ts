@@ -131,6 +131,9 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     const liveRigSrc = fs.readFileSync(path.join(root, 'src/components/DoctorOtterLiveRig.tsx'), 'utf8');
     expect(EMOJI_RE.test(mascotSrc)).toBe(false);
     expect(EMOJI_RE.test(liveRigSrc)).toBe(false);
+    expect(liveRigSrc).not.toContain('preserve-3d');
+    expect(liveRigSrc).toContain('z-[5]');
+    expect(liveRigSrc).toContain('z-[3]');
     expect(mascotSrc).toContain('scaleX');
     expect(mascotSrc).toContain('fixed bottom-3');
     expect(mascotSrc).toContain('pointer-events-auto');

@@ -35,8 +35,8 @@ export interface DoctorOtterLiveRigProps {
 /**
  * Hierarchical 7-part Live2D/Spine2D-style GPU anime puppet rig for Doctor Nong MorTech.
  * Drives independent joint kinematics for tail wagging, chest breathing, shoulder-pivoted
- * right-arm waving, left-arm resistance-band counter-gestures, neck-pivoted head tilting
- * and nodding, realistic 140ms anime eye blinks, and 60FPS speaking mouth lip-sync.
+ * right-arm waving, left-arm patient-record clipboard counter-gestures, neck-pivoted head
+ * tilting and nodding, realistic 140ms anime eye blinks, and 60FPS speaking mouth lip-sync.
  */
 export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
   speaking = false,
@@ -51,13 +51,12 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         data-testid="doctor-otter-live-rig"
         data-rig-speaking={speaking ? 'true' : 'false'}
         className={`relative h-full w-full select-none pointer-events-none ${className}`}
-        style={{ perspective: 900 }}
       >
-        {/* Root Skeletal Container: subtle grounded weight shift + elastic breathing bounce */}
+        {/* Root Skeletal Container: flat 2D stacking prevents Z-buffer clipping over head/mouth */}
         <motion.div
           className="relative h-full w-full"
           style={{
-            transformStyle: 'preserve-3d',
+            isolation: 'isolate',
             transformOrigin: OTTER_RIG_PIVOTS.root,
             willChange: 'transform',
           }}
@@ -87,7 +86,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+            className="pointer-events-none absolute inset-0 z-[1] h-full w-full select-none object-contain object-bottom"
             style={{
               transformOrigin: OTTER_RIG_PIVOTS.tail,
               willChange: 'transform',
@@ -109,7 +108,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+            className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none object-contain object-bottom"
             style={{
               transformOrigin: OTTER_RIG_PIVOTS.armRight,
               willChange: 'transform',
@@ -130,7 +129,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             src={OTTER_RIG_BODY_SRC}
             alt={altText}
             draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+            className="pointer-events-none absolute inset-0 z-[3] h-full w-full select-none object-contain object-bottom"
             style={{
               transformOrigin: OTTER_RIG_PIVOTS.body,
               willChange: 'transform',
@@ -146,14 +145,14 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             }}
           />
 
-          {/* Layer 4 (Front): Left Forearm + Resistance Band Subtle Counter-Gesture */}
+          {/* Layer 4 (Front): Left Forearm + Patient-Record Clipboard Subtle Counter-Gesture */}
           <motion.img
             data-testid="otter-rig-arm-left"
             src={OTTER_RIG_ARM_LEFT_SRC}
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+            className="pointer-events-none absolute inset-0 z-[4] h-full w-full select-none object-contain object-bottom"
             style={{
               transformOrigin: OTTER_RIG_PIVOTS.armLeft,
               willChange: 'transform',
@@ -172,10 +171,10 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           {/* Layer 5 (Top Child): Articulated 3D Head With Tilts, Nods, Anime Eye Blinks & Lip-Sync */}
           <motion.div
             data-testid="otter-rig-head"
-            className="pointer-events-none absolute inset-0"
+            className="pointer-events-none absolute inset-0 z-[5]"
             style={{
               transformOrigin: OTTER_RIG_PIVOTS.head,
-              transformStyle: 'preserve-3d',
+              transformPerspective: 900,
               willChange: 'transform',
             }}
             animate={{
@@ -196,28 +195,10 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="pointer-events-none h-full w-full select-none object-contain object-bottom"
+              className="pointer-events-none relative z-[1] h-full w-full select-none object-contain object-bottom"
             />
 
-            {/* Realistic Quick Anime Eyelid Blink Layer */}
-            <motion.img
-              data-testid="otter-rig-blink-layer"
-              src={OTTER_RIG_HEAD_BLINK_SRC}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: [0, 0, 1, 0, 0, 1, 0, 0] }}
-              transition={{
-                duration: 3.4,
-                times: [0, 0.42, 0.45, 0.48, 0.84, 0.87, 0.9, 1],
-                repeat: Infinity,
-                ease: 'easeInOut',
-              }}
-            />
-
-            {/* 60FPS Pixel-Aligned Speaking Mouth Layer */}
+            {/* 60FPS Pixel-Aligned Speaking Mouth Layer (Lower Muzzle Only) */}
             {speaking && (
               <motion.img
                 data-testid={mouthTestId}
@@ -225,7 +206,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+                className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none object-contain object-bottom"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: [0, 1, 0.2, 1, 0.88, 0.06, 1, 0.35, 1, 0] }}
                 transition={{
@@ -236,6 +217,24 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                 }}
               />
             )}
+
+            {/* Realistic Quick Anime Eyelid Blink Layer (Upper Eyes Only) */}
+            <motion.img
+              data-testid="otter-rig-blink-layer"
+              src={OTTER_RIG_HEAD_BLINK_SRC}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 z-[3] h-full w-full select-none object-contain object-bottom"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: [0, 0, 1, 0, 0, 1, 0, 0] }}
+              transition={{
+                duration: 3.4,
+                times: [0, 0.42, 0.45, 0.48, 0.84, 0.87, 0.9, 1],
+                repeat: Infinity,
+                ease: 'easeInOut',
+              }}
+            />
           </motion.div>
         </motion.div>
       </div>
