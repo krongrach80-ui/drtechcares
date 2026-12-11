@@ -104,6 +104,13 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
       }),
     );
     expect(introHtml).toContain('data-testid="kiosk-brand-intro-overlay"');
+    expect(introHtml).toContain('data-testid="kiosk-intro-3d-mascot"');
+    expect(introHtml).toContain('data-testid="kiosk-intro-mascot-mouth-layer"');
+    expect(introHtml).toContain('/mascot/otter-3d-waving.png');
+    expect(introHtml).toContain('/mascot/otter-3d-talking.png');
+    expect(
+      fs.existsSync(path.join(process.cwd(), 'public', 'mascot', 'otter-3d-talking.png')),
+    ).toBe(true);
     expect(introHtml).toContain('data-testid="kiosk-intro-logo"');
     expect(introHtml).toContain('data-testid="kiosk-intro-wordmark"');
     expect(introHtml).toContain('Dr.Tech.Care');

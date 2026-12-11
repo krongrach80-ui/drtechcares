@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PoseLandmarker } from '@mediapipe/tasks-vision';
+import { MotionConfig, motion } from 'framer-motion';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import { selectClinicalCameraDeviceId } from '@drtechcares/face-client';
 import { Check } from 'lucide-react';
@@ -9,7 +10,11 @@ import {
 } from '../lib/biometricVisionCache';
 import { wasmComputeFrameMotionGate } from '../lib/rustBiometricsWasm';
 import { playGameSfx } from '../lib/gameUiSfx';
-import { MorTechMascot } from './MorTechMascot';
+import {
+  MOR_TECH_OTTER_3D_TALKING_SRC,
+  MOR_TECH_OTTER_3D_WAVING_SRC,
+  MorTechMascot,
+} from './MorTechMascot';
 import { DrTechCareLogo } from './DrTechCareLogo';
 import {
   INITIAL_STANDBY_HAND_HOLD_STATE,
@@ -513,135 +518,217 @@ export function KioskBrandIntroOverlay({
   const welcome = STANDBY_WELCOME_COPY[lang] ?? STANDBY_WELCOME_COPY.th;
 
   return (
-    <div
-      data-testid="kiosk-brand-intro-overlay"
-      data-no-ripple="true"
-      data-no-lift="true"
-      onClick={() => {
-        if (canSkip) onSkip?.();
-      }}
-      className={`standby-intro-overlay fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden px-6 text-center text-white select-none transition-all duration-400 ease-out ${
-        isExiting ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
-      }`}
-      style={{
-        background:
-          'radial-gradient(circle at 50% 42%, #0c6f9c 0%, #07447d 46%, #042556 100%)',
-      }}
-    >
-      {/* Ambient Glowing Aurora Orbs */}
+    <MotionConfig reducedMotion="never">
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-[440px] w-[440px] rounded-full opacity-45 blur-3xl"
-        style={{
-          background: 'radial-gradient(circle, rgba(45, 212, 191, 0.55) 0%, transparent 70%)',
+        data-testid="kiosk-brand-intro-overlay"
+        data-no-ripple="true"
+        data-no-lift="true"
+        onClick={() => {
+          if (canSkip) onSkip?.();
         }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-32 left-1/2 -translate-x-1/2 h-[460px] w-[460px] rounded-full opacity-40 blur-3xl"
+        className={`standby-intro-overlay fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-4 pb-14 text-center text-white select-none transition-all duration-400 ease-out ${
+          isExiting ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
+        }`}
         style={{
-          background: 'radial-gradient(circle, rgba(56, 189, 248, 0.5) 0%, transparent 72%)',
+          background:
+            'radial-gradient(circle at 50% 42%, #0c6f9c 0%, #07447d 46%, #042556 100%)',
         }}
-      />
+      >
+        {/* Ambient Glowing Aurora Orbs */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-[440px] w-[440px] rounded-full opacity-45 blur-3xl"
+          style={{
+            background: 'radial-gradient(circle, rgba(45, 212, 191, 0.55) 0%, transparent 70%)',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-32 left-1/2 -translate-x-1/2 h-[460px] w-[460px] rounded-full opacity-40 blur-3xl"
+          style={{
+            background: 'radial-gradient(circle, rgba(56, 189, 248, 0.5) 0%, transparent 72%)',
+          }}
+        />
 
-      {/* Center Hero Brand Showcase */}
-      <div className="relative z-10 flex flex-col items-center max-w-2xl">
-        {/* Emblem with Expanding Holographic Halo Rings */}
-        <div className="relative flex items-center justify-center mb-7">
-          <div
-            aria-hidden="true"
-            className="standby-intro-ring-1 pointer-events-none absolute h-36 w-36 sm:h-44 sm:w-44 rounded-full border-2 border-cyan-200/55"
-          />
-          <div
-            aria-hidden="true"
-            className="standby-intro-ring-2 pointer-events-none absolute h-36 w-36 sm:h-44 sm:w-44 rounded-full border-2 border-emerald-300/45"
-          />
-
-          <div
-            data-testid="kiosk-intro-logo"
-            className="standby-intro-logo relative overflow-hidden flex h-28 w-28 sm:h-36 sm:w-36 items-center justify-center rounded-[32px] drop-shadow-[0_24px_45px_rgba(2,132,199,0.55)]"
-          >
-            <DrTechCareLogo variant="icon" className="relative z-10 h-full w-full" />
+        {/* Center Hero Showcase: Giant Animated Talking 3D Sea Otter + Brand Lockup */}
+        <div className="relative z-10 flex flex-col items-center max-w-2xl">
+          {/* Giant 3D Talking & Waving Mascot Stage */}
+          <div className="relative flex items-center justify-center mb-2 sm:mb-3">
+            {/* Expanding Holographic Halo Rings Around the Giant 3D Otter */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-[32px] bg-gradient-to-tr from-transparent via-white/15 to-white/25"
+              className="standby-intro-ring-1 pointer-events-none absolute h-60 w-60 sm:h-72 sm:w-72 md:h-80 md:w-80 rounded-full border-2 border-cyan-200/50"
+            />
+            <div
+              aria-hidden="true"
+              className="standby-intro-ring-2 pointer-events-none absolute h-60 w-60 sm:h-72 sm:w-72 md:h-80 md:w-80 rounded-full border-2 border-emerald-300/40"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute h-64 w-64 sm:h-80 sm:w-80 rounded-full opacity-60 blur-2xl"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(52, 211, 153, 0.35) 0%, rgba(56, 189, 248, 0.18) 52%, transparent 74%)',
+              }}
+            />
+
+            {/* Spring Pop-In Entrance for Giant 3D Otter */}
+            <motion.div
+              data-testid="kiosk-intro-3d-mascot"
+              initial={{ y: 76, scale: 0.72, opacity: 0 }}
+              animate={{ y: 0, scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 155, damping: 16, mass: 0.9 }}
+              className="relative flex items-end justify-center w-[min(68vw,38vh,360px)] aspect-[318/420]"
+              style={{ perspective: 900, willChange: 'transform, opacity' }}
+            >
+              {/* Dynamic Pulsing 3D Contact Shadow */}
+              <motion.div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 h-5 w-44 sm:w-52 rounded-full blur-md"
+                style={{ background: 'rgba(2, 20, 48, 0.55)', willChange: 'transform, opacity' }}
+                animate={{
+                  scaleX: [1, 0.84, 0.96, 0.86, 1],
+                  opacity: [0.55, 0.32, 0.48, 0.35, 0.55],
+                }}
+                transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+              />
+
+              {/* Smooth 60FPS 3D Gesture Rig (Breathing, Swaying, Turning in 3D Depth) */}
+              <motion.div
+                className="relative h-full w-full pointer-events-none"
+                style={{
+                  transformStyle: 'preserve-3d',
+                  transformOrigin: '50% 86%',
+                  willChange: 'transform',
+                  filter:
+                    'drop-shadow(0 20px 30px rgba(3, 28, 66, 0.52)) drop-shadow(0 0 22px rgba(52, 211, 153, 0.34))',
+                }}
+                animate={{
+                  y: [0, -11, -3, -9, 0],
+                  rotateY: [-10, 8, -6, 11, -10],
+                  rotateX: [0, -3.5, 2, -2.5, 0],
+                  rotateZ: [-3.2, 4.0, -2.4, 3.6, -3.2],
+                  scaleX: [1, 1.028, 0.986, 1.022, 1],
+                  scaleY: [1, 0.978, 1.022, 0.986, 1],
+                }}
+                transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+              >
+                {/* Canonical 3D Sea Otter Greeting Base Frame */}
+                <img
+                  src={MOR_TECH_OTTER_3D_WAVING_SRC}
+                  alt="น้องหมอเทค นากทะเล 3 มิติต้อนรับ"
+                  draggable={false}
+                  className="pointer-events-none h-full w-full select-none object-contain"
+                />
+
+                {/* Pixel-Aligned 60FPS Lip-Sync Speaking Mouth Blend Layer */}
+                <motion.img
+                  data-testid="kiosk-intro-mascot-mouth-layer"
+                  src={MOR_TECH_OTTER_3D_TALKING_SRC}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: [0, 1, 0.2, 1, 0.9, 0.05, 1, 0.35, 1, 0] }}
+                  transition={{
+                    duration: 1.85,
+                    times: [0, 0.1, 0.22, 0.34, 0.48, 0.6, 0.72, 0.82, 0.92, 1],
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                  }}
+                />
+              </motion.div>
+            </motion.div>
+          </div>
+
+          {/* Sleek Brand Lockup Row Directly Beneath the Giant 3D Mascot */}
+          <div className="standby-intro-wordmark flex flex-col items-center">
+            <div className="inline-flex items-center justify-center gap-3 sm:gap-4">
+              <div
+                data-testid="kiosk-intro-logo"
+                className="standby-intro-logo relative overflow-hidden flex h-11 w-11 sm:h-14 sm:w-14 items-center justify-center rounded-2xl drop-shadow-[0_14px_28px_rgba(2,132,199,0.5)] shrink-0"
+              >
+                <DrTechCareLogo variant="icon" className="relative z-10 h-full w-full" />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-tr from-transparent via-white/15 to-white/25"
+                />
+              </div>
+
+              <h1
+                data-testid="kiosk-intro-wordmark"
+                className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight text-white drop-shadow-[0_6px_26px_rgba(3,28,66,0.48)] leading-none"
+                style={{ fontFamily: "'Prompt', 'Inter', 'IBM Plex Sans Thai', sans-serif" }}
+              >
+                Dr.Tech.Care
+              </h1>
+            </div>
+
+            <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-cyan-200/35 bg-white/14 px-4 py-1 backdrop-blur-md">
+              <span className="h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7]" />
+              <span className="text-[11px] sm:text-xs font-extrabold tracking-[0.22em] text-cyan-50 uppercase">
+                {welcome.badgeLabel}
+              </span>
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="mt-3.5 h-0.5 w-40 sm:w-52 rounded-full bg-gradient-to-r from-transparent via-cyan-200/80 to-transparent"
             />
           </div>
-        </div>
 
-        {/* Project Signature Font / Wordmark */}
-        <div className="standby-intro-wordmark flex flex-col items-center">
-          <h1
-            data-testid="kiosk-intro-wordmark"
-            className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight text-white drop-shadow-[0_6px_26px_rgba(3,28,66,0.48)] leading-none"
-            style={{ fontFamily: "'Prompt', 'Inter', 'IBM Plex Sans Thai', sans-serif" }}
-          >
-            Dr.Tech.Care
-          </h1>
+          {/* Welcome Message + Live Voice Equalizer Bars */}
+          <div className="standby-intro-caption mt-3.5 space-y-1.5 px-4">
+            <p
+              data-testid="kiosk-intro-welcome-headline"
+              className="text-xl sm:text-3xl font-extrabold text-white drop-shadow-[0_2px_12px_rgba(4,34,74,0.45)]"
+              style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
+            >
+              {welcome.headline}
+            </p>
+            <p
+              data-testid="kiosk-intro-welcome-subline"
+              className="text-sm sm:text-lg font-semibold text-cyan-100/95"
+              style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
+            >
+              {welcome.subline}
+            </p>
 
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-cyan-200/35 bg-white/14 px-5 py-1.5 backdrop-blur-md">
-            <span className="h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7]" />
-            <span className="text-xs sm:text-sm font-extrabold tracking-[0.22em] text-cyan-50 uppercase">
-              {welcome.badgeLabel}
-            </span>
-          </div>
-
-          <div
-            aria-hidden="true"
-            className="mt-6 h-0.5 w-44 sm:w-56 rounded-full bg-gradient-to-r from-transparent via-cyan-200/80 to-transparent"
-          />
-        </div>
-
-        {/* Welcome Message + Live Voice Equalizer Bars */}
-        <div className="standby-intro-caption mt-6 space-y-2.5 px-4">
-          <p
-            data-testid="kiosk-intro-welcome-headline"
-            className="text-xl sm:text-3xl font-extrabold text-white drop-shadow-[0_2px_12px_rgba(4,34,74,0.45)]"
-            style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
-          >
-            {welcome.headline}
-          </p>
-          <p
-            data-testid="kiosk-intro-welcome-subline"
-            className="text-base sm:text-xl font-semibold text-cyan-100/95"
-            style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
-          >
-            {welcome.subline}
-          </p>
-
-          {/* 5-bar smooth voice wave indicator */}
-          <div
-            aria-hidden="true"
-            className="pt-3 flex items-end justify-center gap-1.5 h-8"
-          >
-            {[0, 140, 280, 180, 80].map((delayMs, idx) => (
-              <span
-                key={idx}
-                className="standby-intro-voice-bar w-1.5 rounded-full bg-gradient-to-t from-cyan-300 to-emerald-200"
-                style={{
-                  height: idx === 2 ? '26px' : idx === 1 || idx === 3 ? '20px' : '14px',
-                  animationDelay: `${delayMs}ms`,
-                }}
-              />
-            ))}
+            {/* 5-bar smooth voice wave indicator */}
+            <div
+              aria-hidden="true"
+              className="pt-2 flex items-end justify-center gap-1.5 h-7"
+            >
+              {[0, 140, 280, 180, 80].map((delayMs, idx) => (
+                <span
+                  key={idx}
+                  className="standby-intro-voice-bar w-1.5 rounded-full bg-gradient-to-t from-cyan-300 to-emerald-200"
+                  style={{
+                    height: idx === 2 ? '24px' : idx === 1 || idx === 3 ? '18px' : '12px',
+                    animationDelay: `${delayMs}ms`,
+                  }}
+                />
+              ))}
+            </div>
           </div>
         </div>
+
+        {/* Subtle Optional Skip Pill */}
+        {canSkip && onSkip && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSkip();
+            }}
+            className="absolute bottom-5 sm:bottom-7 z-20 rounded-full border border-white/25 bg-white/10 px-5 py-2 text-xs sm:text-sm font-bold text-cyan-50/90 backdrop-blur-md transition hover:bg-white/20 cursor-pointer"
+          >
+            {welcome.skipLabel}
+          </button>
+        )}
       </div>
-
-      {/* Subtle Optional Skip Pill */}
-      {canSkip && onSkip && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSkip();
-          }}
-          className="absolute bottom-8 z-20 rounded-full border border-white/25 bg-white/10 px-5 py-2 text-xs sm:text-sm font-bold text-cyan-50/90 backdrop-blur-md transition hover:bg-white/20 cursor-pointer"
-        >
-          {welcome.skipLabel}
-        </button>
-      )}
-    </div>
+    </MotionConfig>
   );
 }
 

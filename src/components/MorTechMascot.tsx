@@ -41,6 +41,7 @@ export const MOR_TECH_MASCOT_WIDTH_PX = 92;
 export const MOR_TECH_MASCOT_HEIGHT_PX = 96;
 export const MOR_TECH_OTTER_3D_WAVING_SRC = '/mascot/otter-3d-waving.png';
 export const MOR_TECH_OTTER_3D_WALKING_SRC = '/mascot/otter-3d-walking.png';
+export const MOR_TECH_OTTER_3D_TALKING_SRC = '/mascot/otter-3d-talking.png';
 
 export const MOR_TECH_MASCOT_MESSAGES: Record<MorTechMascotMode, readonly MorTechMascotMessage[]> = {
   standby: [
