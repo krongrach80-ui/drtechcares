@@ -9,7 +9,6 @@ import {
   KioskStandbyScreen,
   KioskStandbyView,
   STANDBY_HAND_WAKE_HOLD_MS,
-  STANDBY_HOLOGRAPHIC_HANDS_SRC,
   STANDBY_WELCOME_COPY,
   SevenSegmentClock,
   advanceStandbyHandHold,
@@ -37,7 +36,7 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(formatStandbyClockHHMM(new Date(2026, 10, 21, 0, 0, 0))).toBe('00:00');
   });
 
-  it('renders the pure pitch-black holographic hands-only standby layout without clutter or emojis', () => {
+  it('renders the full visual standby layout matching the clinical design without emojis', () => {
     const html = renderToStaticMarkup(
       React.createElement(KioskStandbyScreen, {
         onStart: vi.fn(),
@@ -45,88 +44,41 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
       }),
     );
 
-    expect(html).toContain('data-testid="kiosk-standby-screen"');
-    expect(html).toContain('#000000');
-    expect(html).toContain('data-testid="standby-bg-monochrome"');
-    expect(html).toContain('data-testid="standby-bg-color-reveal"');
-    expect(html).toContain('data-testid="standby-bg-fx-canvas"');
-    expect(html).toContain('data-testid="standby-bg-horizon-beam"');
-    expect(html).toContain('data-testid="standby-game-header"');
-    expect(html).toContain('DR.TECH.CARE');
-    expect(html).toContain('ท้าประลองกายภาพ &amp; เกมฝึกสมอง AI');
-    expect(html).toContain('data-testid="standby-game-mode-pills"');
-    expect(html).toContain('สแกนหน้า AI');
-    expect(html).toContain('ฝึกกายภาพ 3D');
-    expect(html).toContain('มินิเกมฝึกสมอง');
+    expect(html).toContain('Dr.Tech.Care');
+    expect(html).toContain('AI Kiosk');
+    expect(html).toContain('ยกมือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น');
+    expect(html).toContain('ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ');
+    expect(html).toContain('data-testid="standby-hand-status-strip"');
+    expect(html).toContain('data-testid="standby-left-hand-badge"');
+    expect(html).toContain('data-testid="standby-right-hand-badge"');
+    expect(html).toContain('data-testid="kiosk-standby-clock"');
+    expect(html).toContain('data-time="20:54"');
     expect(html).toContain('data-testid="kiosk-standby-start-btn"');
-    expect(html).toMatch(/data-testid="kiosk-standby-start-btn"[^>]*mix-blend-screen/);
-    expect(html).toContain('data-testid="standby-hands-outline-layer"');
-    expect(html).toContain('data-testid="standby-hands-color-reveal"');
-    expect(html).toContain('data-testid="standby-hands-scanline"');
-    expect(html).toContain('data-testid="standby-hands-hud-left"');
-    expect(html).toContain('data-testid="standby-hands-hud-right"');
-    expect(html).toContain('data-testid="standby-hands-particle-canvas"');
-    expect(html).toContain('data-testid="standby-hands-energy-aura"');
-    expect(html).toContain('data-testid="standby-hands-idle-sweep"');
-    expect(html).toContain('data-testid="standby-game-attract-dock"');
-    expect(html).toContain('data-testid="standby-play-cta-pill"');
-    expect(html).toContain('data-testid="standby-left-hand-chip"');
-    expect(html).toContain('data-testid="standby-right-hand-chip"');
-    expect(html).toContain('data-testid="standby-charge-pct"');
-    expect(html).toContain('ยกมือ 2 ข้าง ค้าง 3 วิ เพื่อเริ่มเล่น');
-    expect(html).toContain(STANDBY_HOLOGRAPHIC_HANDS_SRC);
-    expect(html).toContain('clip-path:inset(100% 0% 0% 0%)');
-    expect(html).not.toContain('data-testid="kiosk-standby-clock"');
-    expect(html).not.toContain('data-testid="standby-fluid-wave-canvas"');
-    expect(html).not.toContain('data-testid="kiosk-standby-tagline"');
+    expect(html).toContain('data-testid="standby-fluid-wave-canvas"');
+    expect(html).toContain('data-testid="standby-ecg-waveform-top"');
+    expect(html).toContain('data-testid="standby-ecg-waveform-bottom"');
+    expect(html).toContain('data-testid="standby-ecg-comet-top"');
+    expect(html).toContain('data-testid="standby-ecg-comet-bottom"');
 
-    const holdingHtml = renderToStaticMarkup(
-      React.createElement(KioskStandbyView, {
-        onWake: vi.fn(),
-        gestureUi: {
-          sensorStatus: 'ready',
-          leftRaised: true,
-          rightRaised: true,
-          bothRaised: true,
-          remainingSec: 2,
-          isHolding: true,
-        },
-      }),
-    );
-    expect(holdingHtml).not.toContain('data-testid="standby-game-countdown-badge"');
-    expect(holdingHtml).not.toContain('>HOLD<');
+    const plusMatches = html.match(/data-testid="standby-glow-plus"/g) ?? [];
+    expect(plusMatches).toHaveLength(4);
 
-    const standbySrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/KioskStandbyScreen.tsx'),
-      'utf8',
-    );
-    expect(standbySrc).not.toMatch(/\.shadowBlur\s*=/);
-
-    const diskAssetPath = path.join(process.cwd(), 'public', 'assets', 'standby-holographic-hands.jpg');
-    expect(fs.existsSync(diskAssetPath)).toBe(true);
+    const digitMatches = html.match(/data-testid="seven-segment-digit"/g) ?? [];
+    expect(digitMatches).toHaveLength(4);
 
     expect(EMOJI_RE.test(html)).toBe(false);
   });
 
-  it('renders single-hand side hint on idle standby, cinematic brand intro overlay, and clean 7-segment clock independently', () => {
-    const enSingleHandHtml = renderToStaticMarkup(
+  it('renders localized EN/CN copy, cinematic brand intro overlay, and clean 7-segment clock independently', () => {
+    const enHtml = renderToStaticMarkup(
       React.createElement(KioskStandbyView, {
         timeText: '09:12',
         lang: 'en',
-        gestureUi: {
-          sensorStatus: 'ready',
-          leftRaised: true,
-          rightRaised: false,
-          bothRaised: false,
-          remainingSec: 3,
-          isHolding: false,
-        },
         onWake: vi.fn(),
       }),
     );
-    expect(enSingleHandHtml).toContain('Raise both hands for 3 seconds to start Dr.Tech.Care');
-    expect(enSingleHandHtml).toContain('data-testid="standby-hands-side-hint-layer"');
-    expect(enSingleHandHtml).toContain('clip-path:inset(0% 50% 0% 0%)');
+    expect(enHtml).toContain('Raise Both Hands for 3 Seconds to Start');
+    expect(enHtml).toContain('Intelligent Elderly Physical Rehabilitation System');
 
     const introHtml = renderToStaticMarkup(
       React.createElement(KioskBrandIntroOverlay, {

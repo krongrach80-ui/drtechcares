@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision';
+import type { PoseLandmarker } from '@mediapipe/tasks-vision';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import { selectClinicalCameraDeviceId } from '@drtechcares/face-client';
+import { Check } from 'lucide-react';
 import {
-  getCachedHandLandmarker,
   getCachedPoseLandmarker,
-  getNextMonotonicHandDetectTs,
   getNextMonotonicPoseDetectTs,
 } from '../lib/biometricVisionCache';
 import { wasmComputeFrameMotionGate } from '../lib/rustBiometricsWasm';
 import { playGameSfx } from '../lib/gameUiSfx';
+import { MorTechMascot } from './MorTechMascot';
 import { DrTechCareLogo } from './DrTechCareLogo';
 import {
   INITIAL_STANDBY_HAND_HOLD_STATE,
@@ -25,8 +25,6 @@ import {
   type StandbyHandHoldState,
   type TwoHandsRaiseSample,
 } from '../utils/standbyHandWakeHelpers';
-
-export const STANDBY_HOLOGRAPHIC_HANDS_SRC = '/assets/standby-holographic-hands.jpg';
 
 export {
   INITIAL_STANDBY_HAND_HOLD_STATE,
@@ -211,99 +209,130 @@ export function SevenSegmentClock({
 const STANDBY_COPY: Record<
   ClinicalLang,
   {
+    ctaLabel: string;
+    ctaHoldingPrefix: string;
+    ctaHoldingSuffix: string;
+    tagline: string;
     ariaWake: string;
-    arenaBadge: string;
-    gameSubtitle: string;
-    modeFace: string;
-    modeRehab: string;
-    modeGame: string;
-    playBadge: string;
     leftHandLabel: string;
     rightHandLabel: string;
-    readyState: string;
-    lockedState: string;
-    idlePrompt: string;
-    oneHandPrompt: string;
-    chargingPrompt: string;
-    meterStep1: string;
-    meterStep2: string;
-    meterStep3: string;
-    quickStep1: string;
-    quickStep2: string;
-    quickStep3: string;
-    tapFallback: string;
+    sensorConnecting: string;
+    sensorReady: string;
+    sensorOneHand: string;
+    sensorHolding: string;
+    sensorFallback: string;
   }
 > = {
   th: {
+    ctaLabel: 'ยกมือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น',
+    ctaHoldingPrefix: 'ค้างไว้ทั้ง 2 มือ อีก',
+    ctaHoldingSuffix: 'วินาที',
+    tagline: 'ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ',
     ariaWake: 'ยกมือทั้ง 2 ข้างค้างไว้ 3 วินาทีเพื่อเริ่มต้นใช้งานระบบ Dr.Tech.Care',
-    arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
-    gameSubtitle: 'ท้าประลองกายภาพ & เกมฝึกสมอง AI',
-    modeFace: 'สแกนหน้า AI',
-    modeRehab: 'ฝึกกายภาพ 3D',
-    modeGame: 'มินิเกมฝึกสมอง',
-    playBadge: 'START',
     leftHandLabel: 'มือซ้าย',
     rightHandLabel: 'มือขวา',
-    readyState: 'READY',
-    lockedState: 'LOCK',
-    idlePrompt: 'ยกมือ 2 ข้าง ค้าง 3 วิ เพื่อเริ่มเล่น',
-    oneHandPrompt: 'อีกข้างนึง! ยกให้ครบ 2 มือเพื่อชาร์จพลัง',
-    chargingPrompt: 'กำลังชาร์จพลัง! ค้างไว้ให้เต็ม 100%',
-    meterStep1: '1 วิ',
-    meterStep2: '2 วิ',
-    meterStep3: 'เริ่มเล่น!',
-    quickStep1: '1. ยก 2 มือ',
-    quickStep2: '2. สแกนหน้า',
-    quickStep3: '3. เริ่มสนุกเลย',
-    tapFallback: 'หรือแตะหน้าจอเพื่อเข้าสู่ระบบทันที',
+    sensorConnecting: 'กำลังเปิดกล้อง AI ตรวจจับการยกมือ...',
+    sensorReady: 'ยืนหน้าตู้แล้วยกมือทั้ง 2 ข้างขึ้นพร้อมกัน',
+    sensorOneHand: 'พบมือ 1 ข้าง — กรุณายกอีกข้างขึ้นพร้อมกัน',
+    sensorHolding: 'ตรวจพบทั้ง 2 มือแล้ว กำลังเริ่มต้นอย่างนุ่มนวล',
+    sensorFallback: 'ไม่พบกล้อง — สามารถแตะหน้าจอเพื่อเริ่มต้นได้',
   },
   en: {
+    ctaLabel: 'Raise Both Hands for 3 Seconds to Start',
+    ctaHoldingPrefix: 'Hold both hands up for',
+    ctaHoldingSuffix: 'sec',
+    tagline: 'Intelligent Elderly Physical Rehabilitation System',
     ariaWake: 'Raise both hands for 3 seconds to start Dr.Tech.Care',
-    arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
-    gameSubtitle: 'AI Rehab Challenge & Brain Arena',
-    modeFace: 'AI Face Scan',
-    modeRehab: '3D AI Rehab',
-    modeGame: 'Brain Minigame',
-    playBadge: 'PLAY',
-    leftHandLabel: 'LEFT HAND',
-    rightHandLabel: 'RIGHT HAND',
-    readyState: 'READY',
-    lockedState: 'LOCK',
-    idlePrompt: 'Raise both hands for 3s to start playing',
-    oneHandPrompt: 'One more! Raise both hands to charge power',
-    chargingPrompt: 'CHARGING ENERGY! Hold steady to 100%',
-    meterStep1: '1s',
-    meterStep2: '2s',
-    meterStep3: 'GO!',
-    quickStep1: '1. Raise Hands',
-    quickStep2: '2. Face Scan',
-    quickStep3: '3. Play & Rehab',
-    tapFallback: 'Or tap anywhere on screen to begin immediately',
+    leftHandLabel: 'Left Hand',
+    rightHandLabel: 'Right Hand',
+    sensorConnecting: 'Starting AI gesture camera...',
+    sensorReady: 'Stand in view and raise both hands together',
+    sensorOneHand: 'One hand detected — raise your other hand too',
+    sensorHolding: 'Both hands detected — waking smoothly',
+    sensorFallback: 'Camera unavailable — tap screen to begin',
   },
   cn: {
+    ctaLabel: '举起双手保持3秒开始使用',
+    ctaHoldingPrefix: '请保持双手举起',
+    ctaHoldingSuffix: '秒',
+    tagline: '智能老年物理康复治疗系统',
     ariaWake: '举起双手保持3秒开始使用 Dr.Tech.Care',
-    arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
-    gameSubtitle: 'AI 康复挑战与脑力竞技',
-    modeFace: 'AI 人脸识别',
-    modeRehab: '3D 智能康复',
-    modeGame: '脑力小游戏',
-    playBadge: 'START',
     leftHandLabel: '左手',
     rightHandLabel: '右手',
-    readyState: 'READY',
-    lockedState: 'LOCK',
-    idlePrompt: '举起双手保持3秒立即开始',
-    oneHandPrompt: '再举一只手！双手能量蓄力',
-    chargingPrompt: '能量蓄力中！保持至 100%',
-    meterStep1: '1秒',
-    meterStep2: '2秒',
-    meterStep3: '开始!',
-    quickStep1: '1. 举起双手',
-    quickStep2: '2. 人脸扫描',
-    quickStep3: '3. 畅玩康复',
-    tapFallback: '或轻触屏幕立即进入系统',
+    sensorConnecting: '正在启动 AI 手势识别摄像头...',
+    sensorReady: '请站在屏幕前同时举起双手',
+    sensorOneHand: '已检测到一只手 — 请同时举起另一只手',
+    sensorHolding: '已检测到双手，正在平滑启动',
+    sensorFallback: '未检测到摄像头 — 可点击屏幕开始',
   },
 };
+
+function buildPrimarySilkWaves() {
+  return Array.from({ length: 14 }, (_, idx) => {
+    const offset = idx * 14 - 84;
+    const ctrlA = 320 + idx * 16;
+    const ctrlB = 820 - idx * 12;
+    const yStart = 240 + offset * 0.45;
+    const yMid1 = 90 + offset * 0.85;
+    const yMid2 = 415 - offset * 0.72;
+    const yEnd = 225 + offset * 0.52;
+    const opacity = (0.04 + (1 - Math.abs(idx - 6.5) / 7) * 0.1).toFixed(3);
+    return {
+      key: idx,
+      d: `M -60 ${yStart} C ${ctrlA} ${yMid1}, ${ctrlB} ${yMid2}, 1260 ${yEnd}`,
+      opacity,
+    };
+  });
+}
+
+function buildSecondarySilkWaves() {
+  return Array.from({ length: 8 }, (_, idx) => {
+    const offset = idx * 18 - 54;
+    const opacity = (0.03 + (1 - Math.abs(idx - 3.5) / 4) * 0.08).toFixed(3);
+    return {
+      key: idx,
+      d: `M -60 ${310 + offset * 0.5} C 360 ${440 - offset * 0.75}, 780 ${110 + offset * 0.8}, 1260 ${290 - offset * 0.45}`,
+      opacity,
+    };
+  });
+}
+
+const DEFAULT_PRIMARY_SILK_WAVES = buildPrimarySilkWaves();
+const DEFAULT_SECONDARY_SILK_WAVES = buildSecondarySilkWaves();
+const ECG_TOP_PATH =
+  'M 0 64 L 78 64 L 94 46 L 106 72 L 122 14 L 138 96 L 154 52 L 166 64 L 194 64 L 208 48 L 218 70 L 232 28 L 246 86 L 260 56 L 272 64 L 360 64';
+const ECG_BOTTOM_PATH =
+  'M 0 70 L 42 70 L 58 54 L 70 76 L 86 24 L 102 102 L 118 58 L 132 70 L 188 70 L 204 54 L 218 76 L 236 16 L 254 108 L 272 56 L 288 70 L 460 70';
+
+const PLUS_FLOAT_CONFIGS = [
+  { ampX: 7, ampY: 13, ampRotDeg: 4.5, ampScale: 0.055, freqX: 0.42, freqY: 0.56, phase: 0.2 },
+  { ampX: 9, ampY: 11, ampRotDeg: 5.2, ampScale: 0.048, freqX: 0.36, freqY: 0.49, phase: 1.7 },
+  { ampX: 6, ampY: 12, ampRotDeg: 4.8, ampScale: 0.052, freqX: 0.46, freqY: 0.61, phase: 3.1 },
+  { ampX: 8, ampY: 14, ampRotDeg: 3.8, ampScale: 0.058, freqX: 0.39, freqY: 0.52, phase: 4.4 },
+] as const;
+
+interface BokehSeed {
+  xPhase: number;
+  yOffset: number;
+  speedY: number;
+  speedX: number;
+  swayPx: number;
+  radius: number;
+  alpha: number;
+}
+
+const BOKEH_SEEDS: readonly BokehSeed[] = Array.from({ length: 26 }, (_, i) => ({
+  xPhase: ((i * 37) % 100) / 100,
+  yOffset: ((i * 53) % 100) / 100,
+  speedY: 0.022 + (i % 5) * 0.0055,
+  speedX: 0.35 + (i % 4) * 0.14,
+  swayPx: 14 + (i % 6) * 4.5,
+  radius: 1.3 + (i % 4) * 0.85,
+  alpha: 0.22 + (i % 5) * 0.09,
+}));
+
+const RING_RADIUS = 24;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export type StandbySensorStatus = 'connecting' | 'ready' | 'unavailable';
 
@@ -317,526 +346,177 @@ export interface StandbyGestureUiState {
 }
 
 export interface KioskStandbyMotionRefs {
-  handsStageRef: React.RefObject<HTMLDivElement | null>;
-  handsOutlineRef: React.RefObject<HTMLImageElement | null>;
-  colorRevealRef: React.RefObject<HTMLDivElement | null>;
-  scanlineRef: React.RefObject<HTMLDivElement | null>;
-  idleSweepRef: React.RefObject<HTMLDivElement | null>;
-  energyAuraRef: React.RefObject<HTMLDivElement | null>;
-  leftOuterRingRef: React.RefObject<SVGGElement | null>;
-  leftInnerRingRef: React.RefObject<SVGGElement | null>;
-  rightOuterRingRef: React.RefObject<SVGGElement | null>;
-  rightInnerRingRef: React.RefObject<SVGGElement | null>;
-  particleCanvasRef: React.RefObject<HTMLCanvasElement | null>;
-  bgFxCanvasRef: React.RefObject<HTMLCanvasElement | null>;
-  chargeBarFillRef: React.RefObject<HTMLDivElement | null>;
-  chargePctTextRef: React.RefObject<HTMLSpanElement | null>;
-  bgColorRevealRef: React.RefObject<HTMLDivElement | null>;
-  bgHorizonBeamRef: React.RefObject<HTMLDivElement | null>;
-  bgMonoNebulaRef: React.RefObject<HTMLDivElement | null>;
-  bgColorNebulaARef: React.RefObject<HTMLDivElement | null>;
-  bgColorNebulaBRef: React.RefObject<HTMLDivElement | null>;
+  waveCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+  orbTopRef: React.RefObject<HTMLDivElement | null>;
+  orbBottomRef: React.RefObject<HTMLDivElement | null>;
+  plusRefs: [
+    React.RefObject<HTMLDivElement | null>,
+    React.RefObject<HTMLDivElement | null>,
+    React.RefObject<HTMLDivElement | null>,
+    React.RefObject<HTMLDivElement | null>,
+  ];
+  ecgTopPathRef: React.RefObject<SVGPathElement | null>;
+  ecgTopGlowPathRef: React.RefObject<SVGPathElement | null>;
+  ecgTopCometGroupRef: React.RefObject<SVGGElement | null>;
+  ecgBottomPathRef: React.RefObject<SVGPathElement | null>;
+  ecgBottomGlowPathRef: React.RefObject<SVGPathElement | null>;
+  ecgBottomCometGroupRef: React.RefObject<SVGGElement | null>;
+  brandLockupRef: React.RefObject<HTMLElement | null>;
+  emblemRef: React.RefObject<HTMLDivElement | null>;
+  emblemSheenRef: React.RefObject<HTMLDivElement | null>;
+  ctaWrapperRef: React.RefObject<HTMLDivElement | null>;
+  ctaGlowRef: React.RefObject<HTMLDivElement | null>;
+  ctaSheenRef: React.RefObject<HTMLDivElement | null>;
+  ctaProgressFillRef: React.RefObject<HTMLDivElement | null>;
+  progressRingRef: React.RefObject<SVGCircleElement | null>;
+  handSvgRef: React.RefObject<SVGSVGElement | null>;
+  handRippleInnerRef: React.RefObject<SVGPathElement | null>;
+  handRippleOuterRef: React.RefObject<SVGPathElement | null>;
+  colonRef: React.RefObject<HTMLDivElement | null>;
 }
 
-interface HolographicEmberSeed {
-  side: 0 | 1;
-  offsetX: number;
-  yStart: number;
-  speedY: number;
-  swayFreq: number;
-  swayAmp: number;
-  radius: number;
-  isGold: boolean;
-  phase: number;
-}
-
-const HOLOGRAPHIC_EMBER_SEEDS: readonly HolographicEmberSeed[] = Array.from(
-  { length: 38 },
-  (_, i) => ({
-    side: i % 2 === 0 ? 0 : 1,
-    offsetX: (((i * 37) % 100) / 100 - 0.5) * 0.25,
-    yStart: ((i * 53) % 100) / 100,
-    speedY: 0.032 + (i % 5) * 0.011,
-    swayFreq: 0.9 + (i % 4) * 0.35,
-    swayAmp: 0.008 + (i % 3) * 0.004,
-    radius: 0.9 + (i % 4) * 0.55,
-    isGold: i % 3 === 0,
-    phase: i * 0.73,
-  }),
-);
-
-interface StandbyBgSparkSeed {
-  xNorm: number;
-  yStart: number;
-  speedY: number;
-  swayAmp: number;
-  swayFreq: number;
-  radius: number;
-  depth: number;
-  isGold: boolean;
-  phase: number;
-}
-
-const STANDBY_BG_SPARK_SEEDS: ReadonlyArray<StandbyBgSparkSeed> = Array.from(
-  { length: 36 },
-  (_, i) => ({
-    xNorm: (((i * 43 + 11) % 96) + 2) / 100,
-    yStart: ((i * 61 + 7) % 100) / 100,
-    speedY: 0.016 + (i % 6) * 0.0065,
-    swayAmp: 0.006 + (i % 3) * 0.004,
-    swayFreq: 0.65 + (i % 4) * 0.28,
-    radius: 0.85 + (i % 4) * 0.55,
-    depth: 0.4 + ((i * 19) % 7) * 0.1,
-    isGold: i % 4 === 0,
-    phase: i * 0.91,
-  }),
-);
-
-const STANDBY_HAND_EDGE_MASK =
-  'radial-gradient(ellipse 92% 84% at 50% 48%, #000 58%, rgba(0,0,0,0.58) 78%, transparent 98%)';
-
-interface StandbyFloatingCrossConfig {
-  xNorm: number;
-  yNorm: number;
-  sizeFrac: number;
-  floatCfg: {
-    ampX: number;
-    ampY: number;
-    ampRotDeg: number;
-    ampScale: number;
-    freqX: number;
-    freqY: number;
-    phase: number;
-  };
-}
-
-const STANDBY_FLOATING_CROSSES: ReadonlyArray<StandbyFloatingCrossConfig> = [
-  {
-    xNorm: 0.855,
-    yNorm: 0.135,
-    sizeFrac: 0.044,
-    floatCfg: { ampX: 12, ampY: 16, ampRotDeg: 4.5, ampScale: 0.08, freqX: 0.34, freqY: 0.27, phase: 0.2 },
-  },
-  {
-    xNorm: 0.125,
-    yNorm: 0.205,
-    sizeFrac: 0.025,
-    floatCfg: { ampX: 10, ampY: 12, ampRotDeg: 5.5, ampScale: 0.07, freqX: 0.42, freqY: 0.31, phase: 1.4 },
-  },
-  {
-    xNorm: 0.815,
-    yNorm: 0.63,
-    sizeFrac: 0.027,
-    floatCfg: { ampX: 11, ampY: 14, ampRotDeg: 5.0, ampScale: 0.08, freqX: 0.38, freqY: 0.29, phase: 2.7 },
-  },
-  {
-    xNorm: 0.21,
-    yNorm: 0.815,
-    sizeFrac: 0.044,
-    floatCfg: { ampX: 14, ampY: 12, ampRotDeg: 4.0, ampScale: 0.09, freqX: 0.31, freqY: 0.36, phase: 4.1 },
-  },
-  {
-    xNorm: 0.31,
-    yNorm: 0.145,
-    sizeFrac: 0.019,
-    floatCfg: { ampX: 9, ampY: 11, ampRotDeg: 6.0, ampScale: 0.06, freqX: 0.45, freqY: 0.33, phase: 5.2 },
-  },
-];
-
-function drawNeonMedicalCross(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  isColored: boolean,
-  colorStrength: number,
-  pulseAlpha: number,
-): void {
-  const outer = size;
-  const arm = size * 0.34;
-  const haloR = size * 1.45;
-  const rgb = isColored ? '34,211,238' : '226,232,240';
-  const haloAlpha = (isColored ? 0.34 + colorStrength * 0.28 : 0.16) * pulseAlpha;
-
-  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, haloR);
-  halo.addColorStop(0, `rgba(${rgb}, ${haloAlpha.toFixed(3)})`);
-  halo.addColorStop(1, `rgba(${rgb}, 0)`);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(0, 0, haloR, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(-arm, -outer);
-  ctx.lineTo(arm, -outer);
-  ctx.lineTo(arm, -arm);
-  ctx.lineTo(outer, -arm);
-  ctx.lineTo(outer, arm);
-  ctx.lineTo(arm, arm);
-  ctx.lineTo(arm, outer);
-  ctx.lineTo(-arm, outer);
-  ctx.lineTo(-arm, arm);
-  ctx.lineTo(-outer, arm);
-  ctx.lineTo(-outer, -arm);
-  ctx.lineTo(-arm, -arm);
-  ctx.closePath();
-
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = isColored ? '#22d3ee' : '#cbd5e1';
-  ctx.globalAlpha = (isColored ? 0.22 + colorStrength * 0.12 : 0.09) * pulseAlpha;
-  ctx.lineWidth = Math.max(4, size * 0.22);
-  ctx.stroke();
-
-  ctx.globalAlpha = (isColored ? 0.5 : 0.22) * pulseAlpha;
-  ctx.lineWidth = Math.max(2.2, size * 0.11);
-  ctx.stroke();
-
-  ctx.strokeStyle = isColored ? '#a5f3fc' : '#e2e8f0';
-  ctx.globalAlpha = (isColored ? 0.92 : 0.48) * pulseAlpha;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-}
-
-function evalEcgSpikeOffset(localU: number): number {
-  const qrs =
-    Math.exp(-Math.pow((localU - 0.5) / 0.028, 2)) * -1.0 +
-    Math.exp(-Math.pow((localU - 0.545) / 0.022, 2)) * 0.48 +
-    Math.exp(-Math.pow((localU - 0.445) / 0.022, 2)) * 0.22;
-  const tWave = Math.exp(-Math.pow((localU - 0.66) / 0.05, 2)) * -0.24;
-  return qrs + tWave;
-}
-
-/**
- * Renders a clean, uncluttered 60FPS live animated sci-fi background (scrolling &
- * radar-rippled cybernetic grid, 5 floating hollow neon `+` crosses, 3+3 grid data
- * packets + node flares, oscilloscope-decay ECG monitors, and 36 bokeh sparks)
- * split pixel-for-pixel along the rising reveal frontier (Zero `.shadowBlur`).
- */
-function drawStandbyBackgroundFx(
-  ctx: CanvasRenderingContext2D,
-  bw: number,
-  bh: number,
-  tSec: number,
-  activeProg: number,
-  topInsetPct: number,
-): void {
-  if (bw <= 0 || bh <= 0) return;
-  ctx.clearRect(0, 0, bw, bh);
-
-  const colorStrength = Math.max(0, Math.min(1, activeProg));
-  const frontierY = Math.max(0, Math.min(bh, (topInsetPct / 100) * bh));
-  const minDim = Math.min(bw, bh);
-  const gridStep = 44;
-  const gridOffsetX = (tSec * 9) % gridStep;
-  const gridOffsetY = (tSec * 13) % gridStep;
-  const diagWavePos = computeEcgSweepProgress(tSec, 6.5, 0) * 1.6 - 0.3;
-
-  const renderScene = (isColored: boolean) => {
-    // A0. Live Scrolling & Diagonal-Radar-Rippled Cybernetic Square Grid (44px x 44px)
-    const gridHex = isColored ? '#22d3ee' : '#cbd5e1';
-    ctx.lineWidth = 0.85;
-    for (let x = gridOffsetX; x <= bw; x += gridStep) {
-      const diagNorm = (x / bw + 0.5) * 0.5;
-      const waveGlow = Math.exp(-Math.pow((diagNorm - diagWavePos) / 0.18, 2));
-      ctx.strokeStyle = gridHex;
-      ctx.globalAlpha =
-        (isColored ? 0.085 + colorStrength * 0.065 : 0.042) + waveGlow * (isColored ? 0.14 : 0.06);
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, bh);
-      ctx.stroke();
-    }
-    for (let y = gridOffsetY; y <= bh; y += gridStep) {
-      const diagNorm = (0.5 + y / bh) * 0.5;
-      const waveGlow = Math.exp(-Math.pow((diagNorm - diagWavePos) / 0.18, 2));
-      ctx.strokeStyle = gridHex;
-      ctx.globalAlpha =
-        (isColored ? 0.085 + colorStrength * 0.065 : 0.042) + waveGlow * (isColored ? 0.14 : 0.06);
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(bw, y);
-      ctx.stroke();
-
-      for (let x = gridOffsetX; x <= bw; x += gridStep) {
-        const nodeDiag = (x / bw + y / bh) * 0.5;
-        const nodeGlow = Math.exp(-Math.pow((nodeDiag - diagWavePos) / 0.14, 2));
-        if (nodeGlow > 0.24) {
-          ctx.globalAlpha = nodeGlow * (isColored ? 0.42 : 0.18);
-          ctx.beginPath();
-          ctx.moveTo(x - 3, y);
-          ctx.lineTo(x + 3, y);
-          ctx.moveTo(x, y - 3);
-          ctx.lineTo(x, y + 3);
-          ctx.stroke();
-        }
-      }
-    }
-
-    // A1. 5 Living Floating, Tilting & Breathing Hollow Neon Medical Crosses (+)
-    for (const cross of STANDBY_FLOATING_CROSSES) {
-      const ft = computeStandbyFloatTransform(tSec, cross.floatCfg);
-      const cx = cross.xNorm * bw + ft.x;
-      const cy = cross.yNorm * bh + ft.y;
-      const size = Math.max(12, cross.sizeFrac * minDim) * ft.scale;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate((ft.rotDeg * Math.PI) / 180);
-      drawNeonMedicalCross(ctx, size, isColored, colorStrength, ft.opacity);
-      ctx.restore();
-    }
-
-    // D. Cybernetic Grid Data Packets Locked to Live Scrolling Grid (3 H + 3 V)
-    const hTracks = Math.max(2, Math.floor(bh / gridStep));
-    const vTracks = Math.max(2, Math.floor(bw / gridStep));
-    for (let g = 0; g < 3; g += 1) {
-      const rowIdx = Math.max(1, Math.min(hTracks - 1, Math.round(hTracks * (0.22 + g * 0.27))));
-      const gy = (rowIdx * gridStep + gridOffsetY) % bh;
-      const uH = computeEcgSweepProgress(tSec, 4.4 + g * 0.9, g * 0.31);
-      const dirH = g % 2 === 0;
-      const headX = dirH ? uH * (bw + 120) - 60 : bw + 60 - uH * (bw + 120);
-      const tailX = dirH ? headX - 88 : headX + 88;
-      const gradH = ctx.createLinearGradient(tailX, gy, headX, gy);
-      const packetColor = isColored ? (g === 1 ? '251,191,36' : '34,211,238') : '226,232,240';
-      const packetAlpha = isColored ? 0.56 + colorStrength * 0.36 : 0.26;
-      gradH.addColorStop(0, `rgba(${packetColor}, 0)`);
-      gradH.addColorStop(1, `rgba(${packetColor}, ${packetAlpha.toFixed(2)})`);
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = gradH;
-      ctx.lineWidth = 1.65;
-      ctx.beginPath();
-      ctx.moveTo(tailX, gy);
-      ctx.lineTo(headX, gy);
-      ctx.stroke();
-
-      if (((((headX - gridOffsetX) % gridStep) + gridStep) % gridStep) < 5) {
-        const pingH = ctx.createRadialGradient(headX, gy, 0, headX, gy, 9);
-        pingH.addColorStop(0, `rgba(${packetColor}, ${(packetAlpha * 0.85).toFixed(2)})`);
-        pingH.addColorStop(1, `rgba(${packetColor}, 0)`);
-        ctx.fillStyle = pingH;
-        ctx.beginPath();
-        ctx.arc(headX, gy, 9, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      const colIdx = Math.max(1, Math.min(vTracks - 1, Math.round(vTracks * (0.18 + g * 0.31))));
-      const gx = (colIdx * gridStep + gridOffsetX) % bw;
-      const uV = computeEcgSweepProgress(tSec, 5.1 + g * 1.1, 0.2 + g * 0.29);
-      const headY = uV * (bh + 120) - 60;
-      const tailY = headY - 80;
-      const gradV = ctx.createLinearGradient(gx, tailY, gx, headY);
-      gradV.addColorStop(0, `rgba(${packetColor}, 0)`);
-      gradV.addColorStop(1, `rgba(${packetColor}, ${(packetAlpha * 0.88).toFixed(2)})`);
-      ctx.strokeStyle = gradV;
-      ctx.beginPath();
-      ctx.moveTo(gx, tailY);
-      ctx.lineTo(gx, headY);
-      ctx.stroke();
-
-      if (((((headY - gridOffsetY) % gridStep) + gridStep) % gridStep) < 5) {
-        const pingV = ctx.createRadialGradient(gx, headY, 0, gx, headY, 9);
-        pingV.addColorStop(0, `rgba(${packetColor}, ${(packetAlpha * 0.78).toFixed(2)})`);
-        pingV.addColorStop(1, `rgba(${packetColor}, 0)`);
-        ctx.fillStyle = pingV;
-        ctx.beginPath();
-        ctx.arc(gx, headY, 9, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // E. Full Oscilloscope-Style Dual Live ECG Heartbeat Monitors (Right Gold & Bottom-Left Cyan/Gold)
-    const ecgTracks = [
-      {
-        xStart: bw * 0.66,
-        xSpan: bw * 0.34,
-        yBase: bh * 0.378,
-        amp: Math.min(34, bh * 0.036),
-        u: computeEcgSweepProgress(tSec, 3.2, 0.1),
-        coreHex: isColored ? '#fde047' : '#e2e8f0',
-        haloRgb: isColored ? '251,191,36' : '226,232,240',
-      },
-      {
-        xStart: 0,
-        xSpan: bw * 0.4,
-        yBase: bh * 0.822,
-        amp: Math.min(36, bh * 0.038),
-        u: computeEcgSweepProgress(tSec, 3.7, 0.55),
-        coreHex: isColored ? '#67e8f9' : '#e2e8f0',
-        haloRgb: isColored ? '34,211,238' : '226,232,240',
-      },
-    ];
-    for (const track of ecgTracks) {
-      const traceSteps = 26;
-      ctx.lineWidth = isColored ? 1.25 : 0.9;
-      for (let s = 0; s < traceSteps; s += 1) {
-        const f0 = s / traceSteps;
-        const f1 = (s + 1) / traceSteps;
-        const ageBehind = (((track.u - f1) % 1) + 1) % 1;
-        const phosphorFade = Math.exp(-ageBehind * 3.8);
-        const x0 = track.xStart + f0 * track.xSpan;
-        const y0 = track.yBase + evalEcgSpikeOffset(f0) * track.amp;
-        const x1 = track.xStart + f1 * track.xSpan;
-        const y1 = track.yBase + evalEcgSpikeOffset(f1) * track.amp;
-        ctx.globalAlpha = (isColored ? 0.08 + phosphorFade * 0.28 : 0.04 + phosphorFade * 0.14);
-        ctx.strokeStyle = track.coreHex;
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
-      }
-
-      const tailSteps = 18;
-      const tailLen = 0.22;
-      ctx.lineWidth = isColored ? 2.1 : 1.35;
-      for (let s = 0; s < tailSteps; s += 1) {
-        const f0 = Math.max(0, track.u - tailLen * (1 - s / tailSteps));
-        const f1 = Math.max(0, track.u - tailLen * (1 - (s + 1) / tailSteps));
-        const x0 = track.xStart + f0 * track.xSpan;
-        const y0 = track.yBase + evalEcgSpikeOffset(f0) * track.amp;
-        const x1 = track.xStart + f1 * track.xSpan;
-        const y1 = track.yBase + evalEcgSpikeOffset(f1) * track.amp;
-        ctx.globalAlpha = ((s + 1) / tailSteps) * (isColored ? 0.55 + colorStrength * 0.4 : 0.32);
-        ctx.strokeStyle = track.coreHex;
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
-      }
-
-      const tipX = track.xStart + track.u * track.xSpan;
-      const tipY = track.yBase + evalEcgSpikeOffset(track.u) * track.amp;
-      const haloR = 16;
-      const haloGrad = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, haloR);
-      haloGrad.addColorStop(0, `rgba(${track.haloRgb}, ${(isColored ? 0.78 : 0.42).toFixed(2)})`);
-      haloGrad.addColorStop(1, `rgba(${track.haloRgb}, 0)`);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = haloGrad;
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, haloR, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = track.coreHex;
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, isColored ? 2.8 : 2.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // F. 48 Multi-Depth Rising Quantum Bokeh & Spark Particles
-    const sparkSpeed = 1 + colorStrength * 2.2;
-    for (let i = 0; i < STANDBY_BG_SPARK_SEEDS.length; i += 1) {
-      const sp = STANDBY_BG_SPARK_SEEDS[i];
-      const pyNorm = (((sp.yStart - tSec * sp.speedY * sp.depth * sparkSpeed) % 1) + 1) % 1;
-      const swayX = Math.sin(tSec * sp.swayFreq + sp.phase) * sp.swayAmp;
-      const x = (sp.xNorm + swayX) * bw;
-      const y = pyNorm * bh;
-      const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 2.2 + sp.phase));
-      const edgeFade = Math.sin(pyNorm * Math.PI);
-      const alpha = edgeFade * twinkle * (0.5 + sp.depth * 0.5) * (isColored ? 0.36 + colorStrength * 0.48 : 0.25);
-      if (alpha <= 0.01) continue;
-
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = isColored
-        ? sp.isGold
-          ? '#fcd34d'
-          : '#67e8f9'
-        : sp.isGold
-          ? '#f1f5f9'
-          : '#bae6fd';
-      const dotR = sp.radius * (0.7 + sp.depth * 0.75) * (1 + colorStrength * 0.35);
-      ctx.beginPath();
-      ctx.arc(x, y, dotR, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  };
-
-  if (frontierY > 1) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, bw, frontierY);
-    ctx.clip();
-    renderScene(false);
-    ctx.restore();
-  }
-
-  if (frontierY < bh - 1) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, frontierY, bw, bh - frontierY);
-    ctx.clip();
-    renderScene(true);
-    ctx.restore();
-  }
-}
-
-/**
- * Dual-ring precision sci-fi orbital HUD centered over a holographic hand.
- * Uses pure inline SVG + GPU `<g transform="translate(50,50)">` rotation with zero emojis.
- */
-function HolographicHandOrbitalHud({
-  testId,
-  active,
-  charging,
-  outerRingRef,
-  innerRingRef,
-  positionClassName,
+function GlowingMedicalPlusSvg({
+  idSuffix,
+  className,
 }: {
-  testId: string;
-  active: boolean;
-  charging: boolean;
-  outerRingRef?: React.RefObject<SVGGElement | null>;
-  innerRingRef?: React.RefObject<SVGGElement | null>;
-  positionClassName: string;
+  idSuffix: string;
+  className?: string;
 }) {
-  const outerStroke = charging || active ? '#22d3ee' : 'rgba(207, 250, 254, 0.36)';
-  const innerStroke = charging || active ? '#fbbf24' : 'rgba(255, 255, 255, 0.34)';
+  const fillGradId = `plusFill-${idSuffix}`;
+  const glowFilterId = `plusGlow-${idSuffix}`;
 
   return (
     <svg
-      data-testid={testId}
-      viewBox="0 0 100 100"
+      viewBox="0 0 120 120"
       fill="none"
+      xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      className={`standby-gpu-layer pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-[34%] aspect-square ${positionClassName}`}
+      data-testid="standby-glow-plus"
+      className={className}
     >
-      <g transform="translate(50, 50)">
-        <g ref={outerRingRef}>
-          <circle
-            cx="0"
-            cy="0"
-            r="46"
-            stroke={outerStroke}
-            strokeWidth={charging || active ? '0.85' : '0.55'}
-            strokeDasharray="11 5 2.5 5"
-            strokeLinecap="round"
-          />
-          <circle
-            cx="0"
-            cy="0"
-            r="43"
-            stroke={outerStroke}
-            strokeOpacity={charging || active ? '0.45' : '0.18'}
-            strokeWidth="0.35"
-          />
-        </g>
-        <g ref={innerRingRef}>
-          <circle
-            cx="0"
-            cy="0"
-            r="39"
-            stroke={innerStroke}
-            strokeWidth={charging || active ? '0.9' : '0.5'}
-            strokeDasharray="1.4 4.8"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 0 -41.5 V -36.5 M 0 36.5 V 41.5 M -41.5 0 H -36.5 M 36.5 0 H 41.5"
-            stroke={innerStroke}
-            strokeWidth={charging || active ? '1.1' : '0.65'}
-            strokeLinecap="round"
-          />
-        </g>
-      </g>
+      <defs>
+        <linearGradient id={fillGradId} x1="20" y1="16" x2="100" y2="104" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="rgba(186, 242, 255, 0.44)" />
+          <stop offset="100%" stopColor="rgba(103, 232, 249, 0.16)" />
+        </linearGradient>
+        <filter id={glowFilterId} x="-35%" y="-35%" width="170%" height="170%">
+          <feGaussianBlur stdDeviation="4.5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      <path
+        d="M45 18 C45 14.5 47.5 12 51 12 L69 12 C72.5 12 75 14.5 75 18 L75 45 L102 45 C105.5 45 108 47.5 108 51 L108 69 C108 72.5 105.5 75 102 75 L75 75 L75 102 C75 105.5 72.5 108 69 108 L51 108 C47.5 108 45 105.5 45 102 L45 75 L18 75 C14.5 75 12 72.5 12 69 L12 51 C12 47.5 14.5 45 18 45 L45 45 Z"
+        fill={`url(#${fillGradId})`}
+        stroke="#a5f3fc"
+        strokeWidth="2.5"
+        filter={`url(#${glowFilterId})`}
+      />
     </svg>
+  );
+}
+
+/**
+ * Clean vector icon showing two raised hands with glowing upward wave arcs
+ * and an integrated 60FPS SVG circular hold-progress ring.
+ */
+function RaisedTwoHandsProgressEmblem({
+  leftRaised = false,
+  rightRaised = false,
+  isHolding = false,
+  remainingSec = 3,
+  svgRef,
+  progressRingRef,
+  rippleInnerRef,
+  rippleOuterRef,
+}: {
+  leftRaised?: boolean;
+  rightRaised?: boolean;
+  isHolding?: boolean;
+  remainingSec?: number;
+  svgRef?: React.RefObject<SVGSVGElement | null>;
+  progressRingRef?: React.RefObject<SVGCircleElement | null>;
+  rippleInnerRef?: React.RefObject<SVGPathElement | null>;
+  rippleOuterRef?: React.RefObject<SVGPathElement | null>;
+}) {
+  return (
+    <div className="relative flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center">
+      {/* 60FPS SVG Circular Progress Ring */}
+      <svg
+        viewBox="0 0 56 56"
+        className="absolute inset-0 h-full w-full -rotate-90"
+        aria-hidden="true"
+      >
+        <circle
+          cx="28"
+          cy="28"
+          r={RING_RADIUS}
+          fill="rgba(255, 255, 255, 0.08)"
+          stroke="rgba(224, 242, 254, 0.28)"
+          strokeWidth="3"
+        />
+        <circle
+          ref={progressRingRef}
+          cx="28"
+          cy="28"
+          r={RING_RADIUS}
+          fill="none"
+          stroke={isHolding ? '#6ee7b7' : '#a5f3fc'}
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray={RING_CIRCUMFERENCE.toFixed(2)}
+          strokeDashoffset={RING_CIRCUMFERENCE.toFixed(2)}
+          style={{
+            filter: isHolding ? 'drop-shadow(0 0 8px rgba(110, 231, 183, 0.95))' : undefined,
+          }}
+        />
+      </svg>
+
+      {isHolding ? (
+        <span
+          data-testid="standby-hold-countdown"
+          className="relative z-10 font-mono text-xl sm:text-2xl font-black text-white drop-shadow-[0_0_10px_rgba(110,231,183,0.9)] game-combo-pop"
+          key={remainingSec}
+        >
+          {remainingSec}
+        </span>
+      ) : (
+        <svg
+          ref={svgRef}
+          viewBox="0 0 64 64"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+          className="standby-gpu-layer relative z-10 h-8 w-8 sm:h-9 sm:w-9"
+        >
+          {/* Upward motion arcs */}
+          <g stroke="#a5f3fc" strokeWidth="2.1" strokeLinecap="round">
+            <path ref={rippleInnerRef} d="M22 14 C27 9.5 37 9.5 42 14" opacity="0.9" />
+            <path ref={rippleOuterRef} d="M17 10 C24.5 4.2 39.5 4.2 47 10" opacity="0.58" />
+          </g>
+          {/* Left raised open hand */}
+          <g
+            stroke={leftRaised ? '#6ee7b7' : '#ffffff'}
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M14 43 V27 C14 25.4 15.2 24.2 16.7 24.2 C18.2 24.2 19.3 25.4 19.3 27 V22.8 C19.3 21.3 20.5 20.2 22 20.2 C23.5 20.2 24.6 21.3 24.6 22.8 V25.5 C24.6 24.2 25.7 23.2 27 23.2 C28.3 23.2 29.3 24.2 29.3 25.5 V39.5 C29.3 44.5 26 48 21.5 48 C17.1 48 14 45.7 14 43 Z" />
+          </g>
+          {/* Right raised open hand */}
+          <g
+            stroke={rightRaised ? '#6ee7b7' : '#ffffff'}
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M50 43 V27 C50 25.4 48.8 24.2 47.3 24.2 C45.8 24.2 44.7 25.4 44.7 27 V22.8 C44.7 21.3 43.5 20.2 42 20.2 C40.5 20.2 39.4 21.3 39.4 22.8 V25.5 C39.4 24.2 38.3 23.2 37 23.2 C35.7 23.2 34.7 24.2 34.7 25.5 V39.5 C34.7 44.5 38 48 42.5 48 C46.9 48 50 45.7 50 43 Z" />
+          </g>
+        </svg>
+      )}
+    </div>
   );
 }
 
@@ -992,7 +672,7 @@ export function KioskBrandIntroOverlay({
 }
 
 export function KioskStandbyView({
-  timeText: _timeText,
+  timeText,
   lang = 'th',
   onWake,
   wakeRipple = null,
@@ -1000,7 +680,7 @@ export function KioskStandbyView({
   gestureUi,
   motionRefs,
 }: {
-  timeText?: string;
+  timeText: string;
   lang?: ClinicalLang;
   onWake: (e?: { clientX?: number; clientY?: number }) => void;
   wakeRipple?: { xPct: number; yPct: number } | null;
@@ -1017,14 +697,20 @@ export function KioskStandbyView({
     remainingSec: 3,
     isHolding: false,
   };
-  const dockPrompt = activeGesture.isHolding
-    ? copy.chargingPrompt
-    : activeGesture.leftRaised || activeGesture.rightRaised
-      ? copy.oneHandPrompt
-      : copy.idlePrompt;
-  const cornerBracketTone = activeGesture.isHolding
-    ? 'border-amber-300/85'
-    : 'border-cyan-400/45';
+
+  const statusText = activeGesture.isHolding
+    ? copy.sensorHolding
+    : activeGesture.leftRaised !== activeGesture.rightRaised
+      ? copy.sensorOneHand
+      : activeGesture.sensorStatus === 'connecting'
+        ? copy.sensorConnecting
+        : activeGesture.sensorStatus === 'unavailable'
+          ? copy.sensorFallback
+          : copy.sensorReady;
+
+  const pillHeadline = activeGesture.isHolding
+    ? `${copy.ctaHoldingPrefix} ${activeGesture.remainingSec} ${copy.ctaHoldingSuffix}`
+    : copy.ctaLabel;
 
   return (
     <div
@@ -1033,171 +719,179 @@ export function KioskStandbyView({
       data-no-lift="true"
       onClick={(e) => onWake(e)}
       aria-label={copy.ariaWake}
-      className={`animate-view-enter standby-gpu-layer h-[100dvh] min-h-[100dvh] w-full bg-[#000000] relative overflow-hidden flex items-center justify-center select-none cursor-pointer transition-all duration-300 ease-out ${
+      className={`animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-between px-6 py-10 sm:py-12 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
         isWaking ? 'opacity-0 scale-[1.035]' : 'opacity-100 scale-100'
       }`}
       style={{
-        backgroundColor: '#000000',
+        background: 'linear-gradient(108deg, #052e6e 0%, #094b8f 34%, #0b749c 68%, #10a6ab 100%)',
       }}
     >
-      {/* Layer BG-1: Living Animated Dark Monochrome Atmospheric Mist over Pure Pitch-Black */}
+      {/* Ambient Radial Soft Lighting */}
       <div
-        data-testid="standby-bg-monochrome"
+        ref={motionRefs?.orbTopRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#000000]"
-      >
-        <div
-          ref={motionRefs?.bgMonoNebulaRef}
-          className="standby-gpu-layer pointer-events-none absolute -inset-[20%]"
-          style={{
-            background:
-              'radial-gradient(circle at 48% 46%, rgba(148,163,184,0.12) 0%, rgba(71,85,105,0.05) 38%, rgba(0,0,0,0) 72%)',
-            opacity: 0.75,
-          }}
-        />
-      </div>
-
-      {/* Layer BG-2: 60FPS Rising Living Volumetric Aurora Color Layer Synchronized with Hands */}
+        className="standby-gpu-layer pointer-events-none absolute -top-24 -right-24 w-[440px] h-[440px] rounded-full opacity-35 blur-3xl"
+        style={{ background: 'radial-gradient(circle, #38bdf8 0%, transparent 72%)' }}
+      />
       <div
-        ref={motionRefs?.bgColorRevealRef}
-        data-testid="standby-bg-color-reveal"
+        ref={motionRefs?.orbBottomRef}
         aria-hidden="true"
-        className="standby-gpu-layer pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#020c14]"
-        style={{
-          clipPath: 'inset(100% 0% 0% 0%)',
-          opacity: 0,
-        }}
-      >
-        <div
-          ref={motionRefs?.bgColorNebulaARef}
-          className="standby-gpu-layer pointer-events-none absolute -inset-[22%]"
-          style={{
-            background:
-              'radial-gradient(circle at 46% 52%, rgba(8,145,178,0.42) 0%, rgba(13,148,136,0.22) 38%, rgba(2,12,20,0) 74%)',
-          }}
-        />
-        <div
-          ref={motionRefs?.bgColorNebulaBRef}
-          className="standby-gpu-layer pointer-events-none absolute -inset-[22%]"
-          style={{
-            background:
-              'radial-gradient(circle at 76% 36%, rgba(56,189,248,0.26) 0%, rgba(251,191,36,0.14) 34%, rgba(2,12,20,0) 68%)',
-          }}
-        />
-      </div>
+        className="standby-gpu-layer pointer-events-none absolute -bottom-28 -left-24 w-[480px] h-[480px] rounded-full opacity-30 blur-3xl"
+        style={{ background: 'radial-gradient(circle, #2dd4bf 0%, transparent 72%)' }}
+      />
 
-      {/* Layer BG-2.5: 60FPS Live Animated Sci-Fi Waves, ECG Pulse Comets, Grid Packets & Floating Sparks */}
+      {/* Live 60FPS Fluid Silk Ribbons + Bokeh Micro-Particles Canvas */}
       <canvas
-        ref={motionRefs?.bgFxCanvasRef}
-        data-testid="standby-bg-fx-canvas"
+        ref={motionRefs?.waveCanvasRef}
+        data-testid="standby-fluid-wave-canvas"
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[1] h-full w-full mix-blend-screen"
+        className="pointer-events-none absolute inset-0 h-full w-full z-[1]"
       />
 
-      {/* Layer BG-3: Full-Width Plasma Horizon Beam Sweeping Upward with Color Fill */}
-      <div
-        ref={motionRefs?.bgHorizonBeamRef}
-        data-testid="standby-bg-horizon-beam"
+      {/* Subtle SSR Fallback Silk Waves */}
+      <svg
         aria-hidden="true"
-        className="standby-gpu-layer pointer-events-none absolute inset-x-0 z-[1] -translate-y-1/2"
-        style={{
-          top: '100%',
-          opacity: 0,
-        }}
+        viewBox="0 0 1200 540"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-x-[-4%] top-[24%] h-[56%] w-[108%]"
       >
-        <div
-          className="h-[2px] w-full"
-          style={{
-            background:
-              'linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.88) 18%, rgba(254,240,138,0.95) 50%, rgba(34,211,238,0.88) 82%, transparent 100%)',
-            boxShadow: '0 0 18px 2px rgba(34,211,238,0.55)',
-          }}
-        />
-        <div
-          className="h-12 w-full"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(34,211,238,0.22) 0%, rgba(45,212,191,0.08) 45%, transparent 100%)',
-          }}
-        />
-      </div>
-      {/* Sci-Fi Arcade Viewfinder Corner L-Brackets */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute top-4 left-4 sm:top-6 sm:left-6 z-20 h-7 w-7 sm:h-9 sm:w-9 border-t-2 border-l-2 rounded-tl-sm transition-colors duration-300 ${cornerBracketTone}`}
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute top-4 right-4 sm:top-6 sm:right-6 z-20 h-7 w-7 sm:h-9 sm:w-9 border-t-2 border-r-2 rounded-tr-sm transition-colors duration-300 ${cornerBracketTone}`}
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute bottom-4 left-4 sm:bottom-6 sm:left-6 z-20 h-7 w-7 sm:h-9 sm:w-9 border-b-2 border-l-2 rounded-bl-sm transition-colors duration-300 ${cornerBracketTone}`}
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute bottom-4 right-4 sm:bottom-6 sm:right-6 z-20 h-7 w-7 sm:h-9 sm:w-9 border-b-2 border-r-2 rounded-br-sm transition-colors duration-300 ${cornerBracketTone}`}
-      />
-
-      {/* Top Neon Game-Attract Header */}
-      <div
-        data-testid="standby-game-header"
-        aria-hidden="true"
-        className="pointer-events-none absolute top-4 sm:top-7 inset-x-0 z-20 flex flex-col items-center px-5 text-center"
-      >
-        <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/35 bg-black/75 px-3.5 py-1 backdrop-blur-md shadow-[0_0_24px_rgba(34,211,238,0.16)]">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              activeGesture.sensorStatus === 'ready'
-                ? 'bg-cyan-400 shadow-[0_0_8px_#22d3ee] animate-pulse'
-                : activeGesture.sensorStatus === 'connecting'
-                  ? 'bg-amber-300 animate-pulse'
-                  : 'bg-slate-400'
-            }`}
+        <defs>
+          <linearGradient id="standbySilkGradA" x1="0" y1="0" x2="1200" y2="540" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#93c5fd" />
+            <stop offset="50%" stopColor="#e0f2fe" />
+            <stop offset="100%" stopColor="#99f6e4" />
+          </linearGradient>
+        </defs>
+        {DEFAULT_PRIMARY_SILK_WAVES.map((w) => (
+          <path
+            key={w.key}
+            d={w.d}
+            stroke="url(#standbySilkGradA)"
+            strokeWidth="1.2"
+            strokeOpacity={w.opacity}
+            fill="none"
           />
-          <span className="text-[10px] sm:text-xs font-semibold tracking-[0.22em] text-cyan-200 uppercase">
-            {copy.arenaBadge}
-          </span>
-        </div>
+        ))}
+      </svg>
 
-        <div className="mt-2.5 sm:mt-3 flex items-center justify-center gap-3 sm:gap-4">
-          <div className="h-11 w-11 sm:h-14 sm:w-14 shrink-0 overflow-hidden rounded-2xl border border-cyan-300/45 bg-cyan-950/60 p-1.5 shadow-[0_0_24px_rgba(34,211,238,0.38)]">
-            <DrTechCareLogo variant="icon" className="h-full w-full" />
-          </div>
-          <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-[0.14em] bg-gradient-to-r from-cyan-300 via-sky-100 to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(34,211,238,0.38)] leading-none">
-            DR.TECH.CARE
-          </h1>
-        </div>
-        <p className="mt-1 sm:mt-1.5 text-sm sm:text-lg font-medium tracking-wide text-cyan-100/85">
-          {copy.gameSubtitle}
-        </p>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1200 540"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-x-[-4%] top-[28%] h-[52%] w-[108%]"
+      >
+        {DEFAULT_SECONDARY_SILK_WAVES.map((w) => (
+          <path
+            key={w.key}
+            d={w.d}
+            stroke="#bae6fd"
+            strokeWidth="1.05"
+            strokeOpacity={w.opacity}
+            fill="none"
+          />
+        ))}
+      </svg>
 
-        {/* Sleek Feature Mode Pills */}
-        <div
-          data-testid="standby-game-mode-pills"
-          className="mt-2.5 sm:mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5"
+      {/* Layer 2a: Upper-Right Sweeping Telemetry ECG Waveform */}
+      <svg
+        aria-hidden="true"
+        data-testid="standby-ecg-waveform-top"
+        viewBox="0 0 360 110"
+        fill="none"
+        className="pointer-events-none absolute right-[2%] top-[33%] w-48 sm:w-64 md:w-72 z-[2] overflow-visible"
+      >
+        <path
+          ref={motionRefs?.ecgTopPathRef}
+          d={ECG_TOP_PATH}
+          stroke="#7dd3fc"
+          strokeOpacity="0.28"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          ref={motionRefs?.ecgTopGlowPathRef}
+          d={ECG_TOP_PATH}
+          stroke="#e0f2fe"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ filter: 'drop-shadow(0 0 10px rgba(125, 211, 252, 0.9))' }}
+        />
+        <g
+          ref={motionRefs?.ecgTopCometGroupRef}
+          data-testid="standby-ecg-comet-top"
+          transform="translate(0, 64)"
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-950/60 px-3 py-1 text-[11px] sm:text-xs font-semibold text-cyan-100 backdrop-blur-md">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-cyan-300">
-              <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M4 16v2a2 2 0 0 0 2 2h2M16 20h2a2 2 0 0 0 2-2v-2" strokeLinecap="round" />
-              <circle cx="12" cy="11" r="3" />
-              <path d="M8.5 17a4.5 4.5 0 0 1 7 0" strokeLinecap="round" />
-            </svg>
-            {copy.modeFace}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-950/55 px-3 py-1 text-[11px] sm:text-xs font-semibold text-emerald-100 backdrop-blur-md">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-emerald-300">
-              <path d="M3 12h4l2.5-6 4 12 2.5-6H21" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            {copy.modeRehab}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-950/55 px-3 py-1 text-[11px] sm:text-xs font-semibold text-amber-100 backdrop-blur-md">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-amber-300">
-              <path d="M12 3l2.2 4.8L19.5 9l-3.8 3.6.9 5.4L12 15.4 7.4 18l.9-5.4L4.5 9l5.3-1.2L12 3z" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            {copy.modeGame}
-          </span>
-        </div>
+          <circle cx="0" cy="0" r="8" fill="rgba(165, 243, 252, 0.32)" />
+          <circle cx="0" cy="0" r="3.4" fill="#ffffff" />
+        </g>
+      </svg>
+
+      {/* Layer 2b: Lower-Left Sweeping Telemetry ECG Waveform */}
+      <svg
+        aria-hidden="true"
+        data-testid="standby-ecg-waveform-bottom"
+        viewBox="0 0 460 120"
+        fill="none"
+        className="pointer-events-none absolute left-0 bottom-[14%] w-72 sm:w-96 md:w-[440px] z-[2] overflow-visible"
+      >
+        <path
+          ref={motionRefs?.ecgBottomPathRef}
+          d={ECG_BOTTOM_PATH}
+          stroke="#a5f3fc"
+          strokeOpacity="0.28"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          ref={motionRefs?.ecgBottomGlowPathRef}
+          d={ECG_BOTTOM_PATH}
+          stroke="#ecfeff"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ filter: 'drop-shadow(0 0 12px rgba(165, 243, 252, 0.95))' }}
+        />
+        <g
+          ref={motionRefs?.ecgBottomCometGroupRef}
+          data-testid="standby-ecg-comet-bottom"
+          transform="translate(0, 70)"
+        >
+          <circle cx="0" cy="0" r="9" fill="rgba(165, 243, 252, 0.35)" />
+          <circle cx="0" cy="0" r="3.6" fill="#ffffff" />
+        </g>
+      </svg>
+
+      {/* Layer 3: Four Weightless Floating Holographic Medical Plus Symbols */}
+      <div
+        ref={motionRefs?.plusRefs[0]}
+        aria-hidden="true"
+        className="standby-gpu-layer pointer-events-none absolute top-[5%] right-[5%] sm:right-[8%] z-[3]"
+      >
+        <GlowingMedicalPlusSvg idSuffix="top-right" className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28" />
+      </div>
+      <div
+        ref={motionRefs?.plusRefs[1]}
+        aria-hidden="true"
+        className="standby-gpu-layer pointer-events-none absolute top-[28%] left-[10%] sm:left-[18%] z-[3]"
+      >
+        <GlowingMedicalPlusSvg idSuffix="upper-left" className="w-14 h-14 sm:w-16 sm:h-16 md:w-[72px] md:h-[72px]" />
+      </div>
+      <div
+        ref={motionRefs?.plusRefs[2]}
+        aria-hidden="true"
+        className="standby-gpu-layer pointer-events-none absolute top-[61%] right-[9%] sm:right-[16%] z-[3]"
+      >
+        <GlowingMedicalPlusSvg idSuffix="lower-right" className="w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16" />
+      </div>
+      <div
+        ref={motionRefs?.plusRefs[3]}
+        aria-hidden="true"
+        className="standby-gpu-layer pointer-events-none absolute bottom-[15%] left-[10%] sm:left-[16%] z-[3]"
+      >
+        <GlowingMedicalPlusSvg idSuffix="bottom-left" className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28" />
       </div>
 
       {/* Wake Expanding Ripple Overlay */}
@@ -1215,314 +909,171 @@ export function KioskStandbyView({
         />
       )}
 
-      <button
-        type="button"
-        data-testid="kiosk-standby-start-btn"
-        aria-label={copy.ariaWake}
-        onClick={(e) => {
-          e.stopPropagation();
-          onWake(e);
-        }}
-        className="relative z-10 mix-blend-screen flex items-center justify-center w-full h-full bg-transparent border-0 p-0 focus:outline-none cursor-pointer overflow-hidden"
+      {/* Foreground Vertical Composition */}
+      {/* 1. Top Brand Lockup */}
+      <header
+        ref={motionRefs?.brandLockupRef}
+        className="standby-gpu-layer relative z-10 mt-[7vh] sm:mt-[6vh] flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
       >
         <div
-          ref={motionRefs?.handsStageRef}
-          className="standby-gpu-layer relative shrink-0 w-[min(126vw,176dvh)] aspect-[16/9]"
+          ref={motionRefs?.emblemRef}
+          className="standby-gpu-layer relative overflow-hidden w-14 h-14 sm:w-16 sm:h-16 md:w-[74px] md:h-[74px] rounded-2xl flex items-center justify-center drop-shadow-[0_12px_24px_rgba(3,37,76,0.42)] shrink-0"
         >
-          {/* Volumetric Energy Core Aura: hidden (opacity 0) when idle so #000000 corners stay pure black */}
+          <DrTechCareLogo variant="icon" className="relative z-10 w-full h-full" />
           <div
-            ref={motionRefs?.energyAuraRef}
-            data-testid="standby-hands-energy-aura"
+            ref={motionRefs?.emblemSheenRef}
             aria-hidden="true"
-            className="standby-gpu-layer pointer-events-none absolute inset-0"
-            style={{ opacity: 0 }}
-          >
-            <div
-              className="absolute left-[30.5%] top-[51%] -translate-x-1/2 -translate-y-1/2 w-[38%] aspect-square rounded-full blur-2xl"
-              style={{
-                background:
-                  'radial-gradient(circle, rgba(34,211,238,0.28) 0%, rgba(251,191,36,0.12) 42%, transparent 72%)',
-              }}
-            />
-            <div
-              className="absolute left-[69.5%] top-[51%] -translate-x-1/2 -translate-y-1/2 w-[38%] aspect-square rounded-full blur-2xl"
-              style={{
-                background:
-                  'radial-gradient(circle, rgba(34,211,238,0.28) 0%, rgba(251,191,36,0.12) 42%, transparent 72%)',
-              }}
-            />
-          </div>
-
-          {/* Layer 1: Idle Monochrome Wireframe Outlines before hands are raised */}
-          <img
-            ref={motionRefs?.handsOutlineRef}
-            data-testid="standby-hands-outline-layer"
-            src={STANDBY_HOLOGRAPHIC_HANDS_SRC}
-            alt=""
-            draggable={false}
-            className="standby-gpu-layer h-full w-full object-contain pointer-events-none select-none mix-blend-screen"
+            className="standby-gpu-layer pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 z-20"
             style={{
-              filter: 'grayscale(100%) brightness(0.86) contrast(1.48)',
-              opacity: 0.68,
-              maskImage: STANDBY_HAND_EDGE_MASK,
-              WebkitMaskImage: STANDBY_HAND_EDGE_MASK,
-            }}
-          />
-
-          {/* Subtle Idle Holographic Radar Sweep across monochrome lines while waiting */}
-          <div
-            ref={motionRefs?.idleSweepRef}
-            data-testid="standby-hands-idle-sweep"
-            aria-hidden="true"
-            className="standby-gpu-layer pointer-events-none absolute inset-x-[10%] h-[18%] mix-blend-screen"
-            style={{
-              top: '-20%',
-              opacity: 0,
               background:
-                'linear-gradient(180deg, transparent 0%, rgba(207,250,254,0.22) 50%, transparent 100%)',
+                'linear-gradient(105deg, transparent 15%, rgba(255,255,255,0.38) 50%, transparent 85%)',
             }}
-          />
-
-          {/* Layer 2: Subtle Single-Hand Side Preview when 1 hand lifts first */}
-          {activeGesture.leftRaised !== activeGesture.rightRaised && !activeGesture.isHolding && (
-            <div
-              data-testid="standby-hands-side-hint-layer"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 mix-blend-screen"
-              style={{
-                clipPath: activeGesture.leftRaised
-                  ? 'inset(0% 50% 0% 0%)'
-                  : 'inset(0% 0% 0% 50%)',
-                opacity: 0.34,
-              }}
-            >
-              <img
-                src={STANDBY_HOLOGRAPHIC_HANDS_SRC}
-                alt=""
-                draggable={false}
-                className="h-full w-full object-contain pointer-events-none select-none mix-blend-screen"
-                style={{
-                  filter: 'contrast(1.32) brightness(1.06) saturate(1.4)',
-                  maskImage: STANDBY_HAND_EDGE_MASK,
-                  WebkitMaskImage: STANDBY_HAND_EDGE_MASK,
-                }}
-              />
-            </div>
-          )}
-
-          {/* Layer 3: Full-Color Rising Reveal Layer driven at 60FPS */}
-          <div
-            ref={motionRefs?.colorRevealRef}
-            data-testid="standby-hands-color-reveal"
-            aria-hidden="true"
-            className="standby-gpu-layer pointer-events-none absolute inset-0 mix-blend-screen"
-            style={{
-              clipPath: 'inset(100% 0% 0% 0%)',
-              opacity: 0,
-            }}
-          >
-            <img
-              src={STANDBY_HOLOGRAPHIC_HANDS_SRC}
-              alt=""
-              draggable={false}
-              className="h-full w-full object-contain pointer-events-none select-none mix-blend-screen"
-              style={{
-                filter: 'contrast(1.32) brightness(1.08) saturate(1.48)',
-                maskImage: STANDBY_HAND_EDGE_MASK,
-                WebkitMaskImage: STANDBY_HAND_EDGE_MASK,
-              }}
-            />
-          </div>
-
-          {/* Layer 4: Plasma Frontier Beam & Trail marking active color-fill elevation */}
-          <div
-            ref={motionRefs?.scanlineRef}
-            data-testid="standby-hands-scanline"
-            aria-hidden="true"
-            className="standby-gpu-layer pointer-events-none absolute inset-x-[6%] -translate-y-1/2"
-            style={{
-              top: '100%',
-              opacity: 0,
-            }}
-          >
-            <div
-              className="h-[2px] w-full rounded-full"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.92) 20%, rgba(254,240,138,0.98) 50%, rgba(34,211,238,0.92) 80%, transparent 100%)',
-                boxShadow: '0 0 20px 4px rgba(34,211,238,0.75)',
-              }}
-            />
-            <div
-              className="h-7 w-full"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(34,211,238,0.34) 0%, rgba(251,191,36,0.12) 45%, transparent 100%)',
-              }}
-            />
-          </div>
-
-          {/* Layer 5: Dual Symmetrical Orbital HUD Rings (Left & Right Hands) */}
-          <HolographicHandOrbitalHud
-            testId="standby-hands-hud-left"
-            active={activeGesture.leftRaised}
-            charging={activeGesture.isHolding}
-            outerRingRef={motionRefs?.leftOuterRingRef}
-            innerRingRef={motionRefs?.leftInnerRingRef}
-            positionClassName="left-[30.5%] top-[51%]"
-          />
-          <HolographicHandOrbitalHud
-            testId="standby-hands-hud-right"
-            active={activeGesture.rightRaised}
-            charging={activeGesture.isHolding}
-            outerRingRef={motionRefs?.rightOuterRingRef}
-            innerRingRef={motionRefs?.rightInnerRingRef}
-            positionClassName="left-[69.5%] top-[51%]"
-          />
-
-          {/* Layer 6: 60FPS Floating Digital Dust, Energy Embers & Lock-On Pulse Waves */}
-          <canvas
-            ref={motionRefs?.particleCanvasRef}
-            data-testid="standby-hands-particle-canvas"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full"
           />
         </div>
-      </button>
 
-      {/* Bottom Interactive Arcade Attract Dock */}
-      <div
-        data-testid="standby-game-attract-dock"
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-4 sm:bottom-7 inset-x-0 z-20 flex flex-col items-center px-4 sm:px-6"
-      >
-        {/* Luminous Floating Arcade Play Callout Pill */}
-        <div
-          data-testid="standby-play-cta-pill"
-          className={`mb-2.5 flex w-full max-w-md sm:max-w-xl items-center justify-between gap-2.5 rounded-full border px-4 py-2 backdrop-blur-md transition-all duration-300 ${
-            activeGesture.isHolding
-              ? 'border-amber-300/90 bg-gradient-to-r from-cyan-950/90 via-sky-950/85 to-amber-950/85 shadow-[0_0_28px_rgba(251,191,36,0.38)]'
-              : 'border-cyan-300/45 bg-gradient-to-r from-cyan-950/85 via-black/85 to-sky-950/85 shadow-[0_0_24px_rgba(34,211,238,0.24)]'
-          }`}
-        >
-          <span className="flex items-center gap-2.5 text-xs sm:text-sm font-bold tracking-wide text-white">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0 text-cyan-300">
-              <path d="M7 11V5a1 1 0 1 1 2 0v5M9 10V4a1 1 0 1 1 2 0v6M11 10V5a1 1 0 1 1 2 0v5M13 11V7a1 1 0 1 1 2 0v7c0 3.5-2.2 6-5.5 6S4 17.5 4 14v-2a1 1 0 1 1 2 0v2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span className={activeGesture.isHolding ? 'text-amber-200' : 'text-cyan-50'}>
-              {dockPrompt}
-            </span>
-          </span>
-          <span
-            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] sm:text-xs font-black tracking-[0.18em] uppercase transition-all ${
-              activeGesture.isHolding
-                ? 'bg-gradient-to-r from-amber-300 to-cyan-300 text-black animate-pulse'
-                : 'border border-cyan-300/60 bg-cyan-400/20 text-cyan-200'
+        <h1 className="text-[26px] sm:text-4xl md:text-[46px] font-extrabold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(3,28,66,0.3)] leading-none whitespace-nowrap">
+          Dr.Tech.Care
+        </h1>
+
+        <span className="px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/18 border border-white/30 backdrop-blur-md text-xs sm:text-base md:text-lg font-semibold text-white/95 whitespace-nowrap">
+          AI Kiosk
+        </span>
+      </header>
+
+      {/* 2. Middle Stack: Silky 2-Hand 3s Raise Centerpiece + Hand Indicators + 7-Segment Clock */}
+      <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl my-auto py-6">
+        <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative max-w-full">
+          <div
+            ref={motionRefs?.ctaGlowRef}
+            aria-hidden="true"
+            className="standby-gpu-layer pointer-events-none -inset-2.5 absolute rounded-full blur-xl opacity-55 transition-colors duration-300"
+            style={{
+              background: activeGesture.isHolding
+                ? 'linear-gradient(90deg, rgba(16, 185, 129, 0.55), rgba(110, 231, 183, 0.75), rgba(45, 212, 191, 0.55))'
+                : 'linear-gradient(90deg, rgba(56, 189, 248, 0.42), rgba(165, 243, 252, 0.58), rgba(45, 212, 191, 0.42))',
+            }}
+          />
+          <button
+            type="button"
+            data-testid="kiosk-standby-start-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              onWake(e);
+            }}
+            className={`group relative overflow-hidden inline-flex items-center justify-center gap-3 sm:gap-4 max-w-full rounded-full border-[1.5px] px-5 py-3 sm:px-8 sm:py-4 backdrop-blur-md transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-[0_16px_42px_rgba(2,132,199,0.38)] ${
+              activeGesture.isHolding ? 'border-emerald-200/95' : 'border-cyan-100/75'
             }`}
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(145, 224, 240, 0.28) 0%, rgba(71, 168, 206, 0.22) 100%)',
+            }}
           >
-            {copy.playBadge}
-          </span>
+            {/* 60FPS Liquid Emerald Progress Fill across Pill */}
+            <div
+              ref={motionRefs?.ctaProgressFillRef}
+              aria-hidden="true"
+              className="standby-gpu-layer pointer-events-none absolute inset-0 origin-left"
+              style={{
+                transform: 'scaleX(0)',
+                background:
+                  'linear-gradient(90deg, rgba(16, 185, 129, 0.42) 0%, rgba(45, 212, 191, 0.55) 65%, rgba(110, 231, 183, 0.62) 100%)',
+              }}
+            />
+
+            {/* Diagonal Glass Sheen */}
+            <div
+              ref={motionRefs?.ctaSheenRef}
+              aria-hidden="true"
+              className="standby-gpu-layer pointer-events-none absolute inset-y-0 -left-1/3 w-1/3"
+              style={{
+                background:
+                  'linear-gradient(105deg, transparent 10%, rgba(255,255,255,0.28) 50%, transparent 90%)',
+              }}
+            />
+
+            <RaisedTwoHandsProgressEmblem
+              leftRaised={activeGesture.leftRaised}
+              rightRaised={activeGesture.rightRaised}
+              isHolding={activeGesture.isHolding}
+              remainingSec={activeGesture.remainingSec}
+              svgRef={motionRefs?.handSvgRef}
+              progressRingRef={motionRefs?.progressRingRef}
+              rippleInnerRef={motionRefs?.handRippleInnerRef}
+              rippleOuterRef={motionRefs?.handRippleOuterRef}
+            />
+
+            <span
+              className="relative z-10 text-base min-[390px]:text-lg sm:text-2xl md:text-[26px] font-bold tracking-wide text-white drop-shadow-[0_1px_6px_rgba(4,34,74,0.38)] whitespace-nowrap"
+              style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
+            >
+              {pillHeadline}
+            </span>
+          </button>
         </div>
 
-        <div className="w-full max-w-md sm:max-w-xl rounded-2xl border border-cyan-400/30 bg-black/80 px-4 py-3 sm:px-5 sm:py-3.5 backdrop-blur-md shadow-[0_0_32px_rgba(34,211,238,0.14)]">
-          {/* Dual Hand Sensor Lock Chips */}
-          <div className="flex items-center justify-between gap-2.5 sm:gap-3">
-            <div
-              data-testid="standby-left-hand-chip"
-              className={`flex flex-1 items-center justify-between rounded-xl border px-3 py-1.5 transition-all duration-200 ${
+        {/* Live Left/Right Hand Raised Status Pills + Guidance Subtext */}
+        <div
+          data-testid="standby-hand-status-strip"
+          className="mt-4 flex flex-col items-center gap-2"
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              data-testid="standby-left-hand-badge"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs sm:text-sm font-bold backdrop-blur-md transition-all duration-200 ${
                 activeGesture.leftRaised
-                  ? 'border-cyan-300/90 bg-cyan-500/25 shadow-[0_0_16px_rgba(34,211,238,0.38)]'
-                  : 'border-cyan-400/25 bg-black/60'
+                  ? 'border-emerald-200/90 bg-emerald-400/28 text-white shadow-[0_0_16px_rgba(110,231,183,0.45)] scale-105'
+                  : 'border-white/25 bg-white/10 text-cyan-100/85'
               }`}
             >
-              <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-cyan-100">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-3.5 w-3.5 text-cyan-300">
-                  <path d="M7 12V6a1 1 0 1 1 2 0v5M9 11V4.5a1 1 0 1 1 2 0V11M11 11V5.5a1 1 0 1 1 2 0V11M13 12V8a1 1 0 1 1 2 0v6c0 3.2-2 5.5-5 5.5S5 17.2 5 14v-2a1 1 0 1 1 2 0" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                {copy.leftHandLabel}
-              </span>
               <span
-                className={`text-[10px] sm:text-xs font-bold tracking-[0.16em] uppercase ${
-                  activeGesture.leftRaised ? 'text-cyan-200' : 'text-cyan-400/75'
+                className={`flex h-4 w-4 items-center justify-center rounded-full ${
+                  activeGesture.leftRaised ? 'bg-emerald-300 text-emerald-950' : 'bg-white/25'
                 }`}
               >
-                {activeGesture.leftRaised ? copy.lockedState : copy.readyState}
+                {activeGesture.leftRaised && <Check className="h-3 w-3 stroke-[3]" />}
               </span>
-            </div>
+              <span>{copy.leftHandLabel}</span>
+            </span>
 
-            <div
-              data-testid="standby-right-hand-chip"
-              className={`flex flex-1 items-center justify-between rounded-xl border px-3 py-1.5 transition-all duration-200 ${
+            <span
+              data-testid="standby-right-hand-badge"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs sm:text-sm font-bold backdrop-blur-md transition-all duration-200 ${
                 activeGesture.rightRaised
-                  ? 'border-amber-300/90 bg-amber-500/25 shadow-[0_0_16px_rgba(251,191,36,0.38)]'
-                  : 'border-amber-400/25 bg-black/60'
+                  ? 'border-emerald-200/90 bg-emerald-400/28 text-white shadow-[0_0_16px_rgba(110,231,183,0.45)] scale-105'
+                  : 'border-white/25 bg-white/10 text-cyan-100/85'
               }`}
             >
-              <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-amber-100">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-3.5 w-3.5 text-amber-300 scale-x-[-1]">
-                  <path d="M7 12V6a1 1 0 1 1 2 0v5M9 11V4.5a1 1 0 1 1 2 0V11M11 11V5.5a1 1 0 1 1 2 0V11M13 12V8a1 1 0 1 1 2 0v6c0 3.2-2 5.5-5 5.5S5 17.2 5 14v-2a1 1 0 1 1 2 0" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                {copy.rightHandLabel}
-              </span>
               <span
-                className={`text-[10px] sm:text-xs font-bold tracking-[0.16em] uppercase ${
-                  activeGesture.rightRaised ? 'text-amber-200' : 'text-amber-300/75'
+                className={`flex h-4 w-4 items-center justify-center rounded-full ${
+                  activeGesture.rightRaised ? 'bg-emerald-300 text-emerald-950' : 'bg-white/25'
                 }`}
               >
-                {activeGesture.rightRaised ? copy.lockedState : copy.readyState}
+                {activeGesture.rightRaised && <Check className="h-3 w-3 stroke-[3]" />}
               </span>
-            </div>
+              <span>{copy.rightHandLabel}</span>
+            </span>
           </div>
 
-          {/* Arcade Super-Meter Charge Bar + 60FPS Percentage Readout */}
-          <div className="mt-2.5 flex items-center justify-between gap-3">
-            <div className="flex flex-1 items-center gap-2.5">
-              <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-white/10 border border-white/15">
-                <div
-                  ref={motionRefs?.chargeBarFillRef}
-                  className="h-full w-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 shadow-[0_0_16px_rgba(34,211,238,0.65)]"
-                  style={{
-                    transform: 'scaleX(0)',
-                    transformOrigin: 'left center',
-                    willChange: 'transform',
-                  }}
-                />
-              </div>
-              <span
-                ref={motionRefs?.chargePctTextRef}
-                data-testid="standby-charge-pct"
-                className="shrink-0 font-mono text-sm sm:text-base font-black text-cyan-200"
-              >
-                0%
-              </span>
-            </div>
-          </div>
-
-          {/* 3-Second Charge Milestones */}
-          <div className="mt-1 flex items-center justify-between px-0.5 text-[10px] font-semibold tracking-wide text-cyan-200/60">
-            <span>{copy.meterStep1}</span>
-            <span>{copy.meterStep2}</span>
-            <span className="text-amber-300/85">{copy.meterStep3}</span>
-          </div>
-
-          {/* Friendly 3-Step Quick-Start Flow */}
-          <div className="mt-2.5 flex items-center justify-between border-t border-white/10 pt-2 text-[10px] sm:text-xs font-medium text-cyan-100/75">
-            <span>{copy.quickStep1}</span>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3 w-3 text-cyan-400/70">
-              <path d="M6 3.5l4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>{copy.quickStep2}</span>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3 w-3 text-cyan-400/70">
-              <path d="M6 3.5l4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span className="text-amber-200/90 font-semibold">{copy.quickStep3}</span>
-          </div>
+          <p className="text-xs sm:text-sm font-semibold text-cyan-100/90 tracking-wide">
+            {statusText}
+          </p>
         </div>
 
-        <p className="mt-2 text-[11px] sm:text-xs font-medium tracking-wide text-cyan-200/60">
-          {copy.tapFallback}
+        <div className="mt-7 sm:mt-8">
+          <SevenSegmentClock timeText={timeText} colonRef={motionRefs?.colonRef} />
+        </div>
+      </main>
+
+      {/* 3. Bottom System Tagline */}
+      <footer className="relative z-10 mb-3 sm:mb-6">
+        <p
+          data-testid="kiosk-standby-tagline"
+          className="text-lg sm:text-2xl md:text-[26px] font-bold tracking-wide text-white text-center drop-shadow-[0_2px_10px_rgba(4,34,74,0.45)]"
+          style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
+        >
+          {copy.tagline}
         </p>
-      </div>
+      </footer>
     </div>
   );
 }
@@ -1733,7 +1284,6 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
     let cancelled = false;
     let poseLandmarker: PoseLandmarker | null = null;
-    let handLandmarker: HandLandmarker | null = null;
     let pollTimerId: number | null = null;
     let lastVideoTime = -1;
 
@@ -1785,19 +1335,12 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           return;
         }
 
-        const [poseRes, handRes] = await Promise.allSettled([
-          getCachedPoseLandmarker({ numPoses: 1 }),
-          getCachedHandLandmarker({ numHands: 2, minConfidence: 0.42 }),
-        ]);
+        const handle = await getCachedPoseLandmarker({ numPoses: 1 });
         if (cancelled || introStartedRef.current) {
           stopStandbyCamera();
           return;
         }
-        poseLandmarker = poseRes.status === 'fulfilled' ? poseRes.value.instance : null;
-        handLandmarker = handRes.status === 'fulfilled' ? handRes.value.instance : null;
-        if (!poseLandmarker && !handLandmarker) {
-          throw new Error('Standby hand and pose detectors unavailable');
-        }
+        poseLandmarker = handle.instance;
 
         setGestureUi((prev) =>
           prev.sensorStatus === 'ready' ? prev : { ...prev, sensorStatus: 'ready' },
@@ -1829,7 +1372,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           let nextPollMs = getStandbyPerfSnapshot().standbyPollMs;
           if (
             v &&
-            (poseLandmarker || handLandmarker) &&
+            poseLandmarker &&
             v.readyState >= 2 &&
             v.videoWidth > 0 &&
             v.currentTime !== lastVideoTime &&
@@ -1876,72 +1419,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
               if (shouldRunPose) {
                 const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-                const landmarks = poseLandmarker
-                  ? poseLandmarker.detectForVideo(v, getNextMonotonicPoseDetectTs(nowMs)).landmarks?.[0]
-                  : undefined;
-                let nextSample = evaluateTwoHandsRaised(landmarks, prevSample);
-
-                if (!nextSample.bothRaised && handLandmarker) {
-                  try {
-                    const handRes = handLandmarker.detectForVideo(
-                      v,
-                      getNextMonotonicHandDetectTs(nowMs),
-                    );
-                    const raisedPts: Array<{ x: number; y: number }> = [];
-                    for (const h of handRes.landmarks ?? []) {
-                      const anchor = h[9] ?? h[0];
-                      if (
-                        anchor &&
-                        Number.isFinite(anchor.x) &&
-                        Number.isFinite(anchor.y) &&
-                        anchor.y <= 0.86
-                      ) {
-                        raisedPts.push({ x: anchor.x, y: anchor.y });
-                      }
-                    }
-                    let distinctCount = 0;
-                    if (raisedPts.length >= 2) {
-                      for (let i = 0; i < raisedPts.length; i += 1) {
-                        for (let j = i + 1; j < raisedPts.length; j += 1) {
-                          if (
-                            Math.hypot(
-                              raisedPts[i].x - raisedPts[j].x,
-                              raisedPts[i].y - raisedPts[j].y,
-                            ) >= 0.08
-                          ) {
-                            distinctCount = 2;
-                            break;
-                          }
-                        }
-                        if (distinctCount === 2) break;
-                      }
-                    }
-                    if (distinctCount >= 2) {
-                      nextSample = {
-                        personDetected: true,
-                        leftRaised: true,
-                        rightRaised: true,
-                        bothRaised: true,
-                        raisedCount: 2,
-                      };
-                    } else if (raisedPts.length >= 1) {
-                      const singleLeft = raisedPts[0].x >= 0.5;
-                      const leftUp = nextSample.leftRaised || singleLeft;
-                      const rightUp = nextSample.rightRaised || !singleLeft;
-                      const bothUp = leftUp && rightUp;
-                      nextSample = {
-                        personDetected: true,
-                        leftRaised: leftUp,
-                        rightRaised: rightUp,
-                        bothRaised: bothUp,
-                        raisedCount: bothUp ? 2 : 1,
-                      };
-                    }
-                  } catch {
-                    // Ignore single-frame hand detector error
-                  }
-                }
-
+                const res = poseLandmarker.detectForVideo(v, getNextMonotonicPoseDetectTs(nowMs));
                 const inferMs =
                   (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
                 lastPoseInferAtMs = nowMs;
@@ -1951,6 +1429,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
                   ? Math.min(72, snap.standbyPollMs)
                   : snap.standbyPollMs;
 
+                const landmarks = res.landmarks?.[0];
+                const nextSample = evaluateTwoHandsRaised(landmarks, prevSample);
                 handSampleRef.current = nextSample;
 
                 if (
@@ -1995,52 +1475,61 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     };
   }, [phase, stopStandbyCamera]);
 
-  const handsStageRef = useRef<HTMLDivElement | null>(null);
-  const handsOutlineRef = useRef<HTMLImageElement | null>(null);
-  const colorRevealRef = useRef<HTMLDivElement | null>(null);
-  const scanlineRef = useRef<HTMLDivElement | null>(null);
-  const idleSweepRef = useRef<HTMLDivElement | null>(null);
-  const energyAuraRef = useRef<HTMLDivElement | null>(null);
-  const leftOuterRingRef = useRef<SVGGElement | null>(null);
-  const leftInnerRingRef = useRef<SVGGElement | null>(null);
-  const rightOuterRingRef = useRef<SVGGElement | null>(null);
-  const rightInnerRingRef = useRef<SVGGElement | null>(null);
-  const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const bgFxCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const chargeBarFillRef = useRef<HTMLDivElement | null>(null);
-  const chargePctTextRef = useRef<HTMLSpanElement | null>(null);
-  const bgColorRevealRef = useRef<HTMLDivElement | null>(null);
-  const bgHorizonBeamRef = useRef<HTMLDivElement | null>(null);
-  const bgMonoNebulaRef = useRef<HTMLDivElement | null>(null);
-  const bgColorNebulaARef = useRef<HTMLDivElement | null>(null);
-  const bgColorNebulaBRef = useRef<HTMLDivElement | null>(null);
+  const waveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const orbTopRef = useRef<HTMLDivElement | null>(null);
+  const orbBottomRef = useRef<HTMLDivElement | null>(null);
+  const plusRef0 = useRef<HTMLDivElement | null>(null);
+  const plusRef1 = useRef<HTMLDivElement | null>(null);
+  const plusRef2 = useRef<HTMLDivElement | null>(null);
+  const plusRef3 = useRef<HTMLDivElement | null>(null);
+  const ecgTopPathRef = useRef<SVGPathElement | null>(null);
+  const ecgTopGlowPathRef = useRef<SVGPathElement | null>(null);
+  const ecgTopCometGroupRef = useRef<SVGGElement | null>(null);
+  const ecgBottomPathRef = useRef<SVGPathElement | null>(null);
+  const ecgBottomGlowPathRef = useRef<SVGPathElement | null>(null);
+  const ecgBottomCometGroupRef = useRef<SVGGElement | null>(null);
+  const brandLockupRef = useRef<HTMLElement | null>(null);
+  const emblemRef = useRef<HTMLDivElement | null>(null);
+  const emblemSheenRef = useRef<HTMLDivElement | null>(null);
+  const ctaWrapperRef = useRef<HTMLDivElement | null>(null);
+  const ctaGlowRef = useRef<HTMLDivElement | null>(null);
+  const ctaSheenRef = useRef<HTMLDivElement | null>(null);
+  const ctaProgressFillRef = useRef<HTMLDivElement | null>(null);
+  const progressRingRef = useRef<SVGCircleElement | null>(null);
+  const handSvgRef = useRef<SVGSVGElement | null>(null);
+  const handRippleInnerRef = useRef<SVGPathElement | null>(null);
+  const handRippleOuterRef = useRef<SVGPathElement | null>(null);
+  const colonRef = useRef<HTMLDivElement | null>(null);
 
   const motionRefs = useMemo<KioskStandbyMotionRefs>(
     () => ({
-      handsStageRef,
-      handsOutlineRef,
-      colorRevealRef,
-      scanlineRef,
-      idleSweepRef,
-      energyAuraRef,
-      leftOuterRingRef,
-      leftInnerRingRef,
-      rightOuterRingRef,
-      rightInnerRingRef,
-      particleCanvasRef,
-      bgFxCanvasRef,
-      chargeBarFillRef,
-      chargePctTextRef,
-      bgColorRevealRef,
-      bgHorizonBeamRef,
-      bgMonoNebulaRef,
-      bgColorNebulaARef,
-      bgColorNebulaBRef,
+      waveCanvasRef,
+      orbTopRef,
+      orbBottomRef,
+      plusRefs: [plusRef0, plusRef1, plusRef2, plusRef3],
+      ecgTopPathRef,
+      ecgTopGlowPathRef,
+      ecgTopCometGroupRef,
+      ecgBottomPathRef,
+      ecgBottomGlowPathRef,
+      ecgBottomCometGroupRef,
+      brandLockupRef,
+      emblemRef,
+      emblemSheenRef,
+      ctaWrapperRef,
+      ctaGlowRef,
+      ctaSheenRef,
+      ctaProgressFillRef,
+      progressRingRef,
+      handSvgRef,
+      handRippleInnerRef,
+      handRippleOuterRef,
+      colonRef,
     }),
     [],
   );
 
-  // Unified 60FPS Holographic HUD Rings, Particle Embers & Color-Reveal Engine
+  // Unified 60FPS RequestAnimationFrame Fluid Motion & Silky 3-Second Hold Progress Engine
   useEffect(() => {
     if (
       phase !== 'standby' ||
@@ -2051,57 +1540,74 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     }
 
     let rafId = 0;
-    const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    let prevFrameMs = startMs;
-    let outerAngleDeg = 0;
-    let innerAngleDeg = 0;
-    let canvasLogicalW = 0;
-    let canvasLogicalH = 0;
-    let bgCanvasLogicalW = 0;
-    let bgCanvasLogicalH = 0;
-    let pulseWaves: Array<{ startedAtMs: number; isGold: boolean }> = [];
+    let width = Math.max(1, window.innerWidth);
+    let height = Math.max(1, window.innerHeight);
+    const hwCores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+    const isEcoDevice = hwCores <= 4;
+    const standbyDprCap = isEcoDevice ? 1.0 : 1.25;
+    let lastWaveDrawMs = 0;
 
-    const syncParticleCanvasSize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-      const cvs = particleCanvasRef.current;
-      if (cvs) {
-        const cw = Math.max(1, Math.round(cvs.clientWidth || window.innerWidth));
-        const ch = Math.max(1, Math.round(cvs.clientHeight || (cw * 9) / 16));
-        const targetW = Math.round(cw * dpr);
-        const targetH = Math.round(ch * dpr);
-        if (cvs.width !== targetW || cvs.height !== targetH) {
-          cvs.width = targetW;
-          cvs.height = targetH;
-        }
-        canvasLogicalW = cw;
-        canvasLogicalH = ch;
-        const pCtx = cvs.getContext('2d');
-        if (pCtx) {
-          pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-      }
-
-      const bgCvs = bgFxCanvasRef.current;
-      if (bgCvs) {
-        const bw = Math.max(1, Math.round(bgCvs.clientWidth || window.innerWidth));
-        const bh = Math.max(1, Math.round(bgCvs.clientHeight || window.innerHeight));
-        const targetBW = Math.round(bw * dpr);
-        const targetBH = Math.round(bh * dpr);
-        if (bgCvs.width !== targetBW || bgCvs.height !== targetBH) {
-          bgCvs.width = targetBW;
-          bgCvs.height = targetBH;
-        }
-        bgCanvasLogicalW = bw;
-        bgCanvasLogicalH = bh;
-        const bCtx = bgCvs.getContext('2d');
-        if (bCtx) {
-          bCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
+    const resizeCanvas = () => {
+      const canvas = waveCanvasRef.current;
+      if (!canvas) return;
+      width = Math.max(1, window.innerWidth);
+      height = Math.max(1, window.innerHeight);
+      // Cap Standby decorative canvas DPR (1.0 - 1.25x saves >60% GPU fill rate)
+      const dpr = Math.min(window.devicePixelRatio || 1, standbyDprCap, 1.25);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
     };
 
-    syncParticleCanvasSize();
-    window.addEventListener('resize', syncParticleCanvasSize);
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    const ecgTopLen =
+      ecgTopPathRef.current && typeof ecgTopPathRef.current.getTotalLength === 'function'
+        ? ecgTopPathRef.current.getTotalLength()
+        : 0;
+    const ecgBottomLen =
+      ecgBottomPathRef.current && typeof ecgBottomPathRef.current.getTotalLength === 'function'
+        ? ecgBottomPathRef.current.getTotalLength()
+        : 0;
+
+    // Pre-bake 64-point ECG SVG path lookup tables ONCE on mount (eliminates 120/sec getPointAtLength stalls!)
+    const ECG_LUT_SAMPLES = 64;
+    const bakeEcgLut = (pathEl: SVGPathElement | null, totalLen: number): Float32Array | null => {
+      if (!pathEl || totalLen <= 0 || typeof pathEl.getPointAtLength !== 'function') return null;
+      const lut = new Float32Array(ECG_LUT_SAMPLES * 2);
+      for (let i = 0; i < ECG_LUT_SAMPLES; i += 1) {
+        const pt = pathEl.getPointAtLength((i / (ECG_LUT_SAMPLES - 1)) * totalLen);
+        lut[i * 2] = pt.x;
+        lut[i * 2 + 1] = pt.y;
+      }
+      return lut;
+    };
+    const ecgTopLut = bakeEcgLut(ecgTopPathRef.current, ecgTopLen);
+    const ecgBottomLut = bakeEcgLut(ecgBottomPathRef.current, ecgBottomLen);
+    const sampleEcgLut = (lut: Float32Array, prog01: number): [number, number] => {
+      const f = Math.max(0, Math.min(1, prog01)) * (ECG_LUT_SAMPLES - 1);
+      const i0 = Math.floor(f);
+      const i1 = Math.min(ECG_LUT_SAMPLES - 1, i0 + 1);
+      const frac = f - i0;
+      return [
+        lut[i0 * 2] + (lut[i1 * 2] - lut[i0 * 2]) * frac,
+        lut[i0 * 2 + 1] + (lut[i1 * 2 + 1] - lut[i0 * 2 + 1]) * frac,
+      ];
+    };
+
+    if (ecgTopGlowPathRef.current && ecgTopLen > 0) {
+      ecgTopGlowPathRef.current.style.strokeDasharray = `${(ecgTopLen * 0.34).toFixed(1)} ${ecgTopLen.toFixed(1)}`;
+    }
+    if (ecgBottomGlowPathRef.current && ecgBottomLen > 0) {
+      ecgBottomGlowPathRef.current.style.strokeDasharray = `${(ecgBottomLen * 0.32).toFixed(1)} ${ecgBottomLen.toFixed(1)}`;
+    }
+
+    const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let prevFrameMs = startMs;
 
     const drawFluidFrame = (nowMs: number) => {
       if (typeof document !== 'undefined' && document.hidden) {
@@ -2112,10 +1618,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
       const dtMs = Math.max(0, Math.min(100, nowMs - prevFrameMs));
       prevFrameMs = nowMs;
-      const dtSec = dtMs / 1000;
       const t = (nowMs - startMs) / 1000;
 
-      // 0. Advance 3-Second Two-Hand Hold Timer & Smooth Visual Progress
+      // 0. Advance 3-Second Two-Hand Hold Timer & 60FPS Silky Progress Visuals
       if (!introStartedRef.current) {
         const prevHold = holdStateRef.current;
         const nextHold = advanceStandbyHandHold(prevHold, {
@@ -2132,15 +1637,19 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         );
         visualProgressRef.current = visualProg;
 
+        if (progressRingRef.current) {
+          const offset = RING_CIRCUMFERENCE * (1 - visualProg);
+          progressRingRef.current.style.strokeDashoffset = offset.toFixed(2);
+        }
+        if (ctaProgressFillRef.current) {
+          ctaProgressFillRef.current.style.transform = `scaleX(${visualProg.toFixed(4)})`;
+        }
+
         const isHoldingNow = nextHold.holdMs > 30;
         const wasHolding = prevHold.holdMs > 30;
 
         if (isHoldingNow && lastAnnouncedSecRef.current !== nextHold.remainingSec) {
           lastAnnouncedSecRef.current = nextHold.remainingSec;
-          pulseWaves = [
-            ...pulseWaves.slice(-2),
-            { startedAtMs: nowMs, isGold: nextHold.remainingSec === 1 },
-          ];
           if (nextHold.remainingSec === 3) {
             playGameSfx('tap');
           } else if (nextHold.remainingSec === 2) {
@@ -2166,184 +1675,180 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         }
       }
 
-      // 1. 60FPS GPU-only Color Reveal, Weightless Hover, Radar Sweep & Counter-Rotating Orbital HUD Rings
       const activeProg = visualProgressRef.current;
-      const topInsetPct = Math.max(0, Math.min(100, (1 - activeProg) * 100));
+      // Pace decorative silk wave canvas at ~30FPS while idle (full 60FPS while actively holding hands!)
+      const waveIntervalMs = activeProg > 0.02 ? 16 : isEcoDevice ? 42 : 30;
 
-      if (handsStageRef.current) {
-        const hoverY = Math.sin(t * 0.85) * 4.5 * (1 - activeProg * 0.4);
-        const boostScale = 1 + activeProg * 0.035;
-        handsStageRef.current.style.transform = `translate3d(0, ${hoverY.toFixed(2)}px, 0) scale(${boostScale.toFixed(4)})`;
-      }
-      if (handsOutlineRef.current) {
-        const breathAlpha = 0.56 + 0.2 * (0.5 + 0.5 * Math.sin(t * 1.4));
-        handsOutlineRef.current.style.opacity = breathAlpha.toFixed(3);
-      }
-      if (energyAuraRef.current) {
-        energyAuraRef.current.style.opacity =
-          activeProg > 0.01 ? Math.min(0.95, 0.16 + activeProg * 0.82).toFixed(3) : '0';
-      }
-      if (idleSweepRef.current) {
-        if (activeProg <= 0.01) {
-          const sweepCycle = computeEcgSweepProgress(t, 4.8, 0);
-          const sweepTop = -20 + sweepCycle * 140;
-          const sweepOpacity = 0.72 * Math.sin(sweepCycle * Math.PI);
-          idleSweepRef.current.style.top = `${sweepTop.toFixed(2)}%`;
-          idleSweepRef.current.style.opacity = Math.max(0, sweepOpacity).toFixed(3);
-        } else {
-          idleSweepRef.current.style.opacity = '0';
-        }
-      }
-      if (colorRevealRef.current) {
-        colorRevealRef.current.style.clipPath = `inset(${topInsetPct.toFixed(2)}% 0% 0% 0%)`;
-        colorRevealRef.current.style.opacity = activeProg > 0.004 ? '1' : '0';
-      }
-      if (scanlineRef.current) {
-        scanlineRef.current.style.top = `${topInsetPct.toFixed(2)}%`;
-        scanlineRef.current.style.opacity =
-          activeProg > 0.008 && activeProg < 0.992 ? '0.96' : '0';
-      }
+      // 1. Canvas Liquid-Silk Multi-Strand Ribbons
+      const canvas = waveCanvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (canvas && ctx && nowMs - lastWaveDrawMs >= waveIntervalMs) {
+        lastWaveDrawMs = nowMs;
+        ctx.clearRect(0, 0, width, height);
 
-      if (chargeBarFillRef.current) {
-        chargeBarFillRef.current.style.transform = `scaleX(${activeProg.toFixed(4)})`;
-      }
+        const bandCenterY = height * 0.51;
+        const bandHeight = Math.max(170, height * 0.3) * (1 + activeProg * 0.14);
+        const cols = isEcoDevice ? 36 : 52;
+        const primaryCount = isEcoDevice ? 10 : 14;
+        const secondaryCount = isEcoDevice ? 5 : 8;
 
-      if (chargePctTextRef.current) {
-        const pctText = `${Math.max(0, Math.min(100, Math.round(activeProg * 100)))}%`;
-        if (chargePctTextRef.current.textContent !== pctText) {
-          chargePctTextRef.current.textContent = pctText;
-        }
-      }
+        const primaryGrad = ctx.createLinearGradient(0, bandCenterY - bandHeight, width, bandCenterY + bandHeight);
+        primaryGrad.addColorStop(0, 'rgba(147, 197, 253, 0.25)');
+        primaryGrad.addColorStop(0.5, activeProg > 0.1 ? 'rgba(167, 243, 208, 0.72)' : 'rgba(224, 242, 254, 0.65)');
+        primaryGrad.addColorStop(1, 'rgba(153, 246, 228, 0.36)');
 
-      if (bgColorRevealRef.current) {
-        bgColorRevealRef.current.style.clipPath = `inset(${topInsetPct.toFixed(2)}% 0% 0% 0%)`;
-        bgColorRevealRef.current.style.opacity =
-          activeProg > 0.004 ? Math.min(1, 0.45 + activeProg * 0.55).toFixed(3) : '0';
-      }
-
-      if (bgHorizonBeamRef.current) {
-        bgHorizonBeamRef.current.style.top = `${topInsetPct.toFixed(2)}%`;
-        bgHorizonBeamRef.current.style.opacity =
-          activeProg > 0.008 && activeProg < 0.992 ? '0.92' : '0';
-      }
-
-      const nebScaleA = 1.04 + Math.sin(t * 0.36) * 0.045 + activeProg * 0.06;
-      const nebAx = Math.sin(t * 0.24) * 28;
-      const nebAy = Math.cos(t * 0.19) * 24;
-      if (bgMonoNebulaRef.current) {
-        bgMonoNebulaRef.current.style.transform = `translate3d(${nebAx.toFixed(1)}px, ${nebAy.toFixed(1)}px, 0) scale(${nebScaleA.toFixed(4)})`;
-        bgMonoNebulaRef.current.style.opacity = (
-          0.62 +
-          0.22 * (0.5 + 0.5 * Math.sin(t * 0.9))
-        ).toFixed(3);
-      }
-      if (bgColorNebulaARef.current) {
-        bgColorNebulaARef.current.style.transform = `translate3d(${nebAx.toFixed(1)}px, ${nebAy.toFixed(1)}px, 0) scale(${nebScaleA.toFixed(4)})`;
-      }
-      if (bgColorNebulaBRef.current) {
-        const nebBx = Math.cos(t * 0.27) * 34;
-        const nebBy = Math.sin(t * 0.22) * 26;
-        const nebScaleB = 1.05 + Math.cos(t * 0.42) * 0.05 + activeProg * 0.05;
-        bgColorNebulaBRef.current.style.transform = `translate3d(${nebBx.toFixed(1)}px, ${nebBy.toFixed(1)}px, 0) scale(${nebScaleB.toFixed(4)})`;
-      }
-
-      const bgCvs = bgFxCanvasRef.current;
-      if (bgCvs) {
-        if (bgCanvasLogicalW <= 1) syncParticleCanvasSize();
-        const bCtx = bgCvs.getContext('2d');
-        if (bCtx) {
-          drawStandbyBackgroundFx(
-            bCtx,
-            bgCanvasLogicalW,
-            bgCanvasLogicalH,
-            t,
-            activeProg,
-            topInsetPct,
-          );
-        }
-      }
-
-      outerAngleDeg = (outerAngleDeg + (9 + activeProg * 52) * dtSec) % 360;
-      innerAngleDeg = (innerAngleDeg - (13 + activeProg * 68) * dtSec) % 360;
-      const outerScale = 1.03 - activeProg * 0.08;
-      const innerScale = 1.02 - activeProg * 0.06;
-      const outerTransform = `rotate(${outerAngleDeg.toFixed(2)}) scale(${outerScale.toFixed(4)})`;
-      const innerTransform = `rotate(${innerAngleDeg.toFixed(2)}) scale(${innerScale.toFixed(4)})`;
-
-      leftOuterRingRef.current?.setAttribute('transform', outerTransform);
-      rightOuterRingRef.current?.setAttribute('transform', outerTransform);
-      leftInnerRingRef.current?.setAttribute('transform', innerTransform);
-      rightInnerRingRef.current?.setAttribute('transform', innerTransform);
-
-      // 2. Live 60FPS Floating Particle Dust, Plasma Embers & Expanding Pulse Waves (Zero shadowBlur)
-      const pCanvas = particleCanvasRef.current;
-      if (pCanvas) {
-        if (canvasLogicalW <= 1) syncParticleCanvasSize();
-        const pCtx = pCanvas.getContext('2d');
-        const pw = canvasLogicalW;
-        const ph = canvasLogicalH;
-        if (pCtx && pw > 0 && ph > 0) {
-          pCtx.clearRect(0, 0, pw, ph);
-          const frontierNormY = topInsetPct / 100;
-          const isCharging = activeProg > 0.01;
-          const speedMult = 1 + activeProg * 2.8;
-
-          for (let i = 0; i < HOLOGRAPHIC_EMBER_SEEDS.length; i += 1) {
-            const p = HOLOGRAPHIC_EMBER_SEEDS[i];
-            const centerAnchorX = p.side === 0 ? 0.305 : 0.695;
-            const pyNorm = (((p.yStart - t * p.speedY * speedMult) % 1) + 1) % 1;
-            const swayX = Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
-            const pxNorm = centerAnchorX + p.offsetX + swayX;
-            const x = pxNorm * pw;
-            const y = (0.16 + pyNorm * 0.68) * ph;
-
-            const edgeAlpha = Math.sin(pyNorm * Math.PI);
-            const nearFrontier =
-              isCharging && Math.abs(0.16 + pyNorm * 0.68 - frontierNormY) <= 0.1;
-            const baseAlpha = isCharging
-              ? (nearFrontier ? 0.88 : 0.48) * edgeAlpha
-              : 0.24 * edgeAlpha;
-
-            if (baseAlpha <= 0.01) continue;
-            pCtx.globalAlpha = Math.min(1, baseAlpha);
-
-            if (!isCharging) {
-              pCtx.fillStyle = p.isGold ? '#e2e8f0' : '#bae6fd';
-              pCtx.beginPath();
-              pCtx.arc(x, y, p.radius, 0, Math.PI * 2);
-              pCtx.fill();
-            } else {
-              pCtx.fillStyle = p.isGold ? '#fbbf24' : '#22d3ee';
-              const sparkH = 4 + activeProg * 7;
-              pCtx.fillRect(x - p.radius * 0.55, y - sparkH * 0.5, p.radius * 1.1, sparkH);
-              pCtx.beginPath();
-              pCtx.arc(x, y - sparkH * 0.5, p.radius * 0.9, 0, Math.PI * 2);
-              pCtx.fill();
-            }
+        ctx.strokeStyle = primaryGrad;
+        ctx.lineWidth = 1.25 + activeProg * 0.45;
+        const dx = width / (cols - 1);
+        for (let s = 0; s < primaryCount; s++) {
+          const bell = 1 - Math.abs(s / (primaryCount - 1) - 0.5) * 2;
+          ctx.globalAlpha = 0.08 + bell * (0.28 + activeProg * 0.12);
+          ctx.beginPath();
+          for (let c = 0; c < cols; c++) {
+            const x = c * dx;
+            const y = sampleStandbySilkWaveY(c / (cols - 1), s, primaryCount, t, bandCenterY, bandHeight, false);
+            if (c === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
           }
-
-          // Expanding lock-on sonar ripples at each countdown tick (3 -> 2 -> 1)
-          const activePulses: Array<{ startedAtMs: number; isGold: boolean }> = [];
-          const maxRingR = Math.min(pw, ph) * 0.22;
-          for (const wave of pulseWaves) {
-            const ageMs = nowMs - wave.startedAtMs;
-            if (ageMs >= 0 && ageMs < 650) {
-              activePulses.push(wave);
-              const u = ageMs / 650;
-              const radius = maxRingR * (0.28 + u * 0.72);
-              pCtx.globalAlpha = (1 - u) * 0.65;
-              pCtx.strokeStyle = wave.isGold ? '#fbbf24' : '#22d3ee';
-              pCtx.lineWidth = 1.6 * (1 - u * 0.5);
-              for (const cxNorm of [0.305, 0.695]) {
-                pCtx.beginPath();
-                pCtx.arc(cxNorm * pw, 0.51 * ph, radius, 0, Math.PI * 2);
-                pCtx.stroke();
-              }
-            }
-          }
-          pulseWaves = activePulses;
-          pCtx.globalAlpha = 1;
+          ctx.stroke();
         }
+
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+        ctx.lineWidth = 1.05;
+        for (let s = 0; s < secondaryCount; s++) {
+          const bell = 1 - Math.abs(s / (secondaryCount - 1) - 0.5) * 2;
+          ctx.globalAlpha = 0.06 + bell * 0.19;
+          ctx.beginPath();
+          for (let c = 0; c < cols; c++) {
+            const x = c * dx;
+            const y = sampleStandbySilkWaveY(
+              c / (cols - 1),
+              s,
+              secondaryCount,
+              t,
+              bandCenterY + height * 0.025,
+              bandHeight * 0.92,
+              true,
+            );
+            if (c === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+
+        // Drifting glowing cyan-white micro bokeh (capped in Eco mode)
+        const bokehLimit = isEcoDevice ? Math.min(12, BOKEH_SEEDS.length) : BOKEH_SEEDS.length;
+        for (let i = 0; i < bokehLimit; i++) {
+          const b = BOKEH_SEEDS[i];
+          const pyNorm = (((b.yOffset - t * b.speedY) % 1) + 1) % 1;
+          const edgeFade = Math.sin(pyNorm * Math.PI);
+          const px = b.xPhase * width + Math.sin(t * b.speedX + i) * b.swayPx;
+          const py = pyNorm * height;
+          ctx.globalAlpha = b.alpha * edgeFade;
+          ctx.fillStyle = i % 2 === 0 ? '#e0f2fe' : '#a5f3fc';
+          ctx.beginPath();
+          ctx.arc(px, py, b.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // 2. Real-Time Travelling ECG Telemetry Glows & Comets (Zero-Layout Pre-Baked LUT!)
+      if (ecgTopGlowPathRef.current && ecgTopLen > 0) {
+        const progTop = computeEcgSweepProgress(t, 3.8, 0.0);
+        const dashOffsetTop = ecgTopLen * (1 - progTop);
+        ecgTopGlowPathRef.current.style.strokeDashoffset = dashOffsetTop.toFixed(2);
+        if (ecgTopCometGroupRef.current && ecgTopLut) {
+          const [tx, ty] = sampleEcgLut(ecgTopLut, progTop);
+          ecgTopCometGroupRef.current.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
+        }
+      }
+
+      if (ecgBottomGlowPathRef.current && ecgBottomLen > 0) {
+        const progBottom = computeEcgSweepProgress(t, 4.4, 0.35);
+        const dashOffsetBottom = ecgBottomLen * (1 - progBottom);
+        ecgBottomGlowPathRef.current.style.strokeDashoffset = dashOffsetBottom.toFixed(2);
+        if (ecgBottomCometGroupRef.current && ecgBottomLut) {
+          const [bx, by] = sampleEcgLut(ecgBottomLut, progBottom);
+          ecgBottomCometGroupRef.current.setAttribute('transform', `translate(${bx.toFixed(1)}, ${by.toFixed(1)})`);
+        }
+      }
+
+      // 3. Weightless Holographic Floating '+' Symbols
+      PLUS_FLOAT_CONFIGS.forEach((cfg, idx) => {
+        const el = motionRefs.plusRefs[idx].current;
+        if (!el) return;
+        const ft = computeStandbyFloatTransform(t, cfg);
+        el.style.transform = `translate3d(${ft.x.toFixed(2)}px, ${ft.y.toFixed(2)}px, 0) rotate(${ft.rotDeg.toFixed(2)}deg) scale(${ft.scale.toFixed(4)})`;
+        el.style.opacity = ft.opacity.toFixed(3);
+      });
+
+      // 4. Liquid Ambient Aurora Orbs
+      if (orbTopRef.current) {
+        const ox = Math.sin(t * 0.25) * 28;
+        const oy = Math.cos(t * 0.32) * 22;
+        const os = 1 + Math.sin(t * 0.4) * 0.08 + activeProg * 0.1;
+        orbTopRef.current.style.transform = `translate3d(${ox.toFixed(1)}px, ${oy.toFixed(1)}px, 0) scale(${os.toFixed(3)})`;
+      }
+      if (orbBottomRef.current) {
+        const ox = Math.cos(t * 0.22) * 32;
+        const oy = Math.sin(t * 0.29) * 24;
+        const os = 1 + Math.cos(t * 0.35) * 0.08 + activeProg * 0.1;
+        orbBottomRef.current.style.transform = `translate3d(${ox.toFixed(1)}px, ${oy.toFixed(1)}px, 0) scale(${os.toFixed(3)})`;
+      }
+
+      // 5. Living Heartbeat Brand Lockup + Gloss Sweep
+      if (brandLockupRef.current) {
+        const lockupFloat = Math.sin(t * 0.72) * 2.5;
+        brandLockupRef.current.style.transform = `translate3d(0, ${lockupFloat.toFixed(2)}px, 0)`;
+      }
+      if (emblemRef.current) {
+        const hbScale = computeHeartbeatScale(t, 2.4);
+        emblemRef.current.style.transform = `scale(${hbScale.toFixed(4)})`;
+      }
+      if (emblemSheenRef.current) {
+        const sheenCycle = computeEcgSweepProgress(t, 4.2, 0.15);
+        const sheenX = -120 + sheenCycle * 360;
+        emblemSheenRef.current.style.transform = `translate3d(${sheenX.toFixed(1)}%, 0, 0) skewX(-18deg)`;
+      }
+
+      // 6. Silky Floating CTA Pill + Outer Breathing Halo + Shimmer + Raised Hands Float
+      if (ctaWrapperRef.current) {
+        const ctaFloat = Math.sin(t * 0.95 + 0.6) * (3.5 * (1 - activeProg * 0.5));
+        const ctaBoostScale = 1 + activeProg * 0.045;
+        ctaWrapperRef.current.style.transform = `translate3d(0, ${ctaFloat.toFixed(2)}px, 0) scale(${ctaBoostScale.toFixed(4)})`;
+      }
+      if (ctaGlowRef.current) {
+        const glowAlpha = 0.4 + 0.32 * (0.5 + 0.5 * Math.sin(t * 1.9)) + activeProg * 0.28;
+        const glowScale = 0.98 + 0.05 * (0.5 + 0.5 * Math.sin(t * 1.9)) + activeProg * 0.08;
+        ctaGlowRef.current.style.opacity = Math.min(1, glowAlpha).toFixed(3);
+        ctaGlowRef.current.style.transform = `scale(${glowScale.toFixed(3)})`;
+      }
+      if (ctaSheenRef.current) {
+        const ctaCycle = computeEcgSweepProgress(t, 3.6, 0.4);
+        const ctaX = -140 + ctaCycle * 560;
+        ctaSheenRef.current.style.transform = `translate3d(${ctaX.toFixed(1)}%, 0, 0) skewX(-22deg)`;
+      }
+      if (handSvgRef.current) {
+        const handLift = -Math.abs(Math.sin(t * 2.2)) * 2.8;
+        const handScale = 1 + Math.abs(Math.sin(t * 2.2)) * 0.05;
+        handSvgRef.current.style.transform = `translate3d(0, ${handLift.toFixed(2)}px, 0) scale(${handScale.toFixed(4)})`;
+      }
+      if (handRippleInnerRef.current) {
+        const pInner = computeEcgSweepProgress(t, 1.8, 0.0);
+        const opInner = Math.sin(pInner * Math.PI);
+        handRippleInnerRef.current.style.opacity = (0.25 + opInner * 0.75).toFixed(3);
+      }
+      if (handRippleOuterRef.current) {
+        const pOuter = computeEcgSweepProgress(t, 1.8, 0.25);
+        const opOuter = Math.sin(pOuter * Math.PI);
+        handRippleOuterRef.current.style.opacity = (0.1 + opOuter * 0.72).toFixed(3);
+      }
+
+      // 7. Smooth Breathing Digital Colon
+      if (colonRef.current) {
+        const colonOpacity = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 3.1));
+        colonRef.current.style.opacity = colonOpacity.toFixed(3);
       }
 
       rafId = window.requestAnimationFrame(drawFluidFrame);
@@ -2352,10 +1857,10 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     rafId = window.requestAnimationFrame(drawFluidFrame);
 
     return () => {
-      window.removeEventListener('resize', syncParticleCanvasSize);
+      window.removeEventListener('resize', resizeCanvas);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [phase]);
+  }, [motionRefs, phase]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -2397,15 +1902,18 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       )}
 
       {phase === 'standby' ? (
-        <KioskStandbyView
-          timeText={timeText}
-          lang={lang}
-          onWake={startBrandIntroSequence}
-          wakeRipple={wakeRipple}
-          isWaking={false}
-          gestureUi={gestureUi}
-          motionRefs={motionRefs}
-        />
+        <>
+          <KioskStandbyView
+            timeText={timeText}
+            lang={lang}
+            onWake={startBrandIntroSequence}
+            wakeRipple={wakeRipple}
+            isWaking={false}
+            gestureUi={gestureUi}
+            motionRefs={motionRefs}
+          />
+          <MorTechMascot mode="standby" lang={lang} />
+        </>
       ) : (
         <KioskBrandIntroOverlay
           lang={lang}

@@ -113,10 +113,12 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(mascotSrc).toContain('reducedMotion="never"');
     expect(mascotSrc).not.toContain('useReducedMotion');
 
+    const standbySrc = fs.readFileSync(path.join(root, 'src/components/KioskStandbyScreen.tsx'), 'utf8');
     const faceLoginSrc = fs.readFileSync(path.join(root, 'src/components/KioskBiometricLoginView.tsx'), 'utf8');
     const rehabSrc = fs.readFileSync(path.join(root, 'src/components/SmartRehabKioskUI.tsx'), 'utf8');
     const portalSrc = fs.readFileSync(path.join(root, 'src/PatientPersonalPortal.tsx'), 'utf8');
 
+    expect(standbySrc).toContain('<MorTechMascot mode="standby"');
     expect(faceLoginSrc).toContain('mode="face-login"');
     expect(rehabSrc).toContain('mode="rehab"');
     expect(portalSrc).toContain('<MorTechMascot mode="patient-portal"');
