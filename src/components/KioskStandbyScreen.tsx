@@ -289,6 +289,7 @@ export interface KioskStandbyMotionRefs {
   rightOuterRingRef: React.RefObject<SVGGElement | null>;
   rightInnerRingRef: React.RefObject<SVGGElement | null>;
   particleCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+  bgFxCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   chargeBarFillRef: React.RefObject<HTMLDivElement | null>;
   chargePctTextRef: React.RefObject<HTMLSpanElement | null>;
   bgColorRevealRef: React.RefObject<HTMLDivElement | null>;
@@ -323,6 +324,244 @@ const HOLOGRAPHIC_EMBER_SEEDS: readonly HolographicEmberSeed[] = Array.from(
     phase: i * 0.73,
   }),
 );
+
+interface StandbyBgSparkSeed {
+  xNorm: number;
+  yStart: number;
+  speedY: number;
+  swayAmp: number;
+  swayFreq: number;
+  radius: number;
+  isGold: boolean;
+  phase: number;
+}
+
+const STANDBY_BG_SPARK_SEEDS: ReadonlyArray<StandbyBgSparkSeed> = Array.from(
+  { length: 32 },
+  (_, i) => ({
+    xNorm: (((i * 43 + 11) % 96) + 2) / 100,
+    yStart: ((i * 61 + 7) % 100) / 100,
+    speedY: 0.018 + (i % 6) * 0.007,
+    swayAmp: 0.006 + (i % 3) * 0.004,
+    swayFreq: 0.7 + (i % 4) * 0.28,
+    radius: 1.0 + (i % 4) * 0.55,
+    isGold: i % 4 === 0,
+    phase: i * 0.91,
+  }),
+);
+
+const STANDBY_BG_CROSS_ANCHORS: ReadonlyArray<{ x: number; y: number; r: number; phase: number }> = [
+  { x: 0.86, y: 0.125, r: 0.055, phase: 0.0 },
+  { x: 0.13, y: 0.205, r: 0.032, phase: 0.28 },
+  { x: 0.815, y: 0.63, r: 0.036, phase: 0.52 },
+  { x: 0.215, y: 0.815, r: 0.055, phase: 0.76 },
+];
+
+const STANDBY_HAND_EDGE_MASK =
+  'radial-gradient(ellipse 92% 84% at 50% 48%, #000 58%, rgba(0,0,0,0.58) 78%, transparent 98%)';
+
+function evalEcgSpikeOffset(localU: number): number {
+  const qrs =
+    Math.exp(-Math.pow((localU - 0.5) / 0.028, 2)) * -1.0 +
+    Math.exp(-Math.pow((localU - 0.545) / 0.022, 2)) * 0.48 +
+    Math.exp(-Math.pow((localU - 0.445) / 0.022, 2)) * 0.22;
+  const tWave = Math.exp(-Math.pow((localU - 0.66) / 0.05, 2)) * -0.24;
+  return qrs + tWave;
+}
+
+/**
+ * Renders live 60FPS ambient sci-fi background animations (holographic wave mesh,
+ * grid light packets, dual ECG pulse comets, medical-cross halo pulses, and sparks)
+ * onto `standby-bg-fx-canvas` without `.shadowBlur`.
+ */
+function drawStandbyBackgroundFx(
+  ctx: CanvasRenderingContext2D,
+  bw: number,
+  bh: number,
+  tSec: number,
+  activeProg: number,
+): void {
+  if (bw <= 0 || bh <= 0) return;
+  ctx.clearRect(0, 0, bw, bh);
+
+  const isColored = activeProg > 0.02;
+  const colorStrength = Math.max(0, Math.min(1, activeProg));
+  const bandCenterY = bh * 0.53;
+  const bandHeight = bh * 0.16;
+
+  // 1. Live Undulating Fiber-Optic Wave Mesh Ribbons (6 strands)
+  const waveColors = ['#22d3ee', '#38bdf8', '#2dd4bf', '#67e8f9', '#38bdf8', '#22d3ee'];
+  const waveSteps = 26;
+  for (let s = 0; s < 6; s += 1) {
+    const isLead = s === 2;
+    ctx.beginPath();
+    for (let k = 0; k <= waveSteps; k += 1) {
+      const xNorm = k / waveSteps;
+      const x = xNorm * bw;
+      const y = sampleStandbySilkWaveY(
+        xNorm,
+        s,
+        6,
+        tSec * (0.7 + colorStrength * 0.5),
+        bandCenterY,
+        bandHeight,
+        s % 2 === 1,
+      );
+      if (k === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    const baseWaveAlpha = isColored
+      ? (isLead ? 0.26 : 0.12) + colorStrength * (isLead ? 0.34 : 0.2)
+      : (isLead ? 0.14 : 0.075);
+    ctx.strokeStyle = isColored ? waveColors[s] : '#cbd5e1';
+    ctx.globalAlpha = baseWaveAlpha;
+    ctx.lineWidth = isLead ? 1.5 : 0.95;
+    ctx.stroke();
+
+    if (isLead) {
+      ctx.globalAlpha = baseWaveAlpha * 0.32;
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+    }
+  }
+
+  // 2. Traveling Cybernetic Grid Light Packets along 44px tracks
+  const gridStep = 44;
+  const hTracks = Math.max(2, Math.floor(bh / gridStep));
+  const vTracks = Math.max(2, Math.floor(bw / gridStep));
+  for (let g = 0; g < 3; g += 1) {
+    const rowIdx = Math.max(1, Math.min(hTracks - 1, Math.round(hTracks * (0.22 + g * 0.27))));
+    const gy = rowIdx * gridStep;
+    const uH = computeEcgSweepProgress(tSec, 4.8 + g * 1.1, g * 0.34);
+    const dirH = g % 2 === 0;
+    const headX = dirH ? uH * (bw + 120) - 60 : bw + 60 - uH * (bw + 120);
+    const tailX = dirH ? headX - 84 : headX + 84;
+    const gradH = ctx.createLinearGradient(tailX, gy, headX, gy);
+    const packetColor = isColored ? (g === 1 ? '251,191,36' : '34,211,238') : '226,232,240';
+    const packetAlpha = isColored ? 0.5 + colorStrength * 0.38 : 0.24;
+    gradH.addColorStop(0, `rgba(${packetColor}, 0)`);
+    gradH.addColorStop(1, `rgba(${packetColor}, ${packetAlpha.toFixed(2)})`);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = gradH;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(tailX, gy);
+    ctx.lineTo(headX, gy);
+    ctx.stroke();
+
+    const colIdx = Math.max(1, Math.min(vTracks - 1, Math.round(vTracks * (0.18 + g * 0.31))));
+    const gx = colIdx * gridStep;
+    const uV = computeEcgSweepProgress(tSec, 5.4 + g * 1.3, 0.2 + g * 0.31);
+    const headY = uV * (bh + 120) - 60;
+    const tailY = headY - 76;
+    const gradV = ctx.createLinearGradient(gx, tailY, gx, headY);
+    gradV.addColorStop(0, `rgba(${packetColor}, 0)`);
+    gradV.addColorStop(1, `rgba(${packetColor}, ${(packetAlpha * 0.85).toFixed(2)})`);
+    ctx.strokeStyle = gradV;
+    ctx.beginPath();
+    ctx.moveTo(gx, tailY);
+    ctx.lineTo(gx, headY);
+    ctx.stroke();
+  }
+
+  // 3. Dual Live ECG Heartbeat Pulse Comets (Right Gold & Bottom-Left Cyan/Gold)
+  const ecgTracks = [
+    {
+      xStart: bw * 0.66,
+      xSpan: bw * 0.34,
+      yBase: bh * 0.378,
+      amp: Math.min(34, bh * 0.036),
+      u: computeEcgSweepProgress(tSec, 3.2, 0.1),
+      coreHex: isColored ? '#fde047' : '#e2e8f0',
+      haloRgb: isColored ? '251,191,36' : '226,232,240',
+    },
+    {
+      xStart: 0,
+      xSpan: bw * 0.4,
+      yBase: bh * 0.822,
+      amp: Math.min(36, bh * 0.038),
+      u: computeEcgSweepProgress(tSec, 3.7, 0.55),
+      coreHex: isColored ? '#67e8f9' : '#e2e8f0',
+      haloRgb: isColored ? '34,211,238' : '226,232,240',
+    },
+  ];
+  for (const track of ecgTracks) {
+    const tailSteps = 18;
+    const tailLen = 0.22;
+    ctx.lineWidth = isColored ? 2.1 : 1.35;
+    for (let s = 0; s < tailSteps; s += 1) {
+      const f0 = Math.max(0, track.u - tailLen * (1 - s / tailSteps));
+      const f1 = Math.max(0, track.u - tailLen * (1 - (s + 1) / tailSteps));
+      const x0 = track.xStart + f0 * track.xSpan;
+      const y0 = track.yBase + evalEcgSpikeOffset(f0) * track.amp;
+      const x1 = track.xStart + f1 * track.xSpan;
+      const y1 = track.yBase + evalEcgSpikeOffset(f1) * track.amp;
+      ctx.globalAlpha = ((s + 1) / tailSteps) * (isColored ? 0.55 + colorStrength * 0.4 : 0.32);
+      ctx.strokeStyle = track.coreHex;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+
+    const tipX = track.xStart + track.u * track.xSpan;
+    const tipY = track.yBase + evalEcgSpikeOffset(track.u) * track.amp;
+    const haloR = 16;
+    const haloGrad = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, haloR);
+    haloGrad.addColorStop(0, `rgba(${track.haloRgb}, ${(isColored ? 0.75 : 0.4).toFixed(2)})`);
+    haloGrad.addColorStop(1, `rgba(${track.haloRgb}, 0)`);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = haloGrad;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = track.coreHex;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, isColored ? 2.8 : 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 4. Breathing Medical Cross Halo Pulses
+  const minDim = Math.min(bw, bh);
+  for (const anchor of STANDBY_BG_CROSS_ANCHORS) {
+    const p = computeEcgSweepProgress(tSec, 4.2, anchor.phase);
+    const radius = anchor.r * minDim * (0.65 + p * 1.15);
+    ctx.globalAlpha = Math.sin(p * Math.PI) * (isColored ? 0.34 + colorStrength * 0.24 : 0.14);
+    ctx.strokeStyle = isColored ? '#22d3ee' : '#cbd5e1';
+    ctx.lineWidth = isColored ? 1.4 : 1.0;
+    ctx.beginPath();
+    ctx.arc(anchor.x * bw, anchor.y * bh, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 5. Floating Ambient Holographic Data Sparks
+  const sparkSpeed = 1 + colorStrength * 2.2;
+  for (let i = 0; i < STANDBY_BG_SPARK_SEEDS.length; i += 1) {
+    const sp = STANDBY_BG_SPARK_SEEDS[i];
+    const pyNorm = (((sp.yStart - tSec * sp.speedY * sparkSpeed) % 1) + 1) % 1;
+    const swayX = Math.sin(tSec * sp.swayFreq + sp.phase) * sp.swayAmp;
+    const x = (sp.xNorm + swayX) * bw;
+    const y = pyNorm * bh;
+    const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(tSec * 2.2 + sp.phase));
+    const edgeFade = Math.sin(pyNorm * Math.PI);
+    const alpha = edgeFade * twinkle * (isColored ? 0.36 + colorStrength * 0.48 : 0.24);
+    if (alpha <= 0.01) continue;
+
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = isColored
+      ? sp.isGold
+        ? '#fcd34d'
+        : '#67e8f9'
+      : sp.isGold
+        ? '#f1f5f9'
+        : '#bae6fd';
+    ctx.beginPath();
+    ctx.arc(x, y, sp.radius * (1 + colorStrength * 0.35), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
 
 /**
  * Dual-ring precision sci-fi orbital HUD centered over a holographic hand.
@@ -638,6 +877,14 @@ export function KioskStandbyView({
         />
       </div>
 
+      {/* Layer BG-2.5: 60FPS Live Animated Sci-Fi Waves, ECG Pulse Comets, Grid Packets & Floating Sparks */}
+      <canvas
+        ref={motionRefs?.bgFxCanvasRef}
+        data-testid="standby-bg-fx-canvas"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[1] h-full w-full mix-blend-screen"
+      />
+
       {/* Layer BG-3: Full-Width Plasma Horizon Beam Sweeping Upward with Color Fill */}
       <div
         ref={motionRefs?.bgHorizonBeamRef}
@@ -735,7 +982,7 @@ export function KioskStandbyView({
           e.stopPropagation();
           onWake(e);
         }}
-        className="relative z-10 flex items-center justify-center w-full h-full bg-transparent border-0 p-0 focus:outline-none cursor-pointer overflow-hidden"
+        className="relative z-10 mix-blend-screen flex items-center justify-center w-full h-full bg-transparent border-0 p-0 focus:outline-none cursor-pointer overflow-hidden"
       >
         <div
           ref={motionRefs?.handsStageRef}
@@ -774,8 +1021,10 @@ export function KioskStandbyView({
             draggable={false}
             className="standby-gpu-layer h-full w-full object-contain pointer-events-none select-none mix-blend-screen"
             style={{
-              filter: 'grayscale(100%) brightness(0.78) contrast(1.45)',
+              filter: 'grayscale(100%) brightness(0.86) contrast(1.48)',
               opacity: 0.68,
+              maskImage: STANDBY_HAND_EDGE_MASK,
+              WebkitMaskImage: STANDBY_HAND_EDGE_MASK,
             }}
           />
 
@@ -798,7 +1047,7 @@ export function KioskStandbyView({
             <div
               data-testid="standby-hands-side-hint-layer"
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0"
+              className="pointer-events-none absolute inset-0 mix-blend-screen"
               style={{
                 clipPath: activeGesture.leftRaised
                   ? 'inset(0% 50% 0% 0%)'
@@ -812,7 +1061,9 @@ export function KioskStandbyView({
                 draggable={false}
                 className="h-full w-full object-contain pointer-events-none select-none mix-blend-screen"
                 style={{
-                  filter: 'saturate(1.25) brightness(1.05)',
+                  filter: 'contrast(1.32) brightness(1.06) saturate(1.4)',
+                  maskImage: STANDBY_HAND_EDGE_MASK,
+                  WebkitMaskImage: STANDBY_HAND_EDGE_MASK,
                 }}
               />
             </div>
@@ -823,7 +1074,7 @@ export function KioskStandbyView({
             ref={motionRefs?.colorRevealRef}
             data-testid="standby-hands-color-reveal"
             aria-hidden="true"
-            className="standby-gpu-layer pointer-events-none absolute inset-0"
+            className="standby-gpu-layer pointer-events-none absolute inset-0 mix-blend-screen"
             style={{
               clipPath: 'inset(100% 0% 0% 0%)',
               opacity: 0,
@@ -835,7 +1086,9 @@ export function KioskStandbyView({
               draggable={false}
               className="h-full w-full object-contain pointer-events-none select-none mix-blend-screen"
               style={{
-                filter: 'saturate(1.42) brightness(1.2) contrast(1.08)',
+                filter: 'contrast(1.32) brightness(1.08) saturate(1.48)',
+                maskImage: STANDBY_HAND_EDGE_MASK,
+                WebkitMaskImage: STANDBY_HAND_EDGE_MASK,
               }}
             />
           </div>
@@ -1479,6 +1732,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
   const rightOuterRingRef = useRef<SVGGElement | null>(null);
   const rightInnerRingRef = useRef<SVGGElement | null>(null);
   const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bgFxCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const chargeBarFillRef = useRef<HTMLDivElement | null>(null);
   const chargePctTextRef = useRef<HTMLSpanElement | null>(null);
   const bgColorRevealRef = useRef<HTMLDivElement | null>(null);
@@ -1499,6 +1753,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       rightOuterRingRef,
       rightInnerRingRef,
       particleCanvasRef,
+      bgFxCanvasRef,
       chargeBarFillRef,
       chargePctTextRef,
       bgColorRevealRef,
@@ -1526,25 +1781,46 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     let innerAngleDeg = 0;
     let canvasLogicalW = 0;
     let canvasLogicalH = 0;
+    let bgCanvasLogicalW = 0;
+    let bgCanvasLogicalH = 0;
     let pulseWaves: Array<{ startedAtMs: number; isGold: boolean }> = [];
 
     const syncParticleCanvasSize = () => {
-      const cvs = particleCanvasRef.current;
-      if (!cvs) return;
-      const cw = Math.max(1, Math.round(cvs.clientWidth || window.innerWidth));
-      const ch = Math.max(1, Math.round(cvs.clientHeight || (cw * 9) / 16));
       const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-      const targetW = Math.round(cw * dpr);
-      const targetH = Math.round(ch * dpr);
-      if (cvs.width !== targetW || cvs.height !== targetH) {
-        cvs.width = targetW;
-        cvs.height = targetH;
+      const cvs = particleCanvasRef.current;
+      if (cvs) {
+        const cw = Math.max(1, Math.round(cvs.clientWidth || window.innerWidth));
+        const ch = Math.max(1, Math.round(cvs.clientHeight || (cw * 9) / 16));
+        const targetW = Math.round(cw * dpr);
+        const targetH = Math.round(ch * dpr);
+        if (cvs.width !== targetW || cvs.height !== targetH) {
+          cvs.width = targetW;
+          cvs.height = targetH;
+        }
+        canvasLogicalW = cw;
+        canvasLogicalH = ch;
+        const pCtx = cvs.getContext('2d');
+        if (pCtx) {
+          pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
       }
-      canvasLogicalW = cw;
-      canvasLogicalH = ch;
-      const pCtx = cvs.getContext('2d');
-      if (pCtx) {
-        pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const bgCvs = bgFxCanvasRef.current;
+      if (bgCvs) {
+        const bw = Math.max(1, Math.round(bgCvs.clientWidth || window.innerWidth));
+        const bh = Math.max(1, Math.round(bgCvs.clientHeight || window.innerHeight));
+        const targetBW = Math.round(bw * dpr);
+        const targetBH = Math.round(bh * dpr);
+        if (bgCvs.width !== targetBW || bgCvs.height !== targetBH) {
+          bgCvs.width = targetBW;
+          bgCvs.height = targetBH;
+        }
+        bgCanvasLogicalW = bw;
+        bgCanvasLogicalH = bh;
+        const bCtx = bgCvs.getContext('2d');
+        if (bCtx) {
+          bCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
       }
     };
 
@@ -1675,8 +1951,10 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           activeProg > 0.008 && activeProg < 0.992 ? '0.92' : '0';
       }
 
-      const bgScale = 1.015 + Math.sin(t * 0.35) * 0.012 + activeProg * 0.025;
-      const bgTransform = `scale(${bgScale.toFixed(4)})`;
+      const bgScale = 1.03 + Math.sin(t * 0.42) * 0.016 + activeProg * 0.032;
+      const bgShiftX = Math.sin(t * 0.28) * 6;
+      const bgShiftY = Math.cos(t * 0.33) * 5;
+      const bgTransform = `translate3d(${bgShiftX.toFixed(2)}px, ${bgShiftY.toFixed(2)}px, 0) scale(${bgScale.toFixed(4)})`;
       if (bgMonoImgRef.current) {
         bgMonoImgRef.current.style.transform = bgTransform;
         bgMonoImgRef.current.style.opacity = (
@@ -1686,6 +1964,15 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       }
       if (bgColorImgRef.current) {
         bgColorImgRef.current.style.transform = bgTransform;
+      }
+
+      const bgCvs = bgFxCanvasRef.current;
+      if (bgCvs) {
+        if (bgCanvasLogicalW <= 1) syncParticleCanvasSize();
+        const bCtx = bgCvs.getContext('2d');
+        if (bCtx) {
+          drawStandbyBackgroundFx(bCtx, bgCanvasLogicalW, bgCanvasLogicalH, t, activeProg);
+        }
       }
 
       outerAngleDeg = (outerAngleDeg + (9 + activeProg * 52) * dtSec) % 360;
