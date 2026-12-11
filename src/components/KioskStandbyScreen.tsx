@@ -458,11 +458,11 @@ export function KioskStandbyView({
           e.stopPropagation();
           onWake(e);
         }}
-        className="relative flex items-center justify-center w-[min(94vw,1160px)] aspect-[16/9] max-h-[90dvh] bg-transparent border-0 p-0 focus:outline-none cursor-pointer"
+        className="relative flex items-center justify-center w-full h-full bg-transparent border-0 p-0 focus:outline-none cursor-pointer overflow-hidden"
       >
         <div
           ref={motionRefs?.handsStageRef}
-          className="standby-gpu-layer relative h-full w-full"
+          className="standby-gpu-layer relative shrink-0 w-[min(128vw,192dvh)] aspect-[16/9]"
         >
           {/* Layer 1: Idle Monochrome Wireframe Outlines before hands are raised */}
           <img
@@ -473,8 +473,8 @@ export function KioskStandbyView({
             draggable={false}
             className="standby-gpu-layer h-full w-full object-contain pointer-events-none select-none mix-blend-screen"
             style={{
-              filter: 'grayscale(100%) brightness(0.62) contrast(1.4)',
-              opacity: 0.54,
+              filter: 'grayscale(100%) brightness(0.78) contrast(1.45)',
+              opacity: 0.68,
             }}
           />
 
@@ -1109,7 +1109,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         handsStageRef.current.style.transform = `scale(${boostScale.toFixed(4)})`;
       }
       if (handsOutlineRef.current) {
-        const breathAlpha = 0.48 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.4));
+        const breathAlpha = 0.56 + 0.2 * (0.5 + 0.5 * Math.sin(t * 1.4));
         handsOutlineRef.current.style.opacity = breathAlpha.toFixed(3);
       }
       if (colorRevealRef.current) {
