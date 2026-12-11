@@ -368,6 +368,8 @@ export interface KioskStandbyMotionRefs {
   ctaGlowRef: React.RefObject<HTMLDivElement | null>;
   ctaSheenRef: React.RefObject<HTMLDivElement | null>;
   ctaProgressFillRef: React.RefObject<HTMLDivElement | null>;
+  leftHandFillRef?: React.RefObject<SVGRectElement | null>;
+  rightHandFillRef?: React.RefObject<SVGRectElement | null>;
   progressPctRef?: React.RefObject<HTMLSpanElement | null>;
   progressRingRef: React.RefObject<SVGCircleElement | null>;
   handSvgRef: React.RefObject<SVGSVGElement | null>;
@@ -423,50 +425,36 @@ function GlowingMedicalPlusSvg({
  * Crisp cybernetic wireframe palm outline guide (`left` or horizontally mirrored `right`)
  * encircled by concentric cyan/gold HUD calibration rings and glowing joint telemetry nodes.
  */
+const REALISTIC_LEFT_HAND_PATH =
+  'M 80 264 C 79 242, 71 224, 62 204 C 54 185, 48 164, 46 142 C 41 124, 34 106, 30 92 C 28 84, 33 78, 39 79 C 44 80, 48 85, 50 93 C 54 108, 57 120, 61 128 C 63 132, 66 132, 67 127 C 64 102, 59 74, 57 52 C 56 44, 62 39, 68 40 C 74 41, 78 46, 79 54 C 81 76, 82 100, 84 118 C 85 123, 89 123, 90 118 C 90 90, 90 60, 91 34 C 91 26, 97 22, 103 22 C 109 22, 114 27, 114 35 C 114 62, 113 92, 113 118 C 113 123, 117 123, 118 118 C 122 94, 127 68, 132 46 C 134 38, 140 35, 146 37 C 151 39, 154 45, 152 53 C 146 78, 141 108, 138 134 C 137 148, 143 156, 152 150 C 164 142, 178 128, 190 120 C 198 115, 206 118, 208 125 C 210 132, 205 139, 197 145 C 184 154, 172 164, 166 176 C 162 194, 157 216, 148 236 C 145 245, 144 255, 145 264 L 80 264 Z';
+
+/**
+ * Anatomically realistic open human palm guide (`left` or horizontally mirrored `right`)
+ * with volumetric glass shading, fine palm/joint creases, and internal 60FPS liquid fill.
+ */
 function StandbyBiometricHandGuideSvg({
   side,
   raised = false,
   isHolding = false,
-  className = 'w-28 h-28 sm:w-36 sm:h-36',
+  fillRef,
+  className = 'w-36 h-44 sm:w-44 sm:h-52',
 }: {
   side: 'left' | 'right';
   raised?: boolean;
   isHolding?: boolean;
+  fillRef?: React.RefObject<SVGRectElement | null>;
   className?: string;
 }) {
   const isLit = raised || isHolding;
-  const strokePrimary = isLit ? '#6ee7b7' : '#67e8f9';
-  const strokeSecondary = isLit ? '#a7f3d0' : '#fcd34d';
-  const palmFill = isLit ? 'rgba(16, 185, 129, 0.22)' : 'rgba(56, 189, 248, 0.11)';
-
-  const fingertipNodes: ReadonlyArray<[number, number]> = [
-    [45.5, 65],
-    [59, 44.5],
-    [77, 36.5],
-    [97, 45.5],
-    [129.5, 81],
-  ];
-
-  const knuckleNodes: ReadonlyArray<[number, number]> = [
-    [52, 92],
-    [64, 86],
-    [77.5, 85],
-    [92, 89],
-    [107, 108],
-    [82, 123],
-  ];
-
-  const jointNodes: ReadonlyArray<[number, number]> = [
-    [47.5, 79],
-    [61, 65],
-    [77, 60],
-    [94.5, 66],
-    [117, 94],
-  ];
+  const clipId = `standby-real-hand-clip-${side}`;
+  const baseGradId = `standby-real-hand-base-${side}`;
+  const liquidGradId = `standby-real-hand-liquid-${side}`;
+  const outlineStroke = isLit ? '#a7f3d0' : '#bae6fd';
+  const creaseStroke = isLit ? '#d1fae5' : '#e0f2fe';
 
   return (
     <svg
-      viewBox="28 24 124 130"
+      viewBox="22 14 194 256"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
@@ -476,59 +464,87 @@ function StandbyBiometricHandGuideSvg({
       }`}
       style={{
         filter: isLit
-          ? 'drop-shadow(0 0 14px rgba(110, 231, 183, 0.85))'
-          : 'drop-shadow(0 0 10px rgba(103, 232, 249, 0.55))',
+          ? 'drop-shadow(0 0 18px rgba(110, 231, 183, 0.85))'
+          : 'drop-shadow(0 0 12px rgba(125, 211, 252, 0.45))',
       }}
     >
-      {/* Anatomical Cybernetic Palm Silhouette + Circuit Traces (Frameless) */}
-      <g transform={side === 'right' ? 'translate(180 0) scale(-1 1)' : undefined}>
+      <defs>
+        <clipPath id={clipId}>
+          <path d={REALISTIC_LEFT_HAND_PATH} />
+        </clipPath>
+        <linearGradient id={baseGradId} x1="115" y1="22" x2="115" y2="264" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={isLit ? 'rgba(110, 231, 183, 0.34)' : 'rgba(224, 242, 254, 0.24)'} />
+          <stop offset="65%" stopColor={isLit ? 'rgba(16, 185, 129, 0.22)' : 'rgba(56, 189, 248, 0.14)'} />
+          <stop offset="100%" stopColor={isLit ? 'rgba(13, 148, 136, 0.12)' : 'rgba(14, 116, 144, 0.06)'} />
+        </linearGradient>
+        <linearGradient id={liquidGradId} x1="0" y1="264" x2="0" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="rgba(14, 165, 233, 0.88)" />
+          <stop offset="45%" stopColor="rgba(45, 212, 191, 0.92)" />
+          <stop offset="85%" stopColor="rgba(110, 231, 183, 0.96)" />
+          <stop offset="100%" stopColor="rgba(236, 253, 245, 0.98)" />
+        </linearGradient>
+      </defs>
+
+      <g transform={side === 'right' ? 'translate(240 0) scale(-1 1)' : undefined}>
+        {/* Volumetric frosted glass palm silhouette */}
+        <path d={REALISTIC_LEFT_HAND_PATH} fill={`url(#${baseGradId})`} />
+
+        {/* 60FPS liquid loading energy filling upward from wrist to fingertips inside the hand */}
+        <g clipPath={`url(#${clipId})`}>
+          <rect
+            ref={fillRef}
+            data-testid={side === 'left' ? 'standby-hand-fill-left' : 'standby-hand-fill-right'}
+            x="0"
+            y="290"
+            width="240"
+            height="0"
+            fill={`url(#${liquidGradId})`}
+          />
+        </g>
+
+        {/* Crisp natural outer palm & finger contour */}
         <path
-          d="M66 146 L63 128 C58 119 52 108 51 96 L41.5 67.5 C40.4 64.2 42.3 61 45.4 60.4 C48.4 59.8 51.3 61.9 52.1 65.1 L57.5 85.5 L53.5 46.5 C53.1 43 55.6 39.9 59.1 39.6 C62.5 39.3 65.4 41.9 65.8 45.4 L70 81.5 L71 38 C71 34.4 73.7 31.6 77.2 31.6 C80.7 31.6 83.4 34.4 83.4 38 L83.8 81.2 L91 46.2 C91.8 42.7 95 40.4 98.4 41.1 C101.8 41.8 103.9 45.1 103.1 48.6 L95.5 89 C97 92.2 101 94.5 104.5 92.5 L125.2 78.2 C128.1 76.2 132 77.1 133.7 80.1 C135.4 83.1 134.3 87 131.3 88.9 L111.5 104.2 C108.5 110.2 107.2 120.5 106 130.5 L104.5 146"
-          fill={palmFill}
-          stroke={strokePrimary}
-          strokeWidth="2.5"
+          d={REALISTIC_LEFT_HAND_PATH}
+          stroke={outlineStroke}
+          strokeWidth={isLit ? 2.6 : 2.1}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
 
-        {/* Biometric Circuit Conduits Along Fingers & Palm */}
-        <g stroke={strokeSecondary} strokeOpacity="0.82" strokeWidth="1.25" strokeLinecap="round">
-          <path d="M45.5 65 L52 92 L74 128 V145" />
-          <path d="M59 44.5 L64 86 L79 124 V145" />
-          <path d="M77 36.5 L77.5 85 L84 123 V145" />
-          <path d="M97 45.5 L92 89 L89 124 V145" />
-          <path d="M129.5 81 L107 108 L95 128 V145" />
-          <path d="M56 105 C69 101 87 101 102 109" strokeOpacity="0.55" />
-          <path d="M62 118 C75 115 91 116 101 122" strokeOpacity="0.5" />
+        {/* Subtle realistic anatomical palm creases, thenar arc & finger joint lines */}
+        <g
+          stroke={creaseStroke}
+          strokeOpacity={isLit ? 0.62 : 0.42}
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        >
+          {/* Major palm creases (heart, head, and thenar/life lines) */}
+          <path d="M 59 144 C 78 139, 100 139, 120 147" />
+          <path d="M 66 164 C 90 151, 114 147, 138 150" />
+          <path d="M 140 156 C 122 174, 116 206, 122 238" />
+          {/* Hypothenar inner contour & wrist flexion line */}
+          <path d="M 62 184 C 72 204, 80 224, 84 244" strokeOpacity="0.28" />
+          <path d="M 86 247 C 102 243, 122 243, 139 248" strokeOpacity="0.35" />
+
+          {/* PIP / DIP finger joint creases */}
+          <path d="M 35 98 Q 41 96 47 97" />
+          <path d="M 41 114 Q 47 112 53 114" />
+          <path d="M 60 66 Q 68 64 76 66" />
+          <path d="M 63 88 Q 71 86 79 88" />
+          <path d="M 94 52 Q 103 50 112 52" />
+          <path d="M 94 78 Q 103 76 112 78" />
+          <path d="M 129 66 Q 137 66 146 69" />
+          <path d="M 125 90 Q 134 90 142 93" />
+          <path d="M 173 136 Q 180 142 183 149" />
+          <path d="M 157 154 Q 164 161 167 170" />
+
+          {/* Subtle fingertip pad curves */}
+          <path d="M 34 86 Q 40 83 45 87" strokeOpacity="0.45" />
+          <path d="M 61 48 Q 68 44 74 48" strokeOpacity="0.45" />
+          <path d="M 96 31 Q 103 27 110 31" strokeOpacity="0.45" />
+          <path d="M 135 45 Q 142 42 148 47" strokeOpacity="0.45" />
+          <path d="M 192 126 Q 199 124 202 131" strokeOpacity="0.45" />
         </g>
-
-        {/* Knuckle Telemetry Rings */}
-        {knuckleNodes.map(([cx, cy], idx) => (
-          <g key={`k-${idx}`}>
-            <circle cx={cx} cy={cy} r="3.4" fill="rgba(4, 24, 52, 0.72)" stroke={strokePrimary} strokeWidth="1.4" />
-            <circle cx={cx} cy={cy} r="1.4" fill={strokeSecondary} />
-          </g>
-        ))}
-
-        {/* Mid-Finger Joint Nodes */}
-        {jointNodes.map(([cx, cy], idx) => (
-          <circle
-            key={`j-${idx}`}
-            cx={cx}
-            cy={cy}
-            r="2.1"
-            fill={strokePrimary}
-            fillOpacity="0.9"
-          />
-        ))}
-
-        {/* Illuminated Fingertip Touchpoints */}
-        {fingertipNodes.map(([cx, cy], idx) => (
-          <g key={`t-${idx}`}>
-            <circle cx={cx} cy={cy} r="4.2" stroke={strokeSecondary} strokeOpacity="0.88" strokeWidth="1.2" />
-            <circle cx={cx} cy={cy} r="1.8" fill="#ffffff" />
-          </g>
-        ))}
       </g>
     </svg>
   );
@@ -954,7 +970,7 @@ export function KioskStandbyView({
         </span>
       </header>
 
-      {/* 2. Middle Stack: Frameless Floating Two-Hand Holographic Guides + 60FPS Loading Bar + 7-Segment Clock */}
+      {/* 2. Middle Stack: Realistic Human Palms with Internal 60FPS Liquid Fill + Minimal Text + 7-Segment Clock */}
       <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl my-auto py-3 sm:py-5">
         <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative w-full max-w-xl">
           <button
@@ -966,12 +982,12 @@ export function KioskStandbyView({
             }}
             className="group relative w-full border-0 bg-transparent p-0 shadow-none transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99] cursor-pointer focus:outline-none"
           >
-            {/* Top Pair of Frameless Floating Biometric Hands */}
+            {/* Realistic Left & Right Open Palm Guides (Internal Liquid Energy Fill) */}
             <div
               data-testid="standby-two-hands-stage"
-              className="relative z-10 flex items-center justify-center gap-8 sm:gap-14"
+              className="relative z-10 flex items-center justify-center gap-8 sm:gap-16"
             >
-              {/* Left Hand Floating Guide */}
+              {/* Left Human Hand */}
               <div
                 data-testid="standby-left-hand-badge"
                 className="flex flex-col items-center gap-1"
@@ -980,7 +996,8 @@ export function KioskStandbyView({
                   side="left"
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
-                  className="w-28 h-28 sm:w-36 sm:h-36 md:w-40 md:h-40"
+                  fillRef={motionRefs?.leftHandFillRef}
+                  className="w-36 h-44 sm:w-44 sm:h-52 md:w-48 md:h-56"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold tracking-wide transition-colors duration-200 ${
@@ -994,7 +1011,7 @@ export function KioskStandbyView({
                 </span>
               </div>
 
-              {/* Right Hand Floating Guide */}
+              {/* Right Human Hand */}
               <div
                 data-testid="standby-right-hand-badge"
                 className="flex flex-col items-center gap-1"
@@ -1003,7 +1020,8 @@ export function KioskStandbyView({
                   side="right"
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
-                  className="w-28 h-28 sm:w-36 sm:h-36 md:w-40 md:h-40"
+                  fillRef={motionRefs?.rightHandFillRef}
+                  className="w-36 h-44 sm:w-44 sm:h-52 md:w-48 md:h-56"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold tracking-wide transition-colors duration-200 ${
@@ -1018,66 +1036,36 @@ export function KioskStandbyView({
               </div>
             </div>
 
-            {/* Integrated 60FPS Two-Hand Loading Bar & Live Percentage */}
+            {/* Clean Floating Guidance & Live Percentage Below Hands (No Horizontal Bar) */}
             <div
               data-testid="standby-hand-status-strip"
-              className="relative z-10 mt-4 w-full max-w-lg mx-auto space-y-2"
+              className="relative z-10 mt-3 flex flex-col items-center gap-1 text-center"
             >
-              <div className="flex items-center justify-between gap-2 px-1">
+              <div className="inline-flex flex-wrap items-center justify-center gap-2.5">
                 <span
-                  className="text-sm sm:text-lg font-extrabold tracking-wide text-white drop-shadow-[0_1px_6px_rgba(4,34,74,0.42)]"
+                  className="text-base sm:text-xl font-extrabold tracking-wide text-white drop-shadow-[0_1px_6px_rgba(4,34,74,0.42)]"
                   style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
                 >
                   {pillHeadline}
                 </span>
-                <div className="inline-flex items-center gap-2 shrink-0">
-                  {activeGesture.isHolding && (
-                    <span
-                      data-testid="standby-hold-countdown"
-                      className="font-mono text-sm sm:text-base font-black text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.85)]"
-                      key={activeGesture.remainingSec}
-                    >
-                      {activeGesture.remainingSec}s
-                    </span>
-                  )}
+                {activeGesture.isHolding && (
                   <span
-                    ref={motionRefs?.progressPctRef}
-                    data-testid="standby-hold-progress-pct"
-                    className="font-mono text-sm sm:text-base font-black tabular-nums text-cyan-100"
+                    data-testid="standby-hold-countdown"
+                    className="font-mono text-base sm:text-xl font-black text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.85)]"
+                    key={activeGesture.remainingSec}
                   >
-                    0%
+                    {activeGesture.remainingSec}s
                   </span>
-                </div>
-              </div>
-
-              <div
-                data-testid="standby-hold-progress-bar"
-                className="relative h-4 sm:h-5 w-full overflow-hidden rounded-full border border-cyan-100/55 bg-slate-950/40 shadow-[inset_0_2px_8px_rgba(3,28,66,0.5)]"
-              >
-                {/* 60FPS Liquid Cyan-to-Emerald Loading Fill */}
-                <div
-                  ref={motionRefs?.ctaProgressFillRef}
-                  data-testid="standby-hold-progress-fill"
-                  aria-hidden="true"
-                  className="standby-gpu-layer pointer-events-none absolute inset-0 origin-left rounded-full"
-                  style={{
-                    transform: 'scaleX(0)',
-                    background:
-                      'linear-gradient(90deg, #38bdf8 0%, #2dd4bf 55%, #6ee7b7 100%)',
-                    boxShadow: '0 0 18px rgba(52, 211, 153, 0.72)',
-                  }}
-                />
-
-                {/* Diagonal Glass Sheen */}
-                <div
-                  ref={motionRefs?.ctaSheenRef}
-                  aria-hidden="true"
-                  className="standby-gpu-layer pointer-events-none absolute inset-y-0 -left-1/3 w-1/3"
-                  style={{
-                    background:
-                      'linear-gradient(105deg, transparent 10%, rgba(255,255,255,0.32) 50%, transparent 90%)',
-                  }}
-                />
+                )}
+                <span
+                  ref={motionRefs?.progressPctRef}
+                  data-testid="standby-hold-progress-pct"
+                  className={`font-mono text-sm sm:text-base font-black tabular-nums transition-opacity duration-150 ${
+                    activeGesture.isHolding ? 'text-emerald-200 opacity-100' : 'text-cyan-100/80 opacity-85'
+                  }`}
+                >
+                  0%
+                </span>
               </div>
 
               <p className="text-xs sm:text-sm font-semibold text-cyan-100/90 tracking-wide text-center">
@@ -1523,6 +1511,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
   const ctaGlowRef = useRef<HTMLDivElement | null>(null);
   const ctaSheenRef = useRef<HTMLDivElement | null>(null);
   const ctaProgressFillRef = useRef<HTMLDivElement | null>(null);
+  const leftHandFillRef = useRef<SVGRectElement | null>(null);
+  const rightHandFillRef = useRef<SVGRectElement | null>(null);
   const progressPctRef = useRef<HTMLSpanElement | null>(null);
   const progressRingRef = useRef<SVGCircleElement | null>(null);
   const handSvgRef = useRef<SVGSVGElement | null>(null);
@@ -1549,6 +1539,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       ctaGlowRef,
       ctaSheenRef,
       ctaProgressFillRef,
+      leftHandFillRef,
+      rightHandFillRef,
       progressPctRef,
       progressRingRef,
       handSvgRef,
@@ -1673,6 +1665,17 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         }
         if (ctaProgressFillRef.current) {
           ctaProgressFillRef.current.style.transform = `scaleX(${visualProg.toFixed(4)})`;
+        }
+        const fillH = Math.max(0, Math.min(290, 290 * visualProg));
+        const fillY = (290 - fillH).toFixed(2);
+        const fillHStr = fillH.toFixed(2);
+        if (leftHandFillRef.current) {
+          leftHandFillRef.current.setAttribute('y', fillY);
+          leftHandFillRef.current.setAttribute('height', fillHStr);
+        }
+        if (rightHandFillRef.current) {
+          rightHandFillRef.current.setAttribute('y', fillY);
+          rightHandFillRef.current.setAttribute('height', fillHStr);
         }
         if (progressPctRef.current) {
           const pctStr = `${Math.round(visualProg * 100)}%`;
