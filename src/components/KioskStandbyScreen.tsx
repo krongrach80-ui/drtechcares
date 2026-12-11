@@ -432,7 +432,7 @@ function StandbyBiometricHandGuideSvg({
   raised = false,
   isHolding = false,
   fillRef,
-  className = 'w-40 h-48 sm:w-48 sm:h-56 md:w-52 md:h-64',
+  className = 'w-44 h-[232px] sm:w-60 sm:h-[316px] md:w-72 md:h-[380px] lg:w-[330px] lg:h-[434px] max-h-[48vh]',
 }: {
   side: 'left' | 'right';
   raised?: boolean;
@@ -873,7 +873,7 @@ export function KioskStandbyView({
       {/* 1. Top Brand Lockup */}
       <header
         ref={motionRefs?.brandLockupRef}
-        className="standby-gpu-layer relative z-10 mt-[7vh] sm:mt-[6vh] flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
+        className="standby-gpu-layer relative z-10 mt-[3vh] sm:mt-[4vh] flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
       >
         <div
           ref={motionRefs?.emblemRef}
@@ -900,9 +900,9 @@ export function KioskStandbyView({
         </span>
       </header>
 
-      {/* 2. Middle Stack: Realistic Human Palms with Internal 60FPS Liquid Fill + Minimal Text + 7-Segment Clock */}
-      <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl my-auto py-3 sm:py-5">
-        <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative w-full max-w-xl">
+      {/* 2. Middle Stack: Large Holographic Palms with Internal 60FPS Liquid Fill + 7-Segment Clock */}
+      <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-5xl my-auto py-2 sm:py-3">
+        <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative w-full max-w-4xl">
           <button
             type="button"
             data-testid="kiosk-standby-start-btn"
@@ -912,10 +912,10 @@ export function KioskStandbyView({
             }}
             className="group relative w-full border-0 bg-transparent p-0 shadow-none transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99] cursor-pointer focus:outline-none"
           >
-            {/* Realistic Left & Right Open Palm Guides (Internal Liquid Energy Fill) */}
+            {/* Large Holographic Left & Right Open Palm Guides (Internal Liquid Energy Fill) */}
             <div
               data-testid="standby-two-hands-stage"
-              className="relative z-10 flex items-center justify-center gap-8 sm:gap-16"
+              className="relative z-10 flex items-center justify-center gap-8 sm:gap-16 md:gap-24 lg:gap-28"
             >
               {/* Left Human Hand */}
               <div
@@ -927,16 +927,16 @@ export function KioskStandbyView({
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.leftHandFillRef}
-                  className="w-40 h-48 sm:w-48 sm:h-56 md:w-52 md:h-64"
+                  className="w-44 h-[232px] sm:w-60 sm:h-[316px] md:w-72 md:h-[380px] lg:w-[330px] lg:h-[434px] max-h-[48vh]"
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold tracking-wide transition-colors duration-200 ${
+                  className={`inline-flex items-center gap-1.5 text-sm sm:text-base md:text-lg font-bold tracking-wide transition-colors duration-200 ${
                     activeGesture.leftRaised
                       ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
                       : 'text-cyan-100/85'
                   }`}
                 >
-                  {activeGesture.leftRaised && <Check className="h-3.5 w-3.5 text-emerald-300 stroke-[3]" />}
+                  {activeGesture.leftRaised && <Check className="h-4 w-4 text-emerald-300 stroke-[3]" />}
                   <span>{copy.leftHandLabel}</span>
                 </span>
               </div>
@@ -951,16 +951,16 @@ export function KioskStandbyView({
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.rightHandFillRef}
-                  className="w-40 h-48 sm:w-48 sm:h-56 md:w-52 md:h-64"
+                  className="w-44 h-[232px] sm:w-60 sm:h-[316px] md:w-72 md:h-[380px] lg:w-[330px] lg:h-[434px] max-h-[48vh]"
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold tracking-wide transition-colors duration-200 ${
+                  className={`inline-flex items-center gap-1.5 text-sm sm:text-base md:text-lg font-bold tracking-wide transition-colors duration-200 ${
                     activeGesture.rightRaised
                       ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
                       : 'text-cyan-100/85'
                   }`}
                 >
-                  {activeGesture.rightRaised && <Check className="h-3.5 w-3.5 text-emerald-300 stroke-[3]" />}
+                  {activeGesture.rightRaised && <Check className="h-4 w-4 text-emerald-300 stroke-[3]" />}
                   <span>{copy.rightHandLabel}</span>
                 </span>
               </div>
@@ -968,7 +968,7 @@ export function KioskStandbyView({
           </button>
         </div>
 
-        <div className="mt-5 sm:mt-6">
+        <div className="mt-4 sm:mt-5">
           <SevenSegmentClock timeText={timeText} colonRef={motionRefs?.colonRef} />
         </div>
       </main>
