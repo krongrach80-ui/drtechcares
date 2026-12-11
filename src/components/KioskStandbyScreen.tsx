@@ -241,6 +241,112 @@ export interface KioskStandbyMotionRefs {
   handsOutlineRef: React.RefObject<HTMLImageElement | null>;
   colorRevealRef: React.RefObject<HTMLDivElement | null>;
   scanlineRef: React.RefObject<HTMLDivElement | null>;
+  idleSweepRef: React.RefObject<HTMLDivElement | null>;
+  energyAuraRef: React.RefObject<HTMLDivElement | null>;
+  leftOuterRingRef: React.RefObject<SVGGElement | null>;
+  leftInnerRingRef: React.RefObject<SVGGElement | null>;
+  rightOuterRingRef: React.RefObject<SVGGElement | null>;
+  rightInnerRingRef: React.RefObject<SVGGElement | null>;
+  particleCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+}
+
+interface HolographicEmberSeed {
+  side: 0 | 1;
+  offsetX: number;
+  yStart: number;
+  speedY: number;
+  swayFreq: number;
+  swayAmp: number;
+  radius: number;
+  isGold: boolean;
+  phase: number;
+}
+
+const HOLOGRAPHIC_EMBER_SEEDS: readonly HolographicEmberSeed[] = Array.from(
+  { length: 38 },
+  (_, i) => ({
+    side: i % 2 === 0 ? 0 : 1,
+    offsetX: (((i * 37) % 100) / 100 - 0.5) * 0.25,
+    yStart: ((i * 53) % 100) / 100,
+    speedY: 0.032 + (i % 5) * 0.011,
+    swayFreq: 0.9 + (i % 4) * 0.35,
+    swayAmp: 0.008 + (i % 3) * 0.004,
+    radius: 0.9 + (i % 4) * 0.55,
+    isGold: i % 3 === 0,
+    phase: i * 0.73,
+  }),
+);
+
+/**
+ * Dual-ring precision sci-fi orbital HUD centered over a holographic hand.
+ * Uses pure inline SVG + GPU `<g transform="translate(50,50)">` rotation with zero emojis.
+ */
+function HolographicHandOrbitalHud({
+  testId,
+  active,
+  charging,
+  outerRingRef,
+  innerRingRef,
+  positionClassName,
+}: {
+  testId: string;
+  active: boolean;
+  charging: boolean;
+  outerRingRef?: React.RefObject<SVGGElement | null>;
+  innerRingRef?: React.RefObject<SVGGElement | null>;
+  positionClassName: string;
+}) {
+  const outerStroke = charging || active ? '#22d3ee' : 'rgba(207, 250, 254, 0.36)';
+  const innerStroke = charging || active ? '#fbbf24' : 'rgba(255, 255, 255, 0.34)';
+
+  return (
+    <svg
+      data-testid={testId}
+      viewBox="0 0 100 100"
+      fill="none"
+      aria-hidden="true"
+      className={`standby-gpu-layer pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-[34%] aspect-square ${positionClassName}`}
+    >
+      <g transform="translate(50, 50)">
+        <g ref={outerRingRef}>
+          <circle
+            cx="0"
+            cy="0"
+            r="46"
+            stroke={outerStroke}
+            strokeWidth={charging || active ? '0.85' : '0.55'}
+            strokeDasharray="11 5 2.5 5"
+            strokeLinecap="round"
+          />
+          <circle
+            cx="0"
+            cy="0"
+            r="43"
+            stroke={outerStroke}
+            strokeOpacity={charging || active ? '0.45' : '0.18'}
+            strokeWidth="0.35"
+          />
+        </g>
+        <g ref={innerRingRef}>
+          <circle
+            cx="0"
+            cy="0"
+            r="39"
+            stroke={innerStroke}
+            strokeWidth={charging || active ? '0.9' : '0.5'}
+            strokeDasharray="1.4 4.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 0 -41.5 V -36.5 M 0 36.5 V 41.5 M -41.5 0 H -36.5 M 36.5 0 H 41.5"
+            stroke={innerStroke}
+            strokeWidth={charging || active ? '1.1' : '0.65'}
+            strokeLinecap="round"
+          />
+        </g>
+      </g>
+    </svg>
+  );
 }
 
 /**
@@ -464,6 +570,30 @@ export function KioskStandbyView({
           ref={motionRefs?.handsStageRef}
           className="standby-gpu-layer relative shrink-0 w-[min(128vw,192dvh)] aspect-[16/9]"
         >
+          {/* Volumetric Energy Core Aura: hidden (opacity 0) when idle so #000000 corners stay pure black */}
+          <div
+            ref={motionRefs?.energyAuraRef}
+            data-testid="standby-hands-energy-aura"
+            aria-hidden="true"
+            className="standby-gpu-layer pointer-events-none absolute inset-0"
+            style={{ opacity: 0 }}
+          >
+            <div
+              className="absolute left-[30.5%] top-[51%] -translate-x-1/2 -translate-y-1/2 w-[38%] aspect-square rounded-full blur-2xl"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(34,211,238,0.28) 0%, rgba(251,191,36,0.12) 42%, transparent 72%)',
+              }}
+            />
+            <div
+              className="absolute left-[69.5%] top-[51%] -translate-x-1/2 -translate-y-1/2 w-[38%] aspect-square rounded-full blur-2xl"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(34,211,238,0.28) 0%, rgba(251,191,36,0.12) 42%, transparent 72%)',
+              }}
+            />
+          </div>
+
           {/* Layer 1: Idle Monochrome Wireframe Outlines before hands are raised */}
           <img
             ref={motionRefs?.handsOutlineRef}
@@ -475,6 +605,20 @@ export function KioskStandbyView({
             style={{
               filter: 'grayscale(100%) brightness(0.78) contrast(1.45)',
               opacity: 0.68,
+            }}
+          />
+
+          {/* Subtle Idle Holographic Radar Sweep across monochrome lines while waiting */}
+          <div
+            ref={motionRefs?.idleSweepRef}
+            data-testid="standby-hands-idle-sweep"
+            aria-hidden="true"
+            className="standby-gpu-layer pointer-events-none absolute inset-x-[10%] h-[18%] mix-blend-screen"
+            style={{
+              top: '-20%',
+              opacity: 0,
+              background:
+                'linear-gradient(180deg, transparent 0%, rgba(207,250,254,0.22) 50%, transparent 100%)',
             }}
           />
 
@@ -520,24 +664,63 @@ export function KioskStandbyView({
               draggable={false}
               className="h-full w-full object-contain pointer-events-none select-none mix-blend-screen"
               style={{
-                filter: 'saturate(1.4) brightness(1.18) contrast(1.08)',
+                filter: 'saturate(1.42) brightness(1.2) contrast(1.08)',
               }}
             />
           </div>
 
-          {/* Layer 4: Rising Luminous Scanline Beam marking active color-fill progress */}
+          {/* Layer 4: Plasma Frontier Beam & Trail marking active color-fill elevation */}
           <div
             ref={motionRefs?.scanlineRef}
             data-testid="standby-hands-scanline"
             aria-hidden="true"
-            className="standby-gpu-layer pointer-events-none absolute inset-x-[6%] h-[2px] rounded-full"
+            className="standby-gpu-layer pointer-events-none absolute inset-x-[6%] -translate-y-1/2"
             style={{
               top: '100%',
               opacity: 0,
-              background:
-                'linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.85) 22%, rgba(251,191,36,0.95) 50%, rgba(34,211,238,0.85) 78%, transparent 100%)',
-              boxShadow: '0 0 18px 3px rgba(34,211,238,0.65)',
             }}
+          >
+            <div
+              className="h-[2px] w-full rounded-full"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.92) 20%, rgba(254,240,138,0.98) 50%, rgba(34,211,238,0.92) 80%, transparent 100%)',
+                boxShadow: '0 0 20px 4px rgba(34,211,238,0.75)',
+              }}
+            />
+            <div
+              className="h-7 w-full"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(34,211,238,0.34) 0%, rgba(251,191,36,0.12) 45%, transparent 100%)',
+              }}
+            />
+          </div>
+
+          {/* Layer 5: Dual Symmetrical Orbital HUD Rings (Left & Right Hands) */}
+          <HolographicHandOrbitalHud
+            testId="standby-hands-hud-left"
+            active={activeGesture.leftRaised}
+            charging={activeGesture.isHolding}
+            outerRingRef={motionRefs?.leftOuterRingRef}
+            innerRingRef={motionRefs?.leftInnerRingRef}
+            positionClassName="left-[30.5%] top-[51%]"
+          />
+          <HolographicHandOrbitalHud
+            testId="standby-hands-hud-right"
+            active={activeGesture.rightRaised}
+            charging={activeGesture.isHolding}
+            outerRingRef={motionRefs?.rightOuterRingRef}
+            innerRingRef={motionRefs?.rightInnerRingRef}
+            positionClassName="left-[69.5%] top-[51%]"
+          />
+
+          {/* Layer 6: 60FPS Floating Digital Dust, Energy Embers & Lock-On Pulse Waves */}
+          <canvas
+            ref={motionRefs?.particleCanvasRef}
+            data-testid="standby-hands-particle-canvas"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full"
           />
         </div>
       </button>
@@ -1017,6 +1200,13 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
   const handsOutlineRef = useRef<HTMLImageElement | null>(null);
   const colorRevealRef = useRef<HTMLDivElement | null>(null);
   const scanlineRef = useRef<HTMLDivElement | null>(null);
+  const idleSweepRef = useRef<HTMLDivElement | null>(null);
+  const energyAuraRef = useRef<HTMLDivElement | null>(null);
+  const leftOuterRingRef = useRef<SVGGElement | null>(null);
+  const leftInnerRingRef = useRef<SVGGElement | null>(null);
+  const rightOuterRingRef = useRef<SVGGElement | null>(null);
+  const rightInnerRingRef = useRef<SVGGElement | null>(null);
+  const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const motionRefs = useMemo<KioskStandbyMotionRefs>(
     () => ({
@@ -1024,11 +1214,18 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       handsOutlineRef,
       colorRevealRef,
       scanlineRef,
+      idleSweepRef,
+      energyAuraRef,
+      leftOuterRingRef,
+      leftInnerRingRef,
+      rightOuterRingRef,
+      rightInnerRingRef,
+      particleCanvasRef,
     }),
     [],
   );
 
-  // Unified 60FPS Holographic Hands Color-Reveal & 3-Second Hold Progress Engine
+  // Unified 60FPS Holographic HUD Rings, Particle Embers & Color-Reveal Engine
   useEffect(() => {
     if (
       phase !== 'standby' ||
@@ -1041,6 +1238,34 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     let rafId = 0;
     const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     let prevFrameMs = startMs;
+    let outerAngleDeg = 0;
+    let innerAngleDeg = 0;
+    let canvasLogicalW = 0;
+    let canvasLogicalH = 0;
+    let pulseWaves: Array<{ startedAtMs: number; isGold: boolean }> = [];
+
+    const syncParticleCanvasSize = () => {
+      const cvs = particleCanvasRef.current;
+      if (!cvs) return;
+      const cw = Math.max(1, Math.round(cvs.clientWidth || window.innerWidth));
+      const ch = Math.max(1, Math.round(cvs.clientHeight || (cw * 9) / 16));
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      const targetW = Math.round(cw * dpr);
+      const targetH = Math.round(ch * dpr);
+      if (cvs.width !== targetW || cvs.height !== targetH) {
+        cvs.width = targetW;
+        cvs.height = targetH;
+      }
+      canvasLogicalW = cw;
+      canvasLogicalH = ch;
+      const pCtx = cvs.getContext('2d');
+      if (pCtx) {
+        pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+    };
+
+    syncParticleCanvasSize();
+    window.addEventListener('resize', syncParticleCanvasSize);
 
     const drawFluidFrame = (nowMs: number) => {
       if (typeof document !== 'undefined' && document.hidden) {
@@ -1051,6 +1276,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
       const dtMs = Math.max(0, Math.min(100, nowMs - prevFrameMs));
       prevFrameMs = nowMs;
+      const dtSec = dtMs / 1000;
       const t = (nowMs - startMs) / 1000;
 
       // 0. Advance 3-Second Two-Hand Hold Timer & Smooth Visual Progress
@@ -1075,6 +1301,10 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
         if (isHoldingNow && lastAnnouncedSecRef.current !== nextHold.remainingSec) {
           lastAnnouncedSecRef.current = nextHold.remainingSec;
+          pulseWaves = [
+            ...pulseWaves.slice(-2),
+            { startedAtMs: nowMs, isGold: nextHold.remainingSec === 1 },
+          ];
           if (nextHold.remainingSec === 3) {
             playGameSfx('tap');
           } else if (nextHold.remainingSec === 2) {
@@ -1100,17 +1330,33 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         }
       }
 
-      // 1. 60FPS GPU-only Color Reveal & Idle Wireframe Breathing on the Hands Artwork
+      // 1. 60FPS GPU-only Color Reveal, Weightless Hover, Radar Sweep & Counter-Rotating Orbital HUD Rings
       const activeProg = visualProgressRef.current;
       const topInsetPct = Math.max(0, Math.min(100, (1 - activeProg) * 100));
 
       if (handsStageRef.current) {
-        const boostScale = 1 + activeProg * 0.03;
-        handsStageRef.current.style.transform = `scale(${boostScale.toFixed(4)})`;
+        const hoverY = Math.sin(t * 0.85) * 4.5 * (1 - activeProg * 0.4);
+        const boostScale = 1 + activeProg * 0.035;
+        handsStageRef.current.style.transform = `translate3d(0, ${hoverY.toFixed(2)}px, 0) scale(${boostScale.toFixed(4)})`;
       }
       if (handsOutlineRef.current) {
         const breathAlpha = 0.56 + 0.2 * (0.5 + 0.5 * Math.sin(t * 1.4));
         handsOutlineRef.current.style.opacity = breathAlpha.toFixed(3);
+      }
+      if (energyAuraRef.current) {
+        energyAuraRef.current.style.opacity =
+          activeProg > 0.01 ? Math.min(0.95, 0.16 + activeProg * 0.82).toFixed(3) : '0';
+      }
+      if (idleSweepRef.current) {
+        if (activeProg <= 0.01) {
+          const sweepCycle = computeEcgSweepProgress(t, 4.8, 0);
+          const sweepTop = -20 + sweepCycle * 140;
+          const sweepOpacity = 0.72 * Math.sin(sweepCycle * Math.PI);
+          idleSweepRef.current.style.top = `${sweepTop.toFixed(2)}%`;
+          idleSweepRef.current.style.opacity = Math.max(0, sweepOpacity).toFixed(3);
+        } else {
+          idleSweepRef.current.style.opacity = '0';
+        }
       }
       if (colorRevealRef.current) {
         colorRevealRef.current.style.clipPath = `inset(${topInsetPct.toFixed(2)}% 0% 0% 0%)`;
@@ -1119,7 +1365,90 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       if (scanlineRef.current) {
         scanlineRef.current.style.top = `${topInsetPct.toFixed(2)}%`;
         scanlineRef.current.style.opacity =
-          activeProg > 0.01 && activeProg < 0.99 ? '0.92' : '0';
+          activeProg > 0.008 && activeProg < 0.992 ? '0.96' : '0';
+      }
+
+      outerAngleDeg = (outerAngleDeg + (9 + activeProg * 52) * dtSec) % 360;
+      innerAngleDeg = (innerAngleDeg - (13 + activeProg * 68) * dtSec) % 360;
+      const outerScale = 1.03 - activeProg * 0.08;
+      const innerScale = 1.02 - activeProg * 0.06;
+      const outerTransform = `rotate(${outerAngleDeg.toFixed(2)}) scale(${outerScale.toFixed(4)})`;
+      const innerTransform = `rotate(${innerAngleDeg.toFixed(2)}) scale(${innerScale.toFixed(4)})`;
+
+      leftOuterRingRef.current?.setAttribute('transform', outerTransform);
+      rightOuterRingRef.current?.setAttribute('transform', outerTransform);
+      leftInnerRingRef.current?.setAttribute('transform', innerTransform);
+      rightInnerRingRef.current?.setAttribute('transform', innerTransform);
+
+      // 2. Live 60FPS Floating Particle Dust, Plasma Embers & Expanding Pulse Waves (Zero shadowBlur)
+      const pCanvas = particleCanvasRef.current;
+      if (pCanvas) {
+        if (canvasLogicalW <= 1) syncParticleCanvasSize();
+        const pCtx = pCanvas.getContext('2d');
+        const pw = canvasLogicalW;
+        const ph = canvasLogicalH;
+        if (pCtx && pw > 0 && ph > 0) {
+          pCtx.clearRect(0, 0, pw, ph);
+          const frontierNormY = topInsetPct / 100;
+          const isCharging = activeProg > 0.01;
+          const speedMult = 1 + activeProg * 2.8;
+
+          for (let i = 0; i < HOLOGRAPHIC_EMBER_SEEDS.length; i += 1) {
+            const p = HOLOGRAPHIC_EMBER_SEEDS[i];
+            const centerAnchorX = p.side === 0 ? 0.305 : 0.695;
+            const pyNorm = (((p.yStart - t * p.speedY * speedMult) % 1) + 1) % 1;
+            const swayX = Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
+            const pxNorm = centerAnchorX + p.offsetX + swayX;
+            const x = pxNorm * pw;
+            const y = (0.16 + pyNorm * 0.68) * ph;
+
+            const edgeAlpha = Math.sin(pyNorm * Math.PI);
+            const nearFrontier =
+              isCharging && Math.abs(0.16 + pyNorm * 0.68 - frontierNormY) <= 0.1;
+            const baseAlpha = isCharging
+              ? (nearFrontier ? 0.88 : 0.48) * edgeAlpha
+              : 0.24 * edgeAlpha;
+
+            if (baseAlpha <= 0.01) continue;
+            pCtx.globalAlpha = Math.min(1, baseAlpha);
+
+            if (!isCharging) {
+              pCtx.fillStyle = p.isGold ? '#e2e8f0' : '#bae6fd';
+              pCtx.beginPath();
+              pCtx.arc(x, y, p.radius, 0, Math.PI * 2);
+              pCtx.fill();
+            } else {
+              pCtx.fillStyle = p.isGold ? '#fbbf24' : '#22d3ee';
+              const sparkH = 4 + activeProg * 7;
+              pCtx.fillRect(x - p.radius * 0.55, y - sparkH * 0.5, p.radius * 1.1, sparkH);
+              pCtx.beginPath();
+              pCtx.arc(x, y - sparkH * 0.5, p.radius * 0.9, 0, Math.PI * 2);
+              pCtx.fill();
+            }
+          }
+
+          // Expanding lock-on sonar ripples at each countdown tick (3 -> 2 -> 1)
+          const activePulses: Array<{ startedAtMs: number; isGold: boolean }> = [];
+          const maxRingR = Math.min(pw, ph) * 0.22;
+          for (const wave of pulseWaves) {
+            const ageMs = nowMs - wave.startedAtMs;
+            if (ageMs >= 0 && ageMs < 650) {
+              activePulses.push(wave);
+              const u = ageMs / 650;
+              const radius = maxRingR * (0.28 + u * 0.72);
+              pCtx.globalAlpha = (1 - u) * 0.65;
+              pCtx.strokeStyle = wave.isGold ? '#fbbf24' : '#22d3ee';
+              pCtx.lineWidth = 1.6 * (1 - u * 0.5);
+              for (const cxNorm of [0.305, 0.695]) {
+                pCtx.beginPath();
+                pCtx.arc(cxNorm * pw, 0.51 * ph, radius, 0, Math.PI * 2);
+                pCtx.stroke();
+              }
+            }
+          }
+          pulseWaves = activePulses;
+          pCtx.globalAlpha = 1;
+        }
       }
 
       rafId = window.requestAnimationFrame(drawFluidFrame);
@@ -1128,6 +1457,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     rafId = window.requestAnimationFrame(drawFluidFrame);
 
     return () => {
+      window.removeEventListener('resize', syncParticleCanvasSize);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [phase]);

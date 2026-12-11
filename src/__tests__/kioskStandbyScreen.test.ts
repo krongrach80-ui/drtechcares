@@ -51,11 +51,22 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('data-testid="standby-hands-outline-layer"');
     expect(html).toContain('data-testid="standby-hands-color-reveal"');
     expect(html).toContain('data-testid="standby-hands-scanline"');
+    expect(html).toContain('data-testid="standby-hands-hud-left"');
+    expect(html).toContain('data-testid="standby-hands-hud-right"');
+    expect(html).toContain('data-testid="standby-hands-particle-canvas"');
+    expect(html).toContain('data-testid="standby-hands-energy-aura"');
+    expect(html).toContain('data-testid="standby-hands-idle-sweep"');
     expect(html).toContain(STANDBY_HOLOGRAPHIC_HANDS_SRC);
     expect(html).toContain('clip-path:inset(100% 0% 0% 0%)');
     expect(html).not.toContain('data-testid="kiosk-standby-clock"');
     expect(html).not.toContain('data-testid="standby-fluid-wave-canvas"');
     expect(html).not.toContain('data-testid="kiosk-standby-tagline"');
+
+    const standbySrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/KioskStandbyScreen.tsx'),
+      'utf8',
+    );
+    expect(standbySrc).not.toMatch(/\.shadowBlur\s*=/);
 
     const diskAssetPath = path.join(process.cwd(), 'public', 'assets', 'standby-holographic-hands.jpg');
     expect(fs.existsSync(diskAssetPath)).toBe(true);
