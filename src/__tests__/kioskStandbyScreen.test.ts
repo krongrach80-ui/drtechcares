@@ -47,6 +47,9 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
 
     expect(html).toContain('data-testid="kiosk-standby-screen"');
     expect(html).toContain('#000000');
+    expect(html).toContain('data-testid="standby-game-header"');
+    expect(html).toContain('DR.TECH.CARE');
+    expect(html).toContain('ท้าประลองกายภาพ &amp; เกมฝึกสมอง AI');
     expect(html).toContain('data-testid="kiosk-standby-start-btn"');
     expect(html).toContain('data-testid="standby-hands-outline-layer"');
     expect(html).toContain('data-testid="standby-hands-color-reveal"');
@@ -56,11 +59,32 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('data-testid="standby-hands-particle-canvas"');
     expect(html).toContain('data-testid="standby-hands-energy-aura"');
     expect(html).toContain('data-testid="standby-hands-idle-sweep"');
+    expect(html).toContain('data-testid="standby-game-attract-dock"');
+    expect(html).toContain('data-testid="standby-left-hand-chip"');
+    expect(html).toContain('data-testid="standby-right-hand-chip"');
+    expect(html).toContain('data-testid="standby-charge-pct"');
+    expect(html).toContain('ยกมือ 2 ข้าง ค้าง 3 วิ เพื่อเริ่มเล่น');
     expect(html).toContain(STANDBY_HOLOGRAPHIC_HANDS_SRC);
     expect(html).toContain('clip-path:inset(100% 0% 0% 0%)');
     expect(html).not.toContain('data-testid="kiosk-standby-clock"');
     expect(html).not.toContain('data-testid="standby-fluid-wave-canvas"');
     expect(html).not.toContain('data-testid="kiosk-standby-tagline"');
+
+    const holdingHtml = renderToStaticMarkup(
+      React.createElement(KioskStandbyView, {
+        onWake: vi.fn(),
+        gestureUi: {
+          sensorStatus: 'ready',
+          leftRaised: true,
+          rightRaised: true,
+          bothRaised: true,
+          remainingSec: 2,
+          isHolding: true,
+        },
+      }),
+    );
+    expect(holdingHtml).toContain('data-testid="standby-game-countdown-badge"');
+    expect(holdingHtml).toContain('HOLD');
 
     const standbySrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/KioskStandbyScreen.tsx'),

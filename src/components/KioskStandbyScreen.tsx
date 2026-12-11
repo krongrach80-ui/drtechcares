@@ -212,16 +212,56 @@ const STANDBY_COPY: Record<
   ClinicalLang,
   {
     ariaWake: string;
+    arenaBadge: string;
+    gameSubtitle: string;
+    leftHandLabel: string;
+    rightHandLabel: string;
+    readyState: string;
+    lockedState: string;
+    idlePrompt: string;
+    oneHandPrompt: string;
+    chargingPrompt: string;
+    tapFallback: string;
   }
 > = {
   th: {
     ariaWake: 'ยกมือทั้ง 2 ข้างค้างไว้ 3 วินาทีเพื่อเริ่มต้นใช้งานระบบ Dr.Tech.Care',
+    arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
+    gameSubtitle: 'ท้าประลองกายภาพ & เกมฝึกสมอง AI',
+    leftHandLabel: 'มือซ้าย',
+    rightHandLabel: 'มือขวา',
+    readyState: 'READY',
+    lockedState: 'LOCK',
+    idlePrompt: 'ยกมือ 2 ข้าง ค้าง 3 วิ เพื่อเริ่มเล่น',
+    oneHandPrompt: 'อีกข้างนึง! ยกให้ครบ 2 มือเพื่อชาร์จพลัง',
+    chargingPrompt: 'กำลังชาร์จพลัง! ค้างไว้ให้เต็ม 100%',
+    tapFallback: 'หรือแตะหน้าจอเพื่อเข้าสู่ระบบทันที',
   },
   en: {
     ariaWake: 'Raise both hands for 3 seconds to start Dr.Tech.Care',
+    arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
+    gameSubtitle: 'AI Rehab Challenge & Brain Arena',
+    leftHandLabel: 'LEFT HAND',
+    rightHandLabel: 'RIGHT HAND',
+    readyState: 'READY',
+    lockedState: 'LOCK',
+    idlePrompt: 'Raise both hands for 3s to start playing',
+    oneHandPrompt: 'One more! Raise both hands to charge power',
+    chargingPrompt: 'CHARGING ENERGY! Hold steady to 100%',
+    tapFallback: 'Or tap anywhere on screen to begin immediately',
   },
   cn: {
     ariaWake: '举起双手保持3秒开始使用 Dr.Tech.Care',
+    arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
+    gameSubtitle: 'AI 康复挑战与脑力竞技',
+    leftHandLabel: '左手',
+    rightHandLabel: '右手',
+    readyState: 'READY',
+    lockedState: 'LOCK',
+    idlePrompt: '举起双手保持3秒立即开始',
+    oneHandPrompt: '再举一只手！双手能量蓄力',
+    chargingPrompt: '能量蓄力中！保持至 100%',
+    tapFallback: '或轻触屏幕立即进入系统',
   },
 };
 
@@ -248,6 +288,8 @@ export interface KioskStandbyMotionRefs {
   rightOuterRingRef: React.RefObject<SVGGElement | null>;
   rightInnerRingRef: React.RefObject<SVGGElement | null>;
   particleCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+  chargeBarFillRef: React.RefObject<HTMLDivElement | null>;
+  chargePctTextRef: React.RefObject<HTMLSpanElement | null>;
 }
 
 interface HolographicEmberSeed {
@@ -526,6 +568,15 @@ export function KioskStandbyView({
     remainingSec: 3,
     isHolding: false,
   };
+  const countdownNumber = Math.max(1, Math.min(3, Math.ceil(activeGesture.remainingSec)));
+  const dockPrompt = activeGesture.isHolding
+    ? copy.chargingPrompt
+    : activeGesture.leftRaised || activeGesture.rightRaised
+      ? copy.oneHandPrompt
+      : copy.idlePrompt;
+  const cornerBracketTone = activeGesture.isHolding
+    ? 'border-amber-300/85'
+    : 'border-cyan-400/45';
 
   return (
     <div
@@ -541,6 +592,53 @@ export function KioskStandbyView({
         backgroundColor: '#000000',
       }}
     >
+      {/* Sci-Fi Arcade Viewfinder Corner L-Brackets */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute top-4 left-4 sm:top-6 sm:left-6 z-20 h-7 w-7 sm:h-9 sm:w-9 border-t-2 border-l-2 rounded-tl-sm transition-colors duration-300 ${cornerBracketTone}`}
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute top-4 right-4 sm:top-6 sm:right-6 z-20 h-7 w-7 sm:h-9 sm:w-9 border-t-2 border-r-2 rounded-tr-sm transition-colors duration-300 ${cornerBracketTone}`}
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute bottom-4 left-4 sm:bottom-6 sm:left-6 z-20 h-7 w-7 sm:h-9 sm:w-9 border-b-2 border-l-2 rounded-bl-sm transition-colors duration-300 ${cornerBracketTone}`}
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute bottom-4 right-4 sm:bottom-6 sm:right-6 z-20 h-7 w-7 sm:h-9 sm:w-9 border-b-2 border-r-2 rounded-br-sm transition-colors duration-300 ${cornerBracketTone}`}
+      />
+
+      {/* Top Neon Game-Attract Header */}
+      <div
+        data-testid="standby-game-header"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-5 sm:top-8 inset-x-0 z-20 flex flex-col items-center px-6 text-center"
+      >
+        <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/35 bg-black/75 px-3.5 py-1 backdrop-blur-md shadow-[0_0_24px_rgba(34,211,238,0.16)]">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              activeGesture.sensorStatus === 'ready'
+                ? 'bg-cyan-400 shadow-[0_0_8px_#22d3ee] animate-pulse'
+                : activeGesture.sensorStatus === 'connecting'
+                  ? 'bg-amber-300 animate-pulse'
+                  : 'bg-slate-400'
+            }`}
+          />
+          <span className="text-[10px] sm:text-xs font-semibold tracking-[0.22em] text-cyan-200 uppercase">
+            {copy.arenaBadge}
+          </span>
+        </div>
+
+        <h1 className="mt-2.5 sm:mt-3 text-3xl sm:text-5xl md:text-6xl font-black tracking-[0.14em] bg-gradient-to-r from-cyan-300 via-sky-100 to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(34,211,238,0.38)]">
+          DR.TECH.CARE
+        </h1>
+        <p className="mt-1 sm:mt-1.5 text-sm sm:text-lg font-medium tracking-wide text-cyan-100/80">
+          {copy.gameSubtitle}
+        </p>
+      </div>
+
       {/* Wake Expanding Ripple Overlay */}
       {wakeRipple && (
         <div
@@ -568,7 +666,7 @@ export function KioskStandbyView({
       >
         <div
           ref={motionRefs?.handsStageRef}
-          className="standby-gpu-layer relative shrink-0 w-[min(128vw,192dvh)] aspect-[16/9]"
+          className="standby-gpu-layer relative shrink-0 w-[min(126vw,176dvh)] aspect-[16/9]"
         >
           {/* Volumetric Energy Core Aura: hidden (opacity 0) when idle so #000000 corners stay pure black */}
           <div
@@ -723,7 +821,126 @@ export function KioskStandbyView({
             className="pointer-events-none absolute inset-0 h-full w-full"
           />
         </div>
+
+        {/* Center Game Countdown Core Badge while Holding Both Hands */}
+        {activeGesture.isHolding && (
+          <div
+            data-testid="standby-game-countdown-badge"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+          >
+            <div className="flex flex-col items-center justify-center h-24 w-24 sm:h-32 sm:w-32 rounded-full border-2 border-amber-300/85 bg-black/80 backdrop-blur-md shadow-[0_0_40px_rgba(251,191,36,0.45)]">
+              <span className="text-4xl sm:text-6xl font-black leading-none bg-gradient-to-b from-amber-200 to-cyan-300 bg-clip-text text-transparent">
+                {countdownNumber}
+              </span>
+              <span className="mt-1 text-[9px] sm:text-[10px] font-bold tracking-[0.24em] text-amber-200/90 uppercase">
+                HOLD
+              </span>
+            </div>
+          </div>
+        )}
       </button>
+
+      {/* Bottom Interactive Arcade Attract Dock */}
+      <div
+        data-testid="standby-game-attract-dock"
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-5 sm:bottom-8 inset-x-0 z-20 flex flex-col items-center px-4 sm:px-6"
+      >
+        <div className="w-full max-w-md sm:max-w-xl rounded-2xl border border-cyan-400/30 bg-black/75 px-4 py-3.5 sm:px-6 sm:py-4 backdrop-blur-md shadow-[0_0_32px_rgba(34,211,238,0.14)]">
+          {/* Dual Hand Sensor Lock Chips */}
+          <div className="flex items-center justify-between gap-2.5 sm:gap-3">
+            <div
+              data-testid="standby-left-hand-chip"
+              className={`flex flex-1 items-center justify-between rounded-xl border px-3 py-1.5 transition-all duration-200 ${
+                activeGesture.leftRaised
+                  ? 'border-cyan-300/90 bg-cyan-500/20 shadow-[0_0_16px_rgba(34,211,238,0.35)]'
+                  : 'border-cyan-400/25 bg-black/60'
+              }`}
+            >
+              <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-cyan-100">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    activeGesture.leftRaised
+                      ? 'bg-cyan-300 shadow-[0_0_8px_#67e8f9]'
+                      : 'bg-cyan-500/45'
+                  }`}
+                />
+                {copy.leftHandLabel}
+              </span>
+              <span
+                className={`text-[10px] sm:text-xs font-bold tracking-[0.16em] uppercase ${
+                  activeGesture.leftRaised ? 'text-cyan-200' : 'text-cyan-400/75'
+                }`}
+              >
+                {activeGesture.leftRaised ? copy.lockedState : copy.readyState}
+              </span>
+            </div>
+
+            <div
+              data-testid="standby-right-hand-chip"
+              className={`flex flex-1 items-center justify-between rounded-xl border px-3 py-1.5 transition-all duration-200 ${
+                activeGesture.rightRaised
+                  ? 'border-amber-300/90 bg-amber-500/20 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
+                  : 'border-amber-400/25 bg-black/60'
+              }`}
+            >
+              <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-amber-100">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    activeGesture.rightRaised
+                      ? 'bg-amber-300 shadow-[0_0_8px_#fcd34d]'
+                      : 'bg-amber-400/45'
+                  }`}
+                />
+                {copy.rightHandLabel}
+              </span>
+              <span
+                className={`text-[10px] sm:text-xs font-bold tracking-[0.16em] uppercase ${
+                  activeGesture.rightRaised ? 'text-amber-200' : 'text-amber-300/75'
+                }`}
+              >
+                {activeGesture.rightRaised ? copy.lockedState : copy.readyState}
+              </span>
+            </div>
+          </div>
+
+          {/* Arcade Prompt Headline & 60FPS Percentage Readout */}
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span
+              className={`text-sm sm:text-base font-bold tracking-wide transition-colors duration-200 ${
+                activeGesture.isHolding ? 'text-amber-200' : 'text-white'
+              }`}
+            >
+              {dockPrompt}
+            </span>
+            <span
+              ref={motionRefs?.chargePctTextRef}
+              data-testid="standby-charge-pct"
+              className="shrink-0 font-mono text-sm sm:text-base font-extrabold text-cyan-200"
+            >
+              0%
+            </span>
+          </div>
+
+          {/* Sleek Cyan-to-Gold Power-Charge Bar (GPU scaleX, zero per-frame React state) */}
+          <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/10 border border-white/10">
+            <div
+              ref={motionRefs?.chargeBarFillRef}
+              className="h-full w-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 shadow-[0_0_14px_rgba(34,211,238,0.6)]"
+              style={{
+                transform: 'scaleX(0)',
+                transformOrigin: 'left center',
+                willChange: 'transform',
+              }}
+            />
+          </div>
+        </div>
+
+        <p className="mt-2.5 text-[11px] sm:text-xs font-medium tracking-wide text-cyan-200/55">
+          {copy.tapFallback}
+        </p>
+      </div>
     </div>
   );
 }
@@ -1207,6 +1424,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
   const rightOuterRingRef = useRef<SVGGElement | null>(null);
   const rightInnerRingRef = useRef<SVGGElement | null>(null);
   const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const chargeBarFillRef = useRef<HTMLDivElement | null>(null);
+  const chargePctTextRef = useRef<HTMLSpanElement | null>(null);
 
   const motionRefs = useMemo<KioskStandbyMotionRefs>(
     () => ({
@@ -1221,6 +1440,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       rightOuterRingRef,
       rightInnerRingRef,
       particleCanvasRef,
+      chargeBarFillRef,
+      chargePctTextRef,
     }),
     [],
   );
@@ -1366,6 +1587,17 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         scanlineRef.current.style.top = `${topInsetPct.toFixed(2)}%`;
         scanlineRef.current.style.opacity =
           activeProg > 0.008 && activeProg < 0.992 ? '0.96' : '0';
+      }
+
+      if (chargeBarFillRef.current) {
+        chargeBarFillRef.current.style.transform = `scaleX(${activeProg.toFixed(4)})`;
+      }
+
+      if (chargePctTextRef.current) {
+        const pctText = `${Math.max(0, Math.min(100, Math.round(activeProg * 100)))}%`;
+        if (chargePctTextRef.current.textContent !== pctText) {
+          chargePctTextRef.current.textContent = pctText;
+        }
       }
 
       outerAngleDeg = (outerAngleDeg + (9 + activeProg * 52) * dtSec) % 360;
