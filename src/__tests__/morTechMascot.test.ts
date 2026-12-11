@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import {
   MOR_TECH_MASCOT_MESSAGES,
   MOR_TECH_MASCOT_WIDTH_PX,
+  MOR_TECH_OTTER_3D_WALKING_SRC,
+  MOR_TECH_OTTER_3D_WAVING_SRC,
   MorTechMascot,
   computeMascotPatrolBounds,
   computeSpeechBubbleLayout,
@@ -30,6 +32,8 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       expect(html).toContain('data-testid="mortech-mascot-companion"');
       expect(html).toContain(`data-mode="${mode}"`);
       expect(html).toContain('data-testid="mortech-otter-svg"');
+      expect(html).toContain('data-render-style="3d"');
+      expect(html).toContain(MOR_TECH_OTTER_3D_WAVING_SRC);
       expect(html).toContain('data-testid="mortech-mascot-speech-bubble"');
       expect(html).toContain('data-testid="mortech-mascot-close-bubble"');
       expect(html).toContain('น้องหมอเทค');
@@ -131,7 +135,10 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       );
       expect(html).toContain('data-testid="drtechcare-mascot"');
       expect(html).toContain('data-character="mortech-sea-otter"');
+      expect(html).toContain('data-render-style="3d"');
       expect(html).toContain(`data-pose="${pose}"`);
+      const expected3dSrc = pose === 'encouraging' ? MOR_TECH_OTTER_3D_WALKING_SRC : MOR_TECH_OTTER_3D_WAVING_SRC;
+      expect(html).toContain(expected3dSrc);
       expect(html).toContain('น้องหมอเทค');
       expect(EMOJI_RE.test(html)).toBe(false);
     }
@@ -145,6 +152,8 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       }),
     );
     expect(burrowHtml).toContain('data-testid="drtechcare-mascot"');
+    expect(burrowHtml).toContain('data-render-style="3d"');
+    expect(burrowHtml).toContain(MOR_TECH_OTTER_3D_WAVING_SRC);
     expect(burrowHtml).toContain('data-burrow="true"');
     expect(burrowHtml).toContain('data-testid="mascot-burrow-popup"');
     expect(burrowHtml).toContain('data-testid="mascot-burrow-hole"');
@@ -152,6 +161,10 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(burrowHtml).toContain('data-testid="mascot-burrow-waving-arm"');
     expect(burrowHtml).toContain('<clipPath');
     expect(EMOJI_RE.test(burrowHtml)).toBe(false);
+
+    const rootDir = process.cwd();
+    expect(fs.existsSync(path.join(rootDir, 'public', MOR_TECH_OTTER_3D_WAVING_SRC.replace(/^\//, '')))).toBe(true);
+    expect(fs.existsSync(path.join(rootDir, 'public', MOR_TECH_OTTER_3D_WALKING_SRC.replace(/^\//, '')))).toBe(true);
 
     const loginSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/KioskBiometricLoginView.tsx'),

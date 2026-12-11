@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { Calendar, Hand, HeartPulse, MessageCircle, Sparkles, X } from 'lucide-react';
 
@@ -39,6 +39,8 @@ export interface MascotPatrolBounds {
 
 export const MOR_TECH_MASCOT_WIDTH_PX = 92;
 export const MOR_TECH_MASCOT_HEIGHT_PX = 96;
+export const MOR_TECH_OTTER_3D_WAVING_SRC = '/mascot/otter-3d-waving.png';
+export const MOR_TECH_OTTER_3D_WALKING_SRC = '/mascot/otter-3d-walking.png';
 
 export const MOR_TECH_MASCOT_MESSAGES: Record<MorTechMascotMode, readonly MorTechMascotMessage[]> = {
   standby: [
@@ -302,381 +304,91 @@ interface MorTechSeaOtterSvgProps {
 }
 
 /**
- * Custom vector SVG illustration of "Nong MorTech" (friendly clinical sea otter):
- * - Warm brown fur & cream belly/cheeks/muzzle
- * - Mint-green athletic headband & medical scarf with heart + medical cross emblem
- * - One paw cheerfully waving hello, other paw holding a resistance exercise band
- * - GPU-composited Framer Motion limb/tail/body motion (zero main-thread layout thrash)
+ * High-detail 3D Pixar-style "Nong MorTech" sea otter companion (`waving` & `walking` renders)
+ * driven by GPU-composited perspective, 3D turn (`rotateY`), stride bounce, and contact shadow.
  */
 const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
   phase,
 }: MorTechSeaOtterSvgProps) {
-  const uid = useId().replace(/:/g, '');
   const isWalking = phase === 'walking';
   const isWaving = phase === 'waving';
 
   return (
-    <svg
-      width={MOR_TECH_MASCOT_WIDTH_PX}
-      height={MOR_TECH_MASCOT_HEIGHT_PX}
-      viewBox="0 0 132 132"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
+    <div
       role="img"
-      aria-label="น้องหมอเทค นากทะเลผู้ช่วยกายภาพบำบัด"
-      className="block overflow-visible drop-shadow-[0_6px_12px_rgba(15,76,129,0.18)]"
+      aria-label="น้องหมอเทค นากทะเล 3 มิติผู้ช่วยกายภาพบำบัด"
       data-testid="mortech-otter-svg"
+      data-render-style="3d"
+      className="relative flex items-end justify-center overflow-visible select-none"
+      style={{
+        width: MOR_TECH_MASCOT_WIDTH_PX,
+        height: MOR_TECH_MASCOT_HEIGHT_PX,
+        perspective: 560,
+      }}
     >
-      <defs>
-        <linearGradient id={`fur-${uid}`} x1="66" y1="18" x2="66" y2="116" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#B8825C" />
-          <stop offset="55%" stopColor="#9C6644" />
-          <stop offset="100%" stopColor="#825034" />
-        </linearGradient>
-        <linearGradient id={`furDark-${uid}`} x1="30" y1="60" x2="100" y2="120" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#8A5638" />
-          <stop offset="100%" stopColor="#6D4128" />
-        </linearGradient>
-        <linearGradient id={`cream-${uid}`} x1="66" y1="38" x2="66" y2="108" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF8EC" />
-          <stop offset="100%" stopColor="#F2DFC2" />
-        </linearGradient>
-        <linearGradient id={`mint-${uid}`} x1="34" y1="22" x2="98" y2="80" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#34D399" />
-          <stop offset="55%" stopColor="#10B981" />
-          <stop offset="100%" stopColor="#0D9488" />
-        </linearGradient>
-        <linearGradient id={`band-${uid}`} x1="16" y1="74" x2="46" y2="108" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#5EEAD4" />
-          <stop offset="100%" stopColor="#0EA5E9" />
-        </linearGradient>
-      </defs>
-
-      {/* Contact shadow under feet */}
-      <motion.ellipse
-        cx="66"
-        cy="122"
-        rx="30"
-        ry="5.5"
-        fill="#0F4C81"
+      {/* Dynamic 3D Floor Contact Shadow */}
+      <motion.div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 h-3 w-14 rounded-full blur-[2px]"
+        style={{ background: 'rgba(15, 76, 129, 0.28)', willChange: 'transform, opacity' }}
         animate={
           isWalking
-            ? { rx: [29, 25, 29], opacity: [0.16, 0.11, 0.16] }
-            : { rx: 30, opacity: 0.16 }
+            ? { scaleX: [1, 0.8, 1, 0.84, 1], opacity: [0.34, 0.2, 0.34, 0.22, 0.34] }
+            : { scaleX: [1, 0.92, 1], opacity: [0.3, 0.22, 0.3] }
         }
         transition={
           isWalking
             ? { duration: 0.56, repeat: Infinity, ease: 'easeInOut' }
-            : { duration: 0.25 }
+            : { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }
         }
       />
 
-      {/* Wagging Sea Otter Tail */}
-      <motion.g
-        style={{ transformOrigin: '44px 96px', transformBox: 'view-box' }}
+      {/* 3D Perspective Articulated Sea Otter Character */}
+      <motion.div
+        className="relative h-full w-full pointer-events-none"
+        style={{
+          transformStyle: 'preserve-3d',
+          transformOrigin: '50% 88%',
+          willChange: 'transform',
+        }}
         animate={
           isWalking
-            ? { rotate: [-16, 18, -16] }
+            ? {
+                y: [0, -7, 0, -5, 0],
+                rotateZ: [-4, 5, -4],
+                rotateY: [-10, 10, -10],
+                scaleX: [1.03, 0.96, 1.03],
+                scaleY: [0.97, 1.04, 0.97],
+              }
             : isWaving
-              ? { rotate: [-8, 16, -8] }
-              : { rotate: 0 }
-        }
-        transition={
-          isWalking || isWaving
-            ? { duration: isWalking ? 0.46 : 0.85, repeat: Infinity, ease: 'easeInOut' }
-            : { duration: 0.2 }
-        }
-      >
-        <path
-          d="M44 96 C26 95 13 88 11 78 C9 71 17 69 24 75 C30 80 37 83 47 85 Z"
-          fill={`url(#furDark-${uid})`}
-          stroke="#5C3620"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M21 77 C27 81 34 84 42 87"
-          stroke="#C89570"
-          strokeWidth="2"
-          strokeLinecap="round"
-          opacity="0.65"
-        />
-      </motion.g>
-
-      {/* Stepping Hind Paws */}
-      <motion.g
-        style={{ transformOrigin: '54px 108px', transformBox: 'view-box' }}
-        animate={
-          isWalking
-            ? { rotate: [-26, 24, -26], y: [0, -6, 0] }
-            : { rotate: 0, y: 0 }
+              ? {
+                  y: [0, -4, 0],
+                  rotateZ: [-3, 4, -3],
+                  rotateY: [-12, 12, -12],
+                  scale: [1, 1.04, 1],
+                }
+              : { y: 0, rotateZ: 0, rotateY: 0, scale: 1 }
         }
         transition={
           isWalking
-            ? { duration: 0.46, repeat: Infinity, ease: 'easeInOut' }
-            : { duration: 0.25 }
-        }
-      >
-        <ellipse
-          cx="52"
-          cy="115"
-          rx="11"
-          ry="6.5"
-          fill={`url(#furDark-${uid})`}
-          stroke="#5C3620"
-          strokeWidth="2"
-        />
-        <circle cx="46" cy="116" r="1.5" fill="#E9CFAF" />
-        <circle cx="51" cy="117.5" r="1.5" fill="#E9CFAF" />
-        <circle cx="56" cy="116.5" r="1.5" fill="#E9CFAF" />
-      </motion.g>
-
-      <motion.g
-        style={{ transformOrigin: '78px 108px', transformBox: 'view-box' }}
-        animate={
-          isWalking
-            ? { rotate: [24, -26, 24], y: [-6, 0, -6] }
-            : { rotate: 0, y: 0 }
-        }
-        transition={
-          isWalking
-            ? { duration: 0.46, repeat: Infinity, ease: 'easeInOut' }
-            : { duration: 0.25 }
-        }
-      >
-        <ellipse
-          cx="80"
-          cy="115"
-          rx="11"
-          ry="6.5"
-          fill={`url(#furDark-${uid})`}
-          stroke="#5C3620"
-          strokeWidth="2"
-        />
-        <circle cx="75" cy="116.5" r="1.5" fill="#E9CFAF" />
-        <circle cx="80" cy="117.5" r="1.5" fill="#E9CFAF" />
-        <circle cx="85" cy="116" r="1.5" fill="#E9CFAF" />
-      </motion.g>
-
-      {/* Bobbing / Swaying Torso + Head Group */}
-      <motion.g
-        style={{ transformOrigin: '66px 98px', transformBox: 'view-box' }}
-        animate={
-          isWalking
-            ? { y: [0, -6, 0, -5, 0], rotate: [-5, 5, -5] }
+            ? { duration: 0.56, repeat: Infinity, ease: 'easeInOut' }
             : isWaving
-              ? { y: [0, -3, 0], rotate: [0, 3, -2, 0] }
-              : { y: 0, rotate: 0 }
-        }
-        transition={
-          isWalking
-            ? { duration: 0.46, repeat: Infinity, ease: 'easeInOut' }
-            : isWaving
-              ? { duration: 1.3, repeat: Infinity, ease: 'easeInOut' }
+              ? { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }
               : { duration: 0.25 }
         }
       >
-        {/* Left Paw Holding Mint/Sky Resistance Exercise Band */}
-        <motion.g
-          style={{ transformOrigin: '44px 80px', transformBox: 'view-box' }}
-          animate={
-            isWalking
-              ? { rotate: [-8, 10, -8] }
-              : isWaving
-                ? { rotate: [-4, 6, -4] }
-                : { rotate: 0 }
-          }
-          transition={
-            isWalking || isWaving
-              ? { duration: isWalking ? 0.56 : 1.1, repeat: Infinity, ease: 'easeInOut' }
-              : { duration: 0.2 }
-          }
-        >
-          {/* Stretched Resistance Exercise Band Loop */}
-          <path
-            d="M32 82 C16 74 12 96 27 104 C36 109 42 98 35 88"
-            stroke={`url(#band-${uid})`}
-            strokeWidth="4.8"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d="M31 84 C20 79 17 94 27 100"
-            stroke="#CCFBF1"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            fill="none"
-            opacity="0.85"
-          />
-          {/* Resistance Band Grip Handle */}
-          <rect
-            x="23"
-            y="80"
-            width="11"
-            height="5.5"
-            rx="2.75"
-            transform="rotate(-22 28.5 82.75)"
-            fill="#0F4C81"
-          />
-          {/* Left Otter Arm & Paw */}
-          <path
-            d="M44 76 C36 78 31 82 32 88 C33 93 40 93 46 89"
-            fill={`url(#fur-${uid})`}
-            stroke="#5C3620"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <ellipse cx="34" cy="87" rx="5.5" ry="4.5" fill="#8A5638" stroke="#5C3620" strokeWidth="1.8" />
-        </motion.g>
-
-        {/* Warm Brown Torso */}
-        <ellipse
-          cx="66"
-          cy="90"
-          rx="25"
-          ry="24"
-          fill={`url(#fur-${uid})`}
-          stroke="#5C3620"
-          strokeWidth="2.3"
-        />
-        {/* Soft Cream Belly Patch */}
-        <ellipse cx="66" cy="93" rx="16.5" ry="17" fill={`url(#cream-${uid})`} />
-
-        {/* Mint-Green Clinical Scarf Wrap + Flowing Tail */}
-        <path
-          d="M43 68 C51 76 81 76 89 68 C91 74 87 80 66 81 C45 80 41 74 43 68 Z"
-          fill={`url(#mint-${uid})`}
-          stroke="#065F46"
-          strokeWidth="1.9"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M73 76 L83 77 L88 94 C83 96 78 96 74 93 Z"
-          fill={`url(#mint-${uid})`}
-          stroke="#065F46"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-        {/* Scarf Emblem: Medical Heart + Cross */}
-        <circle cx="66" cy="76.5" r="7.5" fill="#FFFFFF" stroke="#0D9488" strokeWidth="1.7" />
-        <path
-          d="M66 81.2 C66 81.2 60.8 78.2 60.8 74.9 C60.8 73.2 62.1 72 63.7 72 C64.7 72 65.5 72.5 66 73.3 C66.5 72.5 67.3 72 68.3 72 C69.9 72 71.2 73.2 71.2 74.9 C71.2 78.2 66 81.2 66 81.2 Z"
-          fill="#10B981"
-        />
-        <rect x="65.15" y="73.9" width="1.7" height="4.4" rx="0.7" fill="#FFFFFF" />
-        <rect x="63.8" y="75.25" width="4.4" height="1.7" rx="0.7" fill="#FFFFFF" />
-
-        {/* Right Waving Arm */}
-        <motion.g
-          style={{ transformOrigin: '88px 78px', transformBox: 'view-box' }}
-          animate={
-            isWaving
-              ? { rotate: [-18, 6, -20, 4, -18] }
-              : isWalking
-                ? { rotate: [-8, 12, -8] }
-                : { rotate: -12 }
-          }
-          transition={
-            isWaving
-              ? { duration: 0.95, repeat: Infinity, ease: 'easeInOut' }
-              : isWalking
-                ? { duration: 0.56, repeat: Infinity, ease: 'easeInOut' }
-                : { duration: 0.25 }
-          }
-        >
-          <path
-            d="M86 76 C95 72 103 65 107 58 C110 54 115 57 113 63 C109 73 99 83 87 86 Z"
-            fill={`url(#fur-${uid})`}
-            stroke="#5C3620"
-            strokeWidth="2.1"
-            strokeLinejoin="round"
-          />
-          <circle cx="110" cy="58" r="5.5" fill="#9C6644" stroke="#5C3620" strokeWidth="1.9" />
-          <circle cx="109" cy="57.5" r="2.2" fill="#F2DFC2" />
-        </motion.g>
-
-        {/* Rounded Sea Otter Ears */}
-        <circle cx="40" cy="34" r="8.5" fill={`url(#furDark-${uid})`} stroke="#5C3620" strokeWidth="2.1" />
-        <circle cx="40" cy="34.5" r="4.2" fill="#F2DFC2" />
-        <circle cx="92" cy="34" r="8.5" fill={`url(#furDark-${uid})`} stroke="#5C3620" strokeWidth="2.1" />
-        <circle cx="92" cy="34.5" r="4.2" fill="#F2DFC2" />
-
-        {/* Sea Otter Head */}
-        <ellipse
-          cx="66"
-          cy="47"
-          rx="28"
-          ry="24"
-          fill={`url(#fur-${uid})`}
-          stroke="#5C3620"
-          strokeWidth="2.3"
-        />
-
-        {/* Soft Cream Facial Mask & Cheeks */}
-        <ellipse cx="66" cy="52" rx="22" ry="17" fill={`url(#cream-${uid})`} />
-
-        {/* Mint-Green Sport Headband with Medical Heart + Cross Badge */}
-        <path
-          d="M39 39 C48 31 84 31 93 39 C94 34 90 27 66 26 C42 27 38 34 39 39 Z"
-          fill={`url(#mint-${uid})`}
-          stroke="#065F46"
-          strokeWidth="1.9"
-          strokeLinejoin="round"
-        />
-        <circle cx="66" cy="32.5" r="7.4" fill="#FFFFFF" stroke="#0D9488" strokeWidth="1.7" />
-        <path
-          d="M66 37.1 C66 37.1 61 34.2 61 31.1 C61 29.5 62.2 28.4 63.7 28.4 C64.7 28.4 65.5 28.9 66 29.7 C66.5 28.9 67.3 28.4 68.3 28.4 C69.8 28.4 71 29.5 71 31.1 C71 34.2 66 37.1 66 37.1 Z"
-          fill="#10B981"
-        />
-        <rect x="65.2" y="30.2" width="1.6" height="4.2" rx="0.6" fill="#FFFFFF" />
-        <rect x="63.9" y="31.5" width="4.2" height="1.6" rx="0.6" fill="#FFFFFF" />
-
-        {/* Expressive Blinking Eyes */}
-        <motion.g
-          style={{ transformOrigin: '66px 48.5px', transformBox: 'view-box' }}
-          animate={{ scaleY: [1, 1, 0.12, 1, 1] }}
-          transition={{
-            duration: 4.2,
-            times: [0, 0.9, 0.94, 0.98, 1],
-            repeat: Infinity,
-            ease: 'easeInOut',
+        <img
+          src={isWalking ? MOR_TECH_OTTER_3D_WALKING_SRC : MOR_TECH_OTTER_3D_WAVING_SRC}
+          alt=""
+          draggable={false}
+          className="pointer-events-none h-full w-full select-none object-contain"
+          style={{
+            filter:
+              'drop-shadow(0 10px 14px rgba(15, 76, 129, 0.30)) drop-shadow(0 2px 5px rgba(16, 185, 129, 0.22))',
           }}
-        >
-          <circle cx="55.5" cy="48.5" r="4.3" fill="#2A1A10" />
-          <circle cx="76.5" cy="48.5" r="4.3" fill="#2A1A10" />
-          <circle cx="57" cy="46.8" r="1.5" fill="#FFFFFF" />
-          <circle cx="78" cy="46.8" r="1.5" fill="#FFFFFF" />
-        </motion.g>
-
-        {/* Warm Rosy Cheeks */}
-        <ellipse cx="47.5" cy="54.5" rx="4.2" ry="2.4" fill="#FB7185" opacity="0.34" />
-        <ellipse cx="84.5" cy="54.5" rx="4.2" ry="2.4" fill="#FB7185" opacity="0.34" />
-
-        {/* Cute Otter Nose & Friendly Smile */}
-        <path
-          d="M61.5 52.5 C61.5 50.8 70.5 50.8 70.5 52.5 C70.5 54.8 68 56.8 66 56.8 C64 56.8 61.5 54.8 61.5 52.5 Z"
-          fill="#3E2414"
         />
-        <ellipse cx="64.8" cy="52.4" rx="1.5" ry="0.8" fill="#A67C5E" opacity="0.65" />
-        <path
-          d="M59.5 59 C62 62.2 64.5 61.5 66 59.8 C67.5 61.5 70 62.2 72.5 59"
-          stroke="#5C3620"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-
-        {/* Crisp Otter Whiskers */}
-        <g stroke="#7A4B2E" strokeWidth="1.5" strokeLinecap="round" opacity="0.72">
-          <line x1="45" y1="54" x2="36" y2="52.5" />
-          <line x1="45" y1="57" x2="36.5" y2="58.5" />
-          <line x1="87" y1="54" x2="96" y2="52.5" />
-          <line x1="87" y1="57" x2="95.5" y2="58.5" />
-        </g>
-      </motion.g>
-    </svg>
+      </motion.div>
+    </div>
   );
 });
 

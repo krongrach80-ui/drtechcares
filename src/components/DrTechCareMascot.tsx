@@ -1,5 +1,9 @@
 import React, { useId } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
+import {
+  MOR_TECH_OTTER_3D_WALKING_SRC,
+  MOR_TECH_OTTER_3D_WAVING_SRC,
+} from './MorTechMascot';
 
 export interface DrTechCareMascotProps {
   pose?: 'idle' | 'explaining' | 'celebrating' | 'encouraging' | 'speaking' | 'greeting';
@@ -26,10 +30,8 @@ const BURROW_STAGE_DIMENSIONS: Record<
 };
 
 /**
- * Pure inline SVG Clinical Rehab Mascot ("Nong MorTech" — Dr.Tech.Care Sea Otter) with zero Unicode emojis.
- * Unified visually with the interactive MorTechMascot companion: warm brown-and-cream sea otter wearing
- * a mint-green headband and clinical scarf with a heart-cross emblem, holding a resistance exercise band,
- * and gesturing according to pose (or popping joyfully out of a burrow hole and waving hello when `popFromBurrow` is enabled).
+ * Unified 3D Clinical Rehab Mascot ("Nong MorTech" — Dr.Tech.Care 3D Sea Otter) with zero Unicode emojis.
+ * Renders the Pixar-style 3D sea otter across all clinical poses and the glowing 3D burrow pop-up welcome stage.
  */
 export function DrTechCareMascot({
   pose = 'explaining',
@@ -50,6 +52,7 @@ export function DrTechCareMascot({
           className={`inline-flex items-center justify-center shrink-0 select-none mx-auto ${className}`}
           data-testid="drtechcare-mascot"
           data-character="mortech-sea-otter"
+          data-render-style="3d"
           data-pose={pose}
           data-burrow="true"
           data-speaking={isSpeaking ? 'true' : 'false'}
@@ -61,33 +64,11 @@ export function DrTechCareMascot({
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
             role="img"
-            aria-label="น้องหมอเทคโผล่ขึ้นมาจากหลุมและโบกมือต้อนรับ"
+            aria-label="น้องหมอเทค 3 มิติโผล่ขึ้นมาจากหลุมและโบกมือต้อนรับ"
             className="block overflow-visible"
             data-testid="mascot-burrow-popup"
           >
             <defs>
-              <linearGradient id={`bfur-${uid}`} x1="84" y1="22" x2="84" y2="120" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#B8825C" />
-                <stop offset="55%" stopColor="#9C6644" />
-                <stop offset="100%" stopColor="#825034" />
-              </linearGradient>
-              <linearGradient id={`bfurDark-${uid}`} x1="48" y1="62" x2="118" y2="122" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#8A5638" />
-                <stop offset="100%" stopColor="#6D4128" />
-              </linearGradient>
-              <linearGradient id={`bcream-${uid}`} x1="84" y1="42" x2="84" y2="112" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#FFF8EC" />
-                <stop offset="100%" stopColor="#F2DFC2" />
-              </linearGradient>
-              <linearGradient id={`bmint-${uid}`} x1="52" y1="26" x2="116" y2="86" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#34D399" />
-                <stop offset="55%" stopColor="#10B981" />
-                <stop offset="100%" stopColor="#0D9488" />
-              </linearGradient>
-              <linearGradient id={`bband-${uid}`} x1="34" y1="78" x2="64" y2="112" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#5EEAD4" />
-                <stop offset="100%" stopColor="#0EA5E9" />
-              </linearGradient>
               <radialGradient id={`bhole-${uid}`} cx="50%" cy="42%" r="58%">
                 <stop offset="0%" stopColor="#052E2B" />
                 <stop offset="68%" stopColor="#0B4A58" />
@@ -206,188 +187,29 @@ export function DrTechCareMascot({
                   delay: 0.14,
                 }}
               >
-                {/* Gentle happy idle bounce after emergence */}
+                {/* Gentle happy 3D swaying bounce after emergence */}
                 <g className="game-mascot-float">
-                  {/* Left Paw Holding Resistance Exercise Band */}
-                  <motion.g
-                    style={{ transformOrigin: '62px 84px', transformBox: 'view-box' }}
-                    animate={{ rotate: [-4, 7, -4] }}
-                    transition={{ delay: 0.4, duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-                  >
-                    <path
-                      d="M50 86 C34 78 30 100 45 108 C54 113 60 102 53 92"
-                      stroke={`url(#bband-${uid})`}
-                      strokeWidth="4.6"
-                      strokeLinecap="round"
-                      fill="none"
-                    />
-                    <path
-                      d="M49 88 C38 83 35 98 45 104"
-                      stroke="#CCFBF1"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      fill="none"
-                      opacity="0.85"
-                    />
-                    <rect
-                      x="41"
-                      y="84"
-                      width="11"
-                      height="5.5"
-                      rx="2.75"
-                      transform="rotate(-22 46.5 86.75)"
-                      fill="#0F4C81"
-                    />
-                    <path
-                      d="M62 80 C54 82 49 86 50 92 C51 97 58 97 64 93"
-                      fill={`url(#bfur-${uid})`}
-                      stroke="#5C3620"
-                      strokeWidth="2.1"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <ellipse cx="52" cy="91" rx="5.5" ry="4.5" fill="#8A5638" stroke="#5C3620" strokeWidth="1.8" />
-                  </motion.g>
-
-                  {/* Warm Brown Torso & Cream Belly (lower portion tucked naturally inside the burrow) */}
-                  <ellipse
-                    cx="84"
-                    cy="98"
-                    rx="26.5"
-                    ry="26"
-                    fill={`url(#bfur-${uid})`}
-                    stroke="#5C3620"
-                    strokeWidth="2.3"
-                  />
-                  <ellipse cx="84" cy="101" rx="17.5" ry="18.5" fill={`url(#bcream-${uid})`} />
-
-                  {/* Mint-Green Clinical Scarf + Medical Heart-Cross Emblem */}
-                  <path
-                    d="M61 72 C69 80 99 80 107 72 C109 78 105 84 84 85 C63 84 59 78 61 72 Z"
-                    fill={`url(#bmint-${uid})`}
-                    stroke="#065F46"
-                    strokeWidth="1.9"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M91 80 L101 81 L106 98 C101 100 96 100 92 97 Z"
-                    fill={`url(#bmint-${uid})`}
-                    stroke="#065F46"
-                    strokeWidth="1.8"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="84" cy="80.5" r="7.5" fill="#FFFFFF" stroke="#0D9488" strokeWidth="1.7" />
-                  <path
-                    d="M84 85.2 C84 85.2 78.8 82.2 78.8 78.9 C78.8 77.2 80.1 76 81.7 76 C82.7 76 83.5 76.5 84 77.3 C84.5 76.5 85.3 76 86.3 76 C87.9 76 89.2 77.2 89.2 78.9 C89.2 82.2 84 85.2 84 85.2 Z"
-                    fill="#10B981"
-                  />
-                  <rect x="83.15" y="77.9" width="1.7" height="4.4" rx="0.7" fill="#FFFFFF" />
-                  <rect x="81.8" y="79.25" width="4.4" height="1.7" rx="0.7" fill="#FFFFFF" />
-
-                  {/* Right Arm Raised High & Waving Cheerfully Hello */}
                   <motion.g
                     data-testid="mascot-burrow-waving-arm"
-                    style={{ transformOrigin: '106px 82px', transformBox: 'view-box' }}
-                    initial={{ rotate: 18 }}
-                    animate={{ rotate: [-22, 10, -24, 8, -22] }}
+                    style={{ transformOrigin: '84px 104px', transformBox: 'view-box' }}
+                    initial={{ rotate: -4 }}
+                    animate={{ rotate: [-5, 6, -5] }}
                     transition={{
                       delay: 0.34,
-                      duration: 0.92,
+                      duration: 1.15,
                       repeat: Infinity,
                       ease: 'easeInOut',
                     }}
                   >
-                    <path
-                      d="M104 80 C114 75 123 67 127 58 C130 53 136 56 133 63 C129 75 118 86 105 90 Z"
-                      fill={`url(#bfur-${uid})`}
-                      stroke="#5C3620"
-                      strokeWidth="2.1"
-                      strokeLinejoin="round"
+                    <image
+                      href={MOR_TECH_OTTER_3D_WAVING_SRC}
+                      x="24"
+                      y="4"
+                      width="120"
+                      height="120"
+                      preserveAspectRatio="xMidYMid meet"
                     />
-                    <circle cx="130" cy="58" r="5.8" fill="#9C6644" stroke="#5C3620" strokeWidth="1.9" />
-                    <circle cx="129" cy="57.5" r="2.3" fill="#F2DFC2" />
                   </motion.g>
-
-                  {/* Rounded Sea Otter Ears */}
-                  <circle cx="58" cy="37" r="8.8" fill={`url(#bfurDark-${uid})`} stroke="#5C3620" strokeWidth="2.1" />
-                  <circle cx="58" cy="37.5" r="4.3" fill="#F2DFC2" />
-                  <circle cx="110" cy="37" r="8.8" fill={`url(#bfurDark-${uid})`} stroke="#5C3620" strokeWidth="2.1" />
-                  <circle cx="110" cy="37.5" r="4.3" fill="#F2DFC2" />
-
-                  {/* Sea Otter Head & Cream Facial Mask */}
-                  <ellipse
-                    cx="84"
-                    cy="51"
-                    rx="28.5"
-                    ry="24.5"
-                    fill={`url(#bfur-${uid})`}
-                    stroke="#5C3620"
-                    strokeWidth="2.3"
-                  />
-                  <ellipse cx="84" cy="56" rx="22.5" ry="17.2" fill={`url(#bcream-${uid})`} />
-
-                  {/* Mint-Green Sport Headband with Medical Heart-Cross Badge */}
-                  <path
-                    d="M56.5 43 C66 34.5 102 34.5 111.5 43 C112.5 38 108.5 30.5 84 29.5 C59.5 30.5 55.5 38 56.5 43 Z"
-                    fill={`url(#bmint-${uid})`}
-                    stroke="#065F46"
-                    strokeWidth="1.9"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="84" cy="36" r="7.5" fill="#FFFFFF" stroke="#0D9488" strokeWidth="1.7" />
-                  <path
-                    d="M84 40.6 C84 40.6 79 37.7 79 34.6 C79 33 80.2 31.9 81.7 31.9 C82.7 31.9 83.5 32.4 84 33.2 C84.5 32.4 85.3 31.9 86.3 31.9 C87.8 31.9 89 33 89 34.6 C89 37.7 84 40.6 84 40.6 Z"
-                    fill="#10B981"
-                  />
-                  <rect x="83.2" y="33.7" width="1.6" height="4.2" rx="0.6" fill="#FFFFFF" />
-                  <rect x="81.9" y="35" width="4.2" height="1.6" rx="0.6" fill="#FFFFFF" />
-
-                  {/* Expressive Bright Eyes */}
-                  {pose === 'celebrating' ? (
-                    <g stroke="#2A1A10" strokeWidth="3.1" strokeLinecap="round" fill="none">
-                      <path d="M69 52.5 Q73.5 47 78 52.5" />
-                      <path d="M90 52.5 Q94.5 47 99 52.5" />
-                    </g>
-                  ) : (
-                    <g className="game-eye-blink">
-                      <circle cx="73.5" cy="52" r="4.4" fill="#2A1A10" />
-                      <circle cx="94.5" cy="52" r="4.4" fill="#2A1A10" />
-                      <circle cx="75" cy="50.3" r="1.55" fill="#FFFFFF" />
-                      <circle cx="96" cy="50.3" r="1.55" fill="#FFFFFF" />
-                    </g>
-                  )}
-
-                  {/* Warm Rosy Cheeks */}
-                  <ellipse cx="65.5" cy="58.2" rx="4.4" ry="2.5" fill="#FB7185" opacity="0.46" />
-                  <ellipse cx="102.5" cy="58.2" rx="4.4" ry="2.5" fill="#FB7185" opacity="0.46" />
-
-                  {/* Cute Otter Nose & Joyful Smile */}
-                  <path
-                    d="M79.5 56 C79.5 54.3 88.5 54.3 88.5 56 C88.5 58.3 86 60.3 84 60.3 C82 60.3 79.5 58.3 79.5 56 Z"
-                    fill="#3E2414"
-                  />
-                  <ellipse cx="82.8" cy="55.9" rx="1.5" ry="0.8" fill="#A67C5E" opacity="0.65" />
-                  {isSpeaking ? (
-                    <ellipse cx="84" cy="64.5" rx="5.2" ry="2.8" fill="#E11D48" opacity="0.82">
-                      <animate attributeName="ry" values="1.5;3.3;1.5" dur="0.45s" repeatCount="indefinite" />
-                    </ellipse>
-                  ) : (
-                    <path
-                      d="M76.5 62.5 Q84 69.2 91.5 62.5"
-                      stroke="#5C3620"
-                      strokeWidth="2.3"
-                      strokeLinecap="round"
-                      fill="none"
-                    />
-                  )}
-
-                  {/* Crisp Otter Whiskers */}
-                  <g stroke="#7A4B2E" strokeWidth="1.5" strokeLinecap="round" opacity="0.72">
-                    <line x1="63" y1="57.5" x2="54" y2="56" />
-                    <line x1="63" y1="60.5" x2="54.5" y2="62" />
-                    <line x1="105" y1="57.5" x2="114" y2="56" />
-                    <line x1="105" y1="60.5" x2="113.5" y2="62" />
-                  </g>
                 </g>
               </motion.g>
             </g>
@@ -422,29 +244,12 @@ export function DrTechCareMascot({
     );
   }
 
-  const leftArmTransform =
-    pose === 'celebrating'
-      ? 'rotate(16 44 80)'
-      : pose === 'greeting'
-        ? 'rotate(6 44 80)'
-        : 'rotate(0 44 80)';
-
-  const rightArmTransform =
-    pose === 'celebrating'
-      ? 'rotate(-18 88 78)'
-      : pose === 'greeting'
-        ? 'rotate(-12 88 78)'
-        : pose === 'encouraging'
-          ? 'rotate(-8 88 78)'
-          : pose === 'explaining' || pose === 'speaking'
-            ? 'rotate(-4 88 78)'
-            : 'rotate(8 88 78)';
-
   return (
     <div
       className={`inline-flex items-center justify-center shrink-0 select-none ${className}`}
       data-testid="drtechcare-mascot"
       data-character="mortech-sea-otter"
+      data-render-style="3d"
       data-pose={pose}
       data-speaking={isSpeaking ? 'true' : 'false'}
     >
@@ -455,7 +260,7 @@ export function DrTechCareMascot({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="น้องหมอเทค นากทะเลผู้ช่วยกายภาพบำบัด Dr.Tech.Care"
+        aria-label="น้องหมอเทค นากทะเล 3 มิติผู้ช่วยกายภาพบำบัด Dr.Tech.Care"
         className="overflow-visible"
       >
         <defs>
@@ -464,28 +269,6 @@ export function DrTechCareMascot({
             <stop offset="68%" stopColor="#ecfdf5" stopOpacity="0.94" />
             <stop offset="100%" stopColor="#d1fae5" stopOpacity="0.72" />
           </radialGradient>
-          <linearGradient id={`fur-${uid}`} x1="66" y1="18" x2="66" y2="116" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#B8825C" />
-            <stop offset="55%" stopColor="#9C6644" />
-            <stop offset="100%" stopColor="#825034" />
-          </linearGradient>
-          <linearGradient id={`furDark-${uid}`} x1="30" y1="60" x2="100" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#8A5638" />
-            <stop offset="100%" stopColor="#6D4128" />
-          </linearGradient>
-          <linearGradient id={`cream-${uid}`} x1="66" y1="38" x2="66" y2="108" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFF8EC" />
-            <stop offset="100%" stopColor="#F2DFC2" />
-          </linearGradient>
-          <linearGradient id={`mint-${uid}`} x1="34" y1="22" x2="98" y2="80" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#34D399" />
-            <stop offset="55%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#0D9488" />
-          </linearGradient>
-          <linearGradient id={`band-${uid}`} x1="16" y1="74" x2="46" y2="108" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#5EEAD4" />
-            <stop offset="100%" stopColor="#0EA5E9" />
-          </linearGradient>
         </defs>
 
         {/* Soft clinical emerald aura */}
@@ -544,228 +327,25 @@ export function DrTechCareMascot({
           </g>
         )}
 
-        {/* Animated Floating Nong MorTech Sea Otter */}
+        {/* Animated Floating 3D Nong MorTech Sea Otter */}
         <g className="game-mascot-float">
-          {/* Otter Tail */}
-          <path
-            d="M44 96 C26 95 14 88 12 78 C10 71 18 69 25 75 C31 80 37 83 47 85 Z"
-            fill={`url(#furDark-${uid})`}
-            stroke="#5C3620"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M22 77 C28 81 35 84 42 87"
-            stroke="#C89570"
-            strokeWidth="2"
-            strokeLinecap="round"
-            opacity="0.65"
-          />
-
-          {/* Hind Paws */}
-          <g>
-            <ellipse
-              cx="52"
-              cy="114"
-              rx="10.5"
-              ry="6.2"
-              fill={`url(#furDark-${uid})`}
-              stroke="#5C3620"
-              strokeWidth="2"
+          <g
+            transform={
+              pose === 'celebrating'
+                ? 'translate(66 64) scale(1.04) rotate(-3) translate(-66 -64)'
+                : pose === 'greeting'
+                  ? 'translate(66 64) scale(1.02) rotate(2) translate(-66 -64)'
+                  : undefined
+            }
+          >
+            <image
+              href={pose === 'encouraging' ? MOR_TECH_OTTER_3D_WALKING_SRC : MOR_TECH_OTTER_3D_WAVING_SRC}
+              x="12"
+              y="10"
+              width="108"
+              height="108"
+              preserveAspectRatio="xMidYMid meet"
             />
-            <circle cx="46.5" cy="115" r="1.4" fill="#E9CFAF" />
-            <circle cx="51.5" cy="116.5" r="1.4" fill="#E9CFAF" />
-            <circle cx="56" cy="115.5" r="1.4" fill="#E9CFAF" />
-
-            <ellipse
-              cx="80"
-              cy="114"
-              rx="10.5"
-              ry="6.2"
-              fill={`url(#furDark-${uid})`}
-              stroke="#5C3620"
-              strokeWidth="2"
-            />
-            <circle cx="75.5" cy="115.5" r="1.4" fill="#E9CFAF" />
-            <circle cx="80" cy="116.5" r="1.4" fill="#E9CFAF" />
-            <circle cx="85" cy="115" r="1.4" fill="#E9CFAF" />
-          </g>
-
-          {/* Left Arm Holding Resistance Exercise Band */}
-          <g transform={leftArmTransform}>
-            <path
-              d="M32 82 C16 74 12 96 27 104 C36 109 42 98 35 88"
-              stroke={`url(#band-${uid})`}
-              strokeWidth="4.6"
-              strokeLinecap="round"
-              fill="none"
-            />
-            <path
-              d="M31 84 C20 79 17 94 27 100"
-              stroke="#CCFBF1"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              fill="none"
-              opacity="0.85"
-            />
-            <rect
-              x="23"
-              y="80"
-              width="11"
-              height="5.5"
-              rx="2.75"
-              transform="rotate(-22 28.5 82.75)"
-              fill="#0F4C81"
-            />
-            <path
-              d="M44 76 C36 78 31 82 32 88 C33 93 40 93 46 89"
-              fill={`url(#fur-${uid})`}
-              stroke="#5C3620"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <ellipse cx="34" cy="87" rx="5.5" ry="4.5" fill="#8A5638" stroke="#5C3620" strokeWidth="1.8" />
-          </g>
-
-          {/* Warm Brown Torso & Cream Belly */}
-          <ellipse
-            cx="66"
-            cy="90"
-            rx="25"
-            ry="23.5"
-            fill={`url(#fur-${uid})`}
-            stroke="#5C3620"
-            strokeWidth="2.3"
-          />
-          <ellipse cx="66" cy="93" rx="16.5" ry="16.8" fill={`url(#cream-${uid})`} />
-
-          {/* Mint-Green Clinical Scarf + Medical Heart-Cross Emblem */}
-          <path
-            d="M43 68 C51 76 81 76 89 68 C91 74 87 80 66 81 C45 80 41 74 43 68 Z"
-            fill={`url(#mint-${uid})`}
-            stroke="#065F46"
-            strokeWidth="1.9"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M73 76 L83 77 L88 94 C83 96 78 96 74 93 Z"
-            fill={`url(#mint-${uid})`}
-            stroke="#065F46"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-          <circle cx="66" cy="76.5" r="7.5" fill="#FFFFFF" stroke="#0D9488" strokeWidth="1.7" />
-          <path
-            d="M66 81.2 C66 81.2 60.8 78.2 60.8 74.9 C60.8 73.2 62.1 72 63.7 72 C64.7 72 65.5 72.5 66 73.3 C66.5 72.5 67.3 72 68.3 72 C69.9 72 71.2 73.2 71.2 74.9 C71.2 78.2 66 81.2 66 81.2 Z"
-            fill="#10B981"
-          />
-          <rect x="65.15" y="73.9" width="1.7" height="4.4" rx="0.7" fill="#FFFFFF" />
-          <rect x="63.8" y="75.25" width="4.4" height="1.7" rx="0.7" fill="#FFFFFF" />
-
-          {/* Right Waving / Gesturing Arm */}
-          <g transform={rightArmTransform}>
-            <path
-              d="M86 76 C95 72 103 65 107 58 C110 54 115 57 113 63 C109 73 99 83 87 86 Z"
-              fill={`url(#fur-${uid})`}
-              stroke="#5C3620"
-              strokeWidth="2.1"
-              strokeLinejoin="round"
-            />
-            <circle cx="110" cy="58" r="5.5" fill="#9C6644" stroke="#5C3620" strokeWidth="1.9" />
-            <circle cx="109" cy="57.5" r="2.2" fill="#F2DFC2" />
-          </g>
-
-          {/* Rounded Sea Otter Ears */}
-          <circle cx="40" cy="34" r="8.5" fill={`url(#furDark-${uid})`} stroke="#5C3620" strokeWidth="2.1" />
-          <circle cx="40" cy="34.5" r="4.2" fill="#F2DFC2" />
-          <circle cx="92" cy="34" r="8.5" fill={`url(#furDark-${uid})`} stroke="#5C3620" strokeWidth="2.1" />
-          <circle cx="92" cy="34.5" r="4.2" fill="#F2DFC2" />
-
-          {/* Sea Otter Head & Cream Facial Mask */}
-          <ellipse
-            cx="66"
-            cy="47"
-            rx="28"
-            ry="24"
-            fill={`url(#fur-${uid})`}
-            stroke="#5C3620"
-            strokeWidth="2.3"
-          />
-          <ellipse cx="66" cy="52" rx="22" ry="17" fill={`url(#cream-${uid})`} />
-
-          {/* Mint-Green Headband with Medical Heart-Cross Emblem */}
-          <path
-            d="M39 39 C48 31 84 31 93 39 C94 34 90 27 66 26 C42 27 38 34 39 39 Z"
-            fill={`url(#mint-${uid})`}
-            stroke="#065F46"
-            strokeWidth="1.9"
-            strokeLinejoin="round"
-          />
-          <circle cx="66" cy="32.5" r="7.4" fill="#FFFFFF" stroke="#0D9488" strokeWidth="1.7" />
-          <path
-            d="M66 37.1 C66 37.1 61 34.2 61 31.1 C61 29.5 62.2 28.4 63.7 28.4 C64.7 28.4 65.5 28.9 66 29.7 C66.5 28.9 67.3 28.4 68.3 28.4 C69.8 28.4 71 29.5 71 31.1 C71 34.2 66 37.1 66 37.1 Z"
-            fill="#10B981"
-          />
-          <rect x="65.2" y="30.2" width="1.6" height="4.2" rx="0.6" fill="#FFFFFF" />
-          <rect x="63.9" y="31.5" width="4.2" height="1.6" rx="0.6" fill="#FFFFFF" />
-
-          {/* Expressive Eyes (Happy Arcs when Celebrating, Blinking Glossy Eyes Otherwise) */}
-          {pose === 'celebrating' ? (
-            <g stroke="#2A1A10" strokeWidth="3.1" strokeLinecap="round" fill="none">
-              <path d="M51 49 Q55.5 43.5 60 49" />
-              <path d="M72 49 Q76.5 43.5 81 49" />
-            </g>
-          ) : (
-            <g className="game-eye-blink">
-              <circle cx="55.5" cy="48.5" r="4.3" fill="#2A1A10" />
-              <circle cx="76.5" cy="48.5" r="4.3" fill="#2A1A10" />
-              <circle cx="57" cy="46.8" r="1.5" fill="#FFFFFF" />
-              <circle cx="78" cy="46.8" r="1.5" fill="#FFFFFF" />
-            </g>
-          )}
-
-          {/* Warm Rosy Cheeks */}
-          <ellipse cx="47.5" cy="54.5" rx="4.2" ry="2.4" fill="#FB7185" opacity={isJoyful ? '0.48' : '0.34'} />
-          <ellipse cx="84.5" cy="54.5" rx="4.2" ry="2.4" fill="#FB7185" opacity={isJoyful ? '0.48' : '0.34'} />
-
-          {/* Cute Otter Nose */}
-          <path
-            d="M61.5 52.5 C61.5 50.8 70.5 50.8 70.5 52.5 C70.5 54.8 68 56.8 66 56.8 C64 56.8 61.5 54.8 61.5 52.5 Z"
-            fill="#3E2414"
-          />
-          <ellipse cx="64.8" cy="52.4" rx="1.5" ry="0.8" fill="#A67C5E" opacity="0.65" />
-
-          {/* Expressive Mouth (Animated Speaking vs Joyful Smile) */}
-          {isSpeaking ? (
-            <ellipse cx="66" cy="61" rx="5.2" ry="2.8" fill="#E11D48" opacity="0.82">
-              <animate attributeName="ry" values="1.5;3.3;1.5" dur="0.45s" repeatCount="indefinite" />
-            </ellipse>
-          ) : isJoyful ? (
-            <path
-              d="M58.5 58.8 Q66 65.5 73.5 58.8"
-              stroke="#5C3620"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              fill="none"
-            />
-          ) : (
-            <path
-              d="M59.5 59 C62 62.2 64.5 61.5 66 59.8 C67.5 61.5 70 62.2 72.5 59"
-              stroke="#5C3620"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-          )}
-
-          {/* Crisp Otter Whiskers */}
-          <g stroke="#7A4B2E" strokeWidth="1.5" strokeLinecap="round" opacity="0.72">
-            <line x1="45" y1="54" x2="36" y2="52.5" />
-            <line x1="45" y1="57" x2="36.5" y2="58.5" />
-            <line x1="87" y1="54" x2="96" y2="52.5" />
-            <line x1="87" y1="57" x2="95.5" y2="58.5" />
           </g>
         </g>
       </svg>
