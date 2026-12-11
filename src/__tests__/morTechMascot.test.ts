@@ -30,17 +30,29 @@ const ALL_MODES: readonly MorTechMascotMode[] = [
 ];
 
 describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
-  it('renders custom SVG sea otter with context-aware elderly-friendly speech bubble across all 4 modes', () => {
+  it('renders custom context-matched 3D sea otter pose per screen mode with elderly-friendly speech bubble across all 4 modes', () => {
     for (const mode of ALL_MODES) {
       const html = renderToStaticMarkup(React.createElement(MorTechMascot, { mode }));
       expect(html).toContain('data-testid="mortech-mascot-companion"');
       expect(html).toContain(`data-mode="${mode}"`);
       expect(html).toContain('data-testid="mortech-otter-svg"');
       expect(html).toContain('data-render-style="3d"');
-      expect(html).toContain('data-testid="doctor-otter-live-rig"');
-      expect(html).toContain('data-testid="otter-rig-arm-right"');
-      expect(html).toContain('data-testid="otter-rig-head"');
-      expect(html).toContain('data-testid="otter-rig-blink-layer"');
+      if (mode === 'standby') {
+        expect(html).toContain('data-idle-pose="waving"');
+        expect(html).toContain('data-testid="doctor-otter-live-rig"');
+        expect(html).toContain('data-testid="otter-rig-arm-right"');
+        expect(html).toContain('data-testid="otter-rig-head"');
+        expect(html).toContain('data-testid="otter-rig-blink-layer"');
+      } else if (mode === 'face-login') {
+        expect(html).toContain('data-idle-pose="wai"');
+        expect(html).toContain(MOR_TECH_OTTER_3D_WAI_SRC);
+      } else if (mode === 'rehab') {
+        expect(html).toContain('data-idle-pose="cheer"');
+        expect(html).toContain(MOR_TECH_OTTER_3D_CHEER_SRC);
+      } else if (mode === 'patient-portal') {
+        expect(html).toContain('data-idle-pose="heart"');
+        expect(html).toContain(MOR_TECH_OTTER_3D_HEART_SRC);
+      }
       expect(html).toContain('data-testid="mortech-mascot-speech-bubble"');
       expect(html).toContain('data-testid="mortech-mascot-close-bubble"');
       expect(html).toContain('น้องหมอเทค');

@@ -115,13 +115,10 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(introHtml).toContain('data-testid="kiosk-intro-mascot-mouth-layer"');
     expect(introHtml).toContain('data-testid="kiosk-intro-ambient-particles"');
     expect(introHtml).toContain('data-testid="kiosk-intro-voice-arcs"');
-    expect(introHtml).toContain('/mascot/otter-3d-wai.png');
-    expect(introHtml).toContain('/mascot/otter-3d-cheer.png');
-    expect(introHtml).toContain('/mascot/otter-3d-heart.png');
+    expect(introHtml).not.toContain('/mascot/otter-3d-wai.png');
+    expect(introHtml).not.toContain('/mascot/otter-3d-cheer.png');
+    expect(introHtml).not.toContain('/mascot/otter-3d-heart.png');
     for (const fname of [
-      'otter-3d-wai.png',
-      'otter-3d-cheer.png',
-      'otter-3d-heart.png',
       'rig/otter-rig-tail.png',
       'rig/otter-rig-body.png',
       'rig/otter-rig-arm-right.png',

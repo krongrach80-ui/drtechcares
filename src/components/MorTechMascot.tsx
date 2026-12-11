@@ -49,7 +49,17 @@ export const MOR_TECH_OTTER_3D_HEART_SRC = '/mascot/otter-3d-heart.png';
 
 export type MorTechIdlePose = 'waving' | 'wai' | 'cheer' | 'heart';
 
-const IDLE_POSE_CYCLE: readonly MorTechIdlePose[] = ['waving', 'wai', 'cheer', 'heart'];
+const IDLE_POSE_BY_MODE: Record<MorTechMascotMode, MorTechIdlePose> = {
+  standby: 'waving',
+  'face-login': 'wai',
+  rehab: 'cheer',
+  'patient-portal': 'heart',
+};
+
+/** Selects the dedicated context-matched idle pose for each screen without shuffling randomly. */
+export function getIdlePoseForMascotMode(mode: MorTechMascotMode): MorTechIdlePose {
+  return IDLE_POSE_BY_MODE[mode];
+}
 
 const IDLE_POSE_SRC: Record<MorTechIdlePose, string> = {
   waving: MOR_TECH_OTTER_3D_WAVING_SRC,
@@ -491,7 +501,7 @@ export const MorTechMascot = memo(function MorTechMascot({
   );
 
   const [phase, setPhase] = useState<MorTechMascotPhase>('waving');
-  const [idlePoseIdx, setIdlePoseIdx] = useState<number>(0);
+  const idlePose = getIdlePoseForMascotMode(mode);
   const [facing, setFacing] = useState<1 | -1>(1);
   const [targetX, setTargetX] = useState<number>(() => bounds.minX);
   const [moveDurationSec, setMoveDurationSec] = useState<number>(0);
@@ -577,7 +587,6 @@ export const MorTechMascot = memo(function MorTechMascot({
 
         patrolTimerRef.current = window.setTimeout(() => {
           if (cancelled) return;
-          setIdlePoseIdx((prev) => (prev + 1) % IDLE_POSE_CYCLE.length);
           scheduleWaveThenWalk(2200);
         }, Math.round(legSec * 1000) + 120);
       }, pauseMs);
@@ -613,7 +622,6 @@ export const MorTechMascot = memo(function MorTechMascot({
     (e: React.MouseEvent) => {
       e.stopPropagation();
       setPhase('waving');
-      setIdlePoseIdx((prev) => (prev + 1) % IDLE_POSE_CYCLE.length);
       if (!speechVisible) {
         setSpeechVisible(true);
       } else if (messages.length > 1) {
@@ -744,7 +752,7 @@ export const MorTechMascot = memo(function MorTechMascot({
             style={{ willChange: 'transform' }}
             className="transition-transform group-hover:scale-105 group-active:scale-95"
           >
-            <MorTechSeaOtterSvg phase={phase} idlePose={IDLE_POSE_CYCLE[idlePoseIdx]} />
+            <MorTechSeaOtterSvg phase={phase} idlePose={idlePose} />
           </motion.div>
         </button>
       </motion.div>
