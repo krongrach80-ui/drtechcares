@@ -19,6 +19,14 @@ import {
   type MorTechMascotMode,
 } from '../components/MorTechMascot';
 import { DrTechCareMascot } from '../components/DrTechCareMascot';
+import {
+  DoctorOtterLiveRig,
+  OTTER_RIG_JAW_SRC,
+  OTTER_RIG_TARGET_FPS,
+  buildOtterMouthSvgGeometry,
+  sampleOtterKinematics,
+  sampleOtterLipSync,
+} from '../components/DoctorOtterLiveRig';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
 
@@ -208,6 +216,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       '/mascot/rig/otter-rig-head.png',
       '/mascot/rig/otter-rig-head-talk.png',
       '/mascot/rig/otter-rig-head-blink.png',
+      '/mascot/rig/otter-rig-jaw.png',
     ]) {
       expect(fs.existsSync(path.join(rootDir, 'public', assetSrc.replace(/^\//, '')))).toBe(true);
     }
@@ -218,6 +227,59 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     );
     expect(loginSrc).toContain('data-testid="verified-centered-mascot-stage"');
     expect(loginSrc).toContain('popFromBurrow');
+  });
+
+  it('drives true 60 FPS multi-phoneme lip-sync, whisker spring physics, and articulated jaw in DoctorOtterLiveRig', () => {
+    expect(OTTER_RIG_TARGET_FPS).toBe(60);
+    expect(OTTER_RIG_JAW_SRC).toBe('/mascot/rig/otter-rig-jaw.png');
+
+    // Non-speaking frame keeps jaw completely closed
+    const silent = sampleOtterLipSync(0.35, false);
+    expect(silent.jawOpen).toBe(0);
+    expect(silent.mouthOpacity).toBe(0);
+
+    // Sampling 60 sequential frames (1 second @ 60 FPS) produces continuous non-stepped viseme & whisker curves
+    const jawSet = new Set<string>();
+    const widthSet = new Set<string>();
+    const tailSet = new Set<string>();
+    const blinkSamples: number[] = [];
+
+    for (let f = 0; f < 60; f++) {
+      const t = f / 60;
+      const lip = sampleOtterLipSync(t, true);
+      const kin = sampleOtterKinematics(t, true, true);
+      expect(lip.jawOpen).toBeGreaterThanOrEqual(0);
+      expect(lip.jawOpen).toBeLessThanOrEqual(1);
+      expect(lip.mouthWidth).toBeGreaterThanOrEqual(0.65);
+      expect(lip.mouthWidth).toBeLessThanOrEqual(1.26);
+      jawSet.add(lip.jawOpen.toFixed(4));
+      widthSet.add(lip.mouthWidth.toFixed(4));
+      tailSet.add(kin.tailRotateDeg.toFixed(4));
+      blinkSamples.push(kin.blinkOpacity);
+      const geom = buildOtterMouthSvgGeometry(lip);
+      expect(geom.cavityD).toContain('M ');
+      expect(geom.tongueD).toContain('Q ');
+    }
+
+    expect(jawSet.size).toBeGreaterThanOrEqual(30);
+    expect(widthSet.size).toBeGreaterThanOrEqual(30);
+    expect(tailSet.size).toBeGreaterThanOrEqual(40);
+    expect(Math.max(...blinkSamples)).toBe(0); // First 1s avoids initial blink; check blink peaks around t=1.55s
+    expect(sampleOtterKinematics(1.55, true, true).blinkOpacity).toBeGreaterThan(0.8);
+
+    const rigHtml = renderToStaticMarkup(
+      React.createElement(DoctorOtterLiveRig, {
+        speaking: true,
+        energetic: true,
+        mouthTestId: 'test-rig-mouth',
+      }),
+    );
+    expect(rigHtml).toContain('data-rig-fps="60"');
+    expect(rigHtml).toContain('data-testid="test-rig-mouth"');
+    expect(rigHtml).toContain('data-testid="otter-rig-jaw"');
+    expect(rigHtml).toContain('data-testid="otter-rig-whiskers"');
+    expect(rigHtml).toContain('/mascot/rig/otter-rig-jaw.png');
+    expect(EMOJI_RE.test(rigHtml)).toBe(false);
   });
 });
 
