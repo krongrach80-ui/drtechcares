@@ -48,6 +48,12 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('AI Kiosk');
     expect(html).toContain('ยกมือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น');
     expect(html).toContain('ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ');
+    expect(html).toContain('data-testid="standby-two-hands-stage"');
+    expect(html).toContain('data-testid="standby-hand-guide-left"');
+    expect(html).toContain('data-testid="standby-hand-guide-right"');
+    expect(html).toContain('data-testid="standby-hold-progress-bar"');
+    expect(html).toContain('data-testid="standby-hold-progress-fill"');
+    expect(html).toContain('data-testid="standby-hold-progress-pct"');
     expect(html).toContain('data-testid="standby-hand-status-strip"');
     expect(html).toContain('data-testid="standby-left-hand-badge"');
     expect(html).toContain('data-testid="standby-right-hand-badge"');
