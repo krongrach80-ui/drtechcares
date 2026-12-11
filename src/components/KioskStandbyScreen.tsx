@@ -466,7 +466,7 @@ function StandbyBiometricHandGuideSvg({
 
   return (
     <svg
-      viewBox="0 0 180 180"
+      viewBox="28 24 124 130"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
@@ -480,34 +480,7 @@ function StandbyBiometricHandGuideSvg({
           : 'drop-shadow(0 0 10px rgba(103, 232, 249, 0.55))',
       }}
     >
-      {/* Outer Concentric HUD Calibration Rings */}
-      <circle
-        cx="90"
-        cy="92"
-        r="78"
-        stroke={strokePrimary}
-        strokeOpacity={isLit ? 0.72 : 0.4}
-        strokeWidth="1.5"
-        strokeDasharray="7 6"
-      />
-      <circle
-        cx="90"
-        cy="92"
-        r="67"
-        stroke={strokeSecondary}
-        strokeOpacity={isLit ? 0.75 : 0.48}
-        strokeWidth="1.4"
-        strokeDasharray="2 5"
-      />
-      <path
-        d="M90 8 V16 M90 168 V176 M6 92 H14 M166 92 H174"
-        stroke={strokePrimary}
-        strokeOpacity="0.58"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-
-      {/* Anatomical Cybernetic Palm Silhouette + Circuit Traces */}
+      {/* Anatomical Cybernetic Palm Silhouette + Circuit Traces (Frameless) */}
       <g transform={side === 'right' ? 'translate(180 0) scale(-1 1)' : undefined}>
         <path
           d="M66 146 L63 128 C58 119 52 108 51 96 L41.5 67.5 C40.4 64.2 42.3 61 45.4 60.4 C48.4 59.8 51.3 61.9 52.1 65.1 L57.5 85.5 L53.5 46.5 C53.1 43 55.6 39.9 59.1 39.6 C62.5 39.3 65.4 41.9 65.8 45.4 L70 81.5 L71 38 C71 34.4 73.7 31.6 77.2 31.6 C80.7 31.6 83.4 34.4 83.4 38 L83.8 81.2 L91 46.2 C91.8 42.7 95 40.4 98.4 41.1 C101.8 41.8 103.9 45.1 103.1 48.6 L95.5 89 C97 92.2 101 94.5 104.5 92.5 L125.2 78.2 C128.1 76.2 132 77.1 133.7 80.1 C135.4 83.1 134.3 87 131.3 88.9 L111.5 104.2 C108.5 110.2 107.2 120.5 106 130.5 L104.5 146"
@@ -981,20 +954,9 @@ export function KioskStandbyView({
         </span>
       </header>
 
-      {/* 2. Middle Stack: Interactive Two-Hand Holographic Guides + 60FPS Loading Bar + 7-Segment Clock */}
+      {/* 2. Middle Stack: Frameless Floating Two-Hand Holographic Guides + 60FPS Loading Bar + 7-Segment Clock */}
       <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl my-auto py-3 sm:py-5">
         <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative w-full max-w-xl">
-          <div
-            ref={motionRefs?.ctaGlowRef}
-            aria-hidden="true"
-            className="standby-gpu-layer pointer-events-none -inset-3 absolute rounded-[36px] blur-2xl opacity-50 transition-colors duration-300"
-            style={{
-              background: activeGesture.isHolding
-                ? 'radial-gradient(circle, rgba(16, 185, 129, 0.52), rgba(45, 212, 191, 0.3), transparent 72%)'
-                : 'radial-gradient(circle, rgba(56, 189, 248, 0.36), rgba(45, 212, 191, 0.24), transparent 72%)',
-            }}
-          />
-
           <button
             type="button"
             data-testid="kiosk-standby-start-btn"
@@ -1002,131 +964,55 @@ export function KioskStandbyView({
               e.stopPropagation();
               onWake(e);
             }}
-            className={`group relative w-full overflow-hidden rounded-[32px] border px-4 py-4 sm:px-7 sm:py-5 backdrop-blur-md transition-all duration-200 hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-[0_20px_54px_rgba(2,24,60,0.44)] ${
-              activeGesture.isHolding
-                ? 'border-emerald-200/85 bg-emerald-950/25'
-                : 'border-cyan-100/40 bg-sky-950/22 hover:border-cyan-100/65'
-            }`}
+            className="group relative w-full border-0 bg-transparent p-0 shadow-none transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99] cursor-pointer focus:outline-none"
           >
-            {/* Top Pair of Biometric Hand Guides + Center Hold Ring */}
+            {/* Top Pair of Frameless Floating Biometric Hands */}
             <div
               data-testid="standby-two-hands-stage"
-              className="relative z-10 flex items-center justify-center gap-2 sm:gap-6"
+              className="relative z-10 flex items-center justify-center gap-8 sm:gap-14"
             >
-              {/* Left Hand Guide Panel */}
+              {/* Left Hand Floating Guide */}
               <div
                 data-testid="standby-left-hand-badge"
-                className="flex flex-col items-center gap-1.5"
+                className="flex flex-col items-center gap-1"
               >
                 <StandbyBiometricHandGuideSvg
                   side="left"
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
-                  className="w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36"
+                  className="w-28 h-28 sm:w-36 sm:h-36 md:w-40 md:h-40"
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs sm:text-sm font-bold backdrop-blur-md transition-all duration-200 ${
+                  className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold tracking-wide transition-colors duration-200 ${
                     activeGesture.leftRaised
-                      ? 'border-emerald-200/90 bg-emerald-400/28 text-white shadow-[0_0_16px_rgba(110,231,183,0.45)] scale-105'
-                      : 'border-white/25 bg-white/10 text-cyan-100/85'
+                      ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
+                      : 'text-cyan-100/85'
                   }`}
                 >
-                  <span
-                    className={`flex h-4 w-4 items-center justify-center rounded-full ${
-                      activeGesture.leftRaised ? 'bg-emerald-300 text-emerald-950' : 'bg-white/25'
-                    }`}
-                  >
-                    {activeGesture.leftRaised && <Check className="h-3 w-3 stroke-[3]" />}
-                  </span>
+                  {activeGesture.leftRaised && <Check className="h-3.5 w-3.5 text-emerald-300 stroke-[3]" />}
                   <span>{copy.leftHandLabel}</span>
                 </span>
               </div>
 
-              {/* Center Circular Progress Countdown Ring */}
-              <div className="relative flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center">
-                <svg
-                  viewBox="0 0 56 56"
-                  className="absolute inset-0 h-full w-full -rotate-90"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="28"
-                    cy="28"
-                    r={RING_RADIUS}
-                    fill="rgba(4, 24, 52, 0.45)"
-                    stroke="rgba(224, 242, 254, 0.28)"
-                    strokeWidth="3"
-                  />
-                  <circle
-                    ref={motionRefs?.progressRingRef}
-                    cx="28"
-                    cy="28"
-                    r={RING_RADIUS}
-                    fill="none"
-                    stroke={activeGesture.isHolding ? '#6ee7b7' : '#a5f3fc'}
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    strokeDasharray={RING_CIRCUMFERENCE.toFixed(2)}
-                    strokeDashoffset={RING_CIRCUMFERENCE.toFixed(2)}
-                    style={{
-                      filter: activeGesture.isHolding
-                        ? 'drop-shadow(0 0 8px rgba(110, 231, 183, 0.95))'
-                        : undefined,
-                    }}
-                  />
-                </svg>
-
-                {activeGesture.isHolding ? (
-                  <span
-                    data-testid="standby-hold-countdown"
-                    className="relative z-10 font-mono text-xl sm:text-2xl font-black text-white drop-shadow-[0_0_10px_rgba(110,231,183,0.9)] game-combo-pop"
-                    key={activeGesture.remainingSec}
-                  >
-                    {activeGesture.remainingSec}
-                  </span>
-                ) : (
-                  <svg
-                    ref={motionRefs?.handSvgRef}
-                    viewBox="0 0 40 40"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                    className="standby-gpu-layer relative z-10 h-7 w-7 sm:h-8 sm:w-8"
-                  >
-                    <g stroke="#a5f3fc" strokeWidth="2.2" strokeLinecap="round">
-                      <path ref={motionRefs?.handRippleInnerRef} d="M11 23 C16 17.5 24 17.5 29 23" opacity="0.9" />
-                      <path ref={motionRefs?.handRippleOuterRef} d="M7 17 C14 9.8 26 9.8 33 17" opacity="0.58" />
-                    </g>
-                    <circle cx="20" cy="28" r="2.6" fill="#fcd34d" />
-                  </svg>
-                )}
-              </div>
-
-              {/* Right Hand Guide Panel */}
+              {/* Right Hand Floating Guide */}
               <div
                 data-testid="standby-right-hand-badge"
-                className="flex flex-col items-center gap-1.5"
+                className="flex flex-col items-center gap-1"
               >
                 <StandbyBiometricHandGuideSvg
                   side="right"
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
-                  className="w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36"
+                  className="w-28 h-28 sm:w-36 sm:h-36 md:w-40 md:h-40"
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs sm:text-sm font-bold backdrop-blur-md transition-all duration-200 ${
+                  className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold tracking-wide transition-colors duration-200 ${
                     activeGesture.rightRaised
-                      ? 'border-emerald-200/90 bg-emerald-400/28 text-white shadow-[0_0_16px_rgba(110,231,183,0.45)] scale-105'
-                      : 'border-white/25 bg-white/10 text-cyan-100/85'
+                      ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
+                      : 'text-cyan-100/85'
                   }`}
                 >
-                  <span
-                    className={`flex h-4 w-4 items-center justify-center rounded-full ${
-                      activeGesture.rightRaised ? 'bg-emerald-300 text-emerald-950' : 'bg-white/25'
-                    }`}
-                  >
-                    {activeGesture.rightRaised && <Check className="h-3 w-3 stroke-[3]" />}
-                  </span>
+                  {activeGesture.rightRaised && <Check className="h-3.5 w-3.5 text-emerald-300 stroke-[3]" />}
                   <span>{copy.rightHandLabel}</span>
                 </span>
               </div>
@@ -1144,13 +1030,24 @@ export function KioskStandbyView({
                 >
                   {pillHeadline}
                 </span>
-                <span
-                  ref={motionRefs?.progressPctRef}
-                  data-testid="standby-hold-progress-pct"
-                  className="font-mono text-sm sm:text-base font-black tabular-nums text-cyan-100"
-                >
-                  0%
-                </span>
+                <div className="inline-flex items-center gap-2 shrink-0">
+                  {activeGesture.isHolding && (
+                    <span
+                      data-testid="standby-hold-countdown"
+                      className="font-mono text-sm sm:text-base font-black text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.85)]"
+                      key={activeGesture.remainingSec}
+                    >
+                      {activeGesture.remainingSec}s
+                    </span>
+                  )}
+                  <span
+                    ref={motionRefs?.progressPctRef}
+                    data-testid="standby-hold-progress-pct"
+                    className="font-mono text-sm sm:text-base font-black tabular-nums text-cyan-100"
+                  >
+                    0%
+                  </span>
+                </div>
               </div>
 
               <div
