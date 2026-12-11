@@ -13,11 +13,10 @@ import { playGameSfx } from '../lib/gameUiSfx';
 import {
   MOR_TECH_OTTER_3D_CHEER_SRC,
   MOR_TECH_OTTER_3D_HEART_SRC,
-  MOR_TECH_OTTER_3D_TALKING_SRC,
   MOR_TECH_OTTER_3D_WAI_SRC,
-  MOR_TECH_OTTER_3D_WAVING_SRC,
   MorTechMascot,
 } from './MorTechMascot';
+import { DoctorOtterLiveRig } from './DoctorOtterLiveRig';
 import { DrTechCareLogo } from './DrTechCareLogo';
 import {
   INITIAL_STANDBY_HAND_HOLD_STATE,
@@ -507,16 +506,17 @@ function StandbyBiometricHandGuideSvg({
  * two-hand raise completes, featuring the animated emblem, wordmark typography,
  * and warm Thai welcome voice subtitle.
  */
-type IntroMascotAct = 'wai' | 'wave-talk' | 'cheer' | 'heart';
+type IntroMascotAct = 'wave-talk' | 'wai' | 'cheer' | 'heart';
 
-const INTRO_MASCOT_ACTS: readonly IntroMascotAct[] = ['wai', 'wave-talk', 'cheer', 'heart'];
+const INTRO_MASCOT_ACTS: readonly IntroMascotAct[] = ['wave-talk', 'wai', 'cheer', 'heart'];
 
 /**
  * Full-Screen Cinematic Dr.Tech.Care Brand Intro Overlay shown right after the 3-second
- * two-hand raise completes: choreographs a 4-act animated 3D Sea Otter showcase
- * (`wai` bow greeting -> `wave-talk` 60FPS lip-sync -> `cheer` overhead band jump -> `heart`
- * thumbs-up & emerald heart) with dynamic orbiting particles, glowing acoustic sound arcs,
- * holographic spotlight pedestal, and warm Thai welcome voice subtitle.
+ * two-hand raise completes: opens immediately with the articulated 7-part anime skeletal
+ * rig waving, nodding, blinking, wagging its tail, and speaking at 60FPS (`wave-talk`),
+ * then transitions cleanly through `wai` bow, `cheer` overhead band stretch, and `heart`
+ * poses with dynamic orbiting particles, glowing acoustic arcs, spotlight pedestal,
+ * and warm Thai welcome voice subtitle.
  */
 export function KioskBrandIntroOverlay({
   lang = 'th',
@@ -532,19 +532,22 @@ export function KioskBrandIntroOverlay({
   const welcome = STANDBY_WELCOME_COPY[lang] ?? STANDBY_WELCOME_COPY.th;
   const [actIndex, setActIndex] = useState<number>(0);
 
+  const activeAct: IntroMascotAct = INTRO_MASCOT_ACTS[actIndex] ?? 'wave-talk';
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const id = window.setInterval(() => {
+    // Give the live anime skeletal wave+talk rig extra showcase time before cycling into wai/cheer/heart
+    const delayMs = activeAct === 'wave-talk' ? 2350 : 1150;
+    const id = window.setTimeout(() => {
       setActIndex((prev) => (prev + 1) % INTRO_MASCOT_ACTS.length);
-    }, 1150);
+    }, delayMs);
     return () => {
-      window.clearInterval(id);
+      window.clearTimeout(id);
     };
-  }, []);
+  }, [actIndex, activeAct]);
 
-  const activeAct: IntroMascotAct = INTRO_MASCOT_ACTS[actIndex] ?? 'wai';
-  const isWai = activeAct === 'wai';
   const isWaveTalk = activeAct === 'wave-talk';
+  const isWai = activeAct === 'wai';
   const isCheer = activeAct === 'cheer';
   const isHeart = activeAct === 'heart';
 
@@ -831,35 +834,64 @@ export function KioskBrandIntroOverlay({
                           scaleX: [1, 1.03, 1],
                           scaleY: [1, 0.97, 1],
                         }
-                      : isHeart
+                      : isWaveTalk
                         ? {
-                            y: [0, -12, -2, -9, 0],
-                            rotateY: [-16, 16, -12],
-                            rotateX: [0, -4, 0],
-                            rotateZ: [-4.5, 4.5, -4.5],
-                            scaleX: [1, 1.06, 1],
-                            scaleY: [1, 1.06, 1],
+                            y: 0,
+                            rotateY: 0,
+                            rotateX: 0,
+                            rotateZ: 0,
+                            scaleX: 1,
+                            scaleY: 1,
                           }
-                        : {
-                            y: [0, -10, -2, -8, 0],
-                            rotateY: [-14, 14, -14],
-                            rotateX: [0, -3.5, 2, -2.5, 0],
-                            rotateZ: [-4, 4.5, -3.5],
-                            scaleX: [1, 1.03, 0.985, 1.025, 1],
-                            scaleY: [1, 0.975, 1.02, 0.98, 1],
-                          }
+                        : isHeart
+                          ? {
+                              y: [0, -12, -2, -9, 0],
+                              rotateY: [-16, 16, -12],
+                              rotateX: [0, -4, 0],
+                              rotateZ: [-4.5, 4.5, -4.5],
+                              scaleX: [1, 1.06, 1],
+                              scaleY: [1, 1.06, 1],
+                            }
+                          : {
+                              y: 0,
+                              rotateY: 0,
+                              rotateX: 0,
+                              rotateZ: 0,
+                              scaleX: 1,
+                              scaleY: 1,
+                            }
                 }
                 transition={{
-                  duration: isCheer ? 1.0 : 1.15,
-                  repeat: Infinity,
+                  duration: isCheer ? 1.0 : isWaveTalk ? 0.35 : 1.15,
+                  repeat: isWaveTalk ? 0 : Infinity,
                   ease: 'easeInOut',
                 }}
               >
-                {/* Act 0: Warm Thai Wai Greeting */}
+                {/* Act 0: Live Hierarchical 7-Part Anime Rig (Arm Wave + Tail Wag + Head Tilt + Blink + Lip-Sync) */}
+                <motion.div
+                  aria-hidden={!isWaveTalk}
+                  className="pointer-events-none absolute inset-0"
+                  initial={{ opacity: 1, scale: 1 }}
+                  animate={{
+                    opacity: isWaveTalk ? 1 : 0,
+                    scale: isWaveTalk ? 1 : 0.94,
+                    y: isWaveTalk ? 0 : 8,
+                  }}
+                  transition={{ duration: 0.28, ease: 'easeOut' }}
+                >
+                  <DoctorOtterLiveRig
+                    speaking={isWaveTalk}
+                    energetic
+                    mouthTestId="kiosk-intro-mascot-mouth-layer"
+                    altText={isWaveTalk ? 'น้องหมอเทค คุณหมอนากทะเล 3 มิติโบกมือพูดต้อนรับ' : ''}
+                  />
+                </motion.div>
+
+                {/* Act 1: Warm Thai Wai Greeting */}
                 <motion.div
                   aria-hidden={!isWai}
                   className="pointer-events-none absolute inset-0"
-                  initial={{ opacity: 1, scale: 1 }}
+                  initial={{ opacity: 0, scale: 0.92 }}
                   animate={{
                     opacity: isWai ? 1 : 0,
                     scale: isWai ? 1 : 0.92,
@@ -869,49 +901,9 @@ export function KioskBrandIntroOverlay({
                 >
                   <img
                     src={MOR_TECH_OTTER_3D_WAI_SRC}
-                    alt={isWai ? 'น้องหมอเทค นากทะเล 3 มิติไหว้ต้อนรับ' : ''}
+                    alt={isWai ? 'น้องหมอเทค คุณหมอนากทะเล 3 มิติไหว้ต้อนรับ' : ''}
                     draggable={false}
                     className="pointer-events-none h-full w-full select-none object-contain object-bottom"
-                  />
-                </motion.div>
-
-                {/* Act 1: Waving + Animated 60FPS Lip-Sync Speaking Layer */}
-                <motion.div
-                  aria-hidden={!isWaveTalk}
-                  className="pointer-events-none absolute inset-0"
-                  initial={{ opacity: 0, scale: 0.94 }}
-                  animate={{
-                    opacity: isWaveTalk ? 1 : 0,
-                    scale: isWaveTalk ? 1 : 0.94,
-                    y: isWaveTalk ? 0 : 8,
-                  }}
-                  transition={{ duration: 0.28, ease: 'easeOut' }}
-                >
-                  <img
-                    src={MOR_TECH_OTTER_3D_WAVING_SRC}
-                    alt={isWaveTalk ? 'น้องหมอเทค นากทะเล 3 มิติโบกมือพูดต้อนรับ' : ''}
-                    draggable={false}
-                    className="pointer-events-none h-full w-full select-none object-contain object-bottom"
-                  />
-                  <motion.img
-                    data-testid="kiosk-intro-mascot-mouth-layer"
-                    src={MOR_TECH_OTTER_3D_TALKING_SRC}
-                    alt=""
-                    aria-hidden="true"
-                    draggable={false}
-                    className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
-                    initial={{ opacity: 0 }}
-                    animate={
-                      isWaveTalk
-                        ? { opacity: [0, 1, 0.15, 1, 0.9, 0.05, 1, 0.3, 1, 0] }
-                        : { opacity: 0 }
-                    }
-                    transition={{
-                      duration: 1.15,
-                      times: [0, 0.1, 0.22, 0.34, 0.48, 0.6, 0.72, 0.82, 0.92, 1],
-                      repeat: Infinity,
-                      ease: 'easeInOut',
-                    }}
                   />
                 </motion.div>
 

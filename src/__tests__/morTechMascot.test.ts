@@ -37,7 +37,10 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       expect(html).toContain(`data-mode="${mode}"`);
       expect(html).toContain('data-testid="mortech-otter-svg"');
       expect(html).toContain('data-render-style="3d"');
-      expect(html).toContain(MOR_TECH_OTTER_3D_WAVING_SRC);
+      expect(html).toContain('data-testid="doctor-otter-live-rig"');
+      expect(html).toContain('data-testid="otter-rig-arm-right"');
+      expect(html).toContain('data-testid="otter-rig-head"');
+      expect(html).toContain('data-testid="otter-rig-blink-layer"');
       expect(html).toContain('data-testid="mortech-mascot-speech-bubble"');
       expect(html).toContain('data-testid="mortech-mascot-close-bubble"');
       expect(html).toContain('น้องหมอเทค');
@@ -113,7 +116,9 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
   it('contains zero Unicode emojis in source and is integrated across all 4 screen modes', () => {
     const root = process.cwd();
     const mascotSrc = fs.readFileSync(path.join(root, 'src/components/MorTechMascot.tsx'), 'utf8');
+    const liveRigSrc = fs.readFileSync(path.join(root, 'src/components/DoctorOtterLiveRig.tsx'), 'utf8');
     expect(EMOJI_RE.test(mascotSrc)).toBe(false);
+    expect(EMOJI_RE.test(liveRigSrc)).toBe(false);
     expect(mascotSrc).toContain('scaleX');
     expect(mascotSrc).toContain('fixed bottom-3');
     expect(mascotSrc).toContain('pointer-events-auto');
@@ -181,6 +186,13 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       MOR_TECH_OTTER_3D_WAI_SRC,
       MOR_TECH_OTTER_3D_CHEER_SRC,
       MOR_TECH_OTTER_3D_HEART_SRC,
+      '/mascot/rig/otter-rig-tail.png',
+      '/mascot/rig/otter-rig-body.png',
+      '/mascot/rig/otter-rig-arm-right.png',
+      '/mascot/rig/otter-rig-arm-left.png',
+      '/mascot/rig/otter-rig-head.png',
+      '/mascot/rig/otter-rig-head-talk.png',
+      '/mascot/rig/otter-rig-head-blink.png',
     ]) {
       expect(fs.existsSync(path.join(rootDir, 'public', assetSrc.replace(/^\//, '')))).toBe(true);
     }

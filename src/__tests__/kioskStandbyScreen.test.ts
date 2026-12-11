@@ -105,20 +105,30 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     );
     expect(introHtml).toContain('data-testid="kiosk-brand-intro-overlay"');
     expect(introHtml).toContain('data-testid="kiosk-intro-3d-mascot"');
+    expect(introHtml).toContain('data-testid="doctor-otter-live-rig"');
+    expect(introHtml).toContain('data-testid="otter-rig-tail"');
+    expect(introHtml).toContain('data-testid="otter-rig-arm-right"');
+    expect(introHtml).toContain('data-testid="otter-rig-arm-left"');
+    expect(introHtml).toContain('data-testid="otter-rig-body"');
+    expect(introHtml).toContain('data-testid="otter-rig-head"');
+    expect(introHtml).toContain('data-testid="otter-rig-blink-layer"');
     expect(introHtml).toContain('data-testid="kiosk-intro-mascot-mouth-layer"');
     expect(introHtml).toContain('data-testid="kiosk-intro-ambient-particles"');
     expect(introHtml).toContain('data-testid="kiosk-intro-voice-arcs"');
     expect(introHtml).toContain('/mascot/otter-3d-wai.png');
-    expect(introHtml).toContain('/mascot/otter-3d-waving.png');
-    expect(introHtml).toContain('/mascot/otter-3d-talking.png');
     expect(introHtml).toContain('/mascot/otter-3d-cheer.png');
     expect(introHtml).toContain('/mascot/otter-3d-heart.png');
     for (const fname of [
       'otter-3d-wai.png',
-      'otter-3d-waving.png',
-      'otter-3d-talking.png',
       'otter-3d-cheer.png',
       'otter-3d-heart.png',
+      'rig/otter-rig-tail.png',
+      'rig/otter-rig-body.png',
+      'rig/otter-rig-arm-right.png',
+      'rig/otter-rig-arm-left.png',
+      'rig/otter-rig-head.png',
+      'rig/otter-rig-head-talk.png',
+      'rig/otter-rig-head-blink.png',
     ]) {
       expect(fs.existsSync(path.join(process.cwd(), 'public', 'mascot', fname))).toBe(true);
     }

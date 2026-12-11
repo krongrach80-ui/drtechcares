@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { Calendar, Hand, HeartPulse, MessageCircle, Sparkles, X } from 'lucide-react';
+import { DoctorOtterLiveRig } from './DoctorOtterLiveRig';
 
 export type MorTechMascotMode = 'standby' | 'face-login' | 'rehab' | 'patient-portal';
 export type MorTechMascotLang = 'th' | 'en' | 'cn';
@@ -329,6 +330,7 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
 }: MorTechSeaOtterSvgProps) {
   const isWalking = phase === 'walking';
   const isWaving = phase === 'waving';
+  const useLiveRig = isWaving && idlePose === 'waving';
   const activeSrc = isWalking ? MOR_TECH_OTTER_3D_WALKING_SRC : IDLE_POSE_SRC[idlePose];
 
   const poseMotion = isWalking
@@ -419,32 +421,44 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
         }
       />
 
-      {/* 3D Perspective Articulated Sea Otter Character */}
-      <motion.div
-        className="relative h-full w-full pointer-events-none"
-        style={{
-          transformStyle: 'preserve-3d',
-          transformOrigin: '50% 88%',
-          willChange: 'transform',
-        }}
-        animate={poseMotion}
-        transition={
-          isWalking || isWaving
-            ? { duration: poseDurationSec, repeat: Infinity, ease: 'easeInOut' }
-            : { duration: 0.25 }
-        }
-      >
-        <img
-          src={activeSrc}
-          alt=""
-          draggable={false}
-          className="pointer-events-none h-full w-full select-none object-contain"
+      {/* 3D Perspective / Hierarchical Skeletal Sea Otter Character */}
+      {useLiveRig ? (
+        <div
+          className="relative h-full w-full pointer-events-none"
           style={{
             filter:
               'drop-shadow(0 10px 14px rgba(15, 76, 129, 0.30)) drop-shadow(0 2px 5px rgba(16, 185, 129, 0.22))',
           }}
-        />
-      </motion.div>
+        >
+          <DoctorOtterLiveRig speaking={false} energetic={false} />
+        </div>
+      ) : (
+        <motion.div
+          className="relative h-full w-full pointer-events-none"
+          style={{
+            transformStyle: 'preserve-3d',
+            transformOrigin: '50% 88%',
+            willChange: 'transform',
+          }}
+          animate={poseMotion}
+          transition={
+            isWalking || isWaving
+              ? { duration: poseDurationSec, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.25 }
+          }
+        >
+          <img
+            src={activeSrc}
+            alt=""
+            draggable={false}
+            className="pointer-events-none h-full w-full select-none object-contain"
+            style={{
+              filter:
+                'drop-shadow(0 10px 14px rgba(15, 76, 129, 0.30)) drop-shadow(0 2px 5px rgba(16, 185, 129, 0.22))',
+            }}
+          />
+        </motion.div>
+      )}
     </div>
   );
 });
