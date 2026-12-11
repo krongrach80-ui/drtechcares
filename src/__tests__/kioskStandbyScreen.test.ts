@@ -54,6 +54,10 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('data-testid="standby-game-header"');
     expect(html).toContain('DR.TECH.CARE');
     expect(html).toContain('ท้าประลองกายภาพ &amp; เกมฝึกสมอง AI');
+    expect(html).toContain('data-testid="standby-game-mode-pills"');
+    expect(html).toContain('สแกนหน้า AI');
+    expect(html).toContain('ฝึกกายภาพ 3D');
+    expect(html).toContain('มินิเกมฝึกสมอง');
     expect(html).toContain('data-testid="kiosk-standby-start-btn"');
     expect(html).toMatch(/data-testid="kiosk-standby-start-btn"[^>]*mix-blend-screen/);
     expect(html).toContain('data-testid="standby-hands-outline-layer"');
@@ -65,6 +69,7 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('data-testid="standby-hands-energy-aura"');
     expect(html).toContain('data-testid="standby-hands-idle-sweep"');
     expect(html).toContain('data-testid="standby-game-attract-dock"');
+    expect(html).toContain('data-testid="standby-play-cta-pill"');
     expect(html).toContain('data-testid="standby-left-hand-chip"');
     expect(html).toContain('data-testid="standby-right-hand-chip"');
     expect(html).toContain('data-testid="standby-charge-pct"');

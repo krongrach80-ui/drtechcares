@@ -214,6 +214,10 @@ const STANDBY_COPY: Record<
     ariaWake: string;
     arenaBadge: string;
     gameSubtitle: string;
+    modeFace: string;
+    modeRehab: string;
+    modeGame: string;
+    playBadge: string;
     leftHandLabel: string;
     rightHandLabel: string;
     readyState: string;
@@ -221,6 +225,12 @@ const STANDBY_COPY: Record<
     idlePrompt: string;
     oneHandPrompt: string;
     chargingPrompt: string;
+    meterStep1: string;
+    meterStep2: string;
+    meterStep3: string;
+    quickStep1: string;
+    quickStep2: string;
+    quickStep3: string;
     tapFallback: string;
   }
 > = {
@@ -228,6 +238,10 @@ const STANDBY_COPY: Record<
     ariaWake: 'ยกมือทั้ง 2 ข้างค้างไว้ 3 วินาทีเพื่อเริ่มต้นใช้งานระบบ Dr.Tech.Care',
     arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
     gameSubtitle: 'ท้าประลองกายภาพ & เกมฝึกสมอง AI',
+    modeFace: 'สแกนหน้า AI',
+    modeRehab: 'ฝึกกายภาพ 3D',
+    modeGame: 'มินิเกมฝึกสมอง',
+    playBadge: 'START',
     leftHandLabel: 'มือซ้าย',
     rightHandLabel: 'มือขวา',
     readyState: 'READY',
@@ -235,12 +249,22 @@ const STANDBY_COPY: Record<
     idlePrompt: 'ยกมือ 2 ข้าง ค้าง 3 วิ เพื่อเริ่มเล่น',
     oneHandPrompt: 'อีกข้างนึง! ยกให้ครบ 2 มือเพื่อชาร์จพลัง',
     chargingPrompt: 'กำลังชาร์จพลัง! ค้างไว้ให้เต็ม 100%',
+    meterStep1: '1 วิ',
+    meterStep2: '2 วิ',
+    meterStep3: 'เริ่มเล่น!',
+    quickStep1: '1. ยก 2 มือ',
+    quickStep2: '2. สแกนหน้า',
+    quickStep3: '3. เริ่มสนุกเลย',
     tapFallback: 'หรือแตะหน้าจอเพื่อเข้าสู่ระบบทันที',
   },
   en: {
     ariaWake: 'Raise both hands for 3 seconds to start Dr.Tech.Care',
     arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
     gameSubtitle: 'AI Rehab Challenge & Brain Arena',
+    modeFace: 'AI Face Scan',
+    modeRehab: '3D AI Rehab',
+    modeGame: 'Brain Minigame',
+    playBadge: 'PLAY',
     leftHandLabel: 'LEFT HAND',
     rightHandLabel: 'RIGHT HAND',
     readyState: 'READY',
@@ -248,12 +272,22 @@ const STANDBY_COPY: Record<
     idlePrompt: 'Raise both hands for 3s to start playing',
     oneHandPrompt: 'One more! Raise both hands to charge power',
     chargingPrompt: 'CHARGING ENERGY! Hold steady to 100%',
+    meterStep1: '1s',
+    meterStep2: '2s',
+    meterStep3: 'GO!',
+    quickStep1: '1. Raise Hands',
+    quickStep2: '2. Face Scan',
+    quickStep3: '3. Play & Rehab',
     tapFallback: 'Or tap anywhere on screen to begin immediately',
   },
   cn: {
     ariaWake: '举起双手保持3秒开始使用 Dr.Tech.Care',
     arenaBadge: 'AI REHAB ARCADE • KIOSK READY',
     gameSubtitle: 'AI 康复挑战与脑力竞技',
+    modeFace: 'AI 人脸识别',
+    modeRehab: '3D 智能康复',
+    modeGame: '脑力小游戏',
+    playBadge: 'START',
     leftHandLabel: '左手',
     rightHandLabel: '右手',
     readyState: 'READY',
@@ -261,6 +295,12 @@ const STANDBY_COPY: Record<
     idlePrompt: '举起双手保持3秒立即开始',
     oneHandPrompt: '再举一只手！双手能量蓄力',
     chargingPrompt: '能量蓄力中！保持至 100%',
+    meterStep1: '1秒',
+    meterStep2: '2秒',
+    meterStep3: '开始!',
+    quickStep1: '1. 举起双手',
+    quickStep2: '2. 人脸扫描',
+    quickStep3: '3. 畅玩康复',
     tapFallback: '或轻触屏幕立即进入系统',
   },
 };
@@ -338,7 +378,7 @@ interface StandbyBgSparkSeed {
 }
 
 const STANDBY_BG_SPARK_SEEDS: ReadonlyArray<StandbyBgSparkSeed> = Array.from(
-  { length: 48 },
+  { length: 36 },
   (_, i) => ({
     xNorm: (((i * 43 + 11) % 96) + 2) / 100,
     yStart: ((i * 61 + 7) % 100) / 100,
@@ -349,27 +389,6 @@ const STANDBY_BG_SPARK_SEEDS: ReadonlyArray<StandbyBgSparkSeed> = Array.from(
     depth: 0.4 + ((i * 19) % 7) * 0.1,
     isGold: i % 4 === 0,
     phase: i * 0.91,
-  }),
-);
-
-interface StandbyWavePhotonSeed {
-  strandIdx: number;
-  secondary: boolean;
-  speed: number;
-  phase: number;
-  dir: 1 | -1;
-  isGold: boolean;
-}
-
-const STANDBY_WAVE_PHOTON_SEEDS: ReadonlyArray<StandbyWavePhotonSeed> = Array.from(
-  { length: 18 },
-  (_, i) => ({
-    strandIdx: i % 2 === 0 ? (i * 5) % 13 : (i * 3) % 9,
-    secondary: i % 2 === 1,
-    speed: 0.16 + (i % 5) * 0.045,
-    phase: (i * 0.37) % 1,
-    dir: i % 3 === 0 ? -1 : 1,
-    isGold: i % 4 === 0,
   }),
 );
 
@@ -488,11 +507,10 @@ function evalEcgSpikeOffset(localU: number): number {
 }
 
 /**
- * Renders 100% live 60FPS futuristic sci-fi medical background animations (scrolling
- * & radar-rippled cybernetic grid, floating hollow neon `+` crosses, 22-strand 3D
- * silk wave mesh, 18 surfing photons, center telemetry core & synaptic hand arcs,
- * grid data packets + intersection pings, oscilloscope-decay ECG monitors, and
- * 48 quantum bokeh particles) split pixel-for-pixel along the rising reveal frontier.
+ * Renders a clean, uncluttered 60FPS live animated sci-fi background (scrolling &
+ * radar-rippled cybernetic grid, 5 floating hollow neon `+` crosses, 3+3 grid data
+ * packets + node flares, oscilloscope-decay ECG monitors, and 36 bokeh sparks)
+ * split pixel-for-pixel along the rising reveal frontier (Zero `.shadowBlur`).
  */
 function drawStandbyBackgroundFx(
   ctx: CanvasRenderingContext2D,
@@ -506,42 +524,12 @@ function drawStandbyBackgroundFx(
   ctx.clearRect(0, 0, bw, bh);
 
   const colorStrength = Math.max(0, Math.min(1, activeProg));
-  const waveSpeed = 0.85 + colorStrength * 0.65;
-  const bandCenterY = bh * 0.51;
-  const primaryBandH = bh * 0.24;
-  const secondaryBandH = bh * 0.2;
   const frontierY = Math.max(0, Math.min(bh, (topInsetPct / 100) * bh));
   const minDim = Math.min(bw, bh);
   const gridStep = 44;
   const gridOffsetX = (tSec * 9) % gridStep;
   const gridOffsetY = (tSec * 13) % gridStep;
   const diagWavePos = computeEcgSweepProgress(tSec, 6.5, 0) * 1.6 - 0.3;
-
-  const evalRibbonY = (xNorm: number, strandIdx: number, secondary: boolean): number => {
-    if (!secondary) {
-      return sampleStandbySilkWaveY(
-        xNorm,
-        strandIdx,
-        13,
-        tSec * waveSpeed,
-        bandCenterY,
-        primaryBandH,
-        false,
-      );
-    }
-    const diagShift = Math.sin(xNorm * Math.PI * 1.4 - tSec * 0.5) * bh * 0.025;
-    return (
-      sampleStandbySilkWaveY(
-        xNorm,
-        strandIdx,
-        9,
-        tSec * waveSpeed,
-        bandCenterY,
-        secondaryBandH,
-        true,
-      ) + diagShift
-    );
-  };
 
   const renderScene = (isColored: boolean) => {
     // A0. Live Scrolling & Diagonal-Radar-Rippled Cybernetic Square Grid (44px x 44px)
@@ -551,7 +539,8 @@ function drawStandbyBackgroundFx(
       const diagNorm = (x / bw + 0.5) * 0.5;
       const waveGlow = Math.exp(-Math.pow((diagNorm - diagWavePos) / 0.18, 2));
       ctx.strokeStyle = gridHex;
-      ctx.globalAlpha = (isColored ? 0.085 + colorStrength * 0.065 : 0.042) + waveGlow * (isColored ? 0.14 : 0.06);
+      ctx.globalAlpha =
+        (isColored ? 0.085 + colorStrength * 0.065 : 0.042) + waveGlow * (isColored ? 0.14 : 0.06);
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, bh);
@@ -561,13 +550,13 @@ function drawStandbyBackgroundFx(
       const diagNorm = (0.5 + y / bh) * 0.5;
       const waveGlow = Math.exp(-Math.pow((diagNorm - diagWavePos) / 0.18, 2));
       ctx.strokeStyle = gridHex;
-      ctx.globalAlpha = (isColored ? 0.085 + colorStrength * 0.065 : 0.042) + waveGlow * (isColored ? 0.14 : 0.06);
+      ctx.globalAlpha =
+        (isColored ? 0.085 + colorStrength * 0.065 : 0.042) + waveGlow * (isColored ? 0.14 : 0.06);
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(bw, y);
       ctx.stroke();
 
-      // Subtle glowing intersection `+` node ticks caught inside radar wave sweep
       for (let x = gridOffsetX; x <= bw; x += gridStep) {
         const nodeDiag = (x / bw + y / bh) * 0.5;
         const nodeGlow = Math.exp(-Math.pow((nodeDiag - diagWavePos) / 0.14, 2));
@@ -596,198 +585,18 @@ function drawStandbyBackgroundFx(
       ctx.restore();
     }
 
-    // A2. 22-Strand Living 3D Silk Fiber-Optic Wave Ribbon Mesh (13 primary + 9 secondary)
-    const primaryPalette = ['#22d3ee', '#38bdf8', '#2dd4bf', '#67e8f9'];
-    const secondaryPalette = ['#2dd4bf', '#22d3ee', '#fbbf24'];
-    const waveSteps = 30;
-
-    const strokeRibbonCurtain = (count: number, secondary: boolean) => {
-      for (let s = 0; s < count; s += 1) {
-        const isLead = secondary ? s === 4 : s === 3 || s === 6 || s === 9;
-        const isCenterCore = !secondary && s === 6;
-        ctx.beginPath();
-        for (let k = 0; k <= waveSteps; k += 1) {
-          const xNorm = k / waveSteps;
-          const x = xNorm * bw;
-          const y = evalRibbonY(xNorm, s, secondary);
-          if (k === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-
-        const monoAlpha = isCenterCore ? 0.44 : isLead ? 0.34 : secondary ? 0.16 : 0.21;
-        const colorAlpha = isCenterCore
-          ? 0.62 + colorStrength * 0.23
-          : isLead
-            ? 0.46 + colorStrength * 0.24
-            : 0.28 + colorStrength * 0.22;
-
-        ctx.strokeStyle = isColored
-          ? secondary
-            ? secondaryPalette[s % secondaryPalette.length]
-            : isCenterCore
-              ? '#67e8f9'
-              : primaryPalette[s % primaryPalette.length]
-          : isLead
-            ? '#e2e8f0'
-            : '#cbd5e1';
-        ctx.globalAlpha = isColored ? colorAlpha : monoAlpha;
-        ctx.lineWidth = isCenterCore ? 1.85 : isLead ? 1.45 : 0.95;
-        ctx.stroke();
-
-        if (isLead) {
-          ctx.globalAlpha = (isColored ? colorAlpha : monoAlpha) * 0.28;
-          ctx.lineWidth = isCenterCore ? 6.0 : 4.2;
-          ctx.stroke();
-        }
-      }
-    };
-
-    strokeRibbonCurtain(13, false);
-    strokeRibbonCurtain(9, true);
-
-    // B. 18 Wave-Riding Photon Pulses Surfing Along Live Center Ribbons
-    for (let i = 0; i < STANDBY_WAVE_PHOTON_SEEDS.length; i += 1) {
-      const photon = STANDBY_WAVE_PHOTON_SEEDS[i];
-      const u = computeEcgSweepProgress(
-        tSec,
-        1 / (photon.speed * (1 + colorStrength * 0.55)),
-        photon.phase,
-      );
-      const headXNorm = photon.dir === 1 ? u : 1 - u;
-      const tailSpan = 0.085;
-      const photonColor = isColored
-        ? photon.isGold
-          ? '#fbbf24'
-          : '#67e8f9'
-        : '#f8fafc';
-      const haloRgb = isColored
-        ? photon.isGold
-          ? '251,191,36'
-          : '34,211,238'
-        : '226,232,240';
-
-      ctx.lineWidth = isColored ? 2.1 : 1.45;
-      for (let tStep = 0; tStep < 6; tStep += 1) {
-        const f0 = tStep / 6;
-        const f1 = (tStep + 1) / 6;
-        const x0N = Math.max(0, Math.min(1, headXNorm - photon.dir * tailSpan * (1 - f0)));
-        const x1N = Math.max(0, Math.min(1, headXNorm - photon.dir * tailSpan * (1 - f1)));
-        const y0 = evalRibbonY(x0N, photon.strandIdx, photon.secondary);
-        const y1 = evalRibbonY(x1N, photon.strandIdx, photon.secondary);
-        ctx.globalAlpha =
-          ((tStep + 1) / 6) * (isColored ? 0.5 + colorStrength * 0.38 : 0.32);
-        ctx.strokeStyle = photonColor;
-        ctx.beginPath();
-        ctx.moveTo(x0N * bw, y0);
-        ctx.lineTo(x1N * bw, y1);
-        ctx.stroke();
-      }
-
-      const px = headXNorm * bw;
-      const py = evalRibbonY(headXNorm, photon.strandIdx, photon.secondary);
-      const haloR = 10 + colorStrength * 5;
-      const halo = ctx.createRadialGradient(px, py, 0, px, py, haloR);
-      halo.addColorStop(0, `rgba(${haloRgb}, ${(isColored ? 0.72 : 0.38).toFixed(2)})`);
-      halo.addColorStop(1, `rgba(${haloRgb}, 0)`);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(px, py, haloR, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = photonColor;
-      ctx.beginPath();
-      ctx.arc(px, py, isColored ? 2.5 : 1.9, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // C. Center Holographic Telemetry Core & Synaptic Hand-to-Hand Energy Arcs
-    const coreCx = bw * 0.5;
-    const coreCy = bh * 0.5;
-    const coreR = minDim * (0.085 + 0.012 * Math.sin(tSec * 1.4));
-
-    ctx.save();
-    ctx.translate(coreCx, coreCy);
-
-    ctx.save();
-    ctx.rotate(tSec * (0.45 + colorStrength * 0.85));
-    ctx.strokeStyle = isColored ? '#22d3ee' : '#cbd5e1';
-    ctx.globalAlpha = isColored ? 0.38 + colorStrength * 0.28 : 0.18;
-    ctx.lineWidth = isColored ? 1.5 : 1.1;
-    ctx.setLineDash([12, 8, 4, 8]);
-    ctx.beginPath();
-    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.save();
-    ctx.rotate(-tSec * (0.32 + colorStrength * 0.65));
-    ctx.strokeStyle = isColored ? '#fbbf24' : '#e2e8f0';
-    ctx.globalAlpha = isColored ? 0.42 + colorStrength * 0.26 : 0.22;
-    ctx.lineWidth = isColored ? 1.35 : 0.95;
-    ctx.setLineDash([3, 7]);
-    ctx.beginPath();
-    ctx.arc(0, 0, coreR * 0.72, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    for (let tick = 0; tick < 12; tick += 1) {
-      const ang = (tick / 12) * Math.PI * 2;
-      const rIn = coreR * 1.07;
-      const rOut = coreR * (tick % 3 === 0 ? 1.22 : 1.15);
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
-      ctx.lineTo(Math.cos(ang) * rOut, Math.sin(ang) * rOut);
-      ctx.stroke();
-    }
-    ctx.restore();
-    ctx.restore();
-
-    if (colorStrength > 0.04) {
-      const leftAx = bw * 0.3;
-      const rightAx = bw * 0.7;
-      const anchorY = bh * 0.5;
-      for (let a = 0; a < 3; a += 1) {
-        const sign = a === 1 ? -1 : 1;
-        const arcOffset =
-          sign * (bh * (0.045 + a * 0.025) + Math.sin(tSec * (2.6 + a * 0.7) + a) * bh * 0.02);
-        const ctrlY = anchorY + arcOffset;
-        const ctrlX = bw * (0.5 + Math.cos(tSec * 1.7 + a * 2.1) * 0.04);
-        ctx.globalAlpha = (0.28 + colorStrength * 0.46) * (a === 0 ? 1 : 0.72);
-        ctx.strokeStyle = isColored ? (a === 1 ? '#fbbf24' : '#67e8f9') : '#e2e8f0';
-        ctx.lineWidth = isColored ? 1.65 : 1.05;
-        ctx.beginPath();
-        ctx.moveTo(leftAx, anchorY);
-        ctx.quadraticCurveTo(ctrlX, ctrlY, rightAx, anchorY);
-        ctx.stroke();
-
-        const synU = computeEcgSweepProgress(tSec, 1.35 + a * 0.35, a * 0.31);
-        const invU = 1 - synU;
-        const px = invU * invU * leftAx + 2 * invU * synU * ctrlX + synU * synU * rightAx;
-        const py = invU * invU * anchorY + 2 * invU * synU * ctrlY + synU * synU * anchorY;
-        const synRgb = isColored ? (a === 1 ? '251,191,36' : '34,211,238') : '226,232,240';
-        const synGlow = ctx.createRadialGradient(px, py, 0, px, py, 10);
-        synGlow.addColorStop(0, `rgba(${synRgb}, 0.85)`);
-        synGlow.addColorStop(1, `rgba(${synRgb}, 0)`);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = synGlow;
-        ctx.beginPath();
-        ctx.arc(px, py, 10, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // D. Cybernetic Grid Data Packets Locked to Live Scrolling Grid + Intersection Flares
+    // D. Cybernetic Grid Data Packets Locked to Live Scrolling Grid (3 H + 3 V)
     const hTracks = Math.max(2, Math.floor(bh / gridStep));
     const vTracks = Math.max(2, Math.floor(bw / gridStep));
-    for (let g = 0; g < 4; g += 1) {
-      const rowIdx = Math.max(1, Math.min(hTracks - 1, Math.round(hTracks * (0.16 + g * 0.22))));
+    for (let g = 0; g < 3; g += 1) {
+      const rowIdx = Math.max(1, Math.min(hTracks - 1, Math.round(hTracks * (0.22 + g * 0.27))));
       const gy = (rowIdx * gridStep + gridOffsetY) % bh;
-      const uH = computeEcgSweepProgress(tSec, 4.4 + g * 0.9, g * 0.27);
+      const uH = computeEcgSweepProgress(tSec, 4.4 + g * 0.9, g * 0.31);
       const dirH = g % 2 === 0;
       const headX = dirH ? uH * (bw + 120) - 60 : bw + 60 - uH * (bw + 120);
       const tailX = dirH ? headX - 88 : headX + 88;
       const gradH = ctx.createLinearGradient(tailX, gy, headX, gy);
-      const packetColor = isColored ? (g % 2 === 1 ? '251,191,36' : '34,211,238') : '226,232,240';
+      const packetColor = isColored ? (g === 1 ? '251,191,36' : '34,211,238') : '226,232,240';
       const packetAlpha = isColored ? 0.56 + colorStrength * 0.36 : 0.26;
       gradH.addColorStop(0, `rgba(${packetColor}, 0)`);
       gradH.addColorStop(1, `rgba(${packetColor}, ${packetAlpha.toFixed(2)})`);
@@ -809,9 +618,9 @@ function drawStandbyBackgroundFx(
         ctx.fill();
       }
 
-      const colIdx = Math.max(1, Math.min(vTracks - 1, Math.round(vTracks * (0.14 + g * 0.24))));
+      const colIdx = Math.max(1, Math.min(vTracks - 1, Math.round(vTracks * (0.18 + g * 0.31))));
       const gx = (colIdx * gridStep + gridOffsetX) % bw;
-      const uV = computeEcgSweepProgress(tSec, 5.1 + g * 1.1, 0.15 + g * 0.23);
+      const uV = computeEcgSweepProgress(tSec, 5.1 + g * 1.1, 0.2 + g * 0.29);
       const headY = uV * (bh + 120) - 60;
       const tailY = headY - 80;
       const gradV = ctx.createLinearGradient(gx, tailY, gx, headY);
@@ -1334,7 +1143,7 @@ export function KioskStandbyView({
       <div
         data-testid="standby-game-header"
         aria-hidden="true"
-        className="pointer-events-none absolute top-5 sm:top-8 inset-x-0 z-20 flex flex-col items-center px-6 text-center"
+        className="pointer-events-none absolute top-4 sm:top-7 inset-x-0 z-20 flex flex-col items-center px-5 text-center"
       >
         <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/35 bg-black/75 px-3.5 py-1 backdrop-blur-md shadow-[0_0_24px_rgba(34,211,238,0.16)]">
           <span
@@ -1351,12 +1160,44 @@ export function KioskStandbyView({
           </span>
         </div>
 
-        <h1 className="mt-2.5 sm:mt-3 text-3xl sm:text-5xl md:text-6xl font-black tracking-[0.14em] bg-gradient-to-r from-cyan-300 via-sky-100 to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(34,211,238,0.38)]">
-          DR.TECH.CARE
-        </h1>
-        <p className="mt-1 sm:mt-1.5 text-sm sm:text-lg font-medium tracking-wide text-cyan-100/80">
+        <div className="mt-2.5 sm:mt-3 flex items-center justify-center gap-3 sm:gap-4">
+          <div className="h-11 w-11 sm:h-14 sm:w-14 shrink-0 overflow-hidden rounded-2xl border border-cyan-300/45 bg-cyan-950/60 p-1.5 shadow-[0_0_24px_rgba(34,211,238,0.38)]">
+            <DrTechCareLogo variant="icon" className="h-full w-full" />
+          </div>
+          <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-[0.14em] bg-gradient-to-r from-cyan-300 via-sky-100 to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(34,211,238,0.38)] leading-none">
+            DR.TECH.CARE
+          </h1>
+        </div>
+        <p className="mt-1 sm:mt-1.5 text-sm sm:text-lg font-medium tracking-wide text-cyan-100/85">
           {copy.gameSubtitle}
         </p>
+
+        {/* Sleek Feature Mode Pills */}
+        <div
+          data-testid="standby-game-mode-pills"
+          className="mt-2.5 sm:mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5"
+        >
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-950/60 px-3 py-1 text-[11px] sm:text-xs font-semibold text-cyan-100 backdrop-blur-md">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-cyan-300">
+              <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M4 16v2a2 2 0 0 0 2 2h2M16 20h2a2 2 0 0 0 2-2v-2" strokeLinecap="round" />
+              <circle cx="12" cy="11" r="3" />
+              <path d="M8.5 17a4.5 4.5 0 0 1 7 0" strokeLinecap="round" />
+            </svg>
+            {copy.modeFace}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-950/55 px-3 py-1 text-[11px] sm:text-xs font-semibold text-emerald-100 backdrop-blur-md">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-emerald-300">
+              <path d="M3 12h4l2.5-6 4 12 2.5-6H21" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {copy.modeRehab}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-950/55 px-3 py-1 text-[11px] sm:text-xs font-semibold text-amber-100 backdrop-blur-md">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-amber-300">
+              <path d="M12 3l2.2 4.8L19.5 9l-3.8 3.6.9 5.4L12 15.4 7.4 18l.9-5.4L4.5 9l5.3-1.2L12 3z" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {copy.modeGame}
+          </span>
+        </div>
       </div>
 
       {/* Wake Expanding Ripple Overlay */}
@@ -1553,27 +1394,51 @@ export function KioskStandbyView({
       <div
         data-testid="standby-game-attract-dock"
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-5 sm:bottom-8 inset-x-0 z-20 flex flex-col items-center px-4 sm:px-6"
+        className="pointer-events-none absolute bottom-4 sm:bottom-7 inset-x-0 z-20 flex flex-col items-center px-4 sm:px-6"
       >
-        <div className="w-full max-w-md sm:max-w-xl rounded-2xl border border-cyan-400/30 bg-black/75 px-4 py-3.5 sm:px-6 sm:py-4 backdrop-blur-md shadow-[0_0_32px_rgba(34,211,238,0.14)]">
+        {/* Luminous Floating Arcade Play Callout Pill */}
+        <div
+          data-testid="standby-play-cta-pill"
+          className={`mb-2.5 flex w-full max-w-md sm:max-w-xl items-center justify-between gap-2.5 rounded-full border px-4 py-2 backdrop-blur-md transition-all duration-300 ${
+            activeGesture.isHolding
+              ? 'border-amber-300/90 bg-gradient-to-r from-cyan-950/90 via-sky-950/85 to-amber-950/85 shadow-[0_0_28px_rgba(251,191,36,0.38)]'
+              : 'border-cyan-300/45 bg-gradient-to-r from-cyan-950/85 via-black/85 to-sky-950/85 shadow-[0_0_24px_rgba(34,211,238,0.24)]'
+          }`}
+        >
+          <span className="flex items-center gap-2.5 text-xs sm:text-sm font-bold tracking-wide text-white">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0 text-cyan-300">
+              <path d="M7 11V5a1 1 0 1 1 2 0v5M9 10V4a1 1 0 1 1 2 0v6M11 10V5a1 1 0 1 1 2 0v5M13 11V7a1 1 0 1 1 2 0v7c0 3.5-2.2 6-5.5 6S4 17.5 4 14v-2a1 1 0 1 1 2 0v2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className={activeGesture.isHolding ? 'text-amber-200' : 'text-cyan-50'}>
+              {dockPrompt}
+            </span>
+          </span>
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] sm:text-xs font-black tracking-[0.18em] uppercase transition-all ${
+              activeGesture.isHolding
+                ? 'bg-gradient-to-r from-amber-300 to-cyan-300 text-black animate-pulse'
+                : 'border border-cyan-300/60 bg-cyan-400/20 text-cyan-200'
+            }`}
+          >
+            {copy.playBadge}
+          </span>
+        </div>
+
+        <div className="w-full max-w-md sm:max-w-xl rounded-2xl border border-cyan-400/30 bg-black/80 px-4 py-3 sm:px-5 sm:py-3.5 backdrop-blur-md shadow-[0_0_32px_rgba(34,211,238,0.14)]">
           {/* Dual Hand Sensor Lock Chips */}
           <div className="flex items-center justify-between gap-2.5 sm:gap-3">
             <div
               data-testid="standby-left-hand-chip"
               className={`flex flex-1 items-center justify-between rounded-xl border px-3 py-1.5 transition-all duration-200 ${
                 activeGesture.leftRaised
-                  ? 'border-cyan-300/90 bg-cyan-500/20 shadow-[0_0_16px_rgba(34,211,238,0.35)]'
+                  ? 'border-cyan-300/90 bg-cyan-500/25 shadow-[0_0_16px_rgba(34,211,238,0.38)]'
                   : 'border-cyan-400/25 bg-black/60'
               }`}
             >
               <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-cyan-100">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    activeGesture.leftRaised
-                      ? 'bg-cyan-300 shadow-[0_0_8px_#67e8f9]'
-                      : 'bg-cyan-500/45'
-                  }`}
-                />
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-3.5 w-3.5 text-cyan-300">
+                  <path d="M7 12V6a1 1 0 1 1 2 0v5M9 11V4.5a1 1 0 1 1 2 0V11M11 11V5.5a1 1 0 1 1 2 0V11M13 12V8a1 1 0 1 1 2 0v6c0 3.2-2 5.5-5 5.5S5 17.2 5 14v-2a1 1 0 1 1 2 0" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
                 {copy.leftHandLabel}
               </span>
               <span
@@ -1589,18 +1454,14 @@ export function KioskStandbyView({
               data-testid="standby-right-hand-chip"
               className={`flex flex-1 items-center justify-between rounded-xl border px-3 py-1.5 transition-all duration-200 ${
                 activeGesture.rightRaised
-                  ? 'border-amber-300/90 bg-amber-500/20 shadow-[0_0_16px_rgba(251,191,36,0.35)]'
+                  ? 'border-amber-300/90 bg-amber-500/25 shadow-[0_0_16px_rgba(251,191,36,0.38)]'
                   : 'border-amber-400/25 bg-black/60'
               }`}
             >
               <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-amber-100">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    activeGesture.rightRaised
-                      ? 'bg-amber-300 shadow-[0_0_8px_#fcd34d]'
-                      : 'bg-amber-400/45'
-                  }`}
-                />
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-3.5 w-3.5 text-amber-300 scale-x-[-1]">
+                  <path d="M7 12V6a1 1 0 1 1 2 0v5M9 11V4.5a1 1 0 1 1 2 0V11M11 11V5.5a1 1 0 1 1 2 0V11M13 12V8a1 1 0 1 1 2 0v6c0 3.2-2 5.5-5 5.5S5 17.2 5 14v-2a1 1 0 1 1 2 0" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
                 {copy.rightHandLabel}
               </span>
               <span
@@ -1613,39 +1474,52 @@ export function KioskStandbyView({
             </div>
           </div>
 
-          {/* Arcade Prompt Headline & 60FPS Percentage Readout */}
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <span
-              className={`text-sm sm:text-base font-bold tracking-wide transition-colors duration-200 ${
-                activeGesture.isHolding ? 'text-amber-200' : 'text-white'
-              }`}
-            >
-              {dockPrompt}
-            </span>
-            <span
-              ref={motionRefs?.chargePctTextRef}
-              data-testid="standby-charge-pct"
-              className="shrink-0 font-mono text-sm sm:text-base font-extrabold text-cyan-200"
-            >
-              0%
-            </span>
+          {/* Arcade Super-Meter Charge Bar + 60FPS Percentage Readout */}
+          <div className="mt-2.5 flex items-center justify-between gap-3">
+            <div className="flex flex-1 items-center gap-2.5">
+              <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-white/10 border border-white/15">
+                <div
+                  ref={motionRefs?.chargeBarFillRef}
+                  className="h-full w-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 shadow-[0_0_16px_rgba(34,211,238,0.65)]"
+                  style={{
+                    transform: 'scaleX(0)',
+                    transformOrigin: 'left center',
+                    willChange: 'transform',
+                  }}
+                />
+              </div>
+              <span
+                ref={motionRefs?.chargePctTextRef}
+                data-testid="standby-charge-pct"
+                className="shrink-0 font-mono text-sm sm:text-base font-black text-cyan-200"
+              >
+                0%
+              </span>
+            </div>
           </div>
 
-          {/* Sleek Cyan-to-Gold Power-Charge Bar (GPU scaleX, zero per-frame React state) */}
-          <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/10 border border-white/10">
-            <div
-              ref={motionRefs?.chargeBarFillRef}
-              className="h-full w-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 shadow-[0_0_14px_rgba(34,211,238,0.6)]"
-              style={{
-                transform: 'scaleX(0)',
-                transformOrigin: 'left center',
-                willChange: 'transform',
-              }}
-            />
+          {/* 3-Second Charge Milestones */}
+          <div className="mt-1 flex items-center justify-between px-0.5 text-[10px] font-semibold tracking-wide text-cyan-200/60">
+            <span>{copy.meterStep1}</span>
+            <span>{copy.meterStep2}</span>
+            <span className="text-amber-300/85">{copy.meterStep3}</span>
+          </div>
+
+          {/* Friendly 3-Step Quick-Start Flow */}
+          <div className="mt-2.5 flex items-center justify-between border-t border-white/10 pt-2 text-[10px] sm:text-xs font-medium text-cyan-100/75">
+            <span>{copy.quickStep1}</span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3 w-3 text-cyan-400/70">
+              <path d="M6 3.5l4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>{copy.quickStep2}</span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3 w-3 text-cyan-400/70">
+              <path d="M6 3.5l4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="text-amber-200/90 font-semibold">{copy.quickStep3}</span>
           </div>
         </div>
 
-        <p className="mt-2.5 text-[11px] sm:text-xs font-medium tracking-wide text-cyan-200/55">
+        <p className="mt-2 text-[11px] sm:text-xs font-medium tracking-wide text-cyan-200/60">
           {copy.tapFallback}
         </p>
       </div>
