@@ -9,6 +9,7 @@ import {
   KioskStandbyScreen,
   KioskStandbyView,
   STANDBY_HAND_WAKE_HOLD_MS,
+  STANDBY_HOLOGRAPHIC_HANDS_SRC,
   STANDBY_WELCOME_COPY,
   SevenSegmentClock,
   advanceStandbyHandHold,
@@ -36,7 +37,7 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(formatStandbyClockHHMM(new Date(2026, 10, 21, 0, 0, 0))).toBe('00:00');
   });
 
-  it('renders the full visual standby layout matching the clinical design without emojis', () => {
+  it('renders the pure pitch-black holographic hands-only standby layout without clutter or emojis', () => {
     const html = renderToStaticMarkup(
       React.createElement(KioskStandbyScreen, {
         onStart: vi.fn(),
@@ -44,41 +45,43 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
       }),
     );
 
-    expect(html).toContain('Dr.Tech.Care');
-    expect(html).toContain('AI Kiosk');
-    expect(html).toContain('ยกมือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น');
-    expect(html).toContain('ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ');
-    expect(html).toContain('data-testid="standby-hand-status-strip"');
-    expect(html).toContain('data-testid="standby-left-hand-badge"');
-    expect(html).toContain('data-testid="standby-right-hand-badge"');
-    expect(html).toContain('data-testid="kiosk-standby-clock"');
-    expect(html).toContain('data-time="20:54"');
+    expect(html).toContain('data-testid="kiosk-standby-screen"');
+    expect(html).toContain('#000000');
     expect(html).toContain('data-testid="kiosk-standby-start-btn"');
-    expect(html).toContain('data-testid="standby-fluid-wave-canvas"');
-    expect(html).toContain('data-testid="standby-ecg-waveform-top"');
-    expect(html).toContain('data-testid="standby-ecg-waveform-bottom"');
-    expect(html).toContain('data-testid="standby-ecg-comet-top"');
-    expect(html).toContain('data-testid="standby-ecg-comet-bottom"');
+    expect(html).toContain('data-testid="standby-hands-outline-layer"');
+    expect(html).toContain('data-testid="standby-hands-color-reveal"');
+    expect(html).toContain('data-testid="standby-hands-scanline"');
+    expect(html).toContain(STANDBY_HOLOGRAPHIC_HANDS_SRC);
+    expect(html).toContain('clip-path:inset(100% 0% 0% 0%)');
+    expect(html).not.toContain('data-testid="kiosk-standby-clock"');
+    expect(html).not.toContain('data-testid="standby-fluid-wave-canvas"');
+    expect(html).not.toContain('data-testid="kiosk-standby-tagline"');
 
-    const plusMatches = html.match(/data-testid="standby-glow-plus"/g) ?? [];
-    expect(plusMatches).toHaveLength(4);
-
-    const digitMatches = html.match(/data-testid="seven-segment-digit"/g) ?? [];
-    expect(digitMatches).toHaveLength(4);
+    const diskAssetPath = path.join(process.cwd(), 'public', 'assets', 'standby-holographic-hands.jpg');
+    expect(fs.existsSync(diskAssetPath)).toBe(true);
 
     expect(EMOJI_RE.test(html)).toBe(false);
   });
 
-  it('renders localized EN/CN copy, cinematic brand intro overlay, and clean 7-segment clock independently', () => {
-    const enHtml = renderToStaticMarkup(
+  it('renders single-hand side hint on idle standby, cinematic brand intro overlay, and clean 7-segment clock independently', () => {
+    const enSingleHandHtml = renderToStaticMarkup(
       React.createElement(KioskStandbyView, {
         timeText: '09:12',
         lang: 'en',
+        gestureUi: {
+          sensorStatus: 'ready',
+          leftRaised: true,
+          rightRaised: false,
+          bothRaised: false,
+          remainingSec: 3,
+          isHolding: false,
+        },
         onWake: vi.fn(),
       }),
     );
-    expect(enHtml).toContain('Raise Both Hands for 3 Seconds to Start');
-    expect(enHtml).toContain('Intelligent Elderly Physical Rehabilitation System');
+    expect(enSingleHandHtml).toContain('Raise both hands for 3 seconds to start Dr.Tech.Care');
+    expect(enSingleHandHtml).toContain('data-testid="standby-hands-side-hint-layer"');
+    expect(enSingleHandHtml).toContain('clip-path:inset(0% 50% 0% 0%)');
 
     const introHtml = renderToStaticMarkup(
       React.createElement(KioskBrandIntroOverlay, {
