@@ -42,6 +42,20 @@ export const MOR_TECH_MASCOT_HEIGHT_PX = 96;
 export const MOR_TECH_OTTER_3D_WAVING_SRC = '/mascot/otter-3d-waving.png';
 export const MOR_TECH_OTTER_3D_WALKING_SRC = '/mascot/otter-3d-walking.png';
 export const MOR_TECH_OTTER_3D_TALKING_SRC = '/mascot/otter-3d-talking.png';
+export const MOR_TECH_OTTER_3D_WAI_SRC = '/mascot/otter-3d-wai.png';
+export const MOR_TECH_OTTER_3D_CHEER_SRC = '/mascot/otter-3d-cheer.png';
+export const MOR_TECH_OTTER_3D_HEART_SRC = '/mascot/otter-3d-heart.png';
+
+export type MorTechIdlePose = 'waving' | 'wai' | 'cheer' | 'heart';
+
+const IDLE_POSE_CYCLE: readonly MorTechIdlePose[] = ['waving', 'wai', 'cheer', 'heart'];
+
+const IDLE_POSE_SRC: Record<MorTechIdlePose, string> = {
+  waving: MOR_TECH_OTTER_3D_WAVING_SRC,
+  wai: MOR_TECH_OTTER_3D_WAI_SRC,
+  cheer: MOR_TECH_OTTER_3D_CHEER_SRC,
+  heart: MOR_TECH_OTTER_3D_HEART_SRC,
+};
 
 export const MOR_TECH_MASCOT_MESSAGES: Record<MorTechMascotMode, readonly MorTechMascotMessage[]> = {
   standby: [
@@ -302,17 +316,77 @@ function MascotBubbleIcon({ kind }: { kind: MorTechMascotIconKind }) {
 
 interface MorTechSeaOtterSvgProps {
   phase: MorTechMascotPhase;
+  idlePose?: MorTechIdlePose;
 }
 
 /**
- * High-detail 3D Pixar-style "Nong MorTech" sea otter companion (`waving` & `walking` renders)
- * driven by GPU-composited perspective, 3D turn (`rotateY`), stride bounce, and contact shadow.
+ * High-detail 3D Pixar-style "Nong MorTech" sea otter companion (`waving`, `wai`, `cheer`, `heart`, & `walking`)
+ * driven by GPU-composited perspective, 3D turn (`rotateY`), stride/cheer bounce, and contact shadow.
  */
 const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
   phase,
+  idlePose = 'waving',
 }: MorTechSeaOtterSvgProps) {
   const isWalking = phase === 'walking';
   const isWaving = phase === 'waving';
+  const activeSrc = isWalking ? MOR_TECH_OTTER_3D_WALKING_SRC : IDLE_POSE_SRC[idlePose];
+
+  const poseMotion = isWalking
+    ? {
+        y: [0, -7, 0, -5, 0],
+        rotateZ: [-4, 5, -4],
+        rotateY: [-10, 10, -10],
+        rotateX: [0, 0, 0],
+        scaleX: [1.03, 0.96, 1.03],
+        scaleY: [0.97, 1.04, 0.97],
+      }
+    : isWaving && idlePose === 'wai'
+      ? {
+          y: [0, 3, -2, 0],
+          rotateX: [0, 10, 0],
+          rotateY: [-6, 6, -6],
+          rotateZ: [-2, 2, -2],
+          scaleX: [1, 1.02, 1],
+          scaleY: [1, 0.98, 1],
+        }
+      : isWaving && idlePose === 'cheer'
+        ? {
+            y: [0, -11, 0, -8, 0],
+            rotateX: [0, -4, 0],
+            rotateY: [-12, 12, -12],
+            rotateZ: [-5, 5, -4, 4, 0],
+            scaleX: [1.04, 0.95, 1.03, 0.97, 1],
+            scaleY: [0.96, 1.06, 0.97, 1.04, 1],
+          }
+        : isWaving && idlePose === 'heart'
+          ? {
+              y: [0, -5, 0],
+              rotateX: [0, -3, 0],
+              rotateY: [-14, 14, -14],
+              rotateZ: [-4, 4, -4],
+              scaleX: [1, 1.04, 1],
+              scaleY: [1, 1.04, 1],
+            }
+          : isWaving
+            ? {
+                y: [0, -4, 0],
+                rotateX: [0, 0, 0],
+                rotateZ: [-3, 4, -3],
+                rotateY: [-12, 12, -12],
+                scaleX: [1, 1.04, 1],
+                scaleY: [1, 1.04, 1],
+              }
+            : { y: 0, rotateX: 0, rotateZ: 0, rotateY: 0, scaleX: 1, scaleY: 1 };
+
+  const poseDurationSec = isWalking
+    ? 0.56
+    : idlePose === 'cheer'
+      ? 1.15
+      : idlePose === 'wai'
+        ? 1.6
+        : idlePose === 'heart'
+          ? 1.45
+          : 1.5;
 
   return (
     <div
@@ -320,6 +394,7 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
       aria-label="น้องหมอเทค นากทะเล 3 มิติผู้ช่วยกายภาพบำบัด"
       data-testid="mortech-otter-svg"
       data-render-style="3d"
+      data-idle-pose={idlePose}
       className="relative flex items-end justify-center overflow-visible select-none"
       style={{
         width: MOR_TECH_MASCOT_WIDTH_PX,
@@ -333,14 +408,14 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
         className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 h-3 w-14 rounded-full blur-[2px]"
         style={{ background: 'rgba(15, 76, 129, 0.28)', willChange: 'transform, opacity' }}
         animate={
-          isWalking
-            ? { scaleX: [1, 0.8, 1, 0.84, 1], opacity: [0.34, 0.2, 0.34, 0.22, 0.34] }
+          isWalking || (isWaving && idlePose === 'cheer')
+            ? { scaleX: [1, 0.78, 1, 0.84, 1], opacity: [0.34, 0.18, 0.34, 0.22, 0.34] }
             : { scaleX: [1, 0.92, 1], opacity: [0.3, 0.22, 0.3] }
         }
         transition={
-          isWalking
-            ? { duration: 0.56, repeat: Infinity, ease: 'easeInOut' }
-            : { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }
+          isWalking || isWaving
+            ? { duration: poseDurationSec, repeat: Infinity, ease: 'easeInOut' }
+            : { duration: 0.25 }
         }
       />
 
@@ -352,34 +427,15 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
           transformOrigin: '50% 88%',
           willChange: 'transform',
         }}
-        animate={
-          isWalking
-            ? {
-                y: [0, -7, 0, -5, 0],
-                rotateZ: [-4, 5, -4],
-                rotateY: [-10, 10, -10],
-                scaleX: [1.03, 0.96, 1.03],
-                scaleY: [0.97, 1.04, 0.97],
-              }
-            : isWaving
-              ? {
-                  y: [0, -4, 0],
-                  rotateZ: [-3, 4, -3],
-                  rotateY: [-12, 12, -12],
-                  scale: [1, 1.04, 1],
-                }
-              : { y: 0, rotateZ: 0, rotateY: 0, scale: 1 }
-        }
+        animate={poseMotion}
         transition={
-          isWalking
-            ? { duration: 0.56, repeat: Infinity, ease: 'easeInOut' }
-            : isWaving
-              ? { duration: 1.5, repeat: Infinity, ease: 'easeInOut' }
-              : { duration: 0.25 }
+          isWalking || isWaving
+            ? { duration: poseDurationSec, repeat: Infinity, ease: 'easeInOut' }
+            : { duration: 0.25 }
         }
       >
         <img
-          src={isWalking ? MOR_TECH_OTTER_3D_WALKING_SRC : MOR_TECH_OTTER_3D_WAVING_SRC}
+          src={activeSrc}
           alt=""
           draggable={false}
           className="pointer-events-none h-full w-full select-none object-contain"
@@ -421,6 +477,7 @@ export const MorTechMascot = memo(function MorTechMascot({
   );
 
   const [phase, setPhase] = useState<MorTechMascotPhase>('waving');
+  const [idlePoseIdx, setIdlePoseIdx] = useState<number>(0);
   const [facing, setFacing] = useState<1 | -1>(1);
   const [targetX, setTargetX] = useState<number>(() => bounds.minX);
   const [moveDurationSec, setMoveDurationSec] = useState<number>(0);
@@ -506,6 +563,7 @@ export const MorTechMascot = memo(function MorTechMascot({
 
         patrolTimerRef.current = window.setTimeout(() => {
           if (cancelled) return;
+          setIdlePoseIdx((prev) => (prev + 1) % IDLE_POSE_CYCLE.length);
           scheduleWaveThenWalk(2200);
         }, Math.round(legSec * 1000) + 120);
       }, pauseMs);
@@ -541,6 +599,7 @@ export const MorTechMascot = memo(function MorTechMascot({
     (e: React.MouseEvent) => {
       e.stopPropagation();
       setPhase('waving');
+      setIdlePoseIdx((prev) => (prev + 1) % IDLE_POSE_CYCLE.length);
       if (!speechVisible) {
         setSpeechVisible(true);
       } else if (messages.length > 1) {
@@ -671,7 +730,7 @@ export const MorTechMascot = memo(function MorTechMascot({
             style={{ willChange: 'transform' }}
             className="transition-transform group-hover:scale-105 group-active:scale-95"
           >
-            <MorTechSeaOtterSvg phase={phase} />
+            <MorTechSeaOtterSvg phase={phase} idlePose={IDLE_POSE_CYCLE[idlePoseIdx]} />
           </motion.div>
         </button>
       </motion.div>

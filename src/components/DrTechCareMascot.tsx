@@ -1,7 +1,10 @@
 import React, { useId } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
 import {
-  MOR_TECH_OTTER_3D_WALKING_SRC,
+  MOR_TECH_OTTER_3D_CHEER_SRC,
+  MOR_TECH_OTTER_3D_HEART_SRC,
+  MOR_TECH_OTTER_3D_TALKING_SRC,
+  MOR_TECH_OTTER_3D_WAI_SRC,
   MOR_TECH_OTTER_3D_WAVING_SRC,
 } from './MorTechMascot';
 
@@ -209,6 +212,24 @@ export function DrTechCareMascot({
                       height="120"
                       preserveAspectRatio="xMidYMid meet"
                     />
+                    {isSpeaking && (
+                      <image
+                        href={MOR_TECH_OTTER_3D_TALKING_SRC}
+                        x="24"
+                        y="4"
+                        width="120"
+                        height="120"
+                        preserveAspectRatio="xMidYMid meet"
+                        opacity="0"
+                      >
+                        <animate
+                          attributeName="opacity"
+                          values="0;1;0.15;1;0.85;0.1;1;0"
+                          dur="1.1s"
+                          repeatCount="indefinite"
+                        />
+                      </image>
+                    )}
                   </motion.g>
                 </g>
               </motion.g>
@@ -327,25 +348,56 @@ export function DrTechCareMascot({
           </g>
         )}
 
-        {/* Animated Floating 3D Nong MorTech Sea Otter */}
+        {/* Animated Floating 3D Nong MorTech Sea Otter (distinct 3D pose per clinical context + live lip-sync) */}
         <g className="game-mascot-float">
           <g
             transform={
               pose === 'celebrating'
-                ? 'translate(66 64) scale(1.04) rotate(-3) translate(-66 -64)'
+                ? 'translate(66 64) scale(1.06) rotate(-3) translate(-66 -64)'
                 : pose === 'greeting'
-                  ? 'translate(66 64) scale(1.02) rotate(2) translate(-66 -64)'
-                  : undefined
+                  ? 'translate(66 64) scale(1.03) rotate(2) translate(-66 -64)'
+                  : pose === 'encouraging'
+                    ? 'translate(66 64) scale(1.04) rotate(-2) translate(-66 -64)'
+                    : undefined
             }
           >
             <image
-              href={pose === 'encouraging' ? MOR_TECH_OTTER_3D_WALKING_SRC : MOR_TECH_OTTER_3D_WAVING_SRC}
+              href={
+                pose === 'greeting'
+                  ? MOR_TECH_OTTER_3D_WAI_SRC
+                  : pose === 'celebrating'
+                    ? MOR_TECH_OTTER_3D_CHEER_SRC
+                    : pose === 'encouraging'
+                      ? MOR_TECH_OTTER_3D_HEART_SRC
+                      : MOR_TECH_OTTER_3D_WAVING_SRC
+              }
               x="12"
               y="10"
               width="108"
               height="108"
               preserveAspectRatio="xMidYMid meet"
             />
+            {isSpeaking &&
+              pose !== 'greeting' &&
+              pose !== 'celebrating' &&
+              pose !== 'encouraging' && (
+                <image
+                  href={MOR_TECH_OTTER_3D_TALKING_SRC}
+                  x="12"
+                  y="10"
+                  width="108"
+                  height="108"
+                  preserveAspectRatio="xMidYMid meet"
+                  opacity="0"
+                >
+                  <animate
+                    attributeName="opacity"
+                    values="0;1;0.2;1;0.9;0.1;1;0"
+                    dur="1.05s"
+                    repeatCount="indefinite"
+                  />
+                </image>
+              )}
           </g>
         </g>
       </svg>
