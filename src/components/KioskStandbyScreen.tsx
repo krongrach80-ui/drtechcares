@@ -432,7 +432,7 @@ function StandbyBiometricHandGuideSvg({
   raised = false,
   isHolding = false,
   fillRef,
-  className = 'w-44 h-[232px] sm:w-60 sm:h-[316px] md:w-72 md:h-[380px] lg:w-[330px] lg:h-[434px] max-h-[48vh]',
+  className = 'w-[min(44vw,44vh,470px)] aspect-[487/640]',
 }: {
   side: 'left' | 'right';
   raised?: boolean;
@@ -679,7 +679,7 @@ export function KioskStandbyView({
       data-no-lift="true"
       onClick={(e) => onWake(e)}
       aria-label={copy.ariaWake}
-      className={`animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-between px-6 py-10 sm:py-12 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
+      className={`animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-between px-4 sm:px-6 py-4 sm:py-6 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
         isWaking ? 'opacity-0 scale-[1.035]' : 'opacity-100 scale-100'
       }`}
       style={{
@@ -873,7 +873,7 @@ export function KioskStandbyView({
       {/* 1. Top Brand Lockup */}
       <header
         ref={motionRefs?.brandLockupRef}
-        className="standby-gpu-layer relative z-10 mt-[3vh] sm:mt-[4vh] flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
+        className="standby-gpu-layer relative z-10 mt-1 sm:mt-2 flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
       >
         <div
           ref={motionRefs?.emblemRef}
@@ -901,8 +901,8 @@ export function KioskStandbyView({
       </header>
 
       {/* 2. Middle Stack: Large Holographic Palms with Internal 60FPS Liquid Fill + 7-Segment Clock */}
-      <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-5xl my-auto py-2 sm:py-3">
-        <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative w-full max-w-4xl">
+      <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-7xl my-auto py-1 sm:py-2">
+        <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative w-full max-w-6xl">
           <button
             type="button"
             data-testid="kiosk-standby-start-btn"
@@ -915,7 +915,7 @@ export function KioskStandbyView({
             {/* Large Holographic Left & Right Open Palm Guides (Internal Liquid Energy Fill) */}
             <div
               data-testid="standby-two-hands-stage"
-              className="relative z-10 flex items-center justify-center gap-8 sm:gap-16 md:gap-24 lg:gap-28"
+              className="relative z-10 flex items-center justify-center gap-4 sm:gap-10 md:gap-16 lg:gap-24"
             >
               {/* Left Human Hand */}
               <div
@@ -927,10 +927,10 @@ export function KioskStandbyView({
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.leftHandFillRef}
-                  className="w-44 h-[232px] sm:w-60 sm:h-[316px] md:w-72 md:h-[380px] lg:w-[330px] lg:h-[434px] max-h-[48vh]"
+                  className="w-[min(44vw,44vh,470px)] aspect-[487/640]"
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 text-sm sm:text-base md:text-lg font-bold tracking-wide transition-colors duration-200 ${
+                  className={`inline-flex items-center gap-1.5 text-base sm:text-lg md:text-xl font-bold tracking-wide transition-colors duration-200 ${
                     activeGesture.leftRaised
                       ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
                       : 'text-cyan-100/85'
@@ -951,10 +951,10 @@ export function KioskStandbyView({
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.rightHandFillRef}
-                  className="w-44 h-[232px] sm:w-60 sm:h-[316px] md:w-72 md:h-[380px] lg:w-[330px] lg:h-[434px] max-h-[48vh]"
+                  className="w-[min(44vw,44vh,470px)] aspect-[487/640]"
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 text-sm sm:text-base md:text-lg font-bold tracking-wide transition-colors duration-200 ${
+                  className={`inline-flex items-center gap-1.5 text-base sm:text-lg md:text-xl font-bold tracking-wide transition-colors duration-200 ${
                     activeGesture.rightRaised
                       ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
                       : 'text-cyan-100/85'
@@ -968,13 +968,13 @@ export function KioskStandbyView({
           </button>
         </div>
 
-        <div className="mt-4 sm:mt-5">
+        <div className="mt-2 sm:mt-3">
           <SevenSegmentClock timeText={timeText} colonRef={motionRefs?.colonRef} />
         </div>
       </main>
 
       {/* 3. Bottom System Tagline */}
-      <footer className="relative z-10 mb-3 sm:mb-6">
+      <footer className="relative z-10 mb-1 sm:mb-2">
         <p
           data-testid="kiosk-standby-tagline"
           className="text-lg sm:text-2xl md:text-[26px] font-bold tracking-wide text-white text-center drop-shadow-[0_2px_10px_rgba(4,34,74,0.45)]"
