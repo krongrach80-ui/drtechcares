@@ -27,7 +27,6 @@ import {
 } from '../utils/standbyHandWakeHelpers';
 
 export const STANDBY_HOLOGRAPHIC_HANDS_SRC = '/assets/standby-holographic-hands.jpg';
-export const STANDBY_SCIFI_BG_SRC = '/assets/standby-scifi-bg.jpg';
 
 export {
   INITIAL_STANDBY_HAND_HOLD_STATE,
@@ -294,8 +293,9 @@ export interface KioskStandbyMotionRefs {
   chargePctTextRef: React.RefObject<HTMLSpanElement | null>;
   bgColorRevealRef: React.RefObject<HTMLDivElement | null>;
   bgHorizonBeamRef: React.RefObject<HTMLDivElement | null>;
-  bgMonoImgRef: React.RefObject<HTMLImageElement | null>;
-  bgColorImgRef: React.RefObject<HTMLImageElement | null>;
+  bgMonoNebulaRef: React.RefObject<HTMLDivElement | null>;
+  bgColorNebulaARef: React.RefObject<HTMLDivElement | null>;
+  bgColorNebulaBRef: React.RefObject<HTMLDivElement | null>;
 }
 
 interface HolographicEmberSeed {
@@ -376,6 +376,108 @@ const STANDBY_WAVE_PHOTON_SEEDS: ReadonlyArray<StandbyWavePhotonSeed> = Array.fr
 const STANDBY_HAND_EDGE_MASK =
   'radial-gradient(ellipse 92% 84% at 50% 48%, #000 58%, rgba(0,0,0,0.58) 78%, transparent 98%)';
 
+interface StandbyFloatingCrossConfig {
+  xNorm: number;
+  yNorm: number;
+  sizeFrac: number;
+  floatCfg: {
+    ampX: number;
+    ampY: number;
+    ampRotDeg: number;
+    ampScale: number;
+    freqX: number;
+    freqY: number;
+    phase: number;
+  };
+}
+
+const STANDBY_FLOATING_CROSSES: ReadonlyArray<StandbyFloatingCrossConfig> = [
+  {
+    xNorm: 0.855,
+    yNorm: 0.135,
+    sizeFrac: 0.044,
+    floatCfg: { ampX: 12, ampY: 16, ampRotDeg: 4.5, ampScale: 0.08, freqX: 0.34, freqY: 0.27, phase: 0.2 },
+  },
+  {
+    xNorm: 0.125,
+    yNorm: 0.205,
+    sizeFrac: 0.025,
+    floatCfg: { ampX: 10, ampY: 12, ampRotDeg: 5.5, ampScale: 0.07, freqX: 0.42, freqY: 0.31, phase: 1.4 },
+  },
+  {
+    xNorm: 0.815,
+    yNorm: 0.63,
+    sizeFrac: 0.027,
+    floatCfg: { ampX: 11, ampY: 14, ampRotDeg: 5.0, ampScale: 0.08, freqX: 0.38, freqY: 0.29, phase: 2.7 },
+  },
+  {
+    xNorm: 0.21,
+    yNorm: 0.815,
+    sizeFrac: 0.044,
+    floatCfg: { ampX: 14, ampY: 12, ampRotDeg: 4.0, ampScale: 0.09, freqX: 0.31, freqY: 0.36, phase: 4.1 },
+  },
+  {
+    xNorm: 0.31,
+    yNorm: 0.145,
+    sizeFrac: 0.019,
+    floatCfg: { ampX: 9, ampY: 11, ampRotDeg: 6.0, ampScale: 0.06, freqX: 0.45, freqY: 0.33, phase: 5.2 },
+  },
+];
+
+function drawNeonMedicalCross(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  isColored: boolean,
+  colorStrength: number,
+  pulseAlpha: number,
+): void {
+  const outer = size;
+  const arm = size * 0.34;
+  const haloR = size * 1.45;
+  const rgb = isColored ? '34,211,238' : '226,232,240';
+  const haloAlpha = (isColored ? 0.34 + colorStrength * 0.28 : 0.16) * pulseAlpha;
+
+  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, haloR);
+  halo.addColorStop(0, `rgba(${rgb}, ${haloAlpha.toFixed(3)})`);
+  halo.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(-arm, -outer);
+  ctx.lineTo(arm, -outer);
+  ctx.lineTo(arm, -arm);
+  ctx.lineTo(outer, -arm);
+  ctx.lineTo(outer, arm);
+  ctx.lineTo(arm, arm);
+  ctx.lineTo(arm, outer);
+  ctx.lineTo(-arm, outer);
+  ctx.lineTo(-arm, arm);
+  ctx.lineTo(-outer, arm);
+  ctx.lineTo(-outer, -arm);
+  ctx.lineTo(-arm, -arm);
+  ctx.closePath();
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = isColored ? '#22d3ee' : '#cbd5e1';
+  ctx.globalAlpha = (isColored ? 0.22 + colorStrength * 0.12 : 0.09) * pulseAlpha;
+  ctx.lineWidth = Math.max(4, size * 0.22);
+  ctx.stroke();
+
+  ctx.globalAlpha = (isColored ? 0.5 : 0.22) * pulseAlpha;
+  ctx.lineWidth = Math.max(2.2, size * 0.11);
+  ctx.stroke();
+
+  ctx.strokeStyle = isColored ? '#a5f3fc' : '#e2e8f0';
+  ctx.globalAlpha = (isColored ? 0.92 : 0.48) * pulseAlpha;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+}
+
 function evalEcgSpikeOffset(localU: number): number {
   const qrs =
     Math.exp(-Math.pow((localU - 0.5) / 0.028, 2)) * -1.0 +
@@ -386,10 +488,11 @@ function evalEcgSpikeOffset(localU: number): number {
 }
 
 /**
- * Renders live 60FPS futuristic sci-fi animations (22-strand 3D silk fiber-optic
- * wave ribbons, 18 wave-surfing photons, center telemetry core & synaptic hand arcs,
- * grid data packets + intersection pings, dual ECG comets, and 48 bokeh sparks)
- * split pixel-for-pixel along the rising monochrome-to-color frontier (Zero shadowBlur).
+ * Renders 100% live 60FPS futuristic sci-fi medical background animations (scrolling
+ * & radar-rippled cybernetic grid, floating hollow neon `+` crosses, 22-strand 3D
+ * silk wave mesh, 18 surfing photons, center telemetry core & synaptic hand arcs,
+ * grid data packets + intersection pings, oscilloscope-decay ECG monitors, and
+ * 48 quantum bokeh particles) split pixel-for-pixel along the rising reveal frontier.
  */
 function drawStandbyBackgroundFx(
   ctx: CanvasRenderingContext2D,
@@ -408,6 +511,11 @@ function drawStandbyBackgroundFx(
   const primaryBandH = bh * 0.24;
   const secondaryBandH = bh * 0.2;
   const frontierY = Math.max(0, Math.min(bh, (topInsetPct / 100) * bh));
+  const minDim = Math.min(bw, bh);
+  const gridStep = 44;
+  const gridOffsetX = (tSec * 9) % gridStep;
+  const gridOffsetY = (tSec * 13) % gridStep;
+  const diagWavePos = computeEcgSweepProgress(tSec, 6.5, 0) * 1.6 - 0.3;
 
   const evalRibbonY = (xNorm: number, strandIdx: number, secondary: boolean): number => {
     if (!secondary) {
@@ -436,7 +544,59 @@ function drawStandbyBackgroundFx(
   };
 
   const renderScene = (isColored: boolean) => {
-    // A. 22-Strand Living 3D Silk Fiber-Optic Wave Ribbon Mesh (13 primary + 9 secondary)
+    // A0. Live Scrolling & Diagonal-Radar-Rippled Cybernetic Square Grid (44px x 44px)
+    const gridHex = isColored ? '#22d3ee' : '#cbd5e1';
+    ctx.lineWidth = 0.85;
+    for (let x = gridOffsetX; x <= bw; x += gridStep) {
+      const diagNorm = (x / bw + 0.5) * 0.5;
+      const waveGlow = Math.exp(-Math.pow((diagNorm - diagWavePos) / 0.18, 2));
+      ctx.strokeStyle = gridHex;
+      ctx.globalAlpha = (isColored ? 0.085 + colorStrength * 0.065 : 0.042) + waveGlow * (isColored ? 0.14 : 0.06);
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, bh);
+      ctx.stroke();
+    }
+    for (let y = gridOffsetY; y <= bh; y += gridStep) {
+      const diagNorm = (0.5 + y / bh) * 0.5;
+      const waveGlow = Math.exp(-Math.pow((diagNorm - diagWavePos) / 0.18, 2));
+      ctx.strokeStyle = gridHex;
+      ctx.globalAlpha = (isColored ? 0.085 + colorStrength * 0.065 : 0.042) + waveGlow * (isColored ? 0.14 : 0.06);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(bw, y);
+      ctx.stroke();
+
+      // Subtle glowing intersection `+` node ticks caught inside radar wave sweep
+      for (let x = gridOffsetX; x <= bw; x += gridStep) {
+        const nodeDiag = (x / bw + y / bh) * 0.5;
+        const nodeGlow = Math.exp(-Math.pow((nodeDiag - diagWavePos) / 0.14, 2));
+        if (nodeGlow > 0.24) {
+          ctx.globalAlpha = nodeGlow * (isColored ? 0.42 : 0.18);
+          ctx.beginPath();
+          ctx.moveTo(x - 3, y);
+          ctx.lineTo(x + 3, y);
+          ctx.moveTo(x, y - 3);
+          ctx.lineTo(x, y + 3);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // A1. 5 Living Floating, Tilting & Breathing Hollow Neon Medical Crosses (+)
+    for (const cross of STANDBY_FLOATING_CROSSES) {
+      const ft = computeStandbyFloatTransform(tSec, cross.floatCfg);
+      const cx = cross.xNorm * bw + ft.x;
+      const cy = cross.yNorm * bh + ft.y;
+      const size = Math.max(12, cross.sizeFrac * minDim) * ft.scale;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((ft.rotDeg * Math.PI) / 180);
+      drawNeonMedicalCross(ctx, size, isColored, colorStrength, ft.opacity);
+      ctx.restore();
+    }
+
+    // A2. 22-Strand Living 3D Silk Fiber-Optic Wave Ribbon Mesh (13 primary + 9 secondary)
     const primaryPalette = ['#22d3ee', '#38bdf8', '#2dd4bf', '#67e8f9'];
     const secondaryPalette = ['#2dd4bf', '#22d3ee', '#fbbf24'];
     const waveSteps = 30;
@@ -544,7 +704,6 @@ function drawStandbyBackgroundFx(
     // C. Center Holographic Telemetry Core & Synaptic Hand-to-Hand Energy Arcs
     const coreCx = bw * 0.5;
     const coreCy = bh * 0.5;
-    const minDim = Math.min(bw, bh);
     const coreR = minDim * (0.085 + 0.012 * Math.sin(tSec * 1.4));
 
     ctx.save();
@@ -617,13 +776,12 @@ function drawStandbyBackgroundFx(
       }
     }
 
-    // D. Cybernetic Grid Data Packets + Grid Intersection Flare Pings (4 H + 4 V)
-    const gridStep = 44;
+    // D. Cybernetic Grid Data Packets Locked to Live Scrolling Grid + Intersection Flares
     const hTracks = Math.max(2, Math.floor(bh / gridStep));
     const vTracks = Math.max(2, Math.floor(bw / gridStep));
     for (let g = 0; g < 4; g += 1) {
       const rowIdx = Math.max(1, Math.min(hTracks - 1, Math.round(hTracks * (0.16 + g * 0.22))));
-      const gy = rowIdx * gridStep;
+      const gy = (rowIdx * gridStep + gridOffsetY) % bh;
       const uH = computeEcgSweepProgress(tSec, 4.4 + g * 0.9, g * 0.27);
       const dirH = g % 2 === 0;
       const headX = dirH ? uH * (bw + 120) - 60 : bw + 60 - uH * (bw + 120);
@@ -641,7 +799,7 @@ function drawStandbyBackgroundFx(
       ctx.lineTo(headX, gy);
       ctx.stroke();
 
-      if ((((headX % gridStep) + gridStep) % gridStep) < 5) {
+      if (((((headX - gridOffsetX) % gridStep) + gridStep) % gridStep) < 5) {
         const pingH = ctx.createRadialGradient(headX, gy, 0, headX, gy, 9);
         pingH.addColorStop(0, `rgba(${packetColor}, ${(packetAlpha * 0.85).toFixed(2)})`);
         pingH.addColorStop(1, `rgba(${packetColor}, 0)`);
@@ -652,7 +810,7 @@ function drawStandbyBackgroundFx(
       }
 
       const colIdx = Math.max(1, Math.min(vTracks - 1, Math.round(vTracks * (0.14 + g * 0.24))));
-      const gx = colIdx * gridStep;
+      const gx = (colIdx * gridStep + gridOffsetX) % bw;
       const uV = computeEcgSweepProgress(tSec, 5.1 + g * 1.1, 0.15 + g * 0.23);
       const headY = uV * (bh + 120) - 60;
       const tailY = headY - 80;
@@ -665,7 +823,7 @@ function drawStandbyBackgroundFx(
       ctx.lineTo(gx, headY);
       ctx.stroke();
 
-      if ((((headY % gridStep) + gridStep) % gridStep) < 5) {
+      if (((((headY - gridOffsetY) % gridStep) + gridStep) % gridStep) < 5) {
         const pingV = ctx.createRadialGradient(gx, headY, 0, gx, headY, 9);
         pingV.addColorStop(0, `rgba(${packetColor}, ${(packetAlpha * 0.78).toFixed(2)})`);
         pingV.addColorStop(1, `rgba(${packetColor}, 0)`);
@@ -676,7 +834,7 @@ function drawStandbyBackgroundFx(
       }
     }
 
-    // E. Dual Live ECG Heartbeat Pulse Comets (Right Gold & Bottom-Left Cyan/Gold)
+    // E. Full Oscilloscope-Style Dual Live ECG Heartbeat Monitors (Right Gold & Bottom-Left Cyan/Gold)
     const ecgTracks = [
       {
         xStart: bw * 0.66,
@@ -698,6 +856,25 @@ function drawStandbyBackgroundFx(
       },
     ];
     for (const track of ecgTracks) {
+      const traceSteps = 26;
+      ctx.lineWidth = isColored ? 1.25 : 0.9;
+      for (let s = 0; s < traceSteps; s += 1) {
+        const f0 = s / traceSteps;
+        const f1 = (s + 1) / traceSteps;
+        const ageBehind = (((track.u - f1) % 1) + 1) % 1;
+        const phosphorFade = Math.exp(-ageBehind * 3.8);
+        const x0 = track.xStart + f0 * track.xSpan;
+        const y0 = track.yBase + evalEcgSpikeOffset(f0) * track.amp;
+        const x1 = track.xStart + f1 * track.xSpan;
+        const y1 = track.yBase + evalEcgSpikeOffset(f1) * track.amp;
+        ctx.globalAlpha = (isColored ? 0.08 + phosphorFade * 0.28 : 0.04 + phosphorFade * 0.14);
+        ctx.strokeStyle = track.coreHex;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+
       const tailSteps = 18;
       const tailLen = 0.22;
       ctx.lineWidth = isColored ? 2.1 : 1.35;
@@ -1054,44 +1231,48 @@ export function KioskStandbyView({
         backgroundColor: '#000000',
       }}
     >
-      {/* Layer BG-1: Subtle Dark Monochrome Sci-Fi Medical-Tech Background at Rest */}
+      {/* Layer BG-1: Living Animated Dark Monochrome Atmospheric Mist over Pure Pitch-Black */}
       <div
         data-testid="standby-bg-monochrome"
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#000000]"
       >
-        <img
-          ref={motionRefs?.bgMonoImgRef}
-          src={STANDBY_SCIFI_BG_SRC}
-          alt=""
-          draggable={false}
-          className="standby-gpu-layer h-full w-full object-cover object-center pointer-events-none select-none"
+        <div
+          ref={motionRefs?.bgMonoNebulaRef}
+          className="standby-gpu-layer pointer-events-none absolute -inset-[20%]"
           style={{
-            filter: 'grayscale(100%) brightness(0.56) contrast(1.24)',
-            opacity: 0.72,
+            background:
+              'radial-gradient(circle at 48% 46%, rgba(148,163,184,0.12) 0%, rgba(71,85,105,0.05) 38%, rgba(0,0,0,0) 72%)',
+            opacity: 0.75,
           }}
         />
       </div>
 
-      {/* Layer BG-2: 60FPS Rising Vibrant Color Reveal Layer Synchronized with Hands */}
+      {/* Layer BG-2: 60FPS Rising Living Volumetric Aurora Color Layer Synchronized with Hands */}
       <div
         ref={motionRefs?.bgColorRevealRef}
         data-testid="standby-bg-color-reveal"
         aria-hidden="true"
-        className="standby-gpu-layer pointer-events-none absolute inset-0 z-0 overflow-hidden"
+        className="standby-gpu-layer pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#020c14]"
         style={{
           clipPath: 'inset(100% 0% 0% 0%)',
           opacity: 0,
         }}
       >
-        <img
-          ref={motionRefs?.bgColorImgRef}
-          src={STANDBY_SCIFI_BG_SRC}
-          alt=""
-          draggable={false}
-          className="standby-gpu-layer h-full w-full object-cover object-center pointer-events-none select-none"
+        <div
+          ref={motionRefs?.bgColorNebulaARef}
+          className="standby-gpu-layer pointer-events-none absolute -inset-[22%]"
           style={{
-            filter: 'saturate(1.36) brightness(1.16) contrast(1.06)',
+            background:
+              'radial-gradient(circle at 46% 52%, rgba(8,145,178,0.42) 0%, rgba(13,148,136,0.22) 38%, rgba(2,12,20,0) 74%)',
+          }}
+        />
+        <div
+          ref={motionRefs?.bgColorNebulaBRef}
+          className="standby-gpu-layer pointer-events-none absolute -inset-[22%]"
+          style={{
+            background:
+              'radial-gradient(circle at 76% 36%, rgba(56,189,248,0.26) 0%, rgba(251,191,36,0.14) 34%, rgba(2,12,20,0) 68%)',
           }}
         />
       </div>
@@ -1956,8 +2137,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
   const chargePctTextRef = useRef<HTMLSpanElement | null>(null);
   const bgColorRevealRef = useRef<HTMLDivElement | null>(null);
   const bgHorizonBeamRef = useRef<HTMLDivElement | null>(null);
-  const bgMonoImgRef = useRef<HTMLImageElement | null>(null);
-  const bgColorImgRef = useRef<HTMLImageElement | null>(null);
+  const bgMonoNebulaRef = useRef<HTMLDivElement | null>(null);
+  const bgColorNebulaARef = useRef<HTMLDivElement | null>(null);
+  const bgColorNebulaBRef = useRef<HTMLDivElement | null>(null);
 
   const motionRefs = useMemo<KioskStandbyMotionRefs>(
     () => ({
@@ -1977,8 +2159,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       chargePctTextRef,
       bgColorRevealRef,
       bgHorizonBeamRef,
-      bgMonoImgRef,
-      bgColorImgRef,
+      bgMonoNebulaRef,
+      bgColorNebulaARef,
+      bgColorNebulaBRef,
     }),
     [],
   );
@@ -2170,19 +2353,24 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           activeProg > 0.008 && activeProg < 0.992 ? '0.92' : '0';
       }
 
-      const bgScale = 1.03 + Math.sin(t * 0.42) * 0.016 + activeProg * 0.032;
-      const bgShiftX = Math.sin(t * 0.28) * 6;
-      const bgShiftY = Math.cos(t * 0.33) * 5;
-      const bgTransform = `translate3d(${bgShiftX.toFixed(2)}px, ${bgShiftY.toFixed(2)}px, 0) scale(${bgScale.toFixed(4)})`;
-      if (bgMonoImgRef.current) {
-        bgMonoImgRef.current.style.transform = bgTransform;
-        bgMonoImgRef.current.style.opacity = (
+      const nebScaleA = 1.04 + Math.sin(t * 0.36) * 0.045 + activeProg * 0.06;
+      const nebAx = Math.sin(t * 0.24) * 28;
+      const nebAy = Math.cos(t * 0.19) * 24;
+      if (bgMonoNebulaRef.current) {
+        bgMonoNebulaRef.current.style.transform = `translate3d(${nebAx.toFixed(1)}px, ${nebAy.toFixed(1)}px, 0) scale(${nebScaleA.toFixed(4)})`;
+        bgMonoNebulaRef.current.style.opacity = (
           0.62 +
-          0.16 * (0.5 + 0.5 * Math.sin(t * 1.1))
+          0.22 * (0.5 + 0.5 * Math.sin(t * 0.9))
         ).toFixed(3);
       }
-      if (bgColorImgRef.current) {
-        bgColorImgRef.current.style.transform = bgTransform;
+      if (bgColorNebulaARef.current) {
+        bgColorNebulaARef.current.style.transform = `translate3d(${nebAx.toFixed(1)}px, ${nebAy.toFixed(1)}px, 0) scale(${nebScaleA.toFixed(4)})`;
+      }
+      if (bgColorNebulaBRef.current) {
+        const nebBx = Math.cos(t * 0.27) * 34;
+        const nebBy = Math.sin(t * 0.22) * 26;
+        const nebScaleB = 1.05 + Math.cos(t * 0.42) * 0.05 + activeProg * 0.05;
+        bgColorNebulaBRef.current.style.transform = `translate3d(${nebBx.toFixed(1)}px, ${nebBy.toFixed(1)}px, 0) scale(${nebScaleB.toFixed(4)})`;
       }
 
       const bgCvs = bgFxCanvasRef.current;
