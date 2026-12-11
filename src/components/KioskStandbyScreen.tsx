@@ -290,6 +290,14 @@ export interface KioskStandbyMotionRefs {
   particleCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   chargeBarFillRef: React.RefObject<HTMLDivElement | null>;
   chargePctTextRef: React.RefObject<HTMLSpanElement | null>;
+  bgColorRevealRef: React.RefObject<HTMLDivElement | null>;
+  bgHorizonBeamRef: React.RefObject<HTMLDivElement | null>;
+  bgMonoWaveGroupRef: React.RefObject<SVGGElement | null>;
+  bgColorWaveGroupRef: React.RefObject<SVGGElement | null>;
+  bgMonoEcgRightDotRef: React.RefObject<SVGCircleElement | null>;
+  bgColorEcgRightDotRef: React.RefObject<SVGCircleElement | null>;
+  bgMonoEcgLeftDotRef: React.RefObject<SVGCircleElement | null>;
+  bgColorEcgLeftDotRef: React.RefObject<SVGCircleElement | null>;
 }
 
 interface HolographicEmberSeed {
@@ -388,6 +396,212 @@ function HolographicHandOrbitalHud({
         </g>
       </g>
     </svg>
+  );
+}
+
+const STANDBY_WAVE_MESH_PATHS: readonly string[] = [
+  'M -40 430 C 210 355, 430 505, 680 435 C 830 395, 935 425, 1040 465',
+  'M -40 458 C 190 520, 460 365, 710 475 C 855 535, 945 450, 1040 435',
+  'M -40 492 C 250 400, 480 570, 745 465 C 885 410, 960 490, 1040 515',
+  'M -40 520 C 175 585, 410 430, 690 535 C 845 590, 935 505, 1040 480',
+  'M -40 548 C 260 475, 515 620, 765 510 C 895 455, 975 540, 1040 560',
+  'M -40 576 C 215 645, 455 485, 725 585 C 875 640, 955 560, 1040 535',
+  'M -40 605 C 270 530, 520 665, 790 570 C 905 530, 970 595, 1040 618',
+  'M -40 632 C 195 695, 470 555, 745 640 C 880 680, 955 615, 1040 592',
+  'M -40 658 C 245 595, 510 705, 810 620 C 920 590, 980 640, 1040 658',
+];
+
+const STANDBY_BACKDROP_NODES: ReadonlyArray<{ cx: number; cy: number; r: number; gold?: boolean }> = [
+  { cx: 120, cy: 140, r: 2.2 },
+  { cx: 280, cy: 260, r: 1.8, gold: true },
+  { cx: 460, cy: 190, r: 2.0 },
+  { cx: 740, cy: 220, r: 2.4, gold: true },
+  { cx: 880, cy: 310, r: 1.8 },
+  { cx: 165, cy: 710, r: 2.1, gold: true },
+  { cx: 410, cy: 785, r: 1.9 },
+  { cx: 615, cy: 745, r: 2.3 },
+  { cx: 840, cy: 790, r: 2.0, gold: true },
+  { cx: 915, cy: 675, r: 1.7 },
+];
+
+const STANDBY_MEDICAL_CROSSES: ReadonlyArray<{ className: string }> = [
+  { className: 'top-[10%] right-[7%] w-14 h-14 sm:w-20 sm:h-20' },
+  { className: 'top-[19%] left-[8%] w-8 h-8 sm:w-11 sm:h-11' },
+  { className: 'top-[62%] right-[12%] w-9 h-9 sm:w-12 sm:h-12' },
+  { className: 'bottom-[16%] left-[12%] w-14 h-14 sm:w-20 sm:h-20' },
+];
+
+/**
+ * Full-screen Sci-Fi Medical-Tech Backdrop supporting both subtle monochrome idle
+ * and vibrant cyan/teal/gold color-reveal layers synchronized at 60FPS.
+ */
+function StandbyMedicalSciFiBackdrop({
+  variant,
+  waveGroupRef,
+  ecgRightDotRef,
+  ecgLeftDotRef,
+}: {
+  variant: 'monochrome' | 'color';
+  waveGroupRef?: React.RefObject<SVGGElement | null>;
+  ecgRightDotRef?: React.RefObject<SVGCircleElement | null>;
+  ecgLeftDotRef?: React.RefObject<SVGCircleElement | null>;
+}) {
+  const isColor = variant === 'color';
+  const gridColor = isColor ? 'rgba(34,211,238,0.16)' : 'rgba(255,255,255,0.048)';
+  const waveGradientId = `standby-wave-grad-${variant}`;
+  const ecgRightGradId = `standby-ecg-right-grad-${variant}`;
+  const ecgLeftGradId = `standby-ecg-left-grad-${variant}`;
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      {/* Atmospheric Cyan/Teal & Subtle Warm Gold Radial Glow in Color Mode */}
+      {isColor && (
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 48%, rgba(8,145,178,0.22) 0%, rgba(15,118,110,0.12) 42%, rgba(0,0,0,0) 76%), radial-gradient(circle at 82% 36%, rgba(251,191,36,0.09) 0%, transparent 45%)',
+          }}
+        />
+      )}
+
+      {/* Cybernetic Square Grid (44px x 44px) */}
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage: `linear-gradient(to right, ${gridColor} 1px, transparent 1px), linear-gradient(to bottom, ${gridColor} 1px, transparent 1px)`,
+          backgroundSize: '44px 44px',
+        }}
+      />
+
+      {/* Responsive Wave Mesh Ribbons, Dual ECG Tracks & Ambient Data Nodes */}
+      <svg
+        viewBox="0 0 1000 1000"
+        preserveAspectRatio="none"
+        fill="none"
+        className="absolute inset-0 h-full w-full"
+      >
+        <defs>
+          <linearGradient id={waveGradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor={isColor ? '#22d3ee' : '#e2e8f0'} stopOpacity={isColor ? '0.18' : '0.06'} />
+            <stop offset="32%" stopColor={isColor ? '#38bdf8' : '#e2e8f0'} stopOpacity={isColor ? '0.52' : '0.11'} />
+            <stop offset="68%" stopColor={isColor ? '#2dd4bf' : '#cbd5e1'} stopOpacity={isColor ? '0.48' : '0.10'} />
+            <stop offset="100%" stopColor={isColor ? '#22d3ee' : '#e2e8f0'} stopOpacity={isColor ? '0.20' : '0.06'} />
+          </linearGradient>
+          <linearGradient id={ecgRightGradId} x1="650" y1="0" x2="1000" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isColor ? '#22d3ee' : '#e2e8f0'} stopOpacity={isColor ? '0.25' : '0.10'} />
+            <stop offset="65%" stopColor={isColor ? '#67e8f9' : '#f1f5f9'} stopOpacity={isColor ? '0.90' : '0.18'} />
+            <stop offset="100%" stopColor={isColor ? '#fbbf24' : '#e2e8f0'} stopOpacity={isColor ? '0.95' : '0.12'} />
+          </linearGradient>
+          <linearGradient id={ecgLeftGradId} x1="0" y1="0" x2="360" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isColor ? '#22d3ee' : '#e2e8f0'} stopOpacity={isColor ? '0.35' : '0.10'} />
+            <stop offset="55%" stopColor={isColor ? '#2dd4bf' : '#f1f5f9'} stopOpacity={isColor ? '0.92' : '0.18'} />
+            <stop offset="100%" stopColor={isColor ? '#fcd34d' : '#e2e8f0'} stopOpacity={isColor ? '0.65' : '0.10'} />
+          </linearGradient>
+        </defs>
+
+        {/* Multi-Strand Holographic Wave Mesh Ribbons */}
+        <g ref={waveGroupRef}>
+          {STANDBY_WAVE_MESH_PATHS.map((d, idx) => (
+            <path
+              key={idx}
+              d={d}
+              stroke={
+                isColor
+                  ? idx % 3 === 0
+                    ? '#22d3ee'
+                    : idx % 3 === 1
+                      ? '#38bdf8'
+                      : '#2dd4bf'
+                  : '#e2e8f0'
+              }
+              strokeOpacity={isColor ? 0.24 + (idx % 4) * 0.075 : 0.075 + (idx % 3) * 0.015}
+              strokeWidth={isColor ? 1.4 : 1.0}
+            />
+          ))}
+        </g>
+
+        {/* Upper-Right ECG Heartbeat Waveform */}
+        <path
+          d="M 650 375 L 725 375 L 742 362 L 756 375 L 774 375 L 786 392 L 802 315 L 818 418 L 832 375 L 855 375 L 872 356 L 892 375 L 1000 375"
+          stroke={`url(#${ecgRightGradId})`}
+          strokeWidth={isColor ? '2.2' : '1.3'}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle
+          ref={ecgRightDotRef}
+          cx="650"
+          cy="375"
+          r={isColor ? 4.2 : 2.5}
+          fill={isColor ? '#fcd34d' : 'rgba(226,232,240,0.45)'}
+        />
+
+        {/* Lower-Left ECG Heartbeat Waveform */}
+        <path
+          d="M 0 825 L 95 825 L 114 812 L 128 825 L 146 825 L 158 842 L 174 762 L 190 868 L 204 825 L 228 825 L 246 806 L 266 825 L 360 825"
+          stroke={`url(#${ecgLeftGradId})`}
+          strokeWidth={isColor ? '2.2' : '1.3'}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle
+          ref={ecgLeftDotRef}
+          cx="0"
+          cy="825"
+          r={isColor ? 4.2 : 2.5}
+          fill={isColor ? '#67e8f9' : 'rgba(226,232,240,0.45)'}
+        />
+
+        {/* Ambient Starlight & Grid Intersection Data Nodes */}
+        {STANDBY_BACKDROP_NODES.map((node, idx) => (
+          <circle
+            key={idx}
+            cx={node.cx}
+            cy={node.cy}
+            r={isColor ? node.r * 1.15 : node.r * 0.85}
+            fill={
+              isColor
+                ? node.gold
+                  ? 'rgba(252,211,77,0.82)'
+                  : 'rgba(103,232,249,0.78)'
+                : 'rgba(226,232,240,0.2)'
+            }
+          />
+        ))}
+      </svg>
+
+      {/* 4 Floating Hollow Neon Medical Cross (+) Badges in True Square SVG */}
+      {STANDBY_MEDICAL_CROSSES.map((cross, idx) => (
+        <svg
+          key={idx}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="xMidYMid meet"
+          fill="none"
+          className={`pointer-events-none absolute ${cross.className} ${
+            isColor ? 'drop-shadow-[0_0_12px_rgba(34,211,238,0.55)]' : ''
+          }`}
+        >
+          {isColor && (
+            <path
+              d="M 38 14 H 62 V 38 H 86 V 62 H 62 V 86 H 38 V 62 H 14 V 38 H 38 Z"
+              stroke="rgba(34,211,238,0.28)"
+              strokeWidth="8"
+              strokeLinejoin="round"
+            />
+          )}
+          <path
+            d="M 38 14 H 62 V 38 H 86 V 62 H 62 V 86 H 38 V 62 H 14 V 38 H 38 Z"
+            stroke={isColor ? '#67e8f9' : 'rgba(226,232,240,0.14)'}
+            strokeWidth={isColor ? '3.2' : '2.2'}
+            strokeLinejoin="round"
+          />
+        </svg>
+      ))}
+    </div>
   );
 }
 
@@ -568,7 +782,6 @@ export function KioskStandbyView({
     remainingSec: 3,
     isHolding: false,
   };
-  const countdownNumber = Math.max(1, Math.min(3, Math.ceil(activeGesture.remainingSec)));
   const dockPrompt = activeGesture.isHolding
     ? copy.chargingPrompt
     : activeGesture.leftRaised || activeGesture.rightRaised
@@ -592,6 +805,66 @@ export function KioskStandbyView({
         backgroundColor: '#000000',
       }}
     >
+      {/* Layer BG-1: Subtle Dark Monochrome Sci-Fi Medical-Tech Background at Rest */}
+      <div
+        data-testid="standby-bg-monochrome"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      >
+        <StandbyMedicalSciFiBackdrop
+          variant="monochrome"
+          waveGroupRef={motionRefs?.bgMonoWaveGroupRef}
+          ecgRightDotRef={motionRefs?.bgMonoEcgRightDotRef}
+          ecgLeftDotRef={motionRefs?.bgMonoEcgLeftDotRef}
+        />
+      </div>
+
+      {/* Layer BG-2: 60FPS Rising Vibrant Color Reveal Layer Synchronized with Hands */}
+      <div
+        ref={motionRefs?.bgColorRevealRef}
+        data-testid="standby-bg-color-reveal"
+        aria-hidden="true"
+        className="standby-gpu-layer pointer-events-none absolute inset-0 z-0 overflow-hidden"
+        style={{
+          clipPath: 'inset(100% 0% 0% 0%)',
+          opacity: 0,
+        }}
+      >
+        <StandbyMedicalSciFiBackdrop
+          variant="color"
+          waveGroupRef={motionRefs?.bgColorWaveGroupRef}
+          ecgRightDotRef={motionRefs?.bgColorEcgRightDotRef}
+          ecgLeftDotRef={motionRefs?.bgColorEcgLeftDotRef}
+        />
+      </div>
+
+      {/* Layer BG-3: Full-Width Plasma Horizon Beam Sweeping Upward with Color Fill */}
+      <div
+        ref={motionRefs?.bgHorizonBeamRef}
+        data-testid="standby-bg-horizon-beam"
+        aria-hidden="true"
+        className="standby-gpu-layer pointer-events-none absolute inset-x-0 z-[1] -translate-y-1/2"
+        style={{
+          top: '100%',
+          opacity: 0,
+        }}
+      >
+        <div
+          className="h-[2px] w-full"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(34,211,238,0.88) 18%, rgba(254,240,138,0.95) 50%, rgba(34,211,238,0.88) 82%, transparent 100%)',
+            boxShadow: '0 0 18px 2px rgba(34,211,238,0.55)',
+          }}
+        />
+        <div
+          className="h-12 w-full"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(34,211,238,0.22) 0%, rgba(45,212,191,0.08) 45%, transparent 100%)',
+          }}
+        />
+      </div>
       {/* Sci-Fi Arcade Viewfinder Corner L-Brackets */}
       <div
         aria-hidden="true"
@@ -662,7 +935,7 @@ export function KioskStandbyView({
           e.stopPropagation();
           onWake(e);
         }}
-        className="relative flex items-center justify-center w-full h-full bg-transparent border-0 p-0 focus:outline-none cursor-pointer overflow-hidden"
+        className="relative z-10 flex items-center justify-center w-full h-full bg-transparent border-0 p-0 focus:outline-none cursor-pointer overflow-hidden"
       >
         <div
           ref={motionRefs?.handsStageRef}
@@ -821,24 +1094,6 @@ export function KioskStandbyView({
             className="pointer-events-none absolute inset-0 h-full w-full"
           />
         </div>
-
-        {/* Center Game Countdown Core Badge while Holding Both Hands */}
-        {activeGesture.isHolding && (
-          <div
-            data-testid="standby-game-countdown-badge"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
-          >
-            <div className="flex flex-col items-center justify-center h-24 w-24 sm:h-32 sm:w-32 rounded-full border-2 border-amber-300/85 bg-black/80 backdrop-blur-md shadow-[0_0_40px_rgba(251,191,36,0.45)]">
-              <span className="text-4xl sm:text-6xl font-black leading-none bg-gradient-to-b from-amber-200 to-cyan-300 bg-clip-text text-transparent">
-                {countdownNumber}
-              </span>
-              <span className="mt-1 text-[9px] sm:text-[10px] font-bold tracking-[0.24em] text-amber-200/90 uppercase">
-                HOLD
-              </span>
-            </div>
-          </div>
-        )}
       </button>
 
       {/* Bottom Interactive Arcade Attract Dock */}
@@ -1426,6 +1681,14 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
   const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const chargeBarFillRef = useRef<HTMLDivElement | null>(null);
   const chargePctTextRef = useRef<HTMLSpanElement | null>(null);
+  const bgColorRevealRef = useRef<HTMLDivElement | null>(null);
+  const bgHorizonBeamRef = useRef<HTMLDivElement | null>(null);
+  const bgMonoWaveGroupRef = useRef<SVGGElement | null>(null);
+  const bgColorWaveGroupRef = useRef<SVGGElement | null>(null);
+  const bgMonoEcgRightDotRef = useRef<SVGCircleElement | null>(null);
+  const bgColorEcgRightDotRef = useRef<SVGCircleElement | null>(null);
+  const bgMonoEcgLeftDotRef = useRef<SVGCircleElement | null>(null);
+  const bgColorEcgLeftDotRef = useRef<SVGCircleElement | null>(null);
 
   const motionRefs = useMemo<KioskStandbyMotionRefs>(
     () => ({
@@ -1442,6 +1705,14 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       particleCanvasRef,
       chargeBarFillRef,
       chargePctTextRef,
+      bgColorRevealRef,
+      bgHorizonBeamRef,
+      bgMonoWaveGroupRef,
+      bgColorWaveGroupRef,
+      bgMonoEcgRightDotRef,
+      bgColorEcgRightDotRef,
+      bgMonoEcgLeftDotRef,
+      bgColorEcgLeftDotRef,
     }),
     [],
   );
@@ -1599,6 +1870,31 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           chargePctTextRef.current.textContent = pctText;
         }
       }
+
+      if (bgColorRevealRef.current) {
+        bgColorRevealRef.current.style.clipPath = `inset(${topInsetPct.toFixed(2)}% 0% 0% 0%)`;
+        bgColorRevealRef.current.style.opacity =
+          activeProg > 0.004 ? Math.min(1, 0.45 + activeProg * 0.55).toFixed(3) : '0';
+      }
+
+      if (bgHorizonBeamRef.current) {
+        bgHorizonBeamRef.current.style.top = `${topInsetPct.toFixed(2)}%`;
+        bgHorizonBeamRef.current.style.opacity =
+          activeProg > 0.008 && activeProg < 0.992 ? '0.92' : '0';
+      }
+
+      const waveDy = Math.sin(t * 0.55) * 8;
+      const waveTransform = `translate(0 ${waveDy.toFixed(2)})`;
+      bgMonoWaveGroupRef.current?.setAttribute('transform', waveTransform);
+      bgColorWaveGroupRef.current?.setAttribute('transform', waveTransform);
+
+      const rightEcgX = (650 + computeEcgSweepProgress(t, 3.6, 0.15) * 350).toFixed(1);
+      bgMonoEcgRightDotRef.current?.setAttribute('cx', rightEcgX);
+      bgColorEcgRightDotRef.current?.setAttribute('cx', rightEcgX);
+
+      const leftEcgX = (computeEcgSweepProgress(t, 4.1, 0.55) * 360).toFixed(1);
+      bgMonoEcgLeftDotRef.current?.setAttribute('cx', leftEcgX);
+      bgColorEcgLeftDotRef.current?.setAttribute('cx', leftEcgX);
 
       outerAngleDeg = (outerAngleDeg + (9 + activeProg * 52) * dtSec) % 360;
       innerAngleDeg = (innerAngleDeg - (13 + activeProg * 68) * dtSec) % 360;

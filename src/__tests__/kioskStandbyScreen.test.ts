@@ -47,6 +47,9 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
 
     expect(html).toContain('data-testid="kiosk-standby-screen"');
     expect(html).toContain('#000000');
+    expect(html).toContain('data-testid="standby-bg-monochrome"');
+    expect(html).toContain('data-testid="standby-bg-color-reveal"');
+    expect(html).toContain('data-testid="standby-bg-horizon-beam"');
     expect(html).toContain('data-testid="standby-game-header"');
     expect(html).toContain('DR.TECH.CARE');
     expect(html).toContain('ท้าประลองกายภาพ &amp; เกมฝึกสมอง AI');
@@ -83,8 +86,8 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
         },
       }),
     );
-    expect(holdingHtml).toContain('data-testid="standby-game-countdown-badge"');
-    expect(holdingHtml).toContain('HOLD');
+    expect(holdingHtml).not.toContain('data-testid="standby-game-countdown-badge"');
+    expect(holdingHtml).not.toContain('>HOLD<');
 
     const standbySrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/KioskStandbyScreen.tsx'),
