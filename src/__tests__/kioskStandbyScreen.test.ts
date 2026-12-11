@@ -10,6 +10,7 @@ import {
   KioskStandbyView,
   STANDBY_HAND_WAKE_HOLD_MS,
   STANDBY_HOLOGRAPHIC_HANDS_SRC,
+  STANDBY_SCIFI_BG_SRC,
   STANDBY_WELCOME_COPY,
   SevenSegmentClock,
   advanceStandbyHandHold,
@@ -68,6 +69,7 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('data-testid="standby-charge-pct"');
     expect(html).toContain('ยกมือ 2 ข้าง ค้าง 3 วิ เพื่อเริ่มเล่น');
     expect(html).toContain(STANDBY_HOLOGRAPHIC_HANDS_SRC);
+    expect(html).toContain(STANDBY_SCIFI_BG_SRC);
     expect(html).toContain('clip-path:inset(100% 0% 0% 0%)');
     expect(html).not.toContain('data-testid="kiosk-standby-clock"');
     expect(html).not.toContain('data-testid="standby-fluid-wave-canvas"');
@@ -97,6 +99,8 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
 
     const diskAssetPath = path.join(process.cwd(), 'public', 'assets', 'standby-holographic-hands.jpg');
     expect(fs.existsSync(diskAssetPath)).toBe(true);
+    const diskBgPath = path.join(process.cwd(), 'public', STANDBY_SCIFI_BG_SRC.replace(/^\//, ''));
+    expect(fs.existsSync(diskBgPath)).toBe(true);
 
     expect(EMOJI_RE.test(html)).toBe(false);
   });
