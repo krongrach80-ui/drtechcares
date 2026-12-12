@@ -23,7 +23,9 @@ import {
   DoctorOtterLiveRig,
   OTTER_RIG_JAW_SRC,
   OTTER_RIG_TARGET_FPS,
+  OTTER_VFX_FRAME_SRCS,
   buildOtterMouthSvgGeometry,
+  sampleOtterFramePlayback,
   sampleOtterKinematics,
   sampleOtterLipSync,
 } from '../components/DoctorOtterLiveRig';
@@ -217,6 +219,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       '/mascot/rig/otter-rig-head-talk.png',
       '/mascot/rig/otter-rig-head-blink.png',
       '/mascot/rig/otter-rig-jaw.png',
+      ...OTTER_VFX_FRAME_SRCS,
     ]) {
       expect(fs.existsSync(path.join(rootDir, 'public', assetSrc.replace(/^\//, '')))).toBe(true);
     }
@@ -275,11 +278,27 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       }),
     );
     expect(rigHtml).toContain('data-rig-fps="60"');
+    expect(rigHtml).toContain('data-rig-mode="frame-by-frame"');
+    expect(rigHtml).toContain('data-testid="otter-vfx-frame-stage"');
     expect(rigHtml).toContain('data-testid="test-rig-mouth"');
     expect(rigHtml).toContain('data-testid="otter-rig-jaw"');
-    expect(rigHtml).toContain('data-testid="otter-rig-whiskers"');
-    expect(rigHtml).toContain('/mascot/rig/otter-rig-jaw.png');
+    for (let i = 0; i < 5; i++) {
+      expect(rigHtml).toContain(`data-testid="otter-vfx-frame-${i}"`);
+      expect(rigHtml).toContain(`/mascot/frames/otter-vfx-f${i}.png`);
+    }
+    // Zero flat 2D vector SVG overlays over the photorealistic river-otter frames
+    expect(rigHtml).not.toContain('<svg');
     expect(EMOJI_RE.test(rigHtml)).toBe(false);
+
+    // Frame-by-frame sequencer visits all 5 photorealistic frames over one full speaking cycle
+    const visitedFrames = new Set<number>();
+    for (let step = 0; step < 180; step++) {
+      const sample = sampleOtterFramePlayback(step / 60, true, true);
+      visitedFrames.add(sample.activeFrameIndex);
+      const opSum = sample.frameOpacities.reduce((acc, v) => acc + v, 0);
+      expect(opSum).toBeCloseTo(1, 2);
+    }
+    expect(visitedFrames.size).toBe(5);
   });
 });
 
