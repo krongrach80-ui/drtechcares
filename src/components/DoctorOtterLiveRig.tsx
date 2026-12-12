@@ -28,7 +28,13 @@ export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_WINK_RIGHT_SRC = '/mascot/rig/otter-rig-wink-right.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
-export const OTTER_RIG_ASSET_VERSION = '20261212v6';
+export const OTTER_RIG_ASSET_VERSION = '20261212v7';
+
+export const OTTER_NOT_FOUND_SEARCH_SRC = '/mascot/notfound/otter-notfound-search.png';
+export const OTTER_NOT_FOUND_CROSS_X_SRC = '/mascot/notfound/otter-notfound-cross-x.png';
+export const OTTER_NOT_FOUND_EMPTY_CHART_SRC = '/mascot/notfound/otter-notfound-empty-chart.png';
+
+export type OtterNotFoundPoseKey = 'search' | 'cross-x' | 'empty-chart';
 
 export function withRigVersion(src: string): string {
   return `${src}?v=${OTTER_RIG_ASSET_VERSION}`;
@@ -86,14 +92,20 @@ export const OTTER_NOT_FOUND_PHASES = [
 
 export type OtterNotFoundPhase = (typeof OTTER_NOT_FOUND_PHASES)[number];
 
-export const OTTER_NOT_FOUND_LOOP_SEC = 9.4;
+export const OTTER_NOT_FOUND_LOOP_SEC = 8.8;
 
 export interface OtterNotFoundKinematicsFrame extends OtterKinematicsFrame {
   notFoundPhase: OtterNotFoundPhase;
+  activeNotFoundPose: OtterNotFoundPoseKey;
   peekOffsetPct: number;
   peekScale: number;
+  squashX: number;
+  squashY: number;
   searchCueOpacity: number;
   notFoundCueOpacity: number;
+  holoScanProgress: number;
+  holoAlertIntensity: number;
+  pawGripOpacity: number;
 }
 
 /** Exact anatomical joint pivot origins calibrated to the 318x420 viewBox coordinate system. */
@@ -790,12 +802,17 @@ export function sampleOtterNotFoundKinematics(
   const tau = Math.PI * 2;
 
   let notFoundPhase: OtterNotFoundPhase = 'peekaboo-creep';
-  if (t >= 8.15) notFoundPhase = 'peekaboo-tuck';
-  else if (t >= 5.95) notFoundPhase = 'apologetic-hold';
-  else if (t >= 3.55) notFoundPhase = 'shake-not-found';
-  else if (t >= 2.28) notFoundPhase = 'check-clipboard';
-  else if (t >= 1.62) notFoundPhase = 'peekaboo-emerge';
-  else if (t >= 0.78) notFoundPhase = 'peekaboo-peer';
+  if (t >= 8.05) notFoundPhase = 'peekaboo-tuck';
+  else if (t >= 5.65) notFoundPhase = 'apologetic-hold';
+  else if (t >= 3.25) notFoundPhase = 'shake-not-found';
+  else if (t >= 2.05) notFoundPhase = 'check-clipboard';
+  else if (t >= 1.5) notFoundPhase = 'peekaboo-emerge';
+  else if (t >= 0.65) notFoundPhase = 'peekaboo-peer';
+
+  let activeNotFoundPose: OtterNotFoundPoseKey = 'search';
+  if (t >= 8.58) activeNotFoundPose = 'search';
+  else if (t >= 5.65) activeNotFoundPose = 'empty-chart';
+  else if (t >= 3.25) activeNotFoundPose = 'cross-x';
 
   const phaseSpeaks =
     (speaking &&
@@ -808,40 +825,58 @@ export function sampleOtterNotFoundKinematics(
 
   let peekOffsetPct = 0;
   let peekScale = 1.0;
-  if (t < 0.78) {
-    const p = smootherstep(0.0, 0.78, t);
-    peekOffsetPct = 92 - 37 * p;
-    peekScale = 0.94 + 0.04 * p;
-  } else if (t < 1.62) {
-    const p = smootherstep(0.78, 1.62, t);
-    peekOffsetPct = 55 - Math.sin(p * Math.PI) * 2.5;
-    peekScale = 0.98;
-  } else if (t < 2.28) {
-    const p = smootherstep(1.62, 2.24, t);
-    const over = Math.sin(smootherstep(1.88, 2.28, t) * Math.PI) * 1.8;
-    const pScaleRise = smootherstep(1.62, 2.1, t);
-    const pScaleBump = Math.sin(smootherstep(1.85, 2.28, t) * Math.PI) * 0.025;
-    peekOffsetPct = 55 * (1 - p) - over;
-    peekScale = 0.98 + 0.02 * pScaleRise + pScaleBump;
-  } else if (t < 8.15) {
+  if (t < 0.65) {
+    const p = smootherstep(0.0, 0.65, t);
+    peekOffsetPct = 72 - 26 * p;
+    peekScale = 0.96 + 0.03 * p;
+  } else if (t < 1.5) {
+    const p = smootherstep(0.65, 1.5, t);
+    peekOffsetPct = 46 - Math.sin(p * Math.PI) * 2.5;
+    peekScale = 0.99;
+  } else if (t < 2.05) {
+    const p = smootherstep(1.5, 2.02, t);
+    const over = Math.sin(smootherstep(1.74, 2.05, t) * Math.PI) * 2.2;
+    const pScaleRise = smootherstep(1.5, 1.92, t);
+    const pScaleBump = Math.sin(smootherstep(1.72, 2.05, t) * Math.PI) * 0.025;
+    peekOffsetPct = 46 * (1 - p) - over;
+    peekScale = 0.99 + 0.01 * pScaleRise + pScaleBump;
+  } else if (t < 8.05) {
     peekOffsetPct = 0;
     peekScale = 1.0;
   } else {
-    const pTuck = smootherstep(8.15, 8.95, t);
-    peekOffsetPct = 92 * pTuck;
-    peekScale = 1.0 - 0.06 * pTuck;
+    const pTuck = smootherstep(8.05, 8.68, t);
+    peekOffsetPct = 72 * pTuck;
+    peekScale = 1.0 - 0.04 * pTuck;
   }
 
-  // Smooth C2 envelopes matching t=9.4s back to t=0s while tucked at 92%
-  const preCreepEnv = Math.max(1 - smootherstep(1.75, 2.25, t), smootherstep(8.95, 9.4, t));
-  const lookLeftEnv = smootherstep(0.55, 0.9, t) * (1 - smootherstep(1.06, 1.24, t));
-  const lookRightEnv = smootherstep(1.1, 1.32, t) * (1 - smootherstep(1.48, 1.72, t));
-  const clipEnv = smootherstep(2.28, 2.66, t) * (1 - smootherstep(3.26, 3.56, t));
-  const shakeEnv = smootherstep(3.55, 3.85, t) * (1 - smootherstep(5.55, 5.95, t));
-  const holdEnv = smootherstep(5.68, 6.15, t) * (1 - smootherstep(8.15, 8.85, t));
+  let pawGripOpacity = 0;
+  if (t < 1.5) pawGripOpacity = 1.0;
+  else if (t < 1.88) pawGripOpacity = 1 - smootherstep(1.5, 1.88, t);
+  else if (t >= 8.22 && t < 8.65) pawGripOpacity = smootherstep(8.22, 8.65, t);
+  else if (t >= 8.65) pawGripOpacity = 1.0;
 
-  const shakeWave = Math.sin((t - 3.65) * tau * 1.15);
-  const pawWave = Math.sin((t - 3.65) * tau * 1.15 - 0.55);
+  const emergeStretch =
+    Math.sin(smootherstep(1.5, 1.95, t) * Math.PI) * 0.045 -
+    Math.sin(smootherstep(1.82, 2.15, t) * Math.PI) * 0.028;
+  const crossPunch =
+    Math.sin(smootherstep(3.25, 3.48, t) * Math.PI) * 0.068 -
+    Math.sin(smootherstep(3.45, 3.74, t) * Math.PI) * 0.03;
+  const chartPunch =
+    Math.sin(smootherstep(5.65, 5.88, t) * Math.PI) * 0.055 -
+    Math.sin(smootherstep(5.84, 6.1, t) * Math.PI) * 0.02;
+  const squashX = clampRange(1.0 - emergeStretch + crossPunch + chartPunch, 0.9, 1.12);
+  const squashY = clampRange(1.0 / squashX, 0.9, 1.12);
+
+  // Smooth C2 envelopes matching t=8.8s back to t=0s while paused at 72% peek-ready
+  const preCreepEnv = Math.max(1 - smootherstep(1.55, 2.02, t), smootherstep(8.52, 8.8, t));
+  const lookLeftEnv = smootherstep(0.45, 0.82, t) * (1 - smootherstep(1.0, 1.16, t));
+  const lookRightEnv = smootherstep(1.02, 1.22, t) * (1 - smootherstep(1.38, 1.6, t));
+  const clipEnv = smootherstep(2.05, 2.38, t) * (1 - smootherstep(2.98, 3.25, t));
+  const shakeEnv = smootherstep(3.25, 3.52, t) * (1 - smootherstep(5.32, 5.65, t));
+  const holdEnv = smootherstep(5.52, 5.92, t) * (1 - smootherstep(7.85, 8.2, t));
+
+  const shakeWave = Math.sin((t - 3.35) * tau * 1.15);
+  const pawWave = Math.sin((t - 3.35) * tau * 1.15 - 0.55);
 
   const rootRotateDeg =
     Math.sin((t / loopDur) * tau * 3) * 0.35 + shakeWave * 0.45 * shakeEnv;
@@ -868,7 +903,7 @@ export function sampleOtterNotFoundKinematics(
   const baseArmR = -8.0 - 4.0 * preCreepEnv;
   const armRightRotateDeg =
     baseArmR * (1 - shakeEnv) + (5.5 + shakeWave * 17.0) * shakeEnv;
-  const armRightX = Math.cos((t - 3.65) * tau * 1.15) * 1.6 * shakeEnv;
+  const armRightX = Math.cos((t - 3.35) * tau * 1.15) * 1.6 * shakeEnv;
   const armRightY = preCreepEnv * 2.5 - shakeEnv * 3.2 + (1 - preCreepEnv) * 1.2;
   const pawRightRotateDeg =
     pawWave * 20.0 * shakeEnv + Math.sin((t / loopDur) * tau * 4) * 2.5 * (1 - preCreepEnv);
@@ -878,21 +913,21 @@ export function sampleOtterNotFoundKinematics(
   const armLeftY = clipEnv * -4.8 + shakeEnv * 1.8;
   const clipboardWristDeg = clipEnv * -10.5 + shakeEnv * 5.5;
   const clipboardSheenProgress =
-    t >= 2.42 && t <= 3.42 ? smootherstep(2.42, 3.42, t) : 0;
+    t >= 2.18 && t <= 3.16 ? smootherstep(2.18, 3.16, t) : 0;
 
   const headRotateY =
     lookLeftEnv * -11.5 +
     lookRightEnv * 11.5 +
-    clipEnv * 12.0 +
-    shakeWave * 16.5 * shakeEnv +
+    clipEnv * 11.0 +
+    shakeWave * 17.0 * shakeEnv +
     holdEnv * -3.8;
   const headRotateZ =
     preCreepEnv * 3.0 +
     lookLeftEnv * -5.5 +
     lookRightEnv * 5.5 +
     clipEnv * -5.2 -
-    shakeWave * 7.2 * shakeEnv +
-    holdEnv * -6.2;
+    shakeWave * 7.5 * shakeEnv +
+    holdEnv * -5.8;
   const headRotateX =
     preCreepEnv * -5.0 +
     clipEnv * 11.5 +
@@ -915,7 +950,7 @@ export function sampleOtterNotFoundKinematics(
     preCreepEnv * 10.0 +
     (lookLeftEnv + lookRightEnv) * 2.0 +
     clipEnv * 5.0 +
-    shakeEnv * -13.0 +
+    shakeEnv * -13.5 +
     holdEnv * -10.0;
   const earAsym =
     lookLeftEnv * -3.5 + lookRightEnv * 3.5 + clipEnv * -2.0 + holdEnv * 1.2;
@@ -943,7 +978,7 @@ export function sampleOtterNotFoundKinematics(
     return smootherstep(dur, 0.018, dist);
   };
   const blinkOpacity = clamp01(
-    Math.max(blinkAt(1.18, 0.13), blinkAt(4.95, 0.14), blinkAt(7.1, 0.14)),
+    Math.max(blinkAt(1.08, 0.13), blinkAt(4.65, 0.14), blinkAt(6.9, 0.14)),
   );
   const winkRightOpacity = 0;
   const cheekSmileLift = clamp01(
@@ -960,18 +995,31 @@ export function sampleOtterNotFoundKinematics(
   );
 
   const searchCueOpacity =
-    smootherstep(2.38, 2.66, t) * (1 - smootherstep(3.28, 3.55, t));
+    smootherstep(2.1, 2.38, t) * (1 - smootherstep(2.98, 3.25, t));
   const notFoundCueOpacity =
-    smootherstep(3.58, 3.92, t) * (1 - smootherstep(7.72, 8.15, t));
+    smootherstep(3.26, 3.54, t) * (1 - smootherstep(7.55, 8.0, t));
+  const holoScanProgress =
+    t >= 2.05 && t <= 3.25
+      ? 0.5 - 0.5 * Math.cos(((t - 2.05) / 1.2) * tau * 1.5)
+      : 0;
+  const holoAlertIntensity = clamp01(
+    notFoundCueOpacity * (notFoundPhase === 'shake-not-found' ? 1.0 : 0.78),
+  );
 
   return {
     activeGesture:
       notFoundPhase === 'check-clipboard' ? 'present-clipboard' : 'attentive-head-tilt',
     notFoundPhase,
+    activeNotFoundPose,
     peekOffsetPct,
     peekScale,
+    squashX,
+    squashY,
     searchCueOpacity,
     notFoundCueOpacity,
+    holoScanProgress,
+    holoAlertIntensity,
+    pawGripOpacity,
     rootRotateDeg,
     rootY,
     rootScaleX,
@@ -1190,8 +1238,18 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
   energeticRef.current = energetic;
 
   const peekCarrierRef = useRef<HTMLDivElement | null>(null);
+  const poseBodyRef = useRef<HTMLDivElement | null>(null);
+  const poseSearchRef = useRef<HTMLImageElement | null>(null);
+  const poseCrossRef = useRef<HTMLImageElement | null>(null);
+  const poseChartRef = useRef<HTMLImageElement | null>(null);
+  const crossArcsRef = useRef<SVGSVGElement | null>(null);
+  const notFoundSheenRef = useRef<HTMLDivElement | null>(null);
+  const gripPawsRef = useRef<HTMLDivElement | null>(null);
+  const statusPillRef = useRef<HTMLDivElement | null>(null);
   const searchCueRef = useRef<HTMLDivElement | null>(null);
   const notFoundCueRef = useRef<HTMLDivElement | null>(null);
+  const holoLaserRef = useRef<HTMLDivElement | null>(null);
+  const holoRingRef = useRef<HTMLDivElement | null>(null);
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const webglWhiskerLeftPathRefs = useRef<Array<SVGPathElement | null>>([]);
   const webglWhiskerRightPathRefs = useRef<Array<SVGPathElement | null>>([]);
@@ -1246,7 +1304,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
     let didActivateWebGL = false;
     let renderer: OtterWebGLRenderer | null = null;
 
-    if (webglCanvasRef.current) {
+    if (modeRef.current !== 'not-found-peekaboo' && webglCanvasRef.current) {
       renderer = createOtterLive2DWebGLRenderer(webglCanvasRef.current, {
         onReady: () => {
           if (!unmounted) {
@@ -1278,6 +1336,11 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
     const springs = {
       peekOffsetPct: makeSpring(k0Peek?.peekOffsetPct ?? 0),
       peekScale: makeSpring(k0Peek?.peekScale ?? 1),
+      squashX: makeSpring(k0Peek?.squashX ?? 1),
+      squashY: makeSpring(k0Peek?.squashY ?? 1),
+      poseSearchW: makeSpring(k0Peek?.activeNotFoundPose === 'search' ? 1 : 0),
+      poseCrossW: makeSpring(k0Peek?.activeNotFoundPose === 'cross-x' ? 1 : 0),
+      poseChartW: makeSpring(k0Peek?.activeNotFoundPose === 'empty-chart' ? 1 : 0),
       rootRotateDeg: makeSpring(k0.rootRotateDeg),
       rootY: makeSpring(k0.rootY),
       rootScaleX: makeSpring(k0.rootScaleX),
@@ -1361,8 +1424,19 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         return springs[key].value;
       };
 
-      const peekY = upd('peekOffsetPct', notFoundKin?.peekOffsetPct ?? 0, 95, 17.5);
-      const peekS = upd('peekScale', notFoundKin?.peekScale ?? 1, 110, 17);
+      const peekY = upd('peekOffsetPct', notFoundKin?.peekOffsetPct ?? 0, 108, 17.5);
+      const peekS = upd('peekScale', notFoundKin?.peekScale ?? 1, 120, 17);
+      const sqX = upd('squashX', notFoundKin?.squashX ?? 1, 210, 16);
+      const sqY = upd('squashY', notFoundKin?.squashY ?? 1, 210, 16);
+      const wSearch = clamp01(
+        upd('poseSearchW', notFoundKin?.activeNotFoundPose === 'search' ? 1 : 0, 380, 30),
+      );
+      const wCross = clamp01(
+        upd('poseCrossW', notFoundKin?.activeNotFoundPose === 'cross-x' ? 1 : 0, 380, 30),
+      );
+      const wChart = clamp01(
+        upd('poseChartW', notFoundKin?.activeNotFoundPose === 'empty-chart' ? 1 : 0, 380, 30),
+      );
       if (peekCarrierRef.current) {
         if (notFoundKin) {
           peekCarrierRef.current.style.transform = `translate3d(0, ${peekY.toFixed(3)}%, 0) scale(${peekS.toFixed(4)})`;
@@ -1429,17 +1503,79 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 
       if (searchCueRef.current) {
         const sOp = notFoundKin ? clamp01(notFoundKin.searchCueOpacity) : 0;
-        const sScale = 0.78 + sOp * 0.22;
+        const sScale = 0.8 + sOp * 0.2;
         searchCueRef.current.style.opacity = sOp.toFixed(3);
         searchCueRef.current.style.transform = `translate3d(0, ${((1 - sOp) * 6).toFixed(2)}px, 0) scale(${sScale.toFixed(3)})`;
       }
+      if (holoLaserRef.current && notFoundKin) {
+        const scanY = notFoundKin.holoScanProgress * 26;
+        holoLaserRef.current.style.transform = `translate3d(0, ${scanY.toFixed(2)}px, 0)`;
+      }
       if (notFoundCueRef.current) {
-        const nOp = notFoundKin ? clamp01(notFoundKin.notFoundCueOpacity) : 0;
+        const nOp = notFoundKin ? clamp01(notFoundKin.holoAlertIntensity) : 0;
         const nScale = 0.82 + nOp * 0.18;
-        const nShakeX = notFoundKin?.notFoundPhase === 'shake-not-found' ? -headY * 0.18 : 0;
+        const nShakeX = notFoundKin?.notFoundPhase === 'shake-not-found' ? -headY * 0.2 : 0;
         const nRot = notFoundKin?.notFoundPhase === 'shake-not-found' ? headY * 0.55 : 0;
         notFoundCueRef.current.style.opacity = nOp.toFixed(3);
         notFoundCueRef.current.style.transform = `translate3d(${nShakeX.toFixed(2)}px, ${((1 - nOp) * 6).toFixed(2)}px, 0) scale(${nScale.toFixed(3)}) rotate(${nRot.toFixed(2)}deg)`;
+      }
+      if (holoRingRef.current && notFoundKin) {
+        const ringCycle = (t * 1.65) % 1.0;
+        const ringScale = 0.9 + ringCycle * 0.55;
+        const ringOp = notFoundKin.holoAlertIntensity * (1 - ringCycle) * 0.72;
+        holoRingRef.current.style.opacity = ringOp.toFixed(3);
+        holoRingRef.current.style.transform = `scale(${ringScale.toFixed(3)})`;
+      }
+      if (statusPillRef.current && notFoundKin) {
+        const pOp = clamp01(notFoundKin.holoAlertIntensity);
+        statusPillRef.current.style.opacity = pOp.toFixed(3);
+        statusPillRef.current.style.transform = `translate3d(0, ${((1 - pOp) * -5).toFixed(2)}px, 0) scale(${(0.86 + pOp * 0.14).toFixed(3)})`;
+      }
+      if (gripPawsRef.current && notFoundKin) {
+        const gOp = clamp01(notFoundKin.pawGripOpacity);
+        const gripWiggle = Math.sin(t * 7.2) * 1.2 * gOp;
+        gripPawsRef.current.style.opacity = gOp.toFixed(3);
+        gripPawsRef.current.style.transform = `translate3d(0, ${gripWiggle.toFixed(2)}px, 0)`;
+      }
+
+      if (notFoundKin) {
+        const bodyYaw = headY * 0.85;
+        const bodyRoll = headZ * 0.72 + waistRot * 0.45;
+        const bodyShiftX =
+          notFoundKin.notFoundPhase === 'shake-not-found'
+            ? -headY * 0.28
+            : notFoundKin.notFoundPhase === 'check-clipboard'
+              ? 1.5
+              : 0;
+        const bodyShiftY = headTY * 0.75 + rootY * 0.5;
+        if (poseBodyRef.current) {
+          poseBodyRef.current.style.transform = `perspective(720px) translate3d(${bodyShiftX.toFixed(2)}px, ${bodyShiftY.toFixed(2)}px, 0) scale(${(sqX * bodySx).toFixed(4)}, ${(sqY * bodySy).toFixed(4)}) rotateY(${bodyYaw.toFixed(2)}deg) rotateZ(${bodyRoll.toFixed(2)}deg)`;
+        }
+        const sumW = Math.max(0.001, wSearch + wCross + wChart);
+        if (poseSearchRef.current) {
+          poseSearchRef.current.style.opacity = (wSearch / sumW).toFixed(3);
+        }
+        if (poseCrossRef.current) {
+          poseCrossRef.current.style.opacity = (wCross / sumW).toFixed(3);
+        }
+        if (poseChartRef.current) {
+          poseChartRef.current.style.opacity = (wChart / sumW).toFixed(3);
+        }
+        if (crossArcsRef.current) {
+          const arcOp =
+            notFoundKin.notFoundPhase === 'shake-not-found'
+              ? clamp01(notFoundKin.holoAlertIntensity * (0.52 + 0.48 * Math.abs(Math.sin(t * 9.5))))
+              : 0;
+          crossArcsRef.current.style.opacity = arcOp.toFixed(3);
+        }
+        if (notFoundSheenRef.current) {
+          const sProg = notFoundKin.clipboardSheenProgress;
+          const sheenOp = sProg > 0.02 && sProg < 0.98 ? Math.sin(sProg * Math.PI) * 0.55 : 0;
+          notFoundSheenRef.current.style.opacity = sheenOp.toFixed(3);
+          notFoundSheenRef.current.style.transform = `translate3d(${(-40 + sProg * 95).toFixed(1)}%, 0, 0) rotate(-18deg)`;
+        }
+        rafId = window.requestAnimationFrame(stepFrame);
+        return;
       }
 
       // Always advance dual-buffer viseme indices while speaking (shared by WebGL2 & DOM paths)
@@ -1723,6 +1859,237 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
     };
   }, []);
 
+  if (mode === 'not-found-peekaboo') {
+    return (
+      <div
+        data-testid="doctor-otter-live-rig"
+        data-rig-mode={mode}
+        data-rig-speaking={speaking ? 'true' : 'false'}
+        data-rig-fps="60"
+        data-rig-layers={OTTER_RIG_LAYERS_COUNT}
+        data-rig-physics="spring-2nd-order"
+        data-rig-mesh="webgl2-live2d-skinned"
+        data-rig-version={OTTER_RIG_ASSET_VERSION}
+        data-rig-gestures={OTTER_CHOREOGRAPHY_GESTURES.length}
+        className={`relative h-full w-full select-none pointer-events-none ${className}`}
+      >
+        {/* Top-Left Compact Status Pill (zero emojis) */}
+        <div
+          ref={statusPillRef}
+          data-testid="otter-not-found-status-pill"
+          aria-hidden="true"
+          className="pointer-events-none absolute top-2 left-1.5 z-[16] inline-flex items-center gap-1 rounded-full border border-rose-300/90 bg-white/95 px-2.5 py-0.5 shadow-sm"
+          style={{ opacity: 0, transform: 'translate3d(0, -5px, 0) scale(0.86)' }}
+        >
+          <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" fill="none">
+            <circle cx="8" cy="8" r="7" fill="#E11D48" />
+            <path
+              d="M5.2 5.2 L10.8 10.8 M10.8 5.2 L5.2 10.8"
+              stroke="#FFFFFF"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className="text-[11px] font-black tracking-tight text-rose-700 leading-none">
+            ไม่พบข้อมูล
+          </span>
+        </div>
+
+        {/* Top-Right 60 FPS Holographic Biometric Face-ID Scanner HUD (zero emojis) */}
+        <div
+          data-testid="otter-not-found-holo-scanner"
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1.5 right-1.5 z-[15] h-12 w-12"
+        >
+          {/* Cyan Searching Face-ID Scan Card + Sweeping Laser Beam */}
+          <div
+            ref={searchCueRef}
+            data-testid="otter-not-found-search-cue"
+            className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-xl border-2 border-cyan-400/90 bg-cyan-50/95 shadow-[0_0_14px_rgba(6,182,212,0.35)]"
+            style={{ opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.8)' }}
+          >
+            <svg viewBox="0 0 36 36" className="h-8 w-8" fill="none">
+              <path
+                d="M5 10 V6 H9 M27 6 H31 V10 M5 26 V30 H9 M27 30 H31 V26"
+                stroke="#0284C7"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+              />
+              <circle cx="18" cy="14" r="4.6" stroke="#0369A1" strokeWidth="1.9" />
+              <path
+                d="M10.5 26.5 C11.5 22 14.3 20.5 18 20.5 C21.7 20.5 24.5 22 25.5 26.5"
+                stroke="#0369A1"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+              />
+            </svg>
+            <div
+              ref={holoLaserRef}
+              className="pointer-events-none absolute top-2 inset-x-1 h-[2.5px] rounded-full bg-gradient-to-r from-cyan-300 via-sky-500 to-cyan-300 shadow-[0_0_8px_rgba(14,165,233,0.9)]"
+              style={{ transform: 'translate3d(0, 0, 0)' }}
+            />
+          </div>
+
+          {/* Crimson Face-ID Not-Found Alert + Expanding Shockwave Ring */}
+          <div
+            ref={notFoundCueRef}
+            data-testid="otter-not-found-cross-cue"
+            className="relative flex h-full w-full items-center justify-center rounded-xl border-2 border-rose-500 bg-rose-50/95 shadow-[0_0_16px_rgba(225,29,72,0.38)]"
+            style={{ opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.82)' }}
+          >
+            <div
+              ref={holoRingRef}
+              className="pointer-events-none absolute -inset-1 rounded-2xl border-2 border-rose-400/80"
+              style={{ opacity: 0, transform: 'scale(0.9)' }}
+            />
+            <svg viewBox="0 0 36 36" className="h-8 w-8" fill="none">
+              <circle cx="18" cy="14" r="4.5" stroke="#FDA4AF" strokeWidth="1.8" />
+              <path
+                d="M11 26 C12 22.2 14.6 20.6 18 20.6 C21.4 20.6 24 22.2 25 26"
+                stroke="#FDA4AF"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <circle cx="18" cy="18" r="10.5" fill="#FFF1F2" fillOpacity="0.88" stroke="#E11D48" strokeWidth="2.2" />
+              <path
+                d="M14 14 L22 22 M22 14 L14 22"
+                stroke="#E11D48"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        </div>
+
+        {/* Unified Vertical Peek-a-Boo Carrier (Starts visibly peeking at 72% — NEVER blank!) */}
+        <div
+          ref={peekCarrierRef}
+          data-testid="otter-rig-peek-carrier"
+          className="relative h-full w-full"
+          style={{
+            transform: 'translate3d(0, 72%, 0) scale(0.96)',
+            transformOrigin: '50% 100%',
+            willChange: 'transform',
+          }}
+        >
+          <div
+            ref={poseBodyRef}
+            className="relative h-full w-full"
+            style={{ transformOrigin: '50% 95%', willChange: 'transform' }}
+          >
+            {/* Kinetic Crimson "X" Motion Arcs Flanking Crossed Arms During Shake */}
+            <svg
+              ref={crossArcsRef}
+              viewBox="0 0 318 420"
+              preserveAspectRatio="xMidYMax meet"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[12] h-full w-full select-none"
+              style={{ opacity: 0 }}
+            >
+              <path
+                d="M 62 214 Q 44 236 58 262"
+                fill="none"
+                stroke="#F43F5E"
+                strokeWidth="4.2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 48 222 Q 36 238 46 254"
+                fill="none"
+                stroke="#FB7185"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 244 214 Q 262 236 248 262"
+                fill="none"
+                stroke="#F43F5E"
+                strokeWidth="4.2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 258 222 Q 270 238 260 254"
+                fill="none"
+                stroke="#FB7185"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+            </svg>
+
+            {/* Subtle Diagonal Clipboard Shine While Checking Record */}
+            <div
+              ref={notFoundSheenRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-[54%] left-[44%] z-[13] h-24 w-7 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+              style={{ opacity: 0, transform: 'translate3d(-40%, 0, 0) rotate(-18deg)' }}
+            />
+
+            {/* Pose 1: Detective Search with Magnifying Glass & Empty Chart */}
+            <img
+              ref={poseSearchRef}
+              data-testid="otter-not-found-pose-search"
+              src={withRigVersion(OTTER_NOT_FOUND_SEARCH_SRC)}
+              alt={altText}
+              decoding="sync"
+              loading="eager"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 z-[10] h-full w-full select-none object-contain object-bottom"
+              style={{ opacity: 1 }}
+            />
+
+            {/* Pose 2: Crossed-Arms "X" Rejection + Apologetic Expression */}
+            <img
+              ref={poseCrossRef}
+              data-testid="otter-not-found-pose-cross"
+              src={withRigVersion(OTTER_NOT_FOUND_CROSS_X_SRC)}
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              loading="eager"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 z-[10] h-full w-full select-none object-contain object-bottom"
+              style={{ opacity: 0 }}
+            />
+
+            {/* Pose 3: Polite Palm-Up Shrug Showing Empty Red-X Patient Clipboard */}
+            <img
+              ref={poseChartRef}
+              data-testid="otter-not-found-pose-chart"
+              src={withRigVersion(OTTER_NOT_FOUND_EMPTY_CHART_SRC)}
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              loading="eager"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 z-[10] h-full w-full select-none object-contain object-bottom"
+              style={{ opacity: 0 }}
+            />
+          </div>
+        </div>
+
+        {/* Cute Counter-Rim Gripping Otter Paws While Peeking Over Desk */}
+        <div
+          ref={gripPawsRef}
+          data-testid="otter-not-found-grip-paws"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-[-2px] z-[16] flex justify-center"
+          style={{ opacity: 1 }}
+        >
+          <svg viewBox="0 0 220 26" className="h-5 w-36 drop-shadow-sm" fill="none">
+            <ellipse cx="52" cy="18" rx="18" ry="8.5" fill="#7C4A27" stroke="#5A3318" strokeWidth="1.5" />
+            <ellipse cx="44" cy="15" rx="4.2" ry="3.2" fill="#A9744F" />
+            <ellipse cx="52" cy="13.5" rx="4.2" ry="3.2" fill="#A9744F" />
+            <ellipse cx="60" cy="15" rx="4.2" ry="3.2" fill="#A9744F" />
+            <ellipse cx="168" cy="18" rx="18" ry="8.5" fill="#7C4A27" stroke="#5A3318" strokeWidth="1.5" />
+            <ellipse cx="160" cy="15" rx="4.2" ry="3.2" fill="#A9744F" />
+            <ellipse cx="168" cy="13.5" rx="4.2" ry="3.2" fill="#A9744F" />
+            <ellipse cx="176" cy="15" rx="4.2" ry="3.2" fill="#A9744F" />
+          </svg>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="doctor-otter-live-rig"
@@ -1736,61 +2103,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       data-rig-gestures={OTTER_CHOREOGRAPHY_GESTURES.length}
       className={`relative h-full w-full select-none pointer-events-none ${className}`}
     >
-      {/* Pure-SVG floating cues for 'not-found-peekaboo' mode (zero emojis) */}
-      {mode === 'not-found-peekaboo' && (
-        <>
-          <div
-            ref={searchCueRef}
-            data-testid="otter-not-found-search-cue"
-            aria-hidden="true"
-            className="pointer-events-none absolute top-2 right-2 z-[15] flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border-2 border-amber-300 bg-amber-50/95 shadow-md"
-            style={{ opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.78)' }}
-          >
-            <svg viewBox="0 0 28 28" className="h-5 w-5" fill="none">
-              <path
-                d="M10.4 10.6a3.7 3.7 0 0 1 7.1 1.4c0 2.1-3.3 2.7-3.3 4.8"
-                stroke="#B45309"
-                strokeWidth="2.8"
-                strokeLinecap="round"
-              />
-              <circle cx="14.2" cy="21.1" r="1.7" fill="#B45309" />
-            </svg>
-          </div>
-          <div
-            ref={notFoundCueRef}
-            data-testid="otter-not-found-cross-cue"
-            aria-hidden="true"
-            className="pointer-events-none absolute top-2 right-2 z-[15] flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border-2 border-rose-400 bg-rose-50/95 shadow-md"
-            style={{ opacity: 0, transform: 'translate3d(0, 6px, 0) scale(0.82)' }}
-          >
-            <svg viewBox="0 0 28 28" className="h-5 w-5" fill="none">
-              <path
-                d="M9 9 L19 19 M19 9 L9 19"
-                stroke="#E11D48"
-                strokeWidth="3.1"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-        </>
-      )}
-
-      {/* Unified vertical peek-a-boo carrier moving WebGL2 canvas + whiskers + DOM fallback as one rig */}
-      <div
-        ref={peekCarrierRef}
-        data-testid="otter-rig-peek-carrier"
-        className="relative h-full w-full"
-        style={
-          mode === 'not-found-peekaboo'
-            ? {
-                transform: 'translate3d(0, 92%, 0) scale(0.94)',
-                transformOrigin: '50% 100%',
-                willChange: 'transform',
-              }
-            : undefined
-        }
-      >
-        {/* Hardware-accelerated WebGL2 Continuous Skinned Live2D Mesh Canvas */}
+      {/* Hardware-accelerated WebGL2 Continuous Skinned Live2D Mesh Canvas */}
       <canvas
         ref={webglCanvasRef}
         data-testid="otter-live2d-webgl-canvas"
@@ -2239,7 +2552,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               />
 
               {/* Dual-Buffer Sub-Frame Crossfaded Real-3D 16-Viseme Mouth */}
-              {(speaking || mode === 'not-found-peekaboo') && (
+              {speaking && (
                 <svg
                   ref={mouthSvgRef}
                   data-testid={mouthTestId}
@@ -2249,7 +2562,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                   preserveAspectRatio="xMidYMax meet"
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none"
-                  style={{ opacity: speaking && mode !== 'not-found-peekaboo' ? initialLip.mouthOpacity : 0 }}
+                  style={{ opacity: initialLip.mouthOpacity }}
                 >
                   <defs>
                     <clipPath id={clipId}>
@@ -2382,7 +2695,6 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             </div>
           </div>
         </div>
-      </div>
       </div>
     </div>
   );
