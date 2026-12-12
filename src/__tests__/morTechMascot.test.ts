@@ -760,6 +760,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       'utf8',
     );
     expect(cinemaWebglSrc).toContain('withRigVersion');
+    expect(cinemaWebglSrc).not.toMatch(/^const POSE_ASSET_MAP/m);
     expect(cinemaWebglSrc).not.toContain('-pow(');
     expect(cinemaWebglSrc).not.toContain('preserve-3d');
     expect(EMOJI_RE.test(cinemaWebglSrc)).toBe(false);

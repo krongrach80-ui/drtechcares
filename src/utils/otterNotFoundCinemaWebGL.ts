@@ -416,16 +416,6 @@ function createFullGridMesh(
   };
 }
 
-const POSE_ASSET_MAP: Record<OtterNotFoundPoseKey, string> = {
-  peek: OTTER_NOT_FOUND_PEEK_SRC,
-  search: OTTER_NOT_FOUND_SEARCH_SRC,
-  confused: OTTER_NOT_FOUND_CONFUSED_SRC,
-  surprised: OTTER_NOT_FOUND_SURPRISED_SRC,
-  'cross-x': OTTER_NOT_FOUND_CROSS_X_SRC,
-  'wave-no': OTTER_NOT_FOUND_WAVE_NO_SRC,
-  'empty-chart': OTTER_NOT_FOUND_EMPTY_CHART_SRC,
-};
-
 /**
  * Instantiates a 60 FPS WebGL2 continuous skinned cinema renderer driving all 7 HD Doctor Otter
  * acting poses for the Account Not Found screen. Returns `null` if WebGL2 is unavailable.
@@ -472,8 +462,17 @@ export function createOtterNotFoundCinemaWebGLRenderer(
   const mesh = createFullGridMesh(gl, 28, 38);
   if (!mesh) return null;
 
+  const poseAssetMap: Record<OtterNotFoundPoseKey, string> = {
+    peek: OTTER_NOT_FOUND_PEEK_SRC,
+    search: OTTER_NOT_FOUND_SEARCH_SRC,
+    confused: OTTER_NOT_FOUND_CONFUSED_SRC,
+    surprised: OTTER_NOT_FOUND_SURPRISED_SRC,
+    'cross-x': OTTER_NOT_FOUND_CROSS_X_SRC,
+    'wave-no': OTTER_NOT_FOUND_WAVE_NO_SRC,
+    'empty-chart': OTTER_NOT_FOUND_EMPTY_CHART_SRC,
+  };
   const textures: Partial<Record<OtterNotFoundPoseKey, WebGLTexture>> = {};
-  const entries = Object.entries(POSE_ASSET_MAP) as [OtterNotFoundPoseKey, string][];
+  const entries = Object.entries(poseAssetMap) as [OtterNotFoundPoseKey, string][];
   let loadedCount = 0;
   let ready = false;
   let disposed = false;
