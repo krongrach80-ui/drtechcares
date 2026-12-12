@@ -6,10 +6,13 @@ export const OTTER_RIG_ARM_RIGHT_SRC = '/mascot/rig/otter-rig-arm-right.png';
 export const OTTER_RIG_ARM_LEFT_SRC = '/mascot/rig/otter-rig-arm-left.png';
 export const OTTER_RIG_HEAD_SRC = '/mascot/rig/otter-rig-head.png';
 export const OTTER_RIG_HEAD_TALK_SRC = '/mascot/rig/otter-rig-head-talk.png';
+export const OTTER_RIG_TALK_SHEET_SRC = '/mascot/rig/otter-rig-talk-sheet.png';
 export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
 export const OTTER_RIG_TARGET_FPS = 60;
+export const OTTER_RIG_VISEME_COUNT = 16;
+export const OTTER_RIG_VISEME_BOX = { x: 98, y: 126, width: 120, height: 62 } as const;
 
 export const OTTER_CHOREOGRAPHY_GESTURES = [
   'welcome-wave',
@@ -440,8 +443,37 @@ export function sampleOtterKinematics(
 }
 
 /**
- * Computes crisp 318x420 SVG path strings for the 60 FPS multi-phoneme otter mouth cavity,
- * internal upper lip cast shadow, sculpted coral-pink tongue, and tiny upper teeth glint.
+ * Maps continuous 60 FPS lip-sync parameters (`jawOpen`, `mouthWidth`, `lipRound`)
+ * to the matching real-3D optical-warped viseme cell (`0..15`) in `otter-rig-talk-sheet.png`.
+ */
+export function selectOtterVisemeIndex(frame: OtterLipSyncFrame): number {
+  if (frame.jawOpen < 0.05) return 0;
+
+  if (frame.lipRound >= 0.45) {
+    if (frame.jawOpen < 0.48) return 11; // Tight OO
+    if (frame.jawOpen < 0.58) return 10; // Round OH
+    if (frame.jawOpen < 0.68) return 9;  // Soft Round AW
+    return 13;                           // Deeper Mid OH
+  }
+
+  if (frame.mouthWidth >= 1.07) {
+    if (frame.jawOpen < 0.56) return 7;  // Gentle smile EE
+    if (frame.jawOpen < 0.84) return 8;  // Wide smile EE
+    return 14;                           // Joyful wide laugh
+  }
+
+  if (frame.jawOpen < 0.19) return 15;   // Soft closing transition
+  if (frame.jawOpen < 0.25) return 1;    // Micro lip part
+  if (frame.jawOpen < 0.33) return 12;   // Quiet murmur
+  if (frame.jawOpen < 0.45) return 2;    // Soft IH/UH
+  if (frame.jawOpen < 0.64) return 3;    // Mid EH
+  if (frame.jawOpen < 0.86) return 4;    // Open AE
+  if (frame.jawOpen < 1.02) return 5;    // Full Pixar 3D AA
+  return 6;                              // Emphatic Wide AA
+}
+
+/**
+ * Computes crisp 318x420 SVG path strings for compatibility checks and fallback geometry.
  */
 export function buildOtterMouthSvgGeometry(frame: OtterLipSyncFrame) {
   const mcx = 154.5;
@@ -519,8 +551,6 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 }: DoctorOtterLiveRigProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const clipId = `otterMouthClip-${uid}`;
-  const gradCavityId = `otterCavityGrad-${uid}`;
-  const gradTongueId = `otterTongueGrad-${uid}`;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const tailRef = useRef<HTMLImageElement | null>(null);
@@ -533,14 +563,11 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
   const whiskersRightRef = useRef<SVGGElement | null>(null);
   const blinkRef = useRef<HTMLImageElement | null>(null);
   const mouthSvgRef = useRef<SVGSVGElement | null>(null);
-  const mouthClipPathRef = useRef<SVGPathElement | null>(null);
-  const mouthCavityPathRef = useRef<SVGPathElement | null>(null);
-  const mouthShadowPathRef = useRef<SVGPathElement | null>(null);
-  const tonguePathRef = useRef<SVGPathElement | null>(null);
-  const teethPathRef = useRef<SVGPathElement | null>(null);
+  const mouthFlexRef = useRef<SVGGElement | null>(null);
+  const mouthImageRef = useRef<SVGImageElement | null>(null);
 
   const initialLip = sampleOtterLipSync(speaking ? 0.34 : 0, speaking);
-  const initialGeom = buildOtterMouthSvgGeometry(initialLip);
+  const initialVisemeIdx = selectOtterVisemeIndex(initialLip);
 
   useEffect(() => {
     if (
@@ -551,6 +578,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
     }
 
     let rafId = 0;
+    let lastVisemeIdx = -1;
     const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     let prevMs = startMs;
     let smoothedKin = sampleOtterKinematics(0, speaking, energetic);
@@ -570,7 +598,6 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       const rawKin = sampleOtterKinematics(t, speaking, energetic);
       const rawLip = sampleOtterLipSync(t, speaking);
 
-      // Exponential spring damping for silky zero-jerk transitions across gestures & speech
       const kBody = 1 - Math.exp(-10.5 * dtSec);
       const kLimb = 1 - Math.exp(-12.5 * dtSec);
       const kMouth = 1 - Math.exp(-24.0 * dtSec);
@@ -630,9 +657,8 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         headRef.current.style.transform = `perspective(900px) translate3d(0, ${toPctY(smoothedKin.headY)}, 0) rotateZ(${smoothedKin.headRotateZ.toFixed(2)}deg) rotateY(${smoothedKin.headRotateY.toFixed(2)}deg) rotateX(${smoothedKin.headRotateX.toFixed(2)}deg)`;
       }
       if (jawRef.current) {
-        const jawDropUnits = smoothedLip.jawOpen * 10.2;
-        const jawScaleY = 1 - smoothedLip.jawOpen * 0.04;
-        jawRef.current.style.transform = `translate3d(0, ${toPctY(jawDropUnits)}, 0) scaleY(${jawScaleY.toFixed(4)})`;
+        // When real 3D talk sprite is active, let the sprite carry its coherent lower chin fur smoothly
+        jawRef.current.style.opacity = speaking && smoothedLip.mouthOpacity > 0.05 ? '0' : '1';
       }
 
       const whAngle =
@@ -657,16 +683,22 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 
       if (speaking && mouthSvgRef.current) {
         mouthSvgRef.current.style.opacity = smoothedLip.mouthOpacity.toFixed(3);
-        if (smoothedLip.mouthOpacity > 0.01) {
-          const geom = buildOtterMouthSvgGeometry(smoothedLip);
-          mouthClipPathRef.current?.setAttribute('d', geom.cavityD);
-          mouthCavityPathRef.current?.setAttribute('d', geom.cavityD);
-          mouthShadowPathRef.current?.setAttribute('d', geom.shadowD);
-          tonguePathRef.current?.setAttribute('d', geom.tongueD);
-          if (teethPathRef.current) {
-            teethPathRef.current.setAttribute('d', geom.teethD);
-            teethPathRef.current.style.opacity = smoothedLip.teethOpacity.toFixed(3);
-          }
+        const visemeIdx = selectOtterVisemeIndex(smoothedLip);
+        if (visemeIdx !== lastVisemeIdx && mouthImageRef.current) {
+          lastVisemeIdx = visemeIdx;
+          mouthImageRef.current.setAttribute(
+            'x',
+            String(OTTER_RIG_VISEME_BOX.x - visemeIdx * OTTER_RIG_VISEME_BOX.width),
+          );
+        }
+        // Subtle continuous 60 FPS muscle stretch around upper lip anchor (154.5, 141) between viseme frames
+        if (mouthFlexRef.current) {
+          const sx = 1 + (smoothedLip.mouthWidth - 1) * 0.04;
+          const sy = 0.985 + smoothedLip.jawOpen * 0.035;
+          mouthFlexRef.current.setAttribute(
+            'transform',
+            `translate(154.5, 141) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) translate(-154.5, -141)`,
+          );
         }
       }
 
@@ -756,7 +788,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           }}
         />
 
-        {/* Layer 5 (Top Child): Realistic Otter Head + 60FPS Jaw + Multi-Phoneme Mouth + Whiskers + Blink */}
+        {/* Layer 5 (Top Child): Realistic Otter Head + 16-Viseme Real-3D Mouth + Whiskers + Blink */}
         <div
           ref={headRef}
           data-testid="otter-rig-head"
@@ -775,11 +807,13 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             className="pointer-events-none relative z-[1] h-full w-full select-none object-contain object-bottom"
           />
 
-          {/* 5b: True 60 FPS Multi-Phoneme SVG Mouth Cavity (Between Upper Muzzle & Dropping Jaw) */}
+          {/* 5b: True 60 FPS Real-3D Multi-Viseme Mouth & Chin Sprite Strip (Zero Cartoon Sticker) */}
           {speaking && (
             <svg
               ref={mouthSvgRef}
               data-testid={mouthTestId}
+              data-mouth-style="real-3d-visemes"
+              data-viseme-count={OTTER_RIG_VISEME_COUNT}
               viewBox="0 0 318 420"
               preserveAspectRatio="xMidYMax meet"
               aria-hidden="true"
@@ -788,48 +822,31 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             >
               <defs>
                 <clipPath id={clipId}>
-                  <path ref={mouthClipPathRef} d={initialGeom.cavityD} />
+                  <rect
+                    x={OTTER_RIG_VISEME_BOX.x}
+                    y={OTTER_RIG_VISEME_BOX.y}
+                    width={OTTER_RIG_VISEME_BOX.width}
+                    height={OTTER_RIG_VISEME_BOX.height}
+                  />
                 </clipPath>
-                <radialGradient id={gradCavityId} cx="50%" cy="35%" r="65%">
-                  <stop offset="0%" stopColor="#3B0D16" />
-                  <stop offset="65%" stopColor="#5E1623" />
-                  <stop offset="100%" stopColor="#7C2030" />
-                </radialGradient>
-                <linearGradient id={gradTongueId} x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#F28A98" />
-                  <stop offset="100%" stopColor="#C84E60" />
-                </linearGradient>
               </defs>
-              <path
-                ref={mouthCavityPathRef}
-                d={initialGeom.cavityD}
-                fill={`url(#${gradCavityId})`}
-                stroke="#2A110F"
-                strokeWidth="1.2"
-                strokeLinejoin="round"
-              />
               <g clipPath={`url(#${clipId})`}>
-                <path
-                  ref={mouthShadowPathRef}
-                  d={initialGeom.shadowD}
-                  fill="rgba(18, 4, 8, 0.56)"
-                />
-                <path
-                  ref={tonguePathRef}
-                  d={initialGeom.tongueD}
-                  fill={`url(#${gradTongueId})`}
-                />
-                <path
-                  ref={teethPathRef}
-                  d={initialGeom.teethD}
-                  fill="#FCF5EC"
-                  style={{ opacity: initialLip.teethOpacity }}
-                />
+                <g ref={mouthFlexRef}>
+                  <image
+                    ref={mouthImageRef}
+                    href={OTTER_RIG_TALK_SHEET_SRC}
+                    x={OTTER_RIG_VISEME_BOX.x - initialVisemeIdx * OTTER_RIG_VISEME_BOX.width}
+                    y={OTTER_RIG_VISEME_BOX.y}
+                    width={OTTER_RIG_VISEME_BOX.width * OTTER_RIG_VISEME_COUNT}
+                    height={OTTER_RIG_VISEME_BOX.height}
+                    preserveAspectRatio="none"
+                  />
+                </g>
               </g>
             </svg>
           )}
 
-          {/* 5c: Articulated Furry Lower Chin Dropping at 60 FPS Synced With Phonemes */}
+          {/* 5c: Articulated Furry Lower Chin Asset */}
           <img
             ref={jawRef}
             data-testid="otter-rig-jaw"
@@ -839,8 +856,9 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             draggable={false}
             className="pointer-events-none absolute inset-0 z-[3] h-full w-full select-none object-contain object-bottom"
             style={{
+              opacity: speaking && initialLip.mouthOpacity > 0.05 ? 0 : 1,
               transformOrigin: OTTER_RIG_PIVOTS.jaw,
-              willChange: 'transform',
+              willChange: 'transform, opacity',
             }}
           />
 

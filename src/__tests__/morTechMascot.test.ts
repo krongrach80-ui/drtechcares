@@ -29,11 +29,14 @@ import {
   OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
   OTTER_CHOREOGRAPHY_GESTURES,
   OTTER_RIG_JAW_SRC,
+  OTTER_RIG_TALK_SHEET_SRC,
   OTTER_RIG_TARGET_FPS,
+  OTTER_RIG_VISEME_COUNT,
   buildOtterMouthSvgGeometry,
   getActiveOtterGesture,
   sampleOtterKinematics,
   sampleOtterLipSync,
+  selectOtterVisemeIndex,
 } from '../components/DoctorOtterLiveRig';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
@@ -224,6 +227,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       '/mascot/rig/otter-rig-arm-left.png',
       '/mascot/rig/otter-rig-head.png',
       '/mascot/rig/otter-rig-head-talk.png',
+      '/mascot/rig/otter-rig-talk-sheet.png',
       '/mascot/rig/otter-rig-head-blink.png',
       '/mascot/rig/otter-rig-jaw.png',
     ]) {
@@ -286,10 +290,23 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(rigHtml).toContain('data-rig-fps="60"');
     expect(rigHtml).toContain(`data-rig-gestures="${OTTER_CHOREOGRAPHY_GESTURES.length}"`);
     expect(rigHtml).toContain('data-testid="test-rig-mouth"');
+    expect(rigHtml).toContain('data-mouth-style="real-3d-visemes"');
+    expect(rigHtml).toContain(`data-viseme-count="${OTTER_RIG_VISEME_COUNT}"`);
+    expect(rigHtml).toContain(OTTER_RIG_TALK_SHEET_SRC);
     expect(rigHtml).toContain('data-testid="otter-rig-jaw"');
     expect(rigHtml).toContain('data-testid="otter-rig-whiskers"');
     expect(rigHtml).toContain('/mascot/rig/otter-rig-jaw.png');
     expect(EMOJI_RE.test(rigHtml)).toBe(false);
+
+    // Real-3D viseme selector spans closed, micro-part, open AA, wide EE, and tight rounded OO states
+    const visemes = new Set<number>([
+      selectOtterVisemeIndex({ ...silent, jawOpen: 0 }),
+      selectOtterVisemeIndex({ ...silent, jawOpen: 0.22, mouthWidth: 0.96, lipRound: 0 }),
+      selectOtterVisemeIndex({ ...silent, jawOpen: 0.95, mouthWidth: 1.0, lipRound: 0 }),
+      selectOtterVisemeIndex({ ...silent, jawOpen: 0.65, mouthWidth: 1.12, lipRound: 0 }),
+      selectOtterVisemeIndex({ ...silent, jawOpen: 0.42, mouthWidth: 0.72, lipRound: 0.8 }),
+    ]);
+    expect(visemes.size).toBe(5);
 
     // Multi-act C2-blended choreography exercises all 6 distinct expressive gestures cleanly
     const seenGestures = new Set<string>();
