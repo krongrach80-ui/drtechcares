@@ -125,23 +125,22 @@ export function deformBodyNeckVertex(
     y += kin.armRightY * 0.55 * wArmR;
   }
 
-  // 3. Smooth C2 left arm & clipboard presentation sway (0 on grounded feet & center chest)
+  // 3. Smooth C2 left arm & rigid clipboard presentation sway (fades cleanly below clipboard bottom y=378..394)
   const wArmL =
-    quintic(158, 186, rigX) * quintic(186, 212, rigY) * (1 - quintic(362, 382, rigY));
+    quintic(152, 180, rigX) * quintic(186, 212, rigY) * (1 - quintic(378, 394, rigY));
   if (wArmL > 0.001) {
     const wClip = quintic(244, 268, rigY);
     if (wClip > 0.001) {
-      [x, y] = rotate2D(x, y, 212, 260, kin.clipboardWristDeg * 0.25 * wClip * wArmL);
+      [x, y] = rotate2D(x, y, 212, 260, kin.clipboardWristDeg * 0.16 * wClip * wArmL);
     }
-    [x, y] = rotate2D(x, y, 202, 204, kin.armLeftRotateDeg * 0.3 * wArmL);
-    x += kin.armLeftX * 0.35 * wArmL;
-    y += kin.armLeftY * 0.6 * wArmL;
+    [x, y] = rotate2D(x, y, 202, 204, kin.armLeftRotateDeg * 0.22 * wArmL);
+    x += kin.armLeftX * 0.3 * wArmL;
+    y += kin.armLeftY * 0.55 * wArmL;
   }
 
-  // 4. Continuous smooth lab-coat lower hem follow-through drape (`y in [275..362]`, zero step jumps!)
-  if (rigY >= 275 && rigY <= 362) {
-    const dCoat = (rigX - 150) / 52;
-    const coatLat = 1 - Math.exp(-(dCoat * dCoat));
+  // 4. Continuous smooth left lab-coat hem drape (isolated from rigid clipboard on right, zero step jumps)
+  if (rigY >= 275 && rigY <= 362 && rigX <= 136) {
+    const coatLat = 1 - quintic(110, 136, rigX);
     const flapV = quintic(275, 345, rigY) * (1 - quintic(352, 364, rigY));
     x -= kin.waistRotateDeg * 0.14 * flapV * coatLat;
   }
