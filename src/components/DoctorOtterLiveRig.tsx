@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef } from 'react';
+import React, { memo, useEffect, useId, useRef } from 'react';
 
 export const OTTER_RIG_TAIL_SRC = '/mascot/rig/otter-rig-tail.png';
 export const OTTER_RIG_BODY_SRC = '/mascot/rig/otter-rig-body.png';
@@ -9,18 +9,24 @@ export const OTTER_RIG_HEAD_TALK_SRC = '/mascot/rig/otter-rig-head-talk.png';
 export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
-/** Aligned photorealistic VFX river-otter frame sequence (360x480 RGBA, sub-pixel ECC stabilized). */
-export const OTTER_VFX_FRAME_SRCS = [
-  '/mascot/frames/otter-vfx-f0.png', // 0: Grounded welcome pose, gentle closed smile
-  '/mascot/frames/otter-vfx-f1.png', // 1: Wave higher, head playful tilt, "EE" speaking mouth
-  '/mascot/frames/otter-vfx-f2.png', // 2: Wave peak, alert attentive gaze, "AA" wide speaking mouth
-  '/mascot/frames/otter-vfx-f3.png', // 3: Wave mid-recovery, natural soft eyelid blink, "OO" mouth
-  '/mascot/frames/otter-vfx-f4.png', // 4: Wave low recovery, opposite head tilt, warm smile
-] as const;
-
 export const OTTER_RIG_TARGET_FPS = 60;
 
-/** Exact anatomical joint pivot origins calibrated for the normalized rig canvas. */
+export const OTTER_CHOREOGRAPHY_GESTURES = [
+  'welcome-wave',
+  'present-clipboard',
+  'thai-bow-greet',
+  'energetic-cheer',
+  'attentive-head-tilt',
+  'warm-explaining',
+] as const;
+
+export type OtterChoreographyGesture = (typeof OTTER_CHOREOGRAPHY_GESTURES)[number];
+
+export const OTTER_CHOREOGRAPHY_ACT_DURATION_SEC = 2.4;
+export const OTTER_CHOREOGRAPHY_LOOP_SEC =
+  OTTER_CHOREOGRAPHY_GESTURES.length * OTTER_CHOREOGRAPHY_ACT_DURATION_SEC;
+
+/** Exact anatomical joint pivot origins calibrated to the 318x420 rig canvas. */
 export const OTTER_RIG_PIVOTS = {
   root: '50% 95%',
   tail: '69.18% 84.52%',
@@ -44,6 +50,7 @@ export interface OtterLipSyncFrame {
 }
 
 export interface OtterKinematicsFrame {
+  activeGesture: OtterChoreographyGesture;
   rootRotateDeg: number;
   rootY: number;
   rootScaleX: number;
@@ -63,76 +70,214 @@ export interface OtterKinematicsFrame {
   blinkOpacity: number;
 }
 
-export interface OtterFramePlaybackSample {
-  frameOpacities: [number, number, number, number, number];
-  activeFrameIndex: number;
-  breathScaleX: number;
-  breathScaleY: number;
-  swayRotateDeg: number;
-  swayYPct: number;
+interface GestureTargetPose {
+  armRightBias: number;
+  armRightAmp: number;
+  armRightFreq: number;
+  armRightLift: number;
+  armLeftBias: number;
+  armLeftAmp: number;
+  armLeftLift: number;
+  headZBias: number;
+  headYBias: number;
+  headXBias: number;
+  headNodAmp: number;
+  tailAmp: number;
+  tailFreqMul: number;
+  rootCrouchY: number;
+  bounceAmp: number;
+  chestLift: number;
+  blinkAdd: number;
 }
 
-const SPEAKING_FRAME_CHOREOGRAPHY = [0, 1, 2, 1, 0, 4, 0, 1, 2, 3, 0, 1, 2, 1, 3, 4] as const;
-const IDLE_FRAME_CHOREOGRAPHY = [0, 0, 4, 0, 4, 0] as const;
+const GESTURE_TARGETS: Record<OtterChoreographyGesture, GestureTargetPose> = {
+  'welcome-wave': {
+    armRightBias: 3.0,
+    armRightAmp: 17.5,
+    armRightFreq: 1.05,
+    armRightLift: -1.8,
+    armLeftBias: -1.0,
+    armLeftAmp: 3.0,
+    armLeftLift: 0,
+    headZBias: 5.0,
+    headYBias: -6.5,
+    headXBias: 1.0,
+    headNodAmp: 3.2,
+    tailAmp: 12.5,
+    tailFreqMul: 1.0,
+    rootCrouchY: 0,
+    bounceAmp: 2.4,
+    chestLift: 0.012,
+    blinkAdd: 0,
+  },
+  'present-clipboard': {
+    armRightBias: -9.0,
+    armRightAmp: 5.5,
+    armRightFreq: 0.65,
+    armRightLift: 1.2,
+    armLeftBias: -11.5,
+    armLeftAmp: 3.8,
+    armLeftLift: -4.8,
+    headZBias: -3.5,
+    headYBias: 10.5,
+    headXBias: 5.5,
+    headNodAmp: 4.0,
+    tailAmp: 9.5,
+    tailFreqMul: 0.85,
+    rootCrouchY: -1.0,
+    bounceAmp: 1.6,
+    chestLift: 0.016,
+    blinkAdd: 0,
+  },
+  'thai-bow-greet': {
+    armRightBias: -11.0,
+    armRightAmp: 3.5,
+    armRightFreq: 0.5,
+    armRightLift: 2.2,
+    armLeftBias: 2.5,
+    armLeftAmp: 2.0,
+    armLeftLift: 1.5,
+    headZBias: 0.5,
+    headYBias: 0,
+    headXBias: 11.5,
+    headNodAmp: 1.8,
+    tailAmp: 7.5,
+    tailFreqMul: 0.72,
+    rootCrouchY: 3.4,
+    bounceAmp: 0.9,
+    chestLift: -0.006,
+    blinkAdd: 0.45,
+  },
+  'energetic-cheer': {
+    armRightBias: 8.5,
+    armRightAmp: 19.5,
+    armRightFreq: 1.38,
+    armRightLift: -3.6,
+    armLeftBias: -5.5,
+    armLeftAmp: 5.0,
+    armLeftLift: -2.4,
+    headZBias: 2.5,
+    headYBias: 5.0,
+    headXBias: -2.5,
+    headNodAmp: 4.5,
+    tailAmp: 16.5,
+    tailFreqMul: 1.35,
+    rootCrouchY: -2.2,
+    bounceAmp: 3.8,
+    chestLift: 0.024,
+    blinkAdd: 0,
+  },
+  'attentive-head-tilt': {
+    armRightBias: -4.0,
+    armRightAmp: 7.5,
+    armRightFreq: 0.72,
+    armRightLift: 0.4,
+    armLeftBias: -2.5,
+    armLeftAmp: 2.8,
+    armLeftLift: -1.0,
+    headZBias: -9.2,
+    headYBias: -11.0,
+    headXBias: 2.0,
+    headNodAmp: 2.4,
+    tailAmp: 13.5,
+    tailFreqMul: 1.12,
+    rootCrouchY: 0.5,
+    bounceAmp: 1.5,
+    chestLift: 0.01,
+    blinkAdd: 0,
+  },
+  'warm-explaining': {
+    armRightBias: 1.5,
+    armRightAmp: 12.5,
+    armRightFreq: 0.92,
+    armRightLift: -1.2,
+    armLeftBias: -6.5,
+    armLeftAmp: 4.5,
+    armLeftLift: -2.5,
+    headZBias: 4.0,
+    headYBias: 6.0,
+    headXBias: 3.5,
+    headNodAmp: 4.8,
+    tailAmp: 10.5,
+    tailFreqMul: 0.95,
+    rootCrouchY: -0.4,
+    bounceAmp: 2.0,
+    chestLift: 0.015,
+    blinkAdd: 0,
+  },
+};
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
+/** C2-continuous quintic smootherstep (zero velocity & zero acceleration discontinuity at edges). */
+function smootherstep(edge0: number, edge1: number, x: number): number {
   const t = clamp01((x - edge0) / (edge1 - edge0));
-  return t * t * (3 - 2 * t);
+  return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
-/**
- * Pure 60 FPS frame-by-frame pose & speech sequencer.
- * Steps briskly through the 5 ECC-aligned photorealistic river-otter keyframes with crisp
- * optical beat holding and rapid sub-frame micro-transitions, layered over silky 60 FPS
- * chest breathing and weight-shift motion.
- */
-export function sampleOtterFramePlayback(
-  timeSec: number,
-  speaking: boolean,
-  energetic: boolean,
-): OtterFramePlaybackSample {
-  const t = Math.max(0, timeSec);
-  const seq = speaking ? SPEAKING_FRAME_CHOREOGRAPHY : IDLE_FRAME_CHOREOGRAPHY;
-  const beatDurationSec = speaking ? (energetic ? 0.145 : 0.175) : 0.52;
+/** Returns the primary choreographed gesture active at `timeSec`. */
+export function getActiveOtterGesture(timeSec: number): OtterChoreographyGesture {
+  const tWrap = ((Math.max(0, timeSec) % OTTER_CHOREOGRAPHY_LOOP_SEC) + OTTER_CHOREOGRAPHY_LOOP_SEC) %
+    OTTER_CHOREOGRAPHY_LOOP_SEC;
+  const idx = Math.floor(tWrap / OTTER_CHOREOGRAPHY_ACT_DURATION_SEC) % OTTER_CHOREOGRAPHY_GESTURES.length;
+  return OTTER_CHOREOGRAPHY_GESTURES[idx];
+}
 
-  const totalBeats = t / beatDurationSec;
-  const stepIdx = Math.floor(totalBeats) % seq.length;
-  const nextStepIdx = (stepIdx + 1) % seq.length;
-  const frac = totalBeats - Math.floor(totalBeats);
+function sampleC2BlendedChoreography(timeSec: number, energetic: boolean): {
+  gesture: OtterChoreographyGesture;
+  pose: GestureTargetPose;
+} {
+  const n = OTTER_CHOREOGRAPHY_GESTURES.length;
+  const actDur = OTTER_CHOREOGRAPHY_ACT_DURATION_SEC;
+  const loopDur = OTTER_CHOREOGRAPHY_LOOP_SEC;
+  const tWrap = ((Math.max(0, timeSec) % loopDur) + loopDur) % loopDur;
+  const idx = Math.floor(tWrap / actDur) % n;
+  const localT = tWrap - idx * actDur;
+  // Blend smoothly over 0.72s across neighboring acts using C2 quintic curve (never snaps!)
+  const blendWindow = 0.72;
+  const nextIdx = (idx + 1) % n;
+  const blendAlpha =
+    localT > actDur - blendWindow
+      ? smootherstep(actDur - blendWindow, actDur, localT)
+      : 0;
 
-  const curFrame = seq[stepIdx];
-  const nextFrame = seq[nextStepIdx];
+  const curG = GESTURE_TARGETS[OTTER_CHOREOGRAPHY_GESTURES[idx]];
+  const nxtG = GESTURE_TARGETS[OTTER_CHOREOGRAPHY_GESTURES[nextIdx]];
+  const scaleE = energetic ? 1.12 : 0.86;
+  const lerp = (a: number, b: number) => a + (b - a) * blendAlpha;
 
-  const opacities: [number, number, number, number, number] = [0, 0, 0, 0, 0];
-  if (curFrame === nextFrame || frac < 0.76) {
-    opacities[curFrame] = 1;
-  } else {
-    const blend = smoothstep(0.76, 1.0, frac);
-    opacities[curFrame] = Number((1 - blend).toFixed(4));
-    opacities[nextFrame] = Number(blend.toFixed(4));
-  }
-
-  const tau = Math.PI * 2;
-  const breath = 0.5 + 0.5 * Math.sin(t * tau * 0.44);
-  const swayFreq = energetic ? 0.52 : 0.36;
-  const swayWave = Math.sin(t * tau * swayFreq);
+  const pose: GestureTargetPose = {
+    armRightBias: lerp(curG.armRightBias, nxtG.armRightBias),
+    armRightAmp: lerp(curG.armRightAmp, nxtG.armRightAmp) * scaleE,
+    armRightFreq: lerp(curG.armRightFreq, nxtG.armRightFreq),
+    armRightLift: lerp(curG.armRightLift, nxtG.armRightLift) * scaleE,
+    armLeftBias: lerp(curG.armLeftBias, nxtG.armLeftBias),
+    armLeftAmp: lerp(curG.armLeftAmp, nxtG.armLeftAmp) * scaleE,
+    armLeftLift: lerp(curG.armLeftLift, nxtG.armLeftLift) * scaleE,
+    headZBias: lerp(curG.headZBias, nxtG.headZBias) * scaleE,
+    headYBias: lerp(curG.headYBias, nxtG.headYBias) * scaleE,
+    headXBias: lerp(curG.headXBias, nxtG.headXBias) * scaleE,
+    headNodAmp: lerp(curG.headNodAmp, nxtG.headNodAmp) * scaleE,
+    tailAmp: lerp(curG.tailAmp, nxtG.tailAmp) * scaleE,
+    tailFreqMul: lerp(curG.tailFreqMul, nxtG.tailFreqMul),
+    rootCrouchY: lerp(curG.rootCrouchY, nxtG.rootCrouchY),
+    bounceAmp: lerp(curG.bounceAmp, nxtG.bounceAmp) * scaleE,
+    chestLift: lerp(curG.chestLift, nxtG.chestLift),
+    blinkAdd: lerp(curG.blinkAdd, nxtG.blinkAdd),
+  };
 
   return {
-    frameOpacities: opacities,
-    activeFrameIndex: frac >= 0.88 ? nextFrame : curFrame,
-    breathScaleX: 1 + breath * 0.008,
-    breathScaleY: 1 + breath * 0.013,
-    swayRotateDeg: swayWave * (energetic ? 1.15 : 0.7),
-    swayYPct: (Math.sin(t * tau * swayFreq * 2 + 0.3) - 1) * (energetic ? 0.36 : 0.2),
+    gesture: OTTER_CHOREOGRAPHY_GESTURES[idx],
+    pose,
   };
 }
 
 /**
- * Pure 60 FPS continuous multi-phoneme lip-sync envelope helper.
+ * Pure 60 FPS continuous multi-phoneme lip-sync synthesizer.
+ * Produces fluid jaw drop, vowel width (`AA`/`EE`/`OO`), tongue lift, teeth glint,
+ * and secondary muzzle whisker bounce with natural phrase pauses.
  */
 export function sampleOtterLipSync(timeSec: number, speaking: boolean): OtterLipSyncFrame {
   if (!speaking) {
@@ -154,16 +299,18 @@ export function sampleOtterLipSync(timeSec: number, speaking: boolean): OtterLip
   let phraseGate = 1.0;
   if (cycle > 1.72 && cycle < 2.08) {
     const d = Math.abs(cycle - 1.9) / 0.18;
-    phraseGate = 0.08 + 0.92 * smoothstep(0.35, 1.0, d);
+    phraseGate = 0.08 + 0.92 * smootherstep(0.35, 1.0, d);
   } else if (cycle > 3.78) {
-    phraseGate = smoothstep(4.12, 3.8, cycle);
+    phraseGate = smootherstep(4.12, 3.8, cycle);
   }
 
   const sylA = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 3.75);
   const sylB = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 2.35 + 1.15);
-  const consCut = smoothstep(0.12, 0.95, 0.52 + 0.48 * Math.cos(t * Math.PI * 2 * 6.05 + 0.4));
+  const consCut = smootherstep(0.12, 0.95, 0.52 + 0.48 * Math.cos(t * Math.PI * 2 * 6.05 + 0.4));
 
-  const jawOpen = clamp01((0.18 + 0.52 * sylA + 0.3 * sylB) * (0.38 + 0.62 * consCut) * phraseGate);
+  const rawOpen = (0.18 + 0.52 * sylA + 0.3 * sylB) * (0.38 + 0.62 * consCut) * phraseGate;
+  const jawOpen = clamp01(rawOpen);
+
   const vowelWave = Math.sin(t * Math.PI * 2 * 1.35 + 0.4);
   const roundWave = Math.max(0, Math.sin(t * Math.PI * 2 * 0.95 + 2.1));
   const lipRound = clamp01(roundWave * 0.85 * (0.4 + 0.6 * jawOpen));
@@ -173,6 +320,9 @@ export function sampleOtterLipSync(timeSec: number, speaking: boolean): OtterLip
   const noseTwitch = Math.sin(t * Math.PI * 2 * 2.9) * (0.28 + 0.72 * jawOpen);
   const whiskerFlex = Math.sin(t * Math.PI * 2 * 3.75 - 0.35) * (0.32 + 0.68 * jawOpen);
 
+  const mouthOpacity = smootherstep(0.03, 0.14, jawOpen);
+  const teethOpacity = clamp01(smootherstep(0.24, 0.55, jawOpen) * smootherstep(0.86, 1.12, mouthWidth));
+
   return {
     jawOpen,
     mouthWidth,
@@ -181,13 +331,14 @@ export function sampleOtterLipSync(timeSec: number, speaking: boolean): OtterLip
     cheekLift,
     noseTwitch,
     whiskerFlex,
-    mouthOpacity: smoothstep(0.03, 0.14, jawOpen),
-    teethOpacity: clamp01(smoothstep(0.24, 0.55, jawOpen) * smoothstep(0.86, 1.12, mouthWidth)),
+    mouthOpacity,
+    teethOpacity,
   };
 }
 
 /**
- * Pure 60 FPS joint kinematics helper synchronized with frame playback.
+ * Pure 60 FPS hierarchical joint kinematics solver uniting 6 C2-blended choreographed gestures,
+ * breathing, waving wrist overlap, clipboard presentation, river-otter tail swish, and organic blinks.
  */
 export function sampleOtterKinematics(
   timeSec: number,
@@ -197,91 +348,199 @@ export function sampleOtterKinematics(
   const t = Math.max(0, timeSec);
   const tau = Math.PI * 2;
   const lip = sampleOtterLipSync(t, speaking);
+  const { gesture, pose } = sampleC2BlendedChoreography(t, energetic);
 
-  const rootFreq = energetic ? 0.46 : 0.36;
-  const rootWave = Math.sin(t * tau * rootFreq);
-  const rootRotateDeg = rootWave * (energetic ? 1.4 : 0.9);
-  const rootY = (Math.sin(t * tau * rootFreq * 2.0 + 0.3) - 1.0) * (energetic ? 1.8 : 1.0);
-  const rootSquash = Math.sin(t * tau * rootFreq * 2.0) * (energetic ? 0.008 : 0.004);
-  const breath = 0.5 + 0.5 * Math.sin(t * tau * 0.44);
+  // 1. Grounded weight shift + silky bounce + gesture posture crouch/lift
+  const swayFreq = energetic ? 0.48 : 0.36;
+  const rootRotateDeg =
+    Math.sin(t * tau * swayFreq) * (energetic ? 2.2 : 1.4) +
+    pose.headZBias * 0.14;
+  const bounceWave = (Math.sin(t * tau * swayFreq * 2.0 + 0.35) - 1.0) * 0.5;
+  const rootY =
+    bounceWave * pose.bounceAmp +
+    pose.rootCrouchY -
+    lip.jawOpen * 1.1;
+  const rootSquash = Math.sin(t * tau * swayFreq * 2.0) * (energetic ? 0.014 : 0.007);
+  const rootScaleX = 1 + rootSquash;
+  const rootScaleY = 1 - rootSquash;
 
-  const tailFreq = energetic ? 0.85 : 0.64;
-  const tailRotateDeg = Math.sin(t * tau * tailFreq) * (energetic ? 10 : 7);
-  const waveFreq = energetic ? 1.12 : 0.82;
-  const armRightRotateDeg = Math.sin(t * tau * waveFreq) * (energetic ? 12 : 8);
-  const armLeftRotateDeg = Math.sin(t * tau * 0.6 + 1.4) * 3;
-  const headFreq = energetic ? 0.44 : 0.34;
+  // 2. Physiological ribcage breathing + proud gesture chest expansion
+  const breath = 0.5 + 0.5 * Math.sin(t * tau * 0.42);
+  const bodyScaleX = 1 + breath * 0.013 + pose.chestLift * 0.4;
+  const bodyScaleY = 1 + breath * 0.018 + pose.chestLift;
 
+  // 3. Muscular river-otter tail fluid multi-harmonic whip & counterbalance
+  const tailFreq = (energetic ? 0.84 : 0.62) * pose.tailFreqMul;
+  const tailRotateDeg =
+    Math.sin(t * tau * tailFreq) * pose.tailAmp +
+    Math.sin(t * tau * tailFreq * 2.0 + 0.9) * (pose.tailAmp * 0.28) +
+    1.5;
+  const tailScaleX = 1 + Math.cos(t * tau * tailFreq) * 0.028;
+
+  // 4. Right arm expressive wave / cheer / relax gesture with 2x follow-through ripple
+  const armRightRotateDeg =
+    pose.armRightBias +
+    Math.sin(t * tau * pose.armRightFreq) * pose.armRightAmp +
+    Math.sin(t * tau * pose.armRightFreq * 2.0 - 0.6) * (pose.armRightAmp * 0.16);
+  const armRightY =
+    pose.armRightLift -
+    Math.abs(Math.sin(t * tau * pose.armRightFreq)) * (energetic ? 1.8 : 1.0);
+
+  // 5. Left arm patient-record clipboard presentation & counterbalance inertia (lags behind body bounce!)
+  const armLeftRotateDeg =
+    pose.armLeftBias +
+    Math.sin(t * tau * 0.58 + 1.25) * pose.armLeftAmp;
+  const armLeftY =
+    pose.armLeftLift + Math.sin(t * tau * 0.42 - 0.65) * 1.4;
+
+  // 6. Head expressive gaze, bow/tilt, 3D turn & subtle speech accent bob (soft 80ms follow-through lag)
+  const headRotateZ =
+    pose.headZBias + Math.sin(t * tau * 0.42 - 0.35) * 2.6;
+  const headRotateY =
+    pose.headYBias + Math.sin(t * tau * 0.35 + 0.8) * 3.8;
+  const headRotateX =
+    pose.headXBias +
+    Math.sin(t * tau * 0.62 + 0.3) * pose.headNodAmp +
+    lip.jawOpen * 2.6;
+  const headY =
+    Math.sin(t * tau * 0.42 - 0.45) * 1.4 +
+    (speaking ? lip.jawOpen * 2.1 : 0);
+
+  // 7. Organic 130ms natural blinks + warm eye-smile squint during greeting bow
   const bCycle = t % 3.8;
   const blinkAt = (center: number, dur = 0.14): number => {
     const dist = Math.abs(bCycle - center);
     if (dist > dur) return 0;
-    return smoothstep(dur, 0.018, dist);
+    return smootherstep(dur, 0.018, dist);
   };
+  const blinkOpacity = clamp01(
+    Math.max(blinkAt(1.55, 0.14), blinkAt(3.15, 0.13), blinkAt(3.42, 0.12)) + pose.blinkAdd,
+  );
 
   return {
+    activeGesture: gesture,
     rootRotateDeg,
     rootY,
-    rootScaleX: 1 + rootSquash,
-    rootScaleY: 1 - rootSquash,
-    bodyScaleX: 1 + breath * 0.009,
-    bodyScaleY: 1 + breath * 0.014,
+    rootScaleX,
+    rootScaleY,
+    bodyScaleX,
+    bodyScaleY,
     tailRotateDeg,
-    tailScaleX: 1 + Math.cos(t * tau * tailFreq) * 0.02,
+    tailScaleX,
     armRightRotateDeg,
-    armRightY: -Math.abs(Math.sin(t * tau * waveFreq)) * 1.4,
+    armRightY,
     armLeftRotateDeg,
-    armLeftY: Math.sin(t * tau * 0.42 - 0.6) * 1.0,
-    headRotateZ: Math.sin(t * tau * headFreq) * (energetic ? 3.5 : 2.2),
-    headRotateY: Math.sin(t * tau * headFreq * 0.85 + 0.9) * (energetic ? 5 : 3),
-    headRotateX: Math.sin(t * tau * (headFreq * 1.45) + 0.4) * (speaking ? 3 : 1.5),
-    headY: Math.sin(t * tau * 0.42 - 0.4) * 1.0 + (speaking ? lip.jawOpen * 1.5 : 0),
-    blinkOpacity: Math.max(blinkAt(1.55, 0.14), blinkAt(3.15, 0.13), blinkAt(3.42, 0.12)),
+    armLeftY,
+    headRotateZ,
+    headRotateY,
+    headRotateX,
+    headY,
+    blinkOpacity,
   };
 }
 
-/** Backward-compatible pure SVG geometry helper preserved for unit verification. */
+/**
+ * Computes crisp 318x420 SVG path strings for the 60 FPS multi-phoneme otter mouth cavity,
+ * internal upper lip cast shadow, sculpted coral-pink tongue, and tiny upper teeth glint.
+ */
 export function buildOtterMouthSvgGeometry(frame: OtterLipSyncFrame) {
   const mcx = 154.5;
   const mcy = 144.8;
   const halfW = 17.5 * frame.mouthWidth * (1 - 0.34 * frame.lipRound);
   const dropH = 3.2 + 15.8 * frame.jawOpen;
-  const cavityD = `M ${(mcx - halfW).toFixed(2)} ${mcy.toFixed(2)} Q ${mcx.toFixed(2)} ${(mcy + dropH).toFixed(2)} ${(mcx + halfW).toFixed(2)} ${mcy.toFixed(2)} Z`;
-  const tongueD = `M ${(mcx - halfW * 0.7).toFixed(2)} ${(mcy + dropH).toFixed(2)} Q ${mcx.toFixed(2)} ${(mcy + dropH * 0.45).toFixed(2)} ${(mcx + halfW * 0.7).toFixed(2)} ${(mcy + dropH).toFixed(2)} Z`;
-  return { cavityD, tongueD, teethD: cavityD, shadowD: cavityD };
+  const curveLift = 1.8;
+
+  const samplePt = (u: number, isLower: boolean): [number, number] => {
+    const x = mcx + u * halfW;
+    if (!isLower) {
+      const y = mcy - curveLift * (1 - u * u) + 1.35 * Math.abs(u) * (1 - frame.lipRound * 0.4);
+      return [x, y];
+    }
+    const y = mcy + dropH * Math.pow(Math.max(0, 1 - u * u), 0.72);
+    return [x, y];
+  };
+
+  const upperPts: string[] = [];
+  for (let i = 0; i <= 8; i += 1) {
+    const u = -1 + (2 * i) / 8;
+    const [x, y] = samplePt(u, false);
+    upperPts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  const lowerPts: string[] = [];
+  for (let i = 8; i >= 0; i -= 1) {
+    const u = -1 + (2 * i) / 8;
+    const [x, y] = samplePt(u, true);
+    lowerPts.push(`L ${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  const cavityD = `${upperPts.join(' ')} ${lowerPts.join(' ')} Z`;
+
+  const tw = Math.max(4, halfW * 0.72);
+  const tTop = mcy + dropH * (0.45 - 0.14 * frame.tongueLift);
+  const tBot = mcy + dropH * 1.18;
+  const tongueD = `M ${(mcx - tw).toFixed(2)} ${tBot.toFixed(2)} Q ${mcx.toFixed(2)} ${tTop.toFixed(2)} ${(mcx + tw).toFixed(2)} ${tBot.toFixed(2)} Z`;
+
+  const teethW = Math.max(3, halfW * 0.44);
+  const teethTop = mcy - 0.8;
+  const teethBot = mcy + Math.min(2.6, dropH * 0.28);
+  const teethD = `M ${(mcx - teethW).toFixed(2)} ${teethTop.toFixed(2)} L ${(mcx + teethW).toFixed(2)} ${teethTop.toFixed(2)} Q ${(mcx + teethW).toFixed(2)} ${teethBot.toFixed(2)} ${(mcx + teethW - 1.5).toFixed(2)} ${teethBot.toFixed(2)} L ${(mcx - teethW + 1.5).toFixed(2)} ${teethBot.toFixed(2)} Q ${(mcx - teethW).toFixed(2)} ${teethBot.toFixed(2)} ${(mcx - teethW).toFixed(2)} ${teethTop.toFixed(2)} Z`;
+
+  const shadowBot = mcy + Math.min(4.2, dropH * 0.42);
+  const shadowD = `M ${(mcx - halfW).toFixed(2)} ${(mcy - 2).toFixed(2)} L ${(mcx + halfW).toFixed(2)} ${(mcy - 2).toFixed(2)} Q ${mcx.toFixed(2)} ${shadowBot.toFixed(2)} ${(mcx - halfW).toFixed(2)} ${(mcy - 2).toFixed(2)} Z`;
+
+  return { cavityD, tongueD, teethD, shadowD };
 }
 
 export interface DoctorOtterLiveRigProps {
-  /** Enables full speaking + waving + blinking multi-frame playback at 60 FPS. */
+  /** Enables true 60 FPS multi-phoneme lip-sync and expressive speaking head nods. */
   speaking?: boolean;
-  /** Amplifies wave cadence and subtle vitality sway for the hero welcome intro. */
+  /** Amplifies gesture arc and bounce amplitude for the full-screen welcome showcase. */
   energetic?: boolean;
-  /** Optional `data-testid` applied to the speaking frame marker (used by welcome intro tests). */
+  /** Optional `data-testid` applied to the speaking mouth layer (used by welcome intro tests). */
   mouthTestId?: string;
-  /** Optional accessible alt text describing the photorealistic doctor sea otter. */
+  /** Optional accessible alt text on the base character frame. */
   altText?: string;
-  /** Additional classes applied to the root wrapper. */
+  /** Additional classes applied to the root rig wrapper. */
   className?: string;
 }
 
 /**
- * True Photorealistic Film-Grade River Otter Frame-by-Frame 60 FPS Component.
- * Plays back 5 ECC-stabilized photorealistic keyframes (live-action fur textures,
- * natural biological eyes, translucent fur whiskers, sculpted speaking mouth shapes,
- * natural eyelid blinks, white lab coat, teal scrubs, stethoscope, and patient clipboard)
- * with zero vector overlays, zero cutout cardboard seams, and zero Z-buffer clipping.
+ * True 60 FPS Choreographed 3D Sea Otter Puppet Rig for Doctor Nong MorTech.
+ * Cycles smoothly across 6 expressive gestures (welcome wave, clipboard presentation,
+ * polite bow, celebratory cheer, curious head-tilt, conversational explaining) with
+ * exponential spring damping, real-time whisker flexion, blinking, and jaw lip-sync
+ * inside flat 2D z-ordered stacking (zero Z-buffer clipping).
  */
 export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
   speaking = false,
   energetic = false,
   mouthTestId = 'otter-rig-mouth-layer',
-  altText = 'น้องหมอเทค คุณหมอนากทะเลสมจริง 3 มิติ',
+  altText = 'น้องหมอเทค คุณหมอนากทะเล 3 มิติ',
   className = '',
 }: DoctorOtterLiveRigProps) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const frameRefs = useRef<(HTMLImageElement | null)[]>([]);
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const clipId = `otterMouthClip-${uid}`;
+  const gradCavityId = `otterCavityGrad-${uid}`;
+  const gradTongueId = `otterTongueGrad-${uid}`;
 
-  const initialSample = sampleOtterFramePlayback(speaking ? 0.22 : 0, speaking, energetic);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const tailRef = useRef<HTMLImageElement | null>(null);
+  const armRightRef = useRef<HTMLImageElement | null>(null);
+  const bodyRef = useRef<HTMLImageElement | null>(null);
+  const armLeftRef = useRef<HTMLImageElement | null>(null);
+  const headRef = useRef<HTMLDivElement | null>(null);
+  const jawRef = useRef<HTMLImageElement | null>(null);
+  const whiskersLeftRef = useRef<SVGGElement | null>(null);
+  const whiskersRightRef = useRef<SVGGElement | null>(null);
+  const blinkRef = useRef<HTMLImageElement | null>(null);
+  const mouthSvgRef = useRef<SVGSVGElement | null>(null);
+  const mouthClipPathRef = useRef<SVGPathElement | null>(null);
+  const mouthCavityPathRef = useRef<SVGPathElement | null>(null);
+  const mouthShadowPathRef = useRef<SVGPathElement | null>(null);
+  const tonguePathRef = useRef<SVGPathElement | null>(null);
+  const teethPathRef = useRef<SVGPathElement | null>(null);
+
+  const initialLip = sampleOtterLipSync(speaking ? 0.34 : 0, speaking);
+  const initialGeom = buildOtterMouthSvgGeometry(initialLip);
 
   useEffect(() => {
     if (
@@ -293,25 +552,122 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 
     let rafId = 0;
     const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let prevMs = startMs;
+    let smoothedKin = sampleOtterKinematics(0, speaking, energetic);
+    let smoothedLip = sampleOtterLipSync(0, speaking);
 
     const stepFrame = (nowMs: number) => {
       if (typeof document !== 'undefined' && document.hidden) {
+        prevMs = nowMs;
         rafId = window.requestAnimationFrame(stepFrame);
         return;
       }
 
+      const dtSec = Math.max(1 / 240, Math.min(0.05, (nowMs - prevMs) / 1000));
+      prevMs = nowMs;
       const t = (nowMs - startMs) / 1000;
-      const sample = sampleOtterFramePlayback(t, speaking, energetic);
+
+      const rawKin = sampleOtterKinematics(t, speaking, energetic);
+      const rawLip = sampleOtterLipSync(t, speaking);
+
+      // Exponential spring damping for silky zero-jerk transitions across gestures & speech
+      const kBody = 1 - Math.exp(-10.5 * dtSec);
+      const kLimb = 1 - Math.exp(-12.5 * dtSec);
+      const kMouth = 1 - Math.exp(-24.0 * dtSec);
+      const damp = (cur: number, nxt: number, alpha: number) => cur + (nxt - cur) * alpha;
+
+      smoothedKin = {
+        activeGesture: rawKin.activeGesture,
+        rootRotateDeg: damp(smoothedKin.rootRotateDeg, rawKin.rootRotateDeg, kBody),
+        rootY: damp(smoothedKin.rootY, rawKin.rootY, kBody),
+        rootScaleX: damp(smoothedKin.rootScaleX, rawKin.rootScaleX, kBody),
+        rootScaleY: damp(smoothedKin.rootScaleY, rawKin.rootScaleY, kBody),
+        bodyScaleX: damp(smoothedKin.bodyScaleX, rawKin.bodyScaleX, kBody),
+        bodyScaleY: damp(smoothedKin.bodyScaleY, rawKin.bodyScaleY, kBody),
+        tailRotateDeg: damp(smoothedKin.tailRotateDeg, rawKin.tailRotateDeg, kLimb),
+        tailScaleX: damp(smoothedKin.tailScaleX, rawKin.tailScaleX, kLimb),
+        armRightRotateDeg: damp(smoothedKin.armRightRotateDeg, rawKin.armRightRotateDeg, kLimb),
+        armRightY: damp(smoothedKin.armRightY, rawKin.armRightY, kLimb),
+        armLeftRotateDeg: damp(smoothedKin.armLeftRotateDeg, rawKin.armLeftRotateDeg, kLimb),
+        armLeftY: damp(smoothedKin.armLeftY, rawKin.armLeftY, kLimb),
+        headRotateZ: damp(smoothedKin.headRotateZ, rawKin.headRotateZ, kBody),
+        headRotateY: damp(smoothedKin.headRotateY, rawKin.headRotateY, kBody),
+        headRotateX: damp(smoothedKin.headRotateX, rawKin.headRotateX, kBody),
+        headY: damp(smoothedKin.headY, rawKin.headY, kBody),
+        blinkOpacity: rawKin.blinkOpacity,
+      };
+
+      smoothedLip = {
+        jawOpen: damp(smoothedLip.jawOpen, rawLip.jawOpen, kMouth),
+        mouthWidth: damp(smoothedLip.mouthWidth, rawLip.mouthWidth, kMouth),
+        lipRound: damp(smoothedLip.lipRound, rawLip.lipRound, kMouth),
+        tongueLift: damp(smoothedLip.tongueLift, rawLip.tongueLift, kMouth),
+        cheekLift: damp(smoothedLip.cheekLift, rawLip.cheekLift, kLimb),
+        noseTwitch: damp(smoothedLip.noseTwitch, rawLip.noseTwitch, kLimb),
+        whiskerFlex: damp(smoothedLip.whiskerFlex, rawLip.whiskerFlex, kLimb),
+        mouthOpacity: damp(smoothedLip.mouthOpacity, rawLip.mouthOpacity, kMouth),
+        teethOpacity: damp(smoothedLip.teethOpacity, rawLip.teethOpacity, kMouth),
+      };
+
+      const toPctY = (rigUnits: number) => `${((rigUnits / 420) * 100).toFixed(3)}%`;
 
       if (rootRef.current) {
-        rootRef.current.style.transform = `translate3d(0, ${sample.swayYPct.toFixed(3)}%, 0) rotate(${sample.swayRotateDeg.toFixed(3)}deg) scale(${sample.breathScaleX.toFixed(4)}, ${sample.breathScaleY.toFixed(4)})`;
+        rootRef.current.style.transform = `translate3d(0, ${toPctY(smoothedKin.rootY)}, 0) rotate(${smoothedKin.rootRotateDeg.toFixed(3)}deg) scale(${smoothedKin.rootScaleX.toFixed(4)}, ${smoothedKin.rootScaleY.toFixed(4)})`;
+      }
+      if (tailRef.current) {
+        tailRef.current.style.transform = `rotate(${smoothedKin.tailRotateDeg.toFixed(2)}deg) scaleX(${smoothedKin.tailScaleX.toFixed(4)})`;
+      }
+      if (armRightRef.current) {
+        armRightRef.current.style.transform = `translate3d(0, ${toPctY(smoothedKin.armRightY)}, 0) rotate(${smoothedKin.armRightRotateDeg.toFixed(2)}deg)`;
+      }
+      if (bodyRef.current) {
+        bodyRef.current.style.transform = `scale(${smoothedKin.bodyScaleX.toFixed(4)}, ${smoothedKin.bodyScaleY.toFixed(4)})`;
+      }
+      if (armLeftRef.current) {
+        armLeftRef.current.style.transform = `translate3d(0, ${toPctY(smoothedKin.armLeftY)}, 0) rotate(${smoothedKin.armLeftRotateDeg.toFixed(2)}deg)`;
+      }
+      if (headRef.current) {
+        headRef.current.style.transform = `perspective(900px) translate3d(0, ${toPctY(smoothedKin.headY)}, 0) rotateZ(${smoothedKin.headRotateZ.toFixed(2)}deg) rotateY(${smoothedKin.headRotateY.toFixed(2)}deg) rotateX(${smoothedKin.headRotateX.toFixed(2)}deg)`;
+      }
+      if (jawRef.current) {
+        const jawDropUnits = smoothedLip.jawOpen * 10.2;
+        const jawScaleY = 1 - smoothedLip.jawOpen * 0.04;
+        jawRef.current.style.transform = `translate3d(0, ${toPctY(jawDropUnits)}, 0) scaleY(${jawScaleY.toFixed(4)})`;
       }
 
-      for (let i = 0; i < OTTER_VFX_FRAME_SRCS.length; i += 1) {
-        const img = frameRefs.current[i];
-        if (!img) continue;
-        const targetOp = sample.frameOpacities[i];
-        img.style.opacity = targetOp <= 0.001 ? '0' : targetOp >= 0.999 ? '1' : targetOp.toFixed(3);
+      const whAngle =
+        smoothedLip.whiskerFlex * (speaking ? 4.2 : 1.5) + Math.sin(t * 2.6) * 1.4;
+      const whLift = -smoothedLip.cheekLift * 1.3;
+      if (whiskersLeftRef.current) {
+        whiskersLeftRef.current.setAttribute(
+          'transform',
+          `translate(0, ${whLift.toFixed(2)}) rotate(${(-whAngle).toFixed(2)}, 131, 134)`,
+        );
+      }
+      if (whiskersRightRef.current) {
+        whiskersRightRef.current.setAttribute(
+          'transform',
+          `translate(0, ${whLift.toFixed(2)}) rotate(${whAngle.toFixed(2)}, 179, 136)`,
+        );
+      }
+
+      if (blinkRef.current) {
+        blinkRef.current.style.opacity = smoothedKin.blinkOpacity.toFixed(3);
+      }
+
+      if (speaking && mouthSvgRef.current) {
+        mouthSvgRef.current.style.opacity = smoothedLip.mouthOpacity.toFixed(3);
+        if (smoothedLip.mouthOpacity > 0.01) {
+          const geom = buildOtterMouthSvgGeometry(smoothedLip);
+          mouthClipPathRef.current?.setAttribute('d', geom.cavityD);
+          mouthCavityPathRef.current?.setAttribute('d', geom.cavityD);
+          mouthShadowPathRef.current?.setAttribute('d', geom.shadowD);
+          tonguePathRef.current?.setAttribute('d', geom.tongueD);
+          if (teethPathRef.current) {
+            teethPathRef.current.setAttribute('d', geom.teethD);
+            teethPathRef.current.style.opacity = smoothedLip.teethOpacity.toFixed(3);
+          }
+        }
       }
 
       rafId = window.requestAnimationFrame(stepFrame);
@@ -328,13 +684,12 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       data-testid="doctor-otter-live-rig"
       data-rig-speaking={speaking ? 'true' : 'false'}
       data-rig-fps="60"
-      data-rig-mode="frame-by-frame"
+      data-rig-gestures={OTTER_CHOREOGRAPHY_GESTURES.length}
       className={`relative h-full w-full select-none pointer-events-none ${className}`}
     >
-      {/* Flat 2D isolated GPU stage (strict planar stacking, zero Z-buffer clipping) */}
+      {/* Root Skeletal Container: flat 2D stacking prevents Z-buffer clipping over head/mouth */}
       <div
         ref={rootRef}
-        data-testid="otter-vfx-frame-stage"
         className="relative h-full w-full"
         style={{
           isolation: 'isolate',
@@ -342,40 +697,188 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           willChange: 'transform',
         }}
       >
-        {/* Semantic layer anchors preserving strict flat z-[1]..z-[5] contract */}
-        <span data-testid="otter-rig-tail" aria-hidden="true" className="sr-only z-[1]" />
-        <span data-testid="otter-rig-arm-right" aria-hidden="true" className="sr-only z-[2]" />
-        <span data-testid="otter-rig-body" aria-hidden="true" className="sr-only z-[3]" />
-        <span data-testid="otter-rig-arm-left" aria-hidden="true" className="sr-only z-[4]" />
+        {/* Layer 1 (Back): Long Tapered Muscular River-Otter Tail */}
+        <img
+          ref={tailRef}
+          data-testid="otter-rig-tail"
+          src={OTTER_RIG_TAIL_SRC}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 z-[1] h-full w-full select-none object-contain object-bottom"
+          style={{
+            transformOrigin: OTTER_RIG_PIVOTS.tail,
+            willChange: 'transform',
+          }}
+        />
 
-        {/* Photorealistic 360x480 VFX Frame-by-Frame Image Sequence Stack */}
+        {/* Layer 2 (Back-Socket): Right Expressive Arm (Waves, Cheers, Points, Bows) */}
+        <img
+          ref={armRightRef}
+          data-testid="otter-rig-arm-right"
+          src={OTTER_RIG_ARM_RIGHT_SRC}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none object-contain object-bottom"
+          style={{
+            transformOrigin: OTTER_RIG_PIVOTS.armRight,
+            willChange: 'transform',
+          }}
+        />
+
+        {/* Layer 3 (Mid): Clean Doctor Torso (Scrubs + White Lab Coat + Stethoscope + Legs) */}
+        <img
+          ref={bodyRef}
+          data-testid="otter-rig-body"
+          src={OTTER_RIG_BODY_SRC}
+          alt={altText}
+          draggable={false}
+          className="pointer-events-none absolute inset-0 z-[3] h-full w-full select-none object-contain object-bottom"
+          style={{
+            transformOrigin: OTTER_RIG_PIVOTS.body,
+            willChange: 'transform',
+          }}
+        />
+
+        {/* Layer 4 (Front): Left Arm + Patient-Record Clipboard Presentation & Counterbalance */}
+        <img
+          ref={armLeftRef}
+          data-testid="otter-rig-arm-left"
+          src={OTTER_RIG_ARM_LEFT_SRC}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 z-[4] h-full w-full select-none object-contain object-bottom"
+          style={{
+            transformOrigin: OTTER_RIG_PIVOTS.armLeft,
+            willChange: 'transform',
+          }}
+        />
+
+        {/* Layer 5 (Top Child): Realistic Otter Head + 60FPS Jaw + Multi-Phoneme Mouth + Whiskers + Blink */}
         <div
+          ref={headRef}
           data-testid="otter-rig-head"
-          className="pointer-events-none relative z-[5] h-full w-full"
+          className="pointer-events-none absolute inset-0 z-[5]"
+          style={{
+            transformOrigin: OTTER_RIG_PIVOTS.head,
+            willChange: 'transform',
+          }}
         >
-          {OTTER_VFX_FRAME_SRCS.map((src, idx) => (
-            <img
-              key={src}
-              ref={(el) => {
-                frameRefs.current[idx] = el;
-              }}
-              data-testid={`otter-vfx-frame-${idx}`}
-              src={src}
-              alt={idx === 0 ? altText : ''}
-              aria-hidden={idx === 0 ? undefined : true}
-              draggable={false}
-              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
-              style={{
-                opacity: initialSample.frameOpacities[idx],
-                willChange: 'opacity',
-              }}
-            />
-          ))}
+          {/* 5a: Realistic Streamlined Otter Head */}
+          <img
+            src={OTTER_RIG_HEAD_SRC}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none relative z-[1] h-full w-full select-none object-contain object-bottom"
+          />
 
-          {/* Semantic markers for jaw/blink/mouth inspection */}
-          <span data-testid="otter-rig-jaw" aria-hidden="true" className="sr-only" />
-          <span data-testid="otter-rig-blink-layer" aria-hidden="true" className="sr-only" />
-          {speaking && <span data-testid={mouthTestId} aria-hidden="true" className="sr-only" />}
+          {/* 5b: True 60 FPS Multi-Phoneme SVG Mouth Cavity (Between Upper Muzzle & Dropping Jaw) */}
+          {speaking && (
+            <svg
+              ref={mouthSvgRef}
+              data-testid={mouthTestId}
+              viewBox="0 0 318 420"
+              preserveAspectRatio="xMidYMax meet"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none"
+              style={{ opacity: initialLip.mouthOpacity }}
+            >
+              <defs>
+                <clipPath id={clipId}>
+                  <path ref={mouthClipPathRef} d={initialGeom.cavityD} />
+                </clipPath>
+                <radialGradient id={gradCavityId} cx="50%" cy="35%" r="65%">
+                  <stop offset="0%" stopColor="#3B0D16" />
+                  <stop offset="65%" stopColor="#5E1623" />
+                  <stop offset="100%" stopColor="#7C2030" />
+                </radialGradient>
+                <linearGradient id={gradTongueId} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#F28A98" />
+                  <stop offset="100%" stopColor="#C84E60" />
+                </linearGradient>
+              </defs>
+              <path
+                ref={mouthCavityPathRef}
+                d={initialGeom.cavityD}
+                fill={`url(#${gradCavityId})`}
+                stroke="#2A110F"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+              <g clipPath={`url(#${clipId})`}>
+                <path
+                  ref={mouthShadowPathRef}
+                  d={initialGeom.shadowD}
+                  fill="rgba(18, 4, 8, 0.56)"
+                />
+                <path
+                  ref={tonguePathRef}
+                  d={initialGeom.tongueD}
+                  fill={`url(#${gradTongueId})`}
+                />
+                <path
+                  ref={teethPathRef}
+                  d={initialGeom.teethD}
+                  fill="#FCF5EC"
+                  style={{ opacity: initialLip.teethOpacity }}
+                />
+              </g>
+            </svg>
+          )}
+
+          {/* 5c: Articulated Furry Lower Chin Dropping at 60 FPS Synced With Phonemes */}
+          <img
+            ref={jawRef}
+            data-testid="otter-rig-jaw"
+            src={OTTER_RIG_JAW_SRC}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none absolute inset-0 z-[3] h-full w-full select-none object-contain object-bottom"
+            style={{
+              transformOrigin: OTTER_RIG_PIVOTS.jaw,
+              willChange: 'transform',
+            }}
+          />
+
+          {/* 5d: Live 60 FPS Spring-Animated Silky White River-Otter Whiskers */}
+          <svg
+            data-testid="otter-rig-whiskers"
+            viewBox="0 0 318 420"
+            preserveAspectRatio="xMidYMax meet"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[4] h-full w-full select-none overflow-visible"
+          >
+            <g ref={whiskersLeftRef} fill="none" strokeLinecap="round">
+              <path d="M 131 129 Q 103 122 68 126" stroke="#FAF6EE" strokeOpacity="0.88" strokeWidth="1.35" />
+              <path d="M 129 132 Q 96 131 59 139" stroke="#FAF6EE" strokeOpacity="0.92" strokeWidth="1.45" />
+              <path d="M 127 135 Q 96 141 62 152" stroke="#F8F2E6" strokeOpacity="0.86" strokeWidth="1.3" />
+              <path d="M 131 138 Q 102 147 73 161" stroke="#F6EFE2" strokeOpacity="0.78" strokeWidth="1.15" />
+              <path d="M 134 140 Q 109 152 86 167" stroke="#F4ECDE" strokeOpacity="0.68" strokeWidth="1.0" />
+            </g>
+            <g ref={whiskersRightRef} fill="none" strokeLinecap="round">
+              <path d="M 177 131 Q 206 124 242 128" stroke="#FAF6EE" strokeOpacity="0.88" strokeWidth="1.35" />
+              <path d="M 180 134 Q 213 134 250 143" stroke="#FAF6EE" strokeOpacity="0.92" strokeWidth="1.45" />
+              <path d="M 182 137 Q 214 143 248 156" stroke="#F8F2E6" strokeOpacity="0.86" strokeWidth="1.3" />
+              <path d="M 179 140 Q 208 149 239 163" stroke="#F6EFE2" strokeOpacity="0.78" strokeWidth="1.15" />
+              <path d="M 175 142 Q 202 154 226 169" stroke="#F4ECDE" strokeOpacity="0.68" strokeWidth="1.0" />
+            </g>
+          </svg>
+
+          {/* 5e: Organic 60 FPS Eyelid Blink Overlay (Upper Eyes Only) */}
+          <img
+            ref={blinkRef}
+            data-testid="otter-rig-blink-layer"
+            src={OTTER_RIG_HEAD_BLINK_SRC}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none absolute inset-0 z-[5] h-full w-full select-none object-contain object-bottom"
+            style={{ opacity: 0 }}
+          />
         </div>
       </div>
     </div>

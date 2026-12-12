@@ -12,20 +12,26 @@ import {
   MOR_TECH_OTTER_3D_WAI_SRC,
   MOR_TECH_OTTER_3D_WALKING_SRC,
   MOR_TECH_OTTER_3D_WAVING_SRC,
+  MOR_TECH_OTTER_WALK_SHEET_SRC,
+  MOR_TECH_WALK_CYCLE_FPS,
+  MOR_TECH_WALK_FRAME_COUNT,
   MorTechMascot,
+  OtterFrameByFrameWalker,
   computeMascotPatrolBounds,
   computeSpeechBubbleLayout,
+  computeWalkCycleFrameIndex,
   getMorTechMascotMessages,
   type MorTechMascotMode,
 } from '../components/MorTechMascot';
 import { DrTechCareMascot } from '../components/DrTechCareMascot';
 import {
   DoctorOtterLiveRig,
+  OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
+  OTTER_CHOREOGRAPHY_GESTURES,
   OTTER_RIG_JAW_SRC,
   OTTER_RIG_TARGET_FPS,
-  OTTER_VFX_FRAME_SRCS,
   buildOtterMouthSvgGeometry,
-  sampleOtterFramePlayback,
+  getActiveOtterGesture,
   sampleOtterKinematics,
   sampleOtterLipSync,
 } from '../components/DoctorOtterLiveRig';
@@ -207,6 +213,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     for (const assetSrc of [
       MOR_TECH_OTTER_3D_WAVING_SRC,
       MOR_TECH_OTTER_3D_WALKING_SRC,
+      MOR_TECH_OTTER_WALK_SHEET_SRC,
       MOR_TECH_OTTER_3D_TALKING_SRC,
       MOR_TECH_OTTER_3D_WAI_SRC,
       MOR_TECH_OTTER_3D_CHEER_SRC,
@@ -219,7 +226,6 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       '/mascot/rig/otter-rig-head-talk.png',
       '/mascot/rig/otter-rig-head-blink.png',
       '/mascot/rig/otter-rig-jaw.png',
-      ...OTTER_VFX_FRAME_SRCS,
     ]) {
       expect(fs.existsSync(path.join(rootDir, 'public', assetSrc.replace(/^\//, '')))).toBe(true);
     }
@@ -278,27 +284,38 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       }),
     );
     expect(rigHtml).toContain('data-rig-fps="60"');
-    expect(rigHtml).toContain('data-rig-mode="frame-by-frame"');
-    expect(rigHtml).toContain('data-testid="otter-vfx-frame-stage"');
+    expect(rigHtml).toContain(`data-rig-gestures="${OTTER_CHOREOGRAPHY_GESTURES.length}"`);
     expect(rigHtml).toContain('data-testid="test-rig-mouth"');
     expect(rigHtml).toContain('data-testid="otter-rig-jaw"');
-    for (let i = 0; i < 5; i++) {
-      expect(rigHtml).toContain(`data-testid="otter-vfx-frame-${i}"`);
-      expect(rigHtml).toContain(`/mascot/frames/otter-vfx-f${i}.png`);
-    }
-    // Zero flat 2D vector SVG overlays over the photorealistic river-otter frames
-    expect(rigHtml).not.toContain('<svg');
+    expect(rigHtml).toContain('data-testid="otter-rig-whiskers"');
+    expect(rigHtml).toContain('/mascot/rig/otter-rig-jaw.png');
     expect(EMOJI_RE.test(rigHtml)).toBe(false);
 
-    // Frame-by-frame sequencer visits all 5 photorealistic frames over one full speaking cycle
-    const visitedFrames = new Set<number>();
-    for (let step = 0; step < 180; step++) {
-      const sample = sampleOtterFramePlayback(step / 60, true, true);
-      visitedFrames.add(sample.activeFrameIndex);
-      const opSum = sample.frameOpacities.reduce((acc, v) => acc + v, 0);
-      expect(opSum).toBeCloseTo(1, 2);
+    // Multi-act C2-blended choreography exercises all 6 distinct expressive gestures cleanly
+    const seenGestures = new Set<string>();
+    for (let i = 0; i < OTTER_CHOREOGRAPHY_GESTURES.length; i++) {
+      const sampleT = i * OTTER_CHOREOGRAPHY_ACT_DURATION_SEC + 0.5;
+      seenGestures.add(getActiveOtterGesture(sampleT));
+      seenGestures.add(sampleOtterKinematics(sampleT, true, true).activeGesture);
     }
-    expect(visitedFrames.size).toBe(5);
+    expect(seenGestures.size).toBe(6);
+
+    // Frame-by-frame 16-cell walk cycle sheet & walker playback contracts
+    expect(MOR_TECH_WALK_FRAME_COUNT).toBe(16);
+    expect(MOR_TECH_WALK_CYCLE_FPS).toBe(24);
+    const frameIndices = new Set<number>();
+    for (let i = 0; i < 16; i++) {
+      frameIndices.add(computeWalkCycleFrameIndex(i / MOR_TECH_WALK_CYCLE_FPS));
+    }
+    expect(frameIndices.size).toBe(16);
+
+    const walkHtml = renderToStaticMarkup(React.createElement(OtterFrameByFrameWalker));
+    expect(walkHtml).toContain('data-testid="mortech-walk-frame-viewport"');
+    expect(walkHtml).toContain('data-testid="mortech-walk-sprite-sheet"');
+    expect(walkHtml).toContain('data-walk-frames="16"');
+    expect(walkHtml).toContain(MOR_TECH_OTTER_WALK_SHEET_SRC);
+    expect(walkHtml).toContain('width:1600%');
+    expect(EMOJI_RE.test(walkHtml)).toBe(false);
   });
 });
 

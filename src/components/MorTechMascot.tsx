@@ -42,10 +42,25 @@ export const MOR_TECH_MASCOT_WIDTH_PX = 92;
 export const MOR_TECH_MASCOT_HEIGHT_PX = 96;
 export const MOR_TECH_OTTER_3D_WAVING_SRC = '/mascot/otter-3d-waving.png';
 export const MOR_TECH_OTTER_3D_WALKING_SRC = '/mascot/otter-3d-walking.png';
+export const MOR_TECH_OTTER_WALK_SHEET_SRC = '/mascot/otter-walk-sheet.png';
+export const MOR_TECH_WALK_FRAME_COUNT = 16;
+export const MOR_TECH_WALK_CYCLE_FPS = 24;
 export const MOR_TECH_OTTER_3D_TALKING_SRC = '/mascot/otter-3d-talking.png';
 export const MOR_TECH_OTTER_3D_WAI_SRC = '/mascot/otter-3d-wai.png';
 export const MOR_TECH_OTTER_3D_CHEER_SRC = '/mascot/otter-3d-cheer.png';
 export const MOR_TECH_OTTER_3D_HEART_SRC = '/mascot/otter-3d-heart.png';
+
+/** Computes the exact sprite-strip frame index (0..frameCount-1) for frame-by-frame walking playback. */
+export function computeWalkCycleFrameIndex(
+  timeSec: number,
+  fps = MOR_TECH_WALK_CYCLE_FPS,
+  frameCount = MOR_TECH_WALK_FRAME_COUNT,
+): number {
+  const safeT = Number.isFinite(timeSec) && timeSec >= 0 ? timeSec : 0;
+  const safeFps = Number.isFinite(fps) && fps > 0 ? fps : MOR_TECH_WALK_CYCLE_FPS;
+  const safeCount = Math.max(1, Math.floor(frameCount));
+  return Math.floor(safeT * safeFps) % safeCount;
+}
 
 export type MorTechIdlePose = 'waving' | 'wai' | 'cheer' | 'heart';
 
@@ -331,8 +346,79 @@ interface MorTechSeaOtterSvgProps {
 }
 
 /**
+ * True frame-by-frame 16-cell bipedal walk-cycle sprite player (`otter-walk-sheet.png`).
+ * Steps smoothly at 24 FPS inside a `1600%`-wide strip clamped via `overflow-hidden`
+ * with zero network flicker and zero React re-renders per frame.
+ */
+export const OtterFrameByFrameWalker = memo(function OtterFrameByFrameWalker() {
+  const stripRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.requestAnimationFrame !== 'function'
+    ) {
+      return;
+    }
+
+    let rafId = 0;
+    let lastFrame = -1;
+    const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const stepPct = 100 / MOR_TECH_WALK_FRAME_COUNT;
+
+    const tick = (nowMs: number) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      const elapsedSec = (nowMs - startMs) / 1000;
+      const frameIdx = computeWalkCycleFrameIndex(elapsedSec);
+      if (frameIdx !== lastFrame && stripRef.current) {
+        lastFrame = frameIdx;
+        stripRef.current.style.transform = `translate3d(-${(frameIdx * stepPct).toFixed(4)}%, 0, 0)`;
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  return (
+    <div
+      data-testid="mortech-walk-frame-viewport"
+      className="relative h-full aspect-[273/280] overflow-hidden pointer-events-none select-none"
+      style={{
+        filter:
+          'drop-shadow(0 10px 14px rgba(15, 76, 129, 0.30)) drop-shadow(0 2px 5px rgba(16, 185, 129, 0.22))',
+      }}
+    >
+      <img
+        ref={stripRef}
+        data-testid="mortech-walk-sprite-sheet"
+        data-walk-frames={MOR_TECH_WALK_FRAME_COUNT}
+        data-walk-fps={MOR_TECH_WALK_CYCLE_FPS}
+        src={MOR_TECH_OTTER_WALK_SHEET_SRC}
+        alt="น้องหมอเทคนากทะเลเดินทีละเฟรม"
+        draggable={false}
+        className="pointer-events-none block h-full select-none"
+        style={{
+          width: `${MOR_TECH_WALK_FRAME_COUNT * 100}%`,
+          maxWidth: 'none',
+          objectFit: 'fill',
+          transform: 'translate3d(0%, 0, 0)',
+          willChange: 'transform',
+        }}
+      />
+    </div>
+  );
+});
+
+/**
  * High-detail 3D Pixar-style "Nong MorTech" sea otter companion (`waving`, `wai`, `cheer`, `heart`, & `walking`)
- * driven by GPU-composited perspective, 3D turn (`rotateY`), stride/cheer bounce, and contact shadow.
+ * featuring true 16-frame bipedal walking playback and smooth GPU-composited organic gestures.
  */
 const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
   phase,
@@ -343,62 +429,54 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
   const useLiveRig = isWaving && idlePose === 'waving';
   const activeSrc = isWalking ? MOR_TECH_OTTER_3D_WALKING_SRC : IDLE_POSE_SRC[idlePose];
 
-  const poseMotion = isWalking
-    ? {
-        y: [0, -7, 0, -5, 0],
-        rotateZ: [-4, 5, -4],
-        rotateY: [-10, 10, -10],
-        rotateX: [0, 0, 0],
-        scaleX: [1.03, 0.96, 1.03],
-        scaleY: [0.97, 1.04, 0.97],
-      }
-    : isWaving && idlePose === 'wai'
+  const poseMotion =
+    isWaving && idlePose === 'wai'
       ? {
-          y: [0, 3, -2, 0],
-          rotateX: [0, 10, 0],
-          rotateY: [-6, 6, -6],
+          y: [0, 3, -1, 0],
+          rotateX: [0, 9, 0],
+          rotateY: [-5, 5, -5],
           rotateZ: [-2, 2, -2],
           scaleX: [1, 1.02, 1],
-          scaleY: [1, 0.98, 1],
+          scaleY: [1, 0.985, 1],
         }
       : isWaving && idlePose === 'cheer'
         ? {
-            y: [0, -11, 0, -8, 0],
-            rotateX: [0, -4, 0],
-            rotateY: [-12, 12, -12],
-            rotateZ: [-5, 5, -4, 4, 0],
-            scaleX: [1.04, 0.95, 1.03, 0.97, 1],
-            scaleY: [0.96, 1.06, 0.97, 1.04, 1],
+            y: [0, -9, -1, -7, 0],
+            rotateX: [0, -3.5, 0],
+            rotateY: [-10, 10, -10],
+            rotateZ: [-4.5, 4.5, -3.5, 3.5, 0],
+            scaleX: [1.03, 0.96, 1.02, 0.975, 1],
+            scaleY: [0.97, 1.05, 0.98, 1.03, 1],
           }
         : isWaving && idlePose === 'heart'
           ? {
-              y: [0, -5, 0],
-              rotateX: [0, -3, 0],
-              rotateY: [-14, 14, -14],
-              rotateZ: [-4, 4, -4],
-              scaleX: [1, 1.04, 1],
-              scaleY: [1, 1.04, 1],
+              y: [0, -4.5, 0],
+              rotateX: [0, -2.5, 0],
+              rotateY: [-11, 11, -11],
+              rotateZ: [-3.5, 3.5, -3.5],
+              scaleX: [1, 1.035, 1],
+              scaleY: [1, 1.035, 1],
             }
           : isWaving
             ? {
                 y: [0, -4, 0],
                 rotateX: [0, 0, 0],
                 rotateZ: [-3, 4, -3],
-                rotateY: [-12, 12, -12],
-                scaleX: [1, 1.04, 1],
-                scaleY: [1, 1.04, 1],
+                rotateY: [-10, 10, -10],
+                scaleX: [1, 1.03, 1],
+                scaleY: [1, 1.03, 1],
               }
             : { y: 0, rotateX: 0, rotateZ: 0, rotateY: 0, scaleX: 1, scaleY: 1 };
 
   const poseDurationSec = isWalking
-    ? 0.56
+    ? 0.67
     : idlePose === 'cheer'
-      ? 1.15
+      ? 1.25
       : idlePose === 'wai'
-        ? 1.6
+        ? 1.75
         : idlePose === 'heart'
-          ? 1.45
-          : 1.5;
+          ? 1.55
+          : 1.6;
 
   return (
     <div
@@ -421,8 +499,8 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
         style={{ background: 'rgba(15, 76, 129, 0.28)', willChange: 'transform, opacity' }}
         animate={
           isWalking || (isWaving && idlePose === 'cheer')
-            ? { scaleX: [1, 0.78, 1, 0.84, 1], opacity: [0.34, 0.18, 0.34, 0.22, 0.34] }
-            : { scaleX: [1, 0.92, 1], opacity: [0.3, 0.22, 0.3] }
+            ? { scaleX: [1, 0.84, 1, 0.86, 1], opacity: [0.34, 0.22, 0.34, 0.24, 0.34] }
+            : { scaleX: [1, 0.93, 1], opacity: [0.3, 0.23, 0.3] }
         }
         transition={
           isWalking || isWaving
@@ -431,8 +509,10 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
         }
       />
 
-      {/* 3D Perspective / Hierarchical Skeletal Sea Otter Character */}
-      {useLiveRig ? (
+      {/* True Frame-By-Frame Walker / 60FPS Choreography Rig / Dedicated Static Pose */}
+      {isWalking ? (
+        <OtterFrameByFrameWalker />
+      ) : useLiveRig ? (
         <div
           className="relative h-full w-full pointer-events-none"
           style={{
@@ -446,13 +526,12 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
         <motion.div
           className="relative h-full w-full pointer-events-none"
           style={{
-            transformStyle: 'preserve-3d',
             transformOrigin: '50% 88%',
             willChange: 'transform',
           }}
           animate={poseMotion}
           transition={
-            isWalking || isWaving
+            isWaving
               ? { duration: poseDurationSec, repeat: Infinity, ease: 'easeInOut' }
               : { duration: 0.25 }
           }
