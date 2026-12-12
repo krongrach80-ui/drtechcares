@@ -54,6 +54,12 @@ import {
   selectOtterVisemeIndex,
   stepSpring1D,
 } from '../components/DoctorOtterLiveRig';
+import {
+  deformArmMeshVertex,
+  deformBodyNeckVertex,
+  deformHeadMeshVertex,
+  deformTailMeshVertex,
+} from '../utils/otterLive2DWebGL';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
 
@@ -356,6 +362,10 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(rigHtml).toContain('data-rig-fps="60"');
     expect(rigHtml).toContain('data-rig-layers="15"');
     expect(rigHtml).toContain('data-rig-physics="spring-2nd-order"');
+    expect(rigHtml).toContain('data-rig-mesh="webgl2-live2d-skinned"');
+    expect(rigHtml).toContain('data-testid="otter-live2d-webgl-canvas"');
+    expect(rigHtml).toContain('data-render-engine="webgl2-live2d-mesh"');
+    expect(rigHtml).toContain('data-testid="otter-live2d-whiskers-overlay"');
     expect(rigHtml).toContain('data-tail-style="curvilinear-wave-24"');
     expect(rigHtml).toContain(OTTER_RIG_TAIL_SHEET_SRC);
     expect(rigHtml).toContain(`data-rig-gestures="${OTTER_CHOREOGRAPHY_GESTURES.length}"`);
@@ -417,6 +427,108 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(walkHtml).toContain(MOR_TECH_OTTER_WALK_SHEET_SRC);
     expect(walkHtml).toContain('width:1600%');
     expect(EMOJI_RE.test(walkHtml)).toBe(false);
+  });
+
+  it('deforms body neck, 3D spherical head, limbs, and tail continuously via WebGL2 Live2D solvers', () => {
+    const baseKin = sampleOtterKinematics(0, false, false);
+    const neutralKin = {
+      ...baseKin,
+      rootRotateDeg: 0,
+      rootY: 0,
+      rootScaleX: 1,
+      rootScaleY: 1,
+      legsScaleX: 1,
+      legsScaleY: 1,
+      waistRotateDeg: 0,
+      waistY: 0,
+      bodyScaleX: 1,
+      bodyScaleY: 1,
+      armRightRotateDeg: 0,
+      armRightX: 0,
+      armRightY: 0,
+      pawRightRotateDeg: 0,
+      armLeftRotateDeg: 0,
+      armLeftX: 0,
+      armLeftY: 0,
+      clipboardWristDeg: 0,
+      headRotateZ: 0,
+      headRotateY: 0,
+      headRotateX: 0,
+      headY: 0,
+      browLiftY: 0,
+      cheekSmileLift: 0,
+    };
+    const silentLip = sampleOtterLipSync(0, false);
+
+    // 1. Zero-distortion identity at rest on both skull (z=0) and muzzle (z=+4) depth layers
+    const [h0x, h0y] = deformHeadMeshVertex(155, 122, neutralKin, silentLip, 0);
+    const [m0x, m0y] = deformHeadMeshVertex(155, 122, neutralKin, silentLip, 4);
+    expect(Math.abs(h0x - 155)).toBeLessThan(1e-4);
+    expect(Math.abs(h0y - 122)).toBeLessThan(1e-4);
+    expect(Math.abs(m0x - 155)).toBeLessThan(1e-4);
+    expect(Math.abs(m0y - 122)).toBeLessThan(1e-4);
+
+    // 2. True 3D spherical projection: nose center shifts further than outer cheek under yaw
+    const yawKin = { ...neutralKin, headRotateY: 12 };
+    const [noseYawX] = deformHeadMeshVertex(155, 122, yawKin, silentLip, 4);
+    const [cheekYawX] = deformHeadMeshVertex(72, 122, yawKin, silentLip, 0);
+    expect(Math.abs(noseYawX - 155)).toBeGreaterThan(Math.abs(cheekYawX - 72));
+
+    // 3. Seamless neck-to-chest skinning & firmly grounded feet
+    const neckKin = { ...neutralKin, headRotateZ: 8, headRotateY: 10 };
+    const [footX, footY] = deformBodyNeckVertex(155, 400, neckKin, silentLip);
+    expect(Math.abs(footX - 155)).toBeLessThan(0.2);
+    expect(Math.abs(footY - 400)).toBeLessThan(0.2);
+    const [neckTopX] = deformBodyNeckVertex(155, 166, neckKin, silentLip);
+    const [neckMidX] = deformBodyNeckVertex(155, 188, neckKin, silentLip);
+    const [sternumX] = deformBodyNeckVertex(155, 210, neckKin, silentLip);
+    expect(Math.abs(neckTopX - 155)).toBeGreaterThan(Math.abs(neckMidX - 155));
+    expect(Math.abs(neckMidX - 155)).toBeGreaterThanOrEqual(Math.abs(sternumX - 155));
+
+    // 4. Two-bone arm skinning: distal paw bends cleanly relative to shoulder sleeve
+    const armKin = { ...neutralKin, armRightRotateDeg: 10, pawRightRotateDeg: 22 };
+    const [pawX, pawY] = deformArmMeshVertex('right', 20, 125, armKin);
+    const [pawRigidX, pawRigidY] = deformArmMeshVertex('right', 20, 125, {
+      ...armKin,
+      pawRightRotateDeg: 0,
+    });
+    const [shoulderX] = deformArmMeshVertex('right', 78, 188, armKin);
+    const [shoulderNoWristX] = deformArmMeshVertex('right', 78, 188, {
+      ...armKin,
+      pawRightRotateDeg: 0,
+    });
+    expect(Number.isFinite(pawX)).toBe(true);
+    expect(Math.hypot(pawX - pawRigidX, pawY - pawRigidY)).toBeGreaterThan(2);
+    expect(Math.abs(shoulderX - shoulderNoWristX)).toBeLessThan(1e-4);
+    const [clipX, clipY] = deformArmMeshVertex('left', 195, 320, {
+      ...neutralKin,
+      clipboardWristDeg: 14,
+    });
+    expect(Number.isFinite(clipX) && Number.isFinite(clipY)).toBe(true);
+
+    // 5. Tail root locked at hip (x=198) while tip (x=312) sweeps across wave phases
+    const tailA = { ...neutralKin, tailWavePhase: 0.0 };
+    const tailB = { ...neutralKin, tailWavePhase: 0.5 };
+    const [rootAx, rootAy] = deformTailMeshVertex(198, 362, tailA);
+    const [rootBx, rootBy] = deformTailMeshVertex(198, 362, tailB);
+    expect(Math.hypot(rootAx - rootBx, rootAy - rootBy)).toBeLessThan(1e-4);
+    const [, tipAy] = deformTailMeshVertex(312, 357, tailA);
+    const [, tipBy] = deformTailMeshVertex(312, 357, tailB);
+    expect(Math.abs(tipAy - tipBy)).toBeGreaterThan(20);
+
+    // 6. Strict source guards: zero preserve-3d and zero Unicode emojis in mascot engine/component
+    const webglSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/utils/otterLive2DWebGL.ts'),
+      'utf8',
+    );
+    const rigSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/DoctorOtterLiveRig.tsx'),
+      'utf8',
+    );
+    expect(webglSrc).not.toContain('preserve-3d');
+    expect(rigSrc).not.toContain('preserve-3d');
+    expect(EMOJI_RE.test(webglSrc)).toBe(false);
+    expect(EMOJI_RE.test(rigSrc)).toBe(false);
   });
 });
 
