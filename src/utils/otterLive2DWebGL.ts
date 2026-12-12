@@ -753,9 +753,9 @@ export function createOtterLive2DWebGLRenderer(
   const resize = () => {
     if (!gl || disposed) return;
     const dpr = Math.min(2.5, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
-    const rect = canvas.getBoundingClientRect();
-    const cssW = Math.max(120, Math.round(rect.width || OTTER_RIG_VIEWBOX_W));
-    const cssH = Math.max(160, Math.round(rect.height || OTTER_RIG_VIEWBOX_H));
+    const rect = canvas.clientWidth > 0 && canvas.clientHeight > 0 ? null : canvas.getBoundingClientRect();
+    const cssW = Math.max(120, Math.round(canvas.clientWidth || rect?.width || OTTER_RIG_VIEWBOX_W));
+    const cssH = Math.max(160, Math.round(canvas.clientHeight || rect?.height || OTTER_RIG_VIEWBOX_H));
     // Match SVG `preserveAspectRatio="xMidYMax meet"` inside `aspect-[318/420]`
     const scale = Math.min(cssW / OTTER_RIG_VIEWBOX_W, cssH / OTTER_RIG_VIEWBOX_H);
     const targetW = Math.max(1, Math.round(cssW * dpr));

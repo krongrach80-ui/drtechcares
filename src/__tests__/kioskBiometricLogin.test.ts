@@ -291,6 +291,10 @@ describe('Fast ~1s Face Scan Decision & Automatic Unregistered Signup Popup', ()
     expect(html).toContain('สแกนใหม่อีกครั้ง');
     expect(html).toContain('เรียกเจ้าหน้าที่ช่วยเหลือ');
     expect(html).toContain('data-testid="drtechcare-mascot"');
+    expect(html).toContain('data-testid="not-found-peekaboo-stage"');
+    expect(html).toContain('data-pose="not-found-peekaboo"');
+    expect(html).toContain('data-testid="doctor-otter-live-rig"');
+    expect(html).toContain('data-rig-mode="not-found-peekaboo"');
     expect(html).toContain('data-testid="kiosk-not-found-feedback-panel"');
     expect(EMOJI_RE.test(html)).toBe(false);
     expect(EMOJI_RE.test(KIOSK_NOT_FOUND_VOICE_PROMPT_TH)).toBe(false);

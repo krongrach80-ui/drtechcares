@@ -28,6 +28,8 @@ import {
   DoctorOtterLiveRig,
   OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
   OTTER_CHOREOGRAPHY_GESTURES,
+  OTTER_NOT_FOUND_LOOP_SEC,
+  OTTER_NOT_FOUND_PHASES,
   OTTER_RIG_ASSET_VERSION,
   OTTER_RIG_ARM_LEFT_SLEEVE_SRC,
   OTTER_RIG_ARM_RIGHT_PAW_SRC,
@@ -52,6 +54,7 @@ import {
   getActiveOtterGesture,
   sampleOtterKinematics,
   sampleOtterLipSync,
+  sampleOtterNotFoundKinematics,
   selectOtterVisemeIndex,
   stepSpring1D,
 } from '../components/DoctorOtterLiveRig';
@@ -561,6 +564,78 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(rigSrc).not.toContain('preserve-3d');
     expect(EMOJI_RE.test(webglSrc)).toBe(false);
     expect(EMOJI_RE.test(rigSrc)).toBe(false);
+  });
+
+  it('drives smooth peek-a-boo rise, clipboard inspection, and clear head-shake not-found gesture in not-found-peekaboo mode', () => {
+    const seenPhases = new Set<string>();
+    for (let t = 0; t < OTTER_NOT_FOUND_LOOP_SEC; t += 0.1) {
+      const f = sampleOtterNotFoundKinematics(t, true);
+      seenPhases.add(f.notFoundPhase);
+      expect(Number.isFinite(f.peekOffsetPct)).toBe(true);
+      expect(Number.isFinite(f.peekScale)).toBe(true);
+    }
+    for (const phase of OTTER_NOT_FOUND_PHASES) {
+      expect(seenPhases.has(phase)).toBe(true);
+    }
+
+    // 1. Starts tucked low behind ledge, then pauses in eyes-only peek-a-boo scanning left & right
+    expect(sampleOtterNotFoundKinematics(0, false).peekOffsetPct).toBeGreaterThan(85);
+    const peerLeft = sampleOtterNotFoundKinematics(1.0, false);
+    const peerRight = sampleOtterNotFoundKinematics(1.38, false);
+    expect(peerLeft.notFoundPhase).toBe('peekaboo-peer');
+    expect(peerLeft.peekOffsetPct).toBeGreaterThanOrEqual(48);
+    expect(peerLeft.peekOffsetPct).toBeLessThanOrEqual(62);
+    expect(peerRight.peekOffsetPct).toBeGreaterThanOrEqual(48);
+    expect(peerRight.peekOffsetPct).toBeLessThanOrEqual(62);
+    expect(peerLeft.headRotateY).toBeLessThan(-4);
+    expect(peerRight.headRotateY).toBeGreaterThan(4);
+
+    // 2. Pops up into full frame, then inspects the patient clipboard with search cue
+    expect(Math.abs(sampleOtterNotFoundKinematics(2.4, true).peekOffsetPct)).toBeLessThan(2);
+    const checkClip = sampleOtterNotFoundKinematics(2.9, true);
+    expect(checkClip.notFoundPhase).toBe('check-clipboard');
+    expect(checkClip.headRotateX).toBeGreaterThan(6);
+    expect(checkClip.eyeGazeY).toBeGreaterThan(1);
+    expect(checkClip.clipboardSheenProgress).toBeGreaterThan(0.1);
+    expect(checkClip.searchCueOpacity).toBeGreaterThan(0.5);
+
+    // 3. Performs unmistakable side-to-side head shake + waving paw + drooped ears for account not found
+    let minYaw = Infinity;
+    let maxYaw = -Infinity;
+    let maxAbsPaw = 0;
+    let maxCue = 0;
+    for (let t = 3.85; t <= 5.55; t += 0.04) {
+      const s = sampleOtterNotFoundKinematics(t, true);
+      expect(s.notFoundPhase).toBe('shake-not-found');
+      minYaw = Math.min(minYaw, s.headRotateY);
+      maxYaw = Math.max(maxYaw, s.headRotateY);
+      maxAbsPaw = Math.max(maxAbsPaw, Math.abs(s.pawRightRotateDeg));
+      maxCue = Math.max(maxCue, s.notFoundCueOpacity);
+      expect(s.earLeftDeg).toBeLessThan(-8);
+      expect(s.earRightDeg).toBeLessThan(-8);
+    }
+    expect(minYaw).toBeLessThan(-10);
+    expect(maxYaw).toBeGreaterThan(10);
+    expect(maxAbsPaw).toBeGreaterThan(10);
+    expect(maxCue).toBeGreaterThan(0.5);
+
+    // 4. Tucks cleanly back behind desk rim before seamless loop repeat
+    expect(sampleOtterNotFoundKinematics(9.2, false).peekOffsetPct).toBeGreaterThan(85);
+
+    // 5. SSR render contracts for not-found-peekaboo mode
+    const peekRigHtml = renderToStaticMarkup(
+      React.createElement(DoctorOtterLiveRig, {
+        mode: 'not-found-peekaboo',
+        speaking: true,
+      }),
+    );
+    expect(peekRigHtml).toContain('data-rig-mode="not-found-peekaboo"');
+    expect(peekRigHtml).toContain('data-testid="otter-rig-peek-carrier"');
+    expect(peekRigHtml).toContain('translate3d(0, 92%, 0)');
+    expect(peekRigHtml).toContain('data-testid="otter-not-found-search-cue"');
+    expect(peekRigHtml).toContain('data-testid="otter-not-found-cross-cue"');
+    expect(peekRigHtml).not.toContain('preserve-3d');
+    expect(EMOJI_RE.test(peekRigHtml)).toBe(false);
   });
 });
 

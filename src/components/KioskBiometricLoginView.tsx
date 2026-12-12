@@ -191,6 +191,7 @@ import {
   KineticEmblemSvg,
 } from './KineticAuthStatusBadge';
 import { DrTechCareMascot } from './DrTechCareMascot';
+import { DoctorOtterLiveRig } from './DoctorOtterLiveRig';
 import { DrTechCareLogo } from './DrTechCareLogo';
 import {
   AlertTriangle,
@@ -766,6 +767,71 @@ export function KioskSystemErrorPopup({
   );
 }
 
+export interface NotFoundPeekabooOtterStageProps {
+  isSpeaking?: boolean;
+  className?: string;
+}
+
+/**
+ * 2.5D clipped clinical counter stage for the Account Not Found screen:
+ * Doctor Otter slowly peeks its face up from behind the foreground ledge (peek-a-boo),
+ * checks the patient clipboard, and shakes its head + waves paw to signal "not found".
+ */
+export function NotFoundPeekabooOtterStage({
+  isSpeaking = false,
+  className = '',
+}: NotFoundPeekabooOtterStageProps) {
+  return (
+    <div
+      className={`relative shrink-0 w-[192px] h-[216px] sm:w-[218px] sm:h-[246px] rounded-[28px] overflow-hidden border-2 border-rose-200/90 bg-gradient-to-b from-sky-50/95 via-white to-rose-100/85 shadow-[inset_0_2px_14px_rgba(225,29,72,0.08)] select-none ${className}`}
+      data-testid="drtechcare-mascot"
+      data-character="mortech-sea-otter"
+      data-render-style="3d"
+      data-pose="not-found-peekaboo"
+      data-speaking={isSpeaking ? 'true' : 'false'}
+      role="img"
+      aria-label="น้องหมอเทคค่อยๆ โผล่หน้าขึ้นมาเหมือนการจ๊ะเอ๋และทำท่าทางไม่พบบัญชี"
+    >
+      {/* Soft radial clinical spotlight behind Doctor Otter */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 42%, rgba(255,255,255,0.98) 0%, rgba(224,242,254,0.72) 55%, rgba(255,228,230,0.88) 100%)',
+        }}
+      />
+
+      {/* Clipped viewport keeping torso tucked behind the foreground clinical desk rim */}
+      <div
+        data-testid="not-found-peekaboo-stage"
+        className="absolute inset-x-0 top-0 bottom-[16px] z-10 overflow-hidden flex items-end justify-center"
+      >
+        <div
+          className="w-[82%] max-w-[172px] aspect-[318/420] translate-y-[8px]"
+          style={{
+            filter: 'drop-shadow(0 10px 18px rgba(15, 76, 129, 0.22))',
+          }}
+        >
+          <DoctorOtterLiveRig
+            mode="not-found-peekaboo"
+            speaking={isSpeaking}
+            altText="น้องหมอเทคค่อยๆ โผล่หน้าจ๊ะเอ๋และทำท่าทางว่าไม่พบบัญชี"
+          />
+        </div>
+      </div>
+
+      {/* Foreground 2.5D curved clinical desk ledge occluding the peek-a-boo rise */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[22px] rounded-t-[16px] border-t-2 border-rose-200/95 bg-gradient-to-b from-white via-rose-50 to-rose-100 shadow-[0_-4px_10px_rgba(190,18,60,0.08)] flex items-center justify-center"
+      >
+        <span className="h-1 w-14 rounded-full bg-rose-300/65" />
+      </div>
+    </div>
+  );
+}
+
 export interface UnregisteredFaceSignupPopupProps {
   scanKey: number;
   isSpeaking?: boolean;
@@ -796,7 +862,7 @@ export function UnregisteredFaceSignupPopup({
         />
 
         <div className="mt-6 rounded-3xl border-2 border-rose-200 bg-rose-50/80 p-6 sm:p-7 flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left">
-          <DrTechCareMascot pose="explaining" isSpeaking={isSpeaking} size="lg" />
+          <NotFoundPeekabooOtterStage key={`not-found-otter-${scanKey}`} isSpeaking={isSpeaking} />
           <div className="min-w-0 flex-1">
             <h2 className="text-3xl sm:text-4xl font-black text-red-700 leading-tight">
               ไม่พบบัญชีผู้ป่วยในระบบ
