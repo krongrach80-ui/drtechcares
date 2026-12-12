@@ -1,5 +1,7 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
+import DoctorOtter3DCanvas from './DoctorOtter3DCanvas';
+import type { DoctorOtter3DPose } from '../utils/doctorOtter3DModel';
 import {
   MOR_TECH_OTTER_3D_CHEER_SRC,
   MOR_TECH_OTTER_3D_HEART_SRC,
@@ -32,9 +34,28 @@ const BURROW_STAGE_DIMENSIONS: Record<
   lg: { width: 186, height: 146 },
 };
 
+function mapCardPoseTo3D(
+  pose: NonNullable<DrTechCareMascotProps['pose']>,
+): DoctorOtter3DPose {
+  switch (pose) {
+    case 'greeting':
+      return 'wai';
+    case 'celebrating':
+      return 'cheer';
+    case 'encouraging':
+      return 'heart';
+    case 'speaking':
+    case 'explaining':
+      return 'auto';
+    case 'idle':
+    default:
+      return 'waving';
+  }
+}
+
 /**
  * Unified 3D Clinical Rehab Mascot ("Nong MorTech" — Dr.Tech.Care 3D Sea Otter) with zero Unicode emojis.
- * Renders the Pixar-style 3D sea otter across all clinical poses and the glowing 3D burrow pop-up welcome stage.
+ * Renders the Pixar-style real-time WebGL Three.js 3D sea otter across all clinical poses and the glowing burrow welcome stage.
  */
 export function DrTechCareMascot({
   pose = 'explaining',
@@ -46,16 +67,19 @@ export function DrTechCareMascot({
   const uid = useId().replace(/:/g, '');
   const px = SIZE_DIMENSIONS[size];
   const isJoyful = pose === 'celebrating' || pose === 'greeting';
+  const [webglReady, setWebglReady] = useState(false);
 
   if (popFromBurrow) {
     const dims = BURROW_STAGE_DIMENSIONS[size];
     return (
       <MotionConfig reducedMotion="never">
         <div
-          className={`inline-flex items-center justify-center shrink-0 select-none mx-auto ${className}`}
+          className={`relative inline-flex items-center justify-center shrink-0 select-none mx-auto ${className}`}
+          style={{ width: dims.width, height: dims.height }}
           data-testid="drtechcare-mascot"
           data-character="mortech-sea-otter"
           data-render-style="3d"
+          data-render-mode={webglReady ? 'webgl-3d' : 'fallback'}
           data-pose={pose}
           data-burrow="true"
           data-speaking={isSpeaking ? 'true' : 'false'}
@@ -204,15 +228,17 @@ export function DrTechCareMascot({
                       ease: 'easeInOut',
                     }}
                   >
-                    <image
-                      href={MOR_TECH_OTTER_3D_WAVING_SRC}
-                      x="24"
-                      y="4"
-                      width="120"
-                      height="120"
-                      preserveAspectRatio="xMidYMid meet"
-                    />
-                    {isSpeaking && (
+                    {!webglReady && (
+                      <image
+                        href={MOR_TECH_OTTER_3D_WAVING_SRC}
+                        x="24"
+                        y="4"
+                        width="120"
+                        height="120"
+                        preserveAspectRatio="xMidYMid meet"
+                      />
+                    )}
+                    {!webglReady && isSpeaking && (
                       <image
                         href={MOR_TECH_OTTER_3D_TALKING_SRC}
                         x="24"
@@ -260,6 +286,31 @@ export function DrTechCareMascot({
               />
             </motion.g>
           </svg>
+          {/* Real-Time 3D WebGL Sea Otter emerging out of the clipped burrow */}
+          <motion.div
+            initial={{ y: Math.round(dims.height * 0.56), scale: 0.84 }}
+            animate={{ y: 0, scale: 1 }}
+            transition={{
+              type: 'spring',
+              stiffness: 270,
+              damping: 16,
+              mass: 0.9,
+              delay: 0.14,
+            }}
+            className={`pointer-events-none absolute inset-x-[10%] top-[-4%] h-[92%] transition-opacity duration-200 ${
+              webglReady ? 'opacity-100' : 'opacity-0'
+            }`}
+            style={{
+              clipPath: 'polygon(0% -25%, 100% -25%, 100% 84%, 82% 89%, 50% 93%, 18% 89%, 0% 84%)',
+            }}
+          >
+            <DoctorOtter3DCanvas
+              pose="waving"
+              speaking={isSpeaking}
+              energetic
+              onWebglReady={setWebglReady}
+            />
+          </motion.div>
         </div>
       </MotionConfig>
     );
@@ -267,10 +318,12 @@ export function DrTechCareMascot({
 
   return (
     <div
-      className={`inline-flex items-center justify-center shrink-0 select-none ${className}`}
+      className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
+      style={{ width: px, height: px }}
       data-testid="drtechcare-mascot"
       data-character="mortech-sea-otter"
       data-render-style="3d"
+      data-render-mode={webglReady ? 'webgl-3d' : 'fallback'}
       data-pose={pose}
       data-speaking={isSpeaking ? 'true' : 'false'}
     >
@@ -361,23 +414,26 @@ export function DrTechCareMascot({
                     : undefined
             }
           >
-            <image
-              href={
-                pose === 'greeting'
-                  ? MOR_TECH_OTTER_3D_WAI_SRC
-                  : pose === 'celebrating'
-                    ? MOR_TECH_OTTER_3D_CHEER_SRC
-                    : pose === 'encouraging'
-                      ? MOR_TECH_OTTER_3D_HEART_SRC
-                      : MOR_TECH_OTTER_3D_WAVING_SRC
-              }
-              x="12"
-              y="10"
-              width="108"
-              height="108"
-              preserveAspectRatio="xMidYMid meet"
-            />
-            {isSpeaking &&
+            {!webglReady && (
+              <image
+                href={
+                  pose === 'greeting'
+                    ? MOR_TECH_OTTER_3D_WAI_SRC
+                    : pose === 'celebrating'
+                      ? MOR_TECH_OTTER_3D_CHEER_SRC
+                      : pose === 'encouraging'
+                        ? MOR_TECH_OTTER_3D_HEART_SRC
+                        : MOR_TECH_OTTER_3D_WAVING_SRC
+                }
+                x="12"
+                y="10"
+                width="108"
+                height="108"
+                preserveAspectRatio="xMidYMid meet"
+              />
+            )}
+            {!webglReady &&
+              isSpeaking &&
               pose !== 'greeting' &&
               pose !== 'celebrating' &&
               pose !== 'encouraging' && (
@@ -401,6 +457,18 @@ export function DrTechCareMascot({
           </g>
         </g>
       </svg>
+      <div
+        className={`pointer-events-none absolute inset-[6%] transition-opacity duration-200 ${
+          webglReady ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <DoctorOtter3DCanvas
+          pose={mapCardPoseTo3D(pose)}
+          speaking={isSpeaking}
+          energetic={isJoyful}
+          onWebglReady={setWebglReady}
+        />
+      </div>
     </div>
   );
 }

@@ -24,6 +24,11 @@ import {
   type MorTechMascotMode,
 } from '../components/MorTechMascot';
 import { DrTechCareMascot } from '../components/DrTechCareMascot';
+import DoctorOtter3DCanvas from '../components/DoctorOtter3DCanvas';
+import {
+  applyDoctorOtter3DPose,
+  buildDoctorOtter3DRig,
+} from '../utils/doctorOtter3DModel';
 import {
   DoctorOtterLiveRig,
   OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
@@ -333,6 +338,114 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(walkHtml).toContain(MOR_TECH_OTTER_WALK_SHEET_SRC);
     expect(walkHtml).toContain('width:1600%');
     expect(EMOJI_RE.test(walkHtml)).toBe(false);
+  });
+
+  it('constructs real-time Three.js 3D Doctor Sea Otter bones, gait, Thai Wai, speech jaw, and canvas cleanly with zero emojis', () => {
+    const rig = buildDoctorOtter3DRig();
+    expect(rig.root).toBeTruthy();
+    expect(rig.bones.tailTip).toBeTruthy();
+    expect(rig.bones.jaw).toBeTruthy();
+    expect(rig.bones.tongue).toBeTruthy();
+    expect(rig.bones.clipboard).toBeTruthy();
+
+    // 1. Speaking jaw opens 3D mandible & reveals curved tongue while silent tucks closed
+    for (let i = 0; i < 40; i += 1) {
+      applyDoctorOtter3DPose(rig, {
+        pose: 'waving',
+        timeSec: 0.32,
+        dtSec: 1 / 30,
+        speaking: true,
+        energetic: true,
+      });
+    }
+    expect(rig.bones.jaw.rotation.x).toBeGreaterThan(0.14);
+    expect(rig.bones.tongue.scale.z).toBeGreaterThan(0.75);
+
+    for (let i = 0; i < 40; i += 1) {
+      applyDoctorOtter3DPose(rig, {
+        pose: 'waving',
+        timeSec: 0.32,
+        dtSec: 1 / 30,
+        speaking: false,
+        energetic: false,
+      });
+    }
+    expect(rig.bones.jaw.rotation.x).toBeLessThan(0.01);
+
+    // 2. Walking pose turns smoothly into travel facing & bends knees/hips contralaterally
+    for (let i = 0; i < 40; i += 1) {
+      applyDoctorOtter3DPose(rig, {
+        pose: 'walking',
+        timeSec: 0.25,
+        dtSec: 1 / 30,
+        speaking: false,
+        energetic: true,
+        facing: 1,
+      });
+    }
+    expect(rig.root.rotation.y).toBeGreaterThan(0.6);
+    expect(rig.bones.hipL.rotation.x * rig.bones.hipR.rotation.x).toBeLessThan(0);
+    expect(rig.bones.kneeL.rotation.x).toBeGreaterThan(0);
+    expect(rig.bones.kneeR.rotation.x).toBeGreaterThan(0);
+
+    for (let i = 0; i < 40; i += 1) {
+      applyDoctorOtter3DPose(rig, {
+        pose: 'walking',
+        timeSec: 0.25,
+        dtSec: 1 / 30,
+        speaking: false,
+        energetic: true,
+        facing: -1,
+      });
+    }
+    expect(rig.root.rotation.y).toBeLessThan(-0.6);
+
+    // 3. Thai Wai slides shoulders inward & tucks clipboard away without intersection
+    for (let i = 0; i < 40; i += 1) {
+      applyDoctorOtter3DPose(rig, {
+        pose: 'wai',
+        timeSec: 0.9,
+        dtSec: 1 / 30,
+        speaking: false,
+        energetic: false,
+      });
+    }
+    expect(rig.bones.shoulderR.position.x).toBeGreaterThan(-0.26);
+    expect(rig.bones.shoulderL.position.x).toBeLessThan(0.26);
+    expect(rig.bones.clipboard.scale.x).toBeLessThan(0.05);
+
+    // 4. Cheer & heart poses execute without NaN & dispose cleans up GPU objects
+    for (const pose of ['cheer', 'heart', 'auto'] as const) {
+      applyDoctorOtter3DPose(rig, {
+        pose,
+        timeSec: 1.5,
+        dtSec: 1 / 30,
+        speaking: pose === 'auto',
+        energetic: true,
+      });
+      expect(Number.isFinite(rig.bones.head.rotation.z)).toBe(true);
+    }
+    expect(() => rig.dispose()).not.toThrow();
+
+    // 5. WebGL Canvas SSR markup & zero emojis across all 3D mascot files
+    const canvasHtml = renderToStaticMarkup(
+      React.createElement(DoctorOtter3DCanvas, { pose: 'waving', speaking: true }),
+    );
+    expect(canvasHtml).toContain('data-testid="doctor-otter-3d-canvas"');
+    expect(canvasHtml).toContain('data-render-mode="webgl-3d"');
+    expect(EMOJI_RE.test(canvasHtml)).toBe(false);
+
+    for (const relPath of [
+      'src/utils/doctorOtter3DModel.ts',
+      'src/utils/otterKinematics.ts',
+      'src/components/DoctorOtter3DCanvas.tsx',
+      'src/components/DoctorOtterLiveRig.tsx',
+      'src/components/MorTechMascot.tsx',
+      'src/components/DrTechCareMascot.tsx',
+    ]) {
+      const content = fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
+      expect(EMOJI_RE.test(content)).toBe(false);
+    }
   });
 });
 

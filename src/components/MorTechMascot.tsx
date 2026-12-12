@@ -343,6 +343,22 @@ function MascotBubbleIcon({ kind }: { kind: MorTechMascotIconKind }) {
 interface MorTechSeaOtterSvgProps {
   phase: MorTechMascotPhase;
   idlePose?: MorTechIdlePose;
+  facing?: 1 | -1;
+  webglEnabled?: boolean;
+}
+
+let cachedMorTechWebGLSupport: boolean | null = null;
+
+function detectMorTechWebGLSupport(): boolean {
+  if (cachedMorTechWebGLSupport !== null) return cachedMorTechWebGLSupport;
+  if (typeof document === 'undefined') return false;
+  try {
+    const probe = document.createElement('canvas');
+    cachedMorTechWebGLSupport = Boolean(probe.getContext('webgl2') || probe.getContext('webgl'));
+  } catch {
+    cachedMorTechWebGLSupport = false;
+  }
+  return cachedMorTechWebGLSupport;
 }
 
 /**
@@ -417,16 +433,18 @@ export const OtterFrameByFrameWalker = memo(function OtterFrameByFrameWalker() {
 });
 
 /**
- * High-detail 3D Pixar-style "Nong MorTech" sea otter companion (`waving`, `wai`, `cheer`, `heart`, & `walking`)
- * featuring true 16-frame bipedal walking playback and smooth GPU-composited organic gestures.
+ * Real-time Three.js 3D Pixar-style "Nong MorTech" sea otter companion (`waving`, `wai`, `cheer`, `heart`, & `walking`)
+ * featuring smooth 60 FPS skeletal gait and organic 3D gestures with clean SSR/non-WebGL fallback.
  */
 const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
   phase,
   idlePose = 'waving',
+  facing = 1,
+  webglEnabled = false,
 }: MorTechSeaOtterSvgProps) {
   const isWalking = phase === 'walking';
   const isWaving = phase === 'waving';
-  const useLiveRig = isWaving && idlePose === 'waving';
+  const useLiveRig = webglEnabled || (isWaving && idlePose === 'waving');
   const activeSrc = isWalking ? MOR_TECH_OTTER_3D_WALKING_SRC : IDLE_POSE_SRC[idlePose];
 
   const poseMotion =
@@ -492,27 +510,27 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
         perspective: 560,
       }}
     >
-      {/* Dynamic 3D Floor Contact Shadow */}
-      <motion.div
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 h-3 w-14 rounded-full blur-[2px]"
-        style={{ background: 'rgba(15, 76, 129, 0.28)', willChange: 'transform, opacity' }}
-        animate={
-          isWalking || (isWaving && idlePose === 'cheer')
-            ? { scaleX: [1, 0.84, 1, 0.86, 1], opacity: [0.34, 0.22, 0.34, 0.24, 0.34] }
-            : { scaleX: [1, 0.93, 1], opacity: [0.3, 0.23, 0.3] }
-        }
-        transition={
-          isWalking || isWaving
-            ? { duration: poseDurationSec, repeat: Infinity, ease: 'easeInOut' }
-            : { duration: 0.25 }
-        }
-      />
+      {/* Dynamic 3D Floor Contact Shadow (hidden in WebGL mode since Three.js scene renders its own ground shadow) */}
+      {!webglEnabled && (
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 h-3 w-14 rounded-full blur-[2px]"
+          style={{ background: 'rgba(15, 76, 129, 0.28)', willChange: 'transform, opacity' }}
+          animate={
+            isWalking || (isWaving && idlePose === 'cheer')
+              ? { scaleX: [1, 0.84, 1, 0.86, 1], opacity: [0.34, 0.22, 0.34, 0.24, 0.34] }
+              : { scaleX: [1, 0.93, 1], opacity: [0.3, 0.23, 0.3] }
+          }
+          transition={
+            isWalking || isWaving
+              ? { duration: poseDurationSec, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.25 }
+          }
+        />
+      )}
 
-      {/* True Frame-By-Frame Walker / 60FPS Choreography Rig / Dedicated Static Pose */}
-      {isWalking ? (
-        <OtterFrameByFrameWalker />
-      ) : useLiveRig ? (
+      {/* Real-Time Three.js 3D Rig across all poses/walking / Fallback 2D Sprite Walker & Poses */}
+      {useLiveRig ? (
         <div
           className="relative h-full w-full pointer-events-none"
           style={{
@@ -520,8 +538,16 @@ const MorTechSeaOtterSvg = memo(function MorTechSeaOtterSvg({
               'drop-shadow(0 10px 14px rgba(15, 76, 129, 0.30)) drop-shadow(0 2px 5px rgba(16, 185, 129, 0.22))',
           }}
         >
-          <DoctorOtterLiveRig speaking={false} energetic={false} />
+          <DoctorOtterLiveRig
+            pose={isWalking ? 'walking' : idlePose}
+            facing={isWalking ? facing : 0}
+            fallbackSrc={idlePose === 'waving' && !isWalking ? undefined : activeSrc}
+            speaking={false}
+            energetic={isWalking || idlePose === 'cheer'}
+          />
         </div>
+      ) : isWalking ? (
+        <OtterFrameByFrameWalker />
       ) : (
         <motion.div
           className="relative h-full w-full pointer-events-none"
@@ -580,10 +606,17 @@ export const MorTechMascot = memo(function MorTechMascot({
   );
 
   const [phase, setPhase] = useState<MorTechMascotPhase>('waving');
+  const [webglEnabled, setWebglEnabled] = useState<boolean>(false);
   const idlePose = getIdlePoseForMascotMode(mode);
   const [facing, setFacing] = useState<1 | -1>(1);
   const [targetX, setTargetX] = useState<number>(() => bounds.minX);
   const [moveDurationSec, setMoveDurationSec] = useState<number>(0);
+
+  useEffect(() => {
+    if (detectMorTechWebGLSupport()) {
+      setWebglEnabled(true);
+    }
+  }, []);
 
   const patrolTimerRef = useRef<number | null>(null);
   const currentXRef = useRef<number>(bounds.minX);
@@ -826,12 +859,17 @@ export const MorTechMascot = memo(function MorTechMascot({
           )}
 
           <motion.div
-            animate={{ scaleX: facing }}
+            animate={{ scaleX: webglEnabled ? 1 : facing }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
             style={{ willChange: 'transform' }}
             className="transition-transform group-hover:scale-105 group-active:scale-95"
           >
-            <MorTechSeaOtterSvg phase={phase} idlePose={idlePose} />
+            <MorTechSeaOtterSvg
+              phase={phase}
+              idlePose={idlePose}
+              facing={facing}
+              webglEnabled={webglEnabled}
+            />
           </motion.div>
         </button>
       </motion.div>

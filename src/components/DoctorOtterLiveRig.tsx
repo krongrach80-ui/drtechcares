@@ -1,4 +1,27 @@
-import React, { memo, useEffect, useId, useRef } from 'react';
+import React, { memo, useEffect, useId, useRef, useState } from 'react';
+import DoctorOtter3DCanvas from './DoctorOtter3DCanvas';
+import type { DoctorOtter3DPose } from '../utils/doctorOtter3DModel';
+import {
+  OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
+  OTTER_CHOREOGRAPHY_GESTURES,
+  OTTER_CHOREOGRAPHY_LOOP_SEC,
+  clamp01,
+  sampleOtterLipSync,
+  smootherstep,
+  type OtterChoreographyGesture,
+  type OtterKinematicsFrame,
+  type OtterLipSyncFrame,
+} from '../utils/otterKinematics';
+
+export {
+  OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
+  OTTER_CHOREOGRAPHY_GESTURES,
+  OTTER_CHOREOGRAPHY_LOOP_SEC,
+  sampleOtterLipSync,
+  type OtterChoreographyGesture,
+  type OtterKinematicsFrame,
+  type OtterLipSyncFrame,
+};
 
 export const OTTER_RIG_TAIL_SRC = '/mascot/rig/otter-rig-tail.png';
 export const OTTER_RIG_BODY_SRC = '/mascot/rig/otter-rig-body.png';
@@ -14,21 +37,6 @@ export const OTTER_RIG_TARGET_FPS = 60;
 export const OTTER_RIG_VISEME_COUNT = 16;
 export const OTTER_RIG_VISEME_BOX = { x: 98, y: 126, width: 120, height: 62 } as const;
 
-export const OTTER_CHOREOGRAPHY_GESTURES = [
-  'welcome-wave',
-  'present-clipboard',
-  'thai-bow-greet',
-  'energetic-cheer',
-  'attentive-head-tilt',
-  'warm-explaining',
-] as const;
-
-export type OtterChoreographyGesture = (typeof OTTER_CHOREOGRAPHY_GESTURES)[number];
-
-export const OTTER_CHOREOGRAPHY_ACT_DURATION_SEC = 2.4;
-export const OTTER_CHOREOGRAPHY_LOOP_SEC =
-  OTTER_CHOREOGRAPHY_GESTURES.length * OTTER_CHOREOGRAPHY_ACT_DURATION_SEC;
-
 /** Exact anatomical joint pivot origins calibrated to the 318x420 rig canvas. */
 export const OTTER_RIG_PIVOTS = {
   root: '50% 95%',
@@ -39,39 +47,6 @@ export const OTTER_RIG_PIVOTS = {
   head: '49.69% 40.95%',
   jaw: '48.74% 35.0%',
 } as const;
-
-export interface OtterLipSyncFrame {
-  jawOpen: number;
-  mouthWidth: number;
-  lipRound: number;
-  tongueLift: number;
-  cheekLift: number;
-  noseTwitch: number;
-  whiskerFlex: number;
-  mouthOpacity: number;
-  teethOpacity: number;
-}
-
-export interface OtterKinematicsFrame {
-  activeGesture: OtterChoreographyGesture;
-  rootRotateDeg: number;
-  rootY: number;
-  rootScaleX: number;
-  rootScaleY: number;
-  bodyScaleX: number;
-  bodyScaleY: number;
-  tailRotateDeg: number;
-  tailScaleX: number;
-  armRightRotateDeg: number;
-  armRightY: number;
-  armLeftRotateDeg: number;
-  armLeftY: number;
-  headRotateZ: number;
-  headRotateY: number;
-  headRotateX: number;
-  headY: number;
-  blinkOpacity: number;
-}
 
 interface GestureTargetPose {
   armRightBias: number;
@@ -210,16 +185,6 @@ const GESTURE_TARGETS: Record<OtterChoreographyGesture, GestureTargetPose> = {
   },
 };
 
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-/** C2-continuous quintic smootherstep (zero velocity & zero acceleration discontinuity at edges). */
-function smootherstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp01((x - edge0) / (edge1 - edge0));
-  return t * t * t * (t * (t * 6 - 15) + 10);
-}
-
 /** Returns the primary choreographed gesture active at `timeSec`. */
 export function getActiveOtterGesture(timeSec: number): OtterChoreographyGesture {
   const tWrap = ((Math.max(0, timeSec) % OTTER_CHOREOGRAPHY_LOOP_SEC) + OTTER_CHOREOGRAPHY_LOOP_SEC) %
@@ -274,68 +239,6 @@ function sampleC2BlendedChoreography(timeSec: number, energetic: boolean): {
   return {
     gesture: OTTER_CHOREOGRAPHY_GESTURES[idx],
     pose,
-  };
-}
-
-/**
- * Pure 60 FPS continuous multi-phoneme lip-sync synthesizer.
- * Produces fluid jaw drop, vowel width (`AA`/`EE`/`OO`), tongue lift, teeth glint,
- * and secondary muzzle whisker bounce with natural phrase pauses.
- */
-export function sampleOtterLipSync(timeSec: number, speaking: boolean): OtterLipSyncFrame {
-  if (!speaking) {
-    return {
-      jawOpen: 0,
-      mouthWidth: 1,
-      lipRound: 0,
-      tongueLift: 0,
-      cheekLift: 0,
-      noseTwitch: 0,
-      whiskerFlex: 0,
-      mouthOpacity: 0,
-      teethOpacity: 0,
-    };
-  }
-
-  const t = Math.max(0, timeSec);
-  const cycle = t % 4.2;
-  let phraseGate = 1.0;
-  if (cycle > 1.72 && cycle < 2.08) {
-    const d = Math.abs(cycle - 1.9) / 0.18;
-    phraseGate = 0.08 + 0.92 * smootherstep(0.35, 1.0, d);
-  } else if (cycle > 3.78) {
-    phraseGate = smootherstep(4.12, 3.8, cycle);
-  }
-
-  const sylA = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 3.75);
-  const sylB = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 2.35 + 1.15);
-  const consCut = smootherstep(0.12, 0.95, 0.52 + 0.48 * Math.cos(t * Math.PI * 2 * 6.05 + 0.4));
-
-  const rawOpen = (0.18 + 0.52 * sylA + 0.3 * sylB) * (0.38 + 0.62 * consCut) * phraseGate;
-  const jawOpen = clamp01(rawOpen);
-
-  const vowelWave = Math.sin(t * Math.PI * 2 * 1.35 + 0.4);
-  const roundWave = Math.max(0, Math.sin(t * Math.PI * 2 * 0.95 + 2.1));
-  const lipRound = clamp01(roundWave * 0.85 * (0.4 + 0.6 * jawOpen));
-  const mouthWidth = Math.max(0.68, Math.min(1.24, 1.0 + 0.22 * vowelWave - 0.3 * lipRound));
-  const tongueLift = clamp01(0.28 + 0.48 * Math.max(0, Math.sin(t * Math.PI * 2 * 3.1 + 0.8)) * jawOpen);
-  const cheekLift = clamp01(0.22 + 0.45 * jawOpen * (1.0 - lipRound * 0.5));
-  const noseTwitch = Math.sin(t * Math.PI * 2 * 2.9) * (0.28 + 0.72 * jawOpen);
-  const whiskerFlex = Math.sin(t * Math.PI * 2 * 3.75 - 0.35) * (0.32 + 0.68 * jawOpen);
-
-  const mouthOpacity = smootherstep(0.03, 0.14, jawOpen);
-  const teethOpacity = clamp01(smootherstep(0.24, 0.55, jawOpen) * smootherstep(0.86, 1.12, mouthWidth));
-
-  return {
-    jawOpen,
-    mouthWidth,
-    lipRound,
-    tongueLift,
-    cheekLift,
-    noseTwitch,
-    whiskerFlex,
-    mouthOpacity,
-    teethOpacity,
   };
 }
 
@@ -523,6 +426,12 @@ export function buildOtterMouthSvgGeometry(frame: OtterLipSyncFrame) {
 }
 
 export interface DoctorOtterLiveRigProps {
+  /** Selects the active 3D character pose or automatic 6-act welcome choreography. */
+  pose?: DoctorOtter3DPose;
+  /** Direction mascot faces horizontally while patrolling (`1` right, `-1` left, `0` front). */
+  facing?: -1 | 0 | 1;
+  /** Optional static fallback image shown only while SSR / non-WebGL renders. */
+  fallbackSrc?: string;
   /** Enables true 60 FPS multi-phoneme lip-sync and expressive speaking head nods. */
   speaking?: boolean;
   /** Amplifies gesture arc and bounce amplitude for the full-screen welcome showcase. */
@@ -536,13 +445,12 @@ export interface DoctorOtterLiveRigProps {
 }
 
 /**
- * True 60 FPS Choreographed 3D Sea Otter Puppet Rig for Doctor Nong MorTech.
- * Cycles smoothly across 6 expressive gestures (welcome wave, clipboard presentation,
- * polite bow, celebratory cheer, curious head-tilt, conversational explaining) with
- * exponential spring damping, real-time whisker flexion, blinking, and jaw lip-sync
- * inside flat 2D z-ordered stacking (zero Z-buffer clipping).
+ * True 60 FPS Real-Time WebGL 3D Doctor Sea Otter Rig (with graceful SSR / non-WebGL fallback).
  */
 export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
+  pose = 'auto',
+  facing = 0,
+  fallbackSrc,
   speaking = false,
   energetic = false,
   mouthTestId = 'otter-rig-mouth-layer',
@@ -551,6 +459,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 }: DoctorOtterLiveRigProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const clipId = `otterMouthClip-${uid}`;
+  const [webglReady, setWebglReady] = useState(false);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const tailRef = useRef<HTMLImageElement | null>(null);
@@ -571,6 +480,8 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 
   useEffect(() => {
     if (
+      webglReady ||
+      fallbackSrc ||
       typeof window === 'undefined' ||
       typeof window.requestAnimationFrame !== 'function'
     ) {
@@ -709,7 +620,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [speaking, energetic]);
+  }, [speaking, energetic, webglReady, fallbackSrc]);
 
   return (
     <div
@@ -717,18 +628,42 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       data-rig-speaking={speaking ? 'true' : 'false'}
       data-rig-fps="60"
       data-rig-gestures={OTTER_CHOREOGRAPHY_GESTURES.length}
+      data-render-mode={webglReady ? 'webgl-3d' : 'fallback'}
       className={`relative h-full w-full select-none pointer-events-none ${className}`}
     >
-      {/* Root Skeletal Container: flat 2D stacking prevents Z-buffer clipping over head/mouth */}
+      {/* Real-Time Three.js WebGL 3D Doctor Sea Otter (active automatically whenever WebGL initializes) */}
       <div
-        ref={rootRef}
-        className="relative h-full w-full"
-        style={{
-          isolation: 'isolate',
-          transformOrigin: OTTER_RIG_PIVOTS.root,
-          willChange: 'transform',
-        }}
+        className={`absolute inset-0 z-[10] h-full w-full pointer-events-none transition-opacity duration-200 ${
+          webglReady ? 'opacity-100' : 'opacity-0'
+        }`}
       >
+        <DoctorOtter3DCanvas
+          pose={pose}
+          speaking={speaking}
+          energetic={energetic}
+          facing={facing}
+          onWebglReady={setWebglReady}
+        />
+      </div>
+
+      {/* Graceful SSR / Non-WebGL Fallback (hidden cleanly once live 3D WebGL frame renders) */}
+      {!webglReady && fallbackSrc ? (
+        <img
+          src={fallbackSrc}
+          alt={altText}
+          draggable={false}
+          className="pointer-events-none h-full w-full select-none object-contain"
+        />
+      ) : !webglReady ? (
+        <div
+          ref={rootRef}
+          className="relative h-full w-full"
+          style={{
+            isolation: 'isolate',
+            transformOrigin: OTTER_RIG_PIVOTS.root,
+            willChange: 'transform',
+          }}
+        >
         {/* Layer 1 (Back): Long Tapered Muscular River-Otter Tail */}
         <img
           ref={tailRef}
@@ -899,6 +834,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           />
         </div>
       </div>
+      ) : null}
     </div>
   );
 });
