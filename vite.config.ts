@@ -97,9 +97,6 @@ export default defineConfig({
             if (normalized.includes('/node_modules/@supabase/')) {
               return 'vendor-supabase';
             }
-            if (normalized.includes('/node_modules/three/')) {
-              return 'vendor-three';
-            }
             if (normalized.includes('/node_modules/lucide-react/')) {
               return 'vendor-icons';
             }

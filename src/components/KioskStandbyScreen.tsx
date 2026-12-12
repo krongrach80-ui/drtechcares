@@ -423,18 +423,18 @@ function GlowingMedicalPlusSvg({
   );
 }
 
-export const STANDBY_HAND_LEFT_ASSET_SRC = '/assets/standby-otter-paw-left.png';
+export const STANDBY_HAND_LEFT_ASSET_SRC = '/assets/standby-hand-left.png';
 
 /**
- * Isolated transparent cute 3D sea otter mascot paw guide (`left` or horizontally mirrored `right`)
- * rendered directly from the Doctor Nong MorTech otter paw asset with 60FPS internal liquid loading fill.
+ * Isolated transparent cute 3D palm guide (`left` or horizontally mirrored `right`)
+ * rendered directly from the clean 3D hand asset with 60FPS internal liquid loading fill.
  */
 function StandbyBiometricHandGuideSvg({
   side,
   raised = false,
   isHolding = false,
   fillRef,
-  className = 'w-[min(44vw,40vh,440px)] aspect-[627/640]',
+  className = 'w-[min(42vw,40vh,430px)] aspect-[484/640]',
 }: {
   side: 'left' | 'right';
   raised?: boolean;
@@ -453,8 +453,8 @@ function StandbyBiometricHandGuideSvg({
       } ${className}`}
       style={{
         filter: isLit
-          ? 'drop-shadow(0 0 26px rgba(110, 231, 183, 0.92))'
-          : 'drop-shadow(0 14px 26px rgba(3, 30, 68, 0.48))',
+          ? 'drop-shadow(0 0 24px rgba(110, 231, 183, 0.92))'
+          : 'drop-shadow(0 12px 24px rgba(3, 30, 68, 0.42))',
       }}
     >
       <div className={side === 'right' ? 'relative h-full w-full -scale-x-100' : 'relative h-full w-full'}>
@@ -465,7 +465,7 @@ function StandbyBiometricHandGuideSvg({
           className="pointer-events-none h-full w-full select-none object-contain"
         />
 
-        {/* 60FPS liquid loading energy clipped strictly inside the cute 3D sea otter paw silhouette */}
+        {/* 60FPS liquid loading energy clipped strictly inside the cute 3D hand silhouette */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -1182,12 +1182,12 @@ export function KioskStandbyView({
             }}
             className="group relative w-full border-0 bg-transparent p-0 shadow-none transition-transform duration-200 hover:scale-[1.01] active:scale-[0.99] cursor-pointer focus:outline-none"
           >
-            {/* Large Cute 3D Sea Otter Mascot Left & Right Open Paws (Internal Liquid Energy Fill) */}
+            {/* Large Cute 3D Left & Right Open Palm Guides (Internal Liquid Energy Fill) */}
             <div
               data-testid="standby-two-hands-stage"
               className="relative z-10 flex items-center justify-center gap-4 sm:gap-10 md:gap-16 lg:gap-24"
             >
-              {/* Left Otter Paw */}
+              {/* Left Human Hand */}
               <div
                 data-testid="standby-left-hand-badge"
                 className="flex flex-col items-center gap-1"
@@ -1197,7 +1197,7 @@ export function KioskStandbyView({
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.leftHandFillRef}
-                  className="w-[min(44vw,40vh,440px)] aspect-[627/640]"
+                  className="w-[min(42vw,40vh,430px)] aspect-[484/640]"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-base sm:text-lg md:text-xl font-bold tracking-wide transition-colors duration-200 ${
@@ -1211,7 +1211,7 @@ export function KioskStandbyView({
                 </span>
               </div>
 
-              {/* Right Otter Paw */}
+              {/* Right Human Hand */}
               <div
                 data-testid="standby-right-hand-badge"
                 className="flex flex-col items-center gap-1"
@@ -1221,7 +1221,7 @@ export function KioskStandbyView({
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.rightHandFillRef}
-                  className="w-[min(44vw,40vh,440px)] aspect-[627/640]"
+                  className="w-[min(42vw,40vh,430px)] aspect-[484/640]"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-base sm:text-lg md:text-xl font-bold tracking-wide transition-colors duration-200 ${

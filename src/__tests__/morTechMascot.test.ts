@@ -24,24 +24,32 @@ import {
   type MorTechMascotMode,
 } from '../components/MorTechMascot';
 import { DrTechCareMascot } from '../components/DrTechCareMascot';
-import DoctorOtter3DCanvas from '../components/DoctorOtter3DCanvas';
-import {
-  applyDoctorOtter3DPose,
-  buildDoctorOtter3DRig,
-} from '../utils/doctorOtter3DModel';
 import {
   DoctorOtterLiveRig,
   OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
   OTTER_CHOREOGRAPHY_GESTURES,
+  OTTER_RIG_ARM_LEFT_SLEEVE_SRC,
+  OTTER_RIG_ARM_RIGHT_PAW_SRC,
+  OTTER_RIG_ARM_RIGHT_UPPER_SRC,
+  OTTER_RIG_CLIPBOARD_HAND_SRC,
+  OTTER_RIG_EAR_LEFT_SRC,
+  OTTER_RIG_EAR_RIGHT_SRC,
+  OTTER_RIG_EYE_PUPILS_SRC,
+  OTTER_RIG_HEAD_EYES_OPEN_SRC,
   OTTER_RIG_JAW_SRC,
+  OTTER_RIG_LAYERS_COUNT,
+  OTTER_RIG_LEGS_SRC,
   OTTER_RIG_TALK_SHEET_SRC,
   OTTER_RIG_TARGET_FPS,
+  OTTER_RIG_TORSO_SRC,
   OTTER_RIG_VISEME_COUNT,
+  OTTER_RIG_WINK_RIGHT_SRC,
   buildOtterMouthSvgGeometry,
   getActiveOtterGesture,
   sampleOtterKinematics,
   sampleOtterLipSync,
   selectOtterVisemeIndex,
+  stepSpring1D,
 } from '../components/DoctorOtterLiveRig';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
@@ -228,12 +236,23 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       MOR_TECH_OTTER_3D_HEART_SRC,
       '/mascot/rig/otter-rig-tail.png',
       '/mascot/rig/otter-rig-body.png',
+      OTTER_RIG_LEGS_SRC,
+      OTTER_RIG_TORSO_SRC,
       '/mascot/rig/otter-rig-arm-right.png',
+      OTTER_RIG_ARM_RIGHT_UPPER_SRC,
+      OTTER_RIG_ARM_RIGHT_PAW_SRC,
       '/mascot/rig/otter-rig-arm-left.png',
+      OTTER_RIG_ARM_LEFT_SLEEVE_SRC,
+      OTTER_RIG_CLIPBOARD_HAND_SRC,
       '/mascot/rig/otter-rig-head.png',
+      OTTER_RIG_HEAD_EYES_OPEN_SRC,
+      OTTER_RIG_EYE_PUPILS_SRC,
+      OTTER_RIG_EAR_LEFT_SRC,
+      OTTER_RIG_EAR_RIGHT_SRC,
       '/mascot/rig/otter-rig-head-talk.png',
       '/mascot/rig/otter-rig-talk-sheet.png',
       '/mascot/rig/otter-rig-head-blink.png',
+      OTTER_RIG_WINK_RIGHT_SRC,
       '/mascot/rig/otter-rig-jaw.png',
     ]) {
       expect(fs.existsSync(path.join(rootDir, 'public', assetSrc.replace(/^\//, '')))).toBe(true);
@@ -247,9 +266,21 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(loginSrc).toContain('popFromBurrow');
   });
 
-  it('drives true 60 FPS multi-phoneme lip-sync, whisker spring physics, and articulated jaw in DoctorOtterLiveRig', () => {
+  it('drives true 60 FPS 14-layer 2nd-order spring physics, eye gaze, articulated ears/wrists, and dual-viseme crossfade in DoctorOtterLiveRig', () => {
     expect(OTTER_RIG_TARGET_FPS).toBe(60);
+    expect(OTTER_RIG_LAYERS_COUNT).toBe(14);
     expect(OTTER_RIG_JAW_SRC).toBe('/mascot/rig/otter-rig-jaw.png');
+
+    // 2nd-order harmonic spring physics exhibits smooth velocity buildup & stable convergence
+    let sp = { value: 0, velocity: 0 };
+    sp = stepSpring1D(sp, 18, 160, 13, 1 / 60);
+    expect(sp.velocity).toBeGreaterThan(0);
+    expect(sp.value).toBeGreaterThan(0);
+    for (let step = 0; step < 180; step++) {
+      sp = stepSpring1D(sp, 18, 160, 13, 0.05); // worst-case 50ms clamped dt stays finite
+    }
+    expect(Number.isFinite(sp.value)).toBe(true);
+    expect(Math.abs(sp.value - 18)).toBeLessThan(0.05);
 
     // Non-speaking frame keeps jaw completely closed
     const silent = sampleOtterLipSync(0.35, false);
@@ -285,6 +316,20 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(Math.max(...blinkSamples)).toBe(0); // First 1s avoids initial blink; check blink peaks around t=1.55s
     expect(sampleOtterKinematics(1.55, true, true).blinkOpacity).toBeGreaterThan(0.8);
 
+    // Exercise all 14-layer expressive kinematics channels across the 6 choreographed acts
+    const wavePeak = sampleOtterKinematics(0.45, true, true);
+    const clipPose = sampleOtterKinematics(OTTER_CHOREOGRAPHY_ACT_DURATION_SEC + 1.05, false, true);
+    const tiltWink = sampleOtterKinematics(4 * OTTER_CHOREOGRAPHY_ACT_DURATION_SEC + 0.9, false, true);
+    expect(Math.abs(wavePeak.pawRightRotateDeg)).toBeGreaterThan(3);
+    expect(Math.max(Math.abs(clipPose.waistRotateDeg), Math.abs(tiltWink.waistRotateDeg))).toBeGreaterThan(2.0);
+    expect(Math.abs(wavePeak.earLeftDeg)).toBeGreaterThan(2);
+    expect(clipPose.eyeGazeX).toBeGreaterThan(1.0);
+    expect(clipPose.eyeGazeY).toBeGreaterThan(0.5);
+    expect(clipPose.clipboardSheenProgress).toBeGreaterThan(0.1);
+    expect(Math.abs(clipPose.clipboardWristDeg)).toBeGreaterThan(2);
+    expect(tiltWink.winkRightOpacity).toBeGreaterThan(0.8);
+    expect(Math.abs(tiltWink.earLeftDeg - tiltWink.earRightDeg)).toBeGreaterThan(2);
+
     const rigHtml = renderToStaticMarkup(
       React.createElement(DoctorOtterLiveRig, {
         speaking: true,
@@ -293,7 +338,18 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       }),
     );
     expect(rigHtml).toContain('data-rig-fps="60"');
+    expect(rigHtml).toContain('data-rig-layers="14"');
+    expect(rigHtml).toContain('data-rig-physics="spring-2nd-order"');
     expect(rigHtml).toContain(`data-rig-gestures="${OTTER_CHOREOGRAPHY_GESTURES.length}"`);
+    expect(rigHtml).toContain('data-testid="otter-rig-legs"');
+    expect(rigHtml).toContain('data-testid="otter-rig-waist"');
+    expect(rigHtml).toContain('data-testid="otter-rig-arm-right-paw"');
+    expect(rigHtml).toContain('data-testid="otter-rig-clipboard-hand"');
+    expect(rigHtml).toContain('data-testid="otter-rig-clipboard-sheen"');
+    expect(rigHtml).toContain('data-testid="otter-rig-ear-left"');
+    expect(rigHtml).toContain('data-testid="otter-rig-ear-right"');
+    expect(rigHtml).toContain('data-testid="otter-rig-eyes"');
+    expect(rigHtml).toContain('data-testid="otter-rig-wink-right"');
     expect(rigHtml).toContain('data-testid="test-rig-mouth"');
     expect(rigHtml).toContain('data-mouth-style="real-3d-visemes"');
     expect(rigHtml).toContain(`data-viseme-count="${OTTER_RIG_VISEME_COUNT}"`);
@@ -301,6 +357,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(rigHtml).toContain('data-testid="otter-rig-jaw"');
     expect(rigHtml).toContain('data-testid="otter-rig-whiskers"');
     expect(rigHtml).toContain('/mascot/rig/otter-rig-jaw.png');
+    expect(rigHtml).not.toContain('preserve-3d');
     expect(EMOJI_RE.test(rigHtml)).toBe(false);
 
     // Real-3D viseme selector spans closed, micro-part, open AA, wide EE, and tight rounded OO states
@@ -333,119 +390,12 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
 
     const walkHtml = renderToStaticMarkup(React.createElement(OtterFrameByFrameWalker));
     expect(walkHtml).toContain('data-testid="mortech-walk-frame-viewport"');
+    expect(walkHtml).toContain('data-testid="mortech-walk-step-puffs"');
     expect(walkHtml).toContain('data-testid="mortech-walk-sprite-sheet"');
     expect(walkHtml).toContain('data-walk-frames="16"');
     expect(walkHtml).toContain(MOR_TECH_OTTER_WALK_SHEET_SRC);
     expect(walkHtml).toContain('width:1600%');
     expect(EMOJI_RE.test(walkHtml)).toBe(false);
-  });
-
-  it('constructs real-time Three.js 3D Doctor Sea Otter bones, gait, Thai Wai, speech jaw, and canvas cleanly with zero emojis', () => {
-    const rig = buildDoctorOtter3DRig();
-    expect(rig.root).toBeTruthy();
-    expect(rig.bones.tailTip).toBeTruthy();
-    expect(rig.bones.jaw).toBeTruthy();
-    expect(rig.bones.tongue).toBeTruthy();
-    expect(rig.bones.clipboard).toBeTruthy();
-
-    // 1. Speaking jaw opens 3D mandible & reveals curved tongue while silent tucks closed
-    for (let i = 0; i < 40; i += 1) {
-      applyDoctorOtter3DPose(rig, {
-        pose: 'waving',
-        timeSec: 0.32,
-        dtSec: 1 / 30,
-        speaking: true,
-        energetic: true,
-      });
-    }
-    expect(rig.bones.jaw.rotation.x).toBeGreaterThan(0.14);
-    expect(rig.bones.tongue.scale.z).toBeGreaterThan(0.75);
-
-    for (let i = 0; i < 40; i += 1) {
-      applyDoctorOtter3DPose(rig, {
-        pose: 'waving',
-        timeSec: 0.32,
-        dtSec: 1 / 30,
-        speaking: false,
-        energetic: false,
-      });
-    }
-    expect(rig.bones.jaw.rotation.x).toBeLessThan(0.01);
-
-    // 2. Walking pose turns smoothly into travel facing & bends knees/hips contralaterally
-    for (let i = 0; i < 40; i += 1) {
-      applyDoctorOtter3DPose(rig, {
-        pose: 'walking',
-        timeSec: 0.25,
-        dtSec: 1 / 30,
-        speaking: false,
-        energetic: true,
-        facing: 1,
-      });
-    }
-    expect(rig.root.rotation.y).toBeGreaterThan(0.6);
-    expect(rig.bones.hipL.rotation.x * rig.bones.hipR.rotation.x).toBeLessThan(0);
-    expect(rig.bones.kneeL.rotation.x).toBeGreaterThan(0);
-    expect(rig.bones.kneeR.rotation.x).toBeGreaterThan(0);
-
-    for (let i = 0; i < 40; i += 1) {
-      applyDoctorOtter3DPose(rig, {
-        pose: 'walking',
-        timeSec: 0.25,
-        dtSec: 1 / 30,
-        speaking: false,
-        energetic: true,
-        facing: -1,
-      });
-    }
-    expect(rig.root.rotation.y).toBeLessThan(-0.6);
-
-    // 3. Thai Wai slides shoulders inward & tucks clipboard away without intersection
-    for (let i = 0; i < 40; i += 1) {
-      applyDoctorOtter3DPose(rig, {
-        pose: 'wai',
-        timeSec: 0.9,
-        dtSec: 1 / 30,
-        speaking: false,
-        energetic: false,
-      });
-    }
-    expect(rig.bones.shoulderR.position.x).toBeGreaterThan(-0.26);
-    expect(rig.bones.shoulderL.position.x).toBeLessThan(0.26);
-    expect(rig.bones.clipboard.scale.x).toBeLessThan(0.05);
-
-    // 4. Cheer & heart poses execute without NaN & dispose cleans up GPU objects
-    for (const pose of ['cheer', 'heart', 'auto'] as const) {
-      applyDoctorOtter3DPose(rig, {
-        pose,
-        timeSec: 1.5,
-        dtSec: 1 / 30,
-        speaking: pose === 'auto',
-        energetic: true,
-      });
-      expect(Number.isFinite(rig.bones.head.rotation.z)).toBe(true);
-    }
-    expect(() => rig.dispose()).not.toThrow();
-
-    // 5. WebGL Canvas SSR markup & zero emojis across all 3D mascot files
-    const canvasHtml = renderToStaticMarkup(
-      React.createElement(DoctorOtter3DCanvas, { pose: 'waving', speaking: true }),
-    );
-    expect(canvasHtml).toContain('data-testid="doctor-otter-3d-canvas"');
-    expect(canvasHtml).toContain('data-render-mode="webgl-3d"');
-    expect(EMOJI_RE.test(canvasHtml)).toBe(false);
-
-    for (const relPath of [
-      'src/utils/doctorOtter3DModel.ts',
-      'src/utils/otterKinematics.ts',
-      'src/components/DoctorOtter3DCanvas.tsx',
-      'src/components/DoctorOtterLiveRig.tsx',
-      'src/components/MorTechMascot.tsx',
-      'src/components/DrTechCareMascot.tsx',
-    ]) {
-      const content = fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
-      expect(EMOJI_RE.test(content)).toBe(false);
-    }
   });
 });
 
