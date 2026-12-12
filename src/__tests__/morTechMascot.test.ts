@@ -39,6 +39,9 @@ import {
   OTTER_RIG_JAW_SRC,
   OTTER_RIG_LAYERS_COUNT,
   OTTER_RIG_LEGS_SRC,
+  OTTER_RIG_MUZZLE_SRC,
+  OTTER_RIG_TAIL_FRAME_COUNT,
+  OTTER_RIG_TAIL_SHEET_SRC,
   OTTER_RIG_TALK_SHEET_SRC,
   OTTER_RIG_TARGET_FPS,
   OTTER_RIG_TORSO_SRC,
@@ -235,6 +238,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       MOR_TECH_OTTER_3D_CHEER_SRC,
       MOR_TECH_OTTER_3D_HEART_SRC,
       '/mascot/rig/otter-rig-tail.png',
+      OTTER_RIG_TAIL_SHEET_SRC,
       '/mascot/rig/otter-rig-body.png',
       OTTER_RIG_LEGS_SRC,
       OTTER_RIG_TORSO_SRC,
@@ -246,6 +250,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       OTTER_RIG_CLIPBOARD_HAND_SRC,
       '/mascot/rig/otter-rig-head.png',
       OTTER_RIG_HEAD_EYES_OPEN_SRC,
+      OTTER_RIG_MUZZLE_SRC,
       OTTER_RIG_EYE_PUPILS_SRC,
       OTTER_RIG_EAR_LEFT_SRC,
       OTTER_RIG_EAR_RIGHT_SRC,
@@ -266,9 +271,10 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(loginSrc).toContain('popFromBurrow');
   });
 
-  it('drives true 60 FPS 14-layer 2nd-order spring physics, eye gaze, articulated ears/wrists, and dual-viseme crossfade in DoctorOtterLiveRig', () => {
+  it('drives true 60 FPS 15-layer 2nd-order spring physics, 24-frame flexible tail, 2.5D head parallax, sliding lids, and dual-viseme crossfade in DoctorOtterLiveRig', () => {
     expect(OTTER_RIG_TARGET_FPS).toBe(60);
-    expect(OTTER_RIG_LAYERS_COUNT).toBe(14);
+    expect(OTTER_RIG_LAYERS_COUNT).toBe(15);
+    expect(OTTER_RIG_TAIL_FRAME_COUNT).toBe(24);
     expect(OTTER_RIG_JAW_SRC).toBe('/mascot/rig/otter-rig-jaw.png');
 
     // 2nd-order harmonic spring physics exhibits smooth velocity buildup & stable convergence
@@ -316,17 +322,27 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(Math.max(...blinkSamples)).toBe(0); // First 1s avoids initial blink; check blink peaks around t=1.55s
     expect(sampleOtterKinematics(1.55, true, true).blinkOpacity).toBeGreaterThan(0.8);
 
-    // Exercise all 14-layer expressive kinematics channels across the 6 choreographed acts
+    // Exercise all 15-layer Live2D expressive kinematics channels across the 6 choreographed acts
     const wavePeak = sampleOtterKinematics(0.45, true, true);
     const clipPose = sampleOtterKinematics(OTTER_CHOREOGRAPHY_ACT_DURATION_SEC + 1.05, false, true);
+    const bowPeak = sampleOtterKinematics(2 * OTTER_CHOREOGRAPHY_ACT_DURATION_SEC + 1.0, false, true);
     const tiltWink = sampleOtterKinematics(4 * OTTER_CHOREOGRAPHY_ACT_DURATION_SEC + 0.9, false, true);
     expect(Math.abs(wavePeak.pawRightRotateDeg)).toBeGreaterThan(3);
+    expect(Math.abs(wavePeak.armRightX)).toBeGreaterThan(0.1);
     expect(Math.max(Math.abs(clipPose.waistRotateDeg), Math.abs(tiltWink.waistRotateDeg))).toBeGreaterThan(2.0);
     expect(Math.abs(wavePeak.earLeftDeg)).toBeGreaterThan(2);
     expect(clipPose.eyeGazeX).toBeGreaterThan(1.0);
     expect(clipPose.eyeGazeY).toBeGreaterThan(0.5);
     expect(clipPose.clipboardSheenProgress).toBeGreaterThan(0.1);
     expect(Math.abs(clipPose.clipboardWristDeg)).toBeGreaterThan(2);
+    // 2.5D Volumetric Head Depth Parallax across turning poses + flexible curvilinear S-wave tail
+    expect(clipPose.muzzleParallaxX).toBeGreaterThan(1.5);
+    expect(clipPose.eyesParallaxX).toBeGreaterThan(0.5);
+    expect(clipPose.earLeftParallaxX).toBeLessThan(-1.0);
+    expect(wavePeak.tailWavePhase).toBeGreaterThanOrEqual(0);
+    expect(wavePeak.tailWavePhase).toBeLessThan(1);
+    // Physical sliding bow blink reaches 100% solid close (zero ghostly 0.45 partial eye opacity)
+    expect(bowPeak.blinkOpacity).toBeGreaterThan(0.95);
     expect(tiltWink.winkRightOpacity).toBeGreaterThan(0.8);
     expect(Math.abs(tiltWink.earLeftDeg - tiltWink.earRightDeg)).toBeGreaterThan(2);
 
@@ -338,8 +354,10 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       }),
     );
     expect(rigHtml).toContain('data-rig-fps="60"');
-    expect(rigHtml).toContain('data-rig-layers="14"');
+    expect(rigHtml).toContain('data-rig-layers="15"');
     expect(rigHtml).toContain('data-rig-physics="spring-2nd-order"');
+    expect(rigHtml).toContain('data-tail-style="curvilinear-wave-24"');
+    expect(rigHtml).toContain(OTTER_RIG_TAIL_SHEET_SRC);
     expect(rigHtml).toContain(`data-rig-gestures="${OTTER_CHOREOGRAPHY_GESTURES.length}"`);
     expect(rigHtml).toContain('data-testid="otter-rig-legs"');
     expect(rigHtml).toContain('data-testid="otter-rig-waist"');
@@ -349,6 +367,9 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(rigHtml).toContain('data-testid="otter-rig-ear-left"');
     expect(rigHtml).toContain('data-testid="otter-rig-ear-right"');
     expect(rigHtml).toContain('data-testid="otter-rig-eyes"');
+    expect(rigHtml).toContain('data-testid="otter-rig-muzzle"');
+    expect(rigHtml).toContain(OTTER_RIG_MUZZLE_SRC);
+    expect(rigHtml).toContain('data-testid="otter-rig-blink-layer"');
     expect(rigHtml).toContain('data-testid="otter-rig-wink-right"');
     expect(rigHtml).toContain('data-testid="test-rig-mouth"');
     expect(rigHtml).toContain('data-mouth-style="real-3d-visemes"');
