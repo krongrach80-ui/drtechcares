@@ -506,6 +506,33 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     });
     expect(Number.isFinite(clipX) && Number.isFinite(clipY)).toBe(true);
 
+    // 4b. Unified seamless mesh guarantees zero neck gap, symmetrical untouched coat lapels,
+    // continuous raised-arm bend, and tear-free coat skirt draping
+    const neckPitchKin = { ...neutralKin, headRotateZ: 8, headRotateY: 10, headRotateX: 6 };
+    const [nbx, nby] = deformBodyNeckVertex(155, 166, neckPitchKin, silentLip);
+    const [nhx, nhy] = deformHeadMeshVertex(155, 166, neckPitchKin, silentLip, 0);
+    expect(Math.hypot(nbx - nhx, nby - nhy)).toBeLessThan(0.5);
+
+    const [ll0x, ll0y] = deformBodyNeckVertex(104, 186, neutralKin, silentLip);
+    const [ll1x, ll1y] = deformBodyNeckVertex(104, 186, neckPitchKin, silentLip);
+    const [rl0x, rl0y] = deformBodyNeckVertex(202, 186, neutralKin, silentLip);
+    const [rl1x, rl1y] = deformBodyNeckVertex(202, 186, neckPitchKin, silentLip);
+    expect(Math.hypot(ll1x - ll0x, ll1y - ll0y)).toBeLessThan(1e-4);
+    expect(Math.hypot(rl1x - rl0x, rl1y - rl0y)).toBeLessThan(1e-4);
+
+    const waveBodyKin = { ...neutralKin, armRightRotateDeg: 18, pawRightRotateDeg: 16 };
+    const [wp0x, wp0y] = deformBodyNeckVertex(32, 134, neutralKin, silentLip);
+    const [wp1x, wp1y] = deformBodyNeckVertex(32, 134, waveBodyKin, silentLip);
+    const [st0x, st0y] = deformBodyNeckVertex(148, 220, neutralKin, silentLip);
+    const [st1x, st1y] = deformBodyNeckVertex(148, 220, waveBodyKin, silentLip);
+    expect(Math.hypot(wp1x - wp0x, wp1y - wp0y)).toBeGreaterThan(4);
+    expect(Math.hypot(st1x - st0x, st1y - st0y)).toBeLessThan(1e-4);
+
+    const waistSkirtKin = { ...neutralKin, waistRotateDeg: 8 };
+    const [skAx, skAy] = deformBodyNeckVertex(106, 320, waistSkirtKin, silentLip);
+    const [skBx, skBy] = deformBodyNeckVertex(110, 320, waistSkirtKin, silentLip);
+    expect(Math.hypot(skBx - skAx - 4, skBy - skAy)).toBeLessThan(5);
+
     // 5. Tail root locked at hip (x=198) while tip (x=312) sweeps across wave phases
     const tailA = { ...neutralKin, tailWavePhase: 0.0 };
     const tailB = { ...neutralKin, tailWavePhase: 0.5 };

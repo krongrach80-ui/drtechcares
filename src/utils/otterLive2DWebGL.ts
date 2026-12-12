@@ -1,11 +1,7 @@
 import {
   OTTER_EYE_CLIP_LEFT,
   OTTER_EYE_CLIP_RIGHT,
-  OTTER_RIG_ARM_LEFT_SLEEVE_SRC,
-  OTTER_RIG_ARM_RIGHT_PAW_SRC,
-  OTTER_RIG_ARM_RIGHT_UPPER_SRC,
   OTTER_RIG_BODY_SRC,
-  OTTER_RIG_CLIPBOARD_HAND_SRC,
   OTTER_RIG_EAR_LEFT_SRC,
   OTTER_RIG_EAR_RIGHT_SRC,
   OTTER_RIG_EYE_PUPILS_SRC,
@@ -88,12 +84,12 @@ export function applyWaistBoneTransform(
 }
 
 /**
- * Continuous 2D/2.5D skin-weighted mesh deformer for `otter-rig-body.png`:
+ * Continuous 2D/2.5D skin-weighted mesh deformer for unified seamless `otter-rig-body.png`:
  * - Grounded feet & trousers stay anchored flat on the pedestal (`y >= 384`)
- * - Smooth waist bend & lower lab-coat skirt cloth lag
- * - Volumetric chest breathing (`bodyScaleX/Y`)
- * - Living left & right shoulder shrug coupled to arm elevation
- * - SEAMLESS SKINNED NECK & COLLAR tracking head tilt, turn & nod smoothly (`0` cut-and-paste gap!)
+ * - Smooth C2 raised right arm & paw bend without tearing coat shoulder or cuff
+ * - Smooth C2 left arm & clipboard presentation sway without disconnecting chest
+ * - Continuous C2 coat-skirt cloth drape (`0` step discontinuities)
+ * - Symmetrical fur-only neck dome smoothly blended `0.00px` into head mesh without pulling lapels
  */
 export function deformBodyNeckVertex(
   rigX: number,
@@ -114,42 +110,54 @@ export function deformBodyNeckVertex(
     y = 246 + (y - 246) * (1 + (kin.bodyScaleY - 1) * bw);
   }
 
-  // 2. Shoulder shrug & roll coupled to right waving arm (`90, 196`) & left clipboard arm (`198, 204`)
-  const dShR = ((x - 90) / 38) ** 2 + ((y - 196) / 30) ** 2;
-  if (dShR < 1.3) {
-    const srW = Math.exp(-dShR * 2.4);
-    const [sx, sy] = rotate2D(x, y, 108, 204, kin.armRightRotateDeg * 0.22 * srW);
-    x = sx + kin.armRightX * 0.35 * srW;
-    y = sy + kin.armRightY * 0.55 * srW;
-  }
-  const dShL = ((x - 198) / 34) ** 2 + ((y - 204) / 28) ** 2;
-  if (dShL < 1.3) {
-    const slW = Math.exp(-dShL * 2.4);
-    const [sx, sy] = rotate2D(x, y, 184, 208, kin.armLeftRotateDeg * 0.18 * slW);
-    x = sx + kin.armLeftX * 0.3 * slW;
-    y = sy + kin.armLeftY * 0.45 * slW;
+  // 2. Smooth C2 raised right arm & paw bone weights on unified mesh (0 bleed on lapels/chest!)
+  const wArmR =
+    (1 - quintic(80, 108, rigX)) * quintic(230, 182, rigY) * quintic(98, 114, rigY);
+  if (wArmR > 0.001) {
+    const cuffProj = (46 - rigX) * 0.64 + (160 - rigY) * 0.77;
+    const wPawR = quintic(-2, 10, cuffProj);
+    if (wPawR > 0.001) {
+      [x, y] = rotate2D(x, y, 46, 160, kin.pawRightRotateDeg * 0.55 * wPawR * wArmR);
+    }
+    [x, y] = rotate2D(x, y, 82, 190, kin.armRightRotateDeg * 0.45 * wArmR);
+    x += kin.armRightX * 0.45 * wArmR;
+    y += kin.armRightY * 0.55 * wArmR;
   }
 
-  // 3. Soft lab-coat lower hem follow-through drape (`y in [275..358]` outer sides)
-  const isCoatFlap = x < 108 || x > 184;
-  if (isCoatFlap && y >= 275 && y <= 362) {
-    const flapW = quintic(275, 345, y) * (1 - quintic(352, 364, y));
-    x -= kin.waistRotateDeg * 0.16 * flapW;
+  // 3. Smooth C2 left arm & clipboard presentation sway (0 on grounded feet & center chest)
+  const wArmL =
+    quintic(158, 186, rigX) * quintic(186, 212, rigY) * (1 - quintic(362, 382, rigY));
+  if (wArmL > 0.001) {
+    const wClip = quintic(244, 268, rigY);
+    if (wClip > 0.001) {
+      [x, y] = rotate2D(x, y, 212, 260, kin.clipboardWristDeg * 0.25 * wClip * wArmL);
+    }
+    [x, y] = rotate2D(x, y, 202, 204, kin.armLeftRotateDeg * 0.3 * wArmL);
+    x += kin.armLeftX * 0.35 * wArmL;
+    y += kin.armLeftY * 0.6 * wArmL;
   }
 
-  // 4. SEAMLESS SKINNED NECK & UPPER COLLAR (`y = 152..210`, smoothly blended into sternum!)
-  const neckVertW = quintic(210, 166, y);
-  if (neckVertW > 0.001) {
-    const dCol = (x - 153) / 48;
-    const collarColW = Math.exp(-(dCol * dCol));
-    const wNeck = neckVertW * (0.35 + 0.65 * collarColW);
-    const [nx, ny] = rotate2D(x, y, 156, 174, kin.headRotateZ * wNeck);
-    x = nx + kin.headRotateY * 0.14 * wNeck;
-    y = ny + (kin.headY + lip.jawOpen * 0.5) * wNeck + kin.headRotateX * 0.06 * wNeck;
+  // 4. Continuous smooth lab-coat lower hem follow-through drape (`y in [275..362]`, zero step jumps!)
+  if (rigY >= 275 && rigY <= 362) {
+    const dCoat = (rigX - 150) / 52;
+    const coatLat = 1 - Math.exp(-(dCoat * dCoat));
+    const flapV = quintic(275, 345, rigY) * (1 - quintic(352, 364, rigY));
+    x -= kin.waistRotateDeg * 0.14 * flapV * coatLat;
   }
 
   // 5. Apply grounded-legs + continuous waist chain
-  return applyWaistBoneTransform(x, y, kin);
+  const [tx, ty] = applyWaistBoneTransform(x, y, kin);
+
+  // 6. Symmetrical fur-only neck blend (`0.00px` head lock at `y=166`, `0.00px` lapel bleed outside `114..192`)
+  const neckVertW = quintic(202, 166, rigY);
+  const collarColW = quintic(114, 132, rigX) * (1 - quintic(174, 192, rigX));
+  const wNeck = neckVertW * collarColW;
+  if (wNeck > 0.001) {
+    const [hx, hy] = deformHeadMeshVertex(rigX, rigY, kin, lip, 0);
+    return [tx + (hx - tx) * wNeck, ty + (hy - ty) * wNeck];
+  }
+
+  return [tx, ty];
 }
 
 /**
@@ -679,11 +687,9 @@ export function createOtterLive2DWebGLRenderer(
   const eyeProg = linkProgram(gl, VERT_SRC, FRAG_EYES_SRC);
   if (!meshProg || !eyeProg) return null;
 
-  // Build static UV-parameterized deformation grids calibrated to PNG alpha bboxes
+  // Build dense unified body mesh (`[6..264, 102..414]`) + clean articulated facial/tail meshes
   const tailMesh = createGridMesh(gl, 22, 8, 190, 332, 318, 392);
-  const rightArmMesh = createGridMesh(gl, 12, 12, 6, 104, 100, 224);
-  const bodyNeckMesh = createGridMesh(gl, 24, 32, 44, 150, 248, 414);
-  const leftArmMesh = createGridMesh(gl, 12, 16, 138, 172, 260, 384);
+  const bodyNeckMesh = createGridMesh(gl, 40, 54, 6, 102, 264, 414);
   const earLeftMesh = createGridMesh(gl, 6, 6, 76, 36, 130, 82);
   const earRightMesh = createGridMesh(gl, 6, 6, 222, 48, 276, 94);
   const headMesh = createGridMesh(gl, 22, 20, 52, 12, 268, 184);
@@ -705,9 +711,7 @@ export function createOtterLive2DWebGLRenderer(
 
   if (
     !tailMesh ||
-    !rightArmMesh ||
     !bodyNeckMesh ||
-    !leftArmMesh ||
     !earLeftMesh ||
     !earRightMesh ||
     !headMesh ||
@@ -723,11 +727,7 @@ export function createOtterLive2DWebGLRenderer(
 
   const assetList = {
     tail: OTTER_RIG_TAIL_SRC,
-    armRightPaw: OTTER_RIG_ARM_RIGHT_PAW_SRC,
-    armRightUpper: OTTER_RIG_ARM_RIGHT_UPPER_SRC,
     body: OTTER_RIG_BODY_SRC,
-    clipboardHand: OTTER_RIG_CLIPBOARD_HAND_SRC,
-    armLeftSleeve: OTTER_RIG_ARM_LEFT_SLEEVE_SRC,
     earLeft: OTTER_RIG_EAR_LEFT_SRC,
     earRight: OTTER_RIG_EAR_RIGHT_SRC,
     headOpen: OTTER_RIG_HEAD_EYES_OPEN_SRC,
@@ -812,11 +812,7 @@ export function createOtterLive2DWebGLRenderer(
     const t = textures;
     if (
       !t.tail ||
-      !t.armRightPaw ||
-      !t.armRightUpper ||
       !t.body ||
-      !t.clipboardHand ||
-      !t.armLeftSleeve ||
       !t.earLeft ||
       !t.earRight ||
       !t.headOpen ||
@@ -833,29 +829,18 @@ export function createOtterLive2DWebGLRenderer(
     // 1. Flexible GPU S-wave Tail (z=0)
     updateAndDrawMesh(gl, meshProg, tailMesh, (rx, ry) => deformTailMeshVertex(rx, ry, kin), t.tail);
 
-    // 2. Skinned Right Waving Arm (paw behind sleeve cuff)
-    const defArmR = (rx: number, ry: number) => deformArmMeshVertex('right', rx, ry, kin);
-    updateAndDrawMesh(gl, meshProg, rightArmMesh, defArmR, t.armRightPaw);
-    updateAndDrawMesh(gl, meshProg, rightArmMesh, defArmR, t.armRightUpper);
-
-    // 3. UNIFIED CONTINUOUS SKINNED BODY + LEGS + SHOULDERS + SEAMLESS NECK (ZERO NECK CUTOUT!)
+    // 2. SINGLE UNIFIED SKINNED BODY + ARMS + CLIPBOARD + LEGS + SEAMLESS NECK (ZERO SEAMS!)
+    const sheenP = kin.clipboardSheenProgress;
+    const sheenOp = sheenP > 0.01 && sheenP < 0.99 ? Math.sin(sheenP * Math.PI) * 0.45 : 0;
+    const sheenOffsetX = -32 + sheenP * 64;
     updateAndDrawMesh(
       gl,
       meshProg,
       bodyNeckMesh,
       (rx, ry) => deformBodyNeckVertex(rx, ry, kin, lip),
       t.body,
+      { sheenParams: [sheenOffsetX, sheenOp, sheenOp > 0.005 ? 1 : 0, 0] },
     );
-
-    // 4. Skinned Left Clipboard Arm + Specular Chart Sheen Sweep
-    const defArmL = (rx: number, ry: number) => deformArmMeshVertex('left', rx, ry, kin);
-    const sheenP = kin.clipboardSheenProgress;
-    const sheenOp = sheenP > 0.01 && sheenP < 0.99 ? Math.sin(sheenP * Math.PI) * 0.45 : 0;
-    const sheenOffsetX = -32 + sheenP * 64;
-    updateAndDrawMesh(gl, meshProg, leftArmMesh, defArmL, t.clipboardHand, {
-      sheenParams: [sheenOffsetX, sheenOp, sheenOp > 0.005 ? 1 : 0, 0],
-    });
-    updateAndDrawMesh(gl, meshProg, leftArmMesh, defArmL, t.armLeftSleeve);
 
     // 5. Counter-Parallax Perspective Articulated Ears behind 3D Skull
     const defEarL = (rx: number, ry: number): [number, number] => {
@@ -949,9 +934,7 @@ export function createOtterLive2DWebGLRenderer(
     }
     for (const m of [
       tailMesh,
-      rightArmMesh,
       bodyNeckMesh,
-      leftArmMesh,
       earLeftMesh,
       earRightMesh,
       headMesh,
