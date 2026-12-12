@@ -28,11 +28,15 @@ import {
   DoctorOtterLiveRig,
   OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
   OTTER_CHOREOGRAPHY_GESTURES,
+  OTTER_NOT_FOUND_CONFUSED_SRC,
   OTTER_NOT_FOUND_CROSS_X_SRC,
   OTTER_NOT_FOUND_EMPTY_CHART_SRC,
   OTTER_NOT_FOUND_LOOP_SEC,
+  OTTER_NOT_FOUND_PEEK_SRC,
   OTTER_NOT_FOUND_PHASES,
   OTTER_NOT_FOUND_SEARCH_SRC,
+  OTTER_NOT_FOUND_SURPRISED_SRC,
+  OTTER_NOT_FOUND_WAVE_NO_SRC,
   OTTER_RIG_ASSET_VERSION,
   OTTER_RIG_ARM_LEFT_SLEEVE_SRC,
   OTTER_RIG_ARM_RIGHT_PAW_SRC,
@@ -67,6 +71,7 @@ import {
   deformHeadMeshVertex,
   deformTailMeshVertex,
 } from '../utils/otterLive2DWebGL';
+import { deformNotFoundCinemaVertex } from '../utils/otterNotFoundCinemaWebGL';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
 
@@ -271,8 +276,12 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       '/mascot/rig/otter-rig-talk-sheet.png',
       '/mascot/rig/otter-rig-head-blink.png',
       OTTER_RIG_WINK_RIGHT_SRC,
+      OTTER_NOT_FOUND_PEEK_SRC,
       OTTER_NOT_FOUND_SEARCH_SRC,
+      OTTER_NOT_FOUND_CONFUSED_SRC,
+      OTTER_NOT_FOUND_SURPRISED_SRC,
       OTTER_NOT_FOUND_CROSS_X_SRC,
+      OTTER_NOT_FOUND_WAVE_NO_SRC,
       OTTER_NOT_FOUND_EMPTY_CHART_SRC,
       '/mascot/rig/otter-rig-jaw.png',
     ]) {
@@ -572,7 +581,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(EMOJI_RE.test(rigSrc)).toBe(false);
   });
 
-  it('drives smooth peek-a-boo rise, multi-pose detective search, crossed-arms X shake, and empty chart shrug in not-found-peekaboo mode', () => {
+  it('drives 7-scene WebGL2 cinema clip across all 7 Doctor Otter poses with continuous head/arm/tail deformation in not-found-peekaboo mode', () => {
     const seenPhases = new Set<string>();
     const seenPoses = new Set<string>();
     let maxPeekOffset = 0;
@@ -589,44 +598,64 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     for (const phase of OTTER_NOT_FOUND_PHASES) {
       expect(seenPhases.has(phase)).toBe(true);
     }
-    expect(seenPoses.has('search')).toBe(true);
-    expect(seenPoses.has('cross-x')).toBe(true);
-    expect(seenPoses.has('empty-chart')).toBe(true);
-    // Never hides into a blank box (always keeps paws/ear tips peeking at <= 76%)
-    expect(maxPeekOffset).toBeLessThanOrEqual(76);
+    for (const expectedPose of [
+      'peek',
+      'search',
+      'confused',
+      'surprised',
+      'cross-x',
+      'wave-no',
+      'empty-chart',
+    ] as const) {
+      expect(seenPoses.has(expectedPose)).toBe(true);
+    }
+    // Never hides into a blank box (always keeps paws/ear tips peeking at <= 64%)
+    expect(maxPeekOffset).toBeLessThanOrEqual(64);
 
-    // 1. Starts peeking over ledge with gripping paws (not blank), then peers left & right
+    // 1. Starts visibly peeking over ledge with gripping paws, then scans left & right
     const startPeek = sampleOtterNotFoundKinematics(0, false);
-    expect(startPeek.peekOffsetPct).toBeGreaterThan(60);
+    expect(startPeek.activeNotFoundPose).toBe('peek');
+    expect(startPeek.peekOffsetPct).toBeGreaterThan(50);
     expect(startPeek.pawGripOpacity).toBeGreaterThan(0.5);
     const peerLeft = sampleOtterNotFoundKinematics(0.9, false);
-    const peerRight = sampleOtterNotFoundKinematics(1.3, false);
+    const peerRight = sampleOtterNotFoundKinematics(1.38, false);
     expect(peerLeft.notFoundPhase).toBe('peekaboo-peer');
-    expect(peerLeft.peekOffsetPct).toBeGreaterThanOrEqual(40);
-    expect(peerLeft.peekOffsetPct).toBeLessThanOrEqual(52);
-    expect(peerRight.peekOffsetPct).toBeGreaterThanOrEqual(40);
-    expect(peerRight.peekOffsetPct).toBeLessThanOrEqual(52);
+    expect(peerLeft.peekOffsetPct).toBeGreaterThanOrEqual(30);
+    expect(peerLeft.peekOffsetPct).toBeLessThanOrEqual(42);
+    expect(peerRight.peekOffsetPct).toBeGreaterThanOrEqual(30);
+    expect(peerRight.peekOffsetPct).toBeLessThanOrEqual(42);
     expect(peerLeft.headRotateY).toBeLessThan(-4);
     expect(peerRight.headRotateY).toBeGreaterThan(4);
 
-    // 2. Pops up into full frame, then inspects chart with holographic Face-ID laser sweep
-    expect(Math.abs(sampleOtterNotFoundKinematics(2.2, true).peekOffsetPct)).toBeLessThan(2);
-    const checkClip = sampleOtterNotFoundKinematics(2.6, true);
-    expect(checkClip.notFoundPhase).toBe('check-clipboard');
-    expect(checkClip.activeNotFoundPose).toBe('search');
-    expect(checkClip.headRotateX).toBeGreaterThan(6);
-    expect(checkClip.eyeGazeY).toBeGreaterThan(1);
-    expect(checkClip.clipboardSheenProgress).toBeGreaterThan(0.1);
-    expect(checkClip.searchCueOpacity).toBeGreaterThan(0.5);
-    expect(checkClip.holoScanProgress).toBeGreaterThan(0.1);
+    // 2. Emerges & searches clipboard with holographic Face-ID laser, then scratches head confused with ? bubbles
+    expect(Math.abs(sampleOtterNotFoundKinematics(2.4, true).peekOffsetPct)).toBeLessThan(2);
+    const searchBeat = sampleOtterNotFoundKinematics(2.9, true);
+    expect(searchBeat.notFoundPhase).toBe('check-clipboard');
+    expect(searchBeat.activeNotFoundPose).toBe('search');
+    expect(searchBeat.headRotateX).toBeGreaterThan(6);
+    expect(searchBeat.eyeGazeY).toBeGreaterThan(1);
+    expect(searchBeat.clipboardSheenProgress).toBeGreaterThan(0.1);
+    expect(searchBeat.searchCueOpacity).toBeGreaterThan(0.5);
+    expect(searchBeat.holoScanProgress).toBeGreaterThan(0.05);
 
-    // 3. Crosses arms X + unmistakable side-to-side head shake + drooped ears + crimson alert HUD
+    const confusedBeat = sampleOtterNotFoundKinematics(4.3, true);
+    expect(confusedBeat.notFoundPhase).toBe('check-clipboard');
+    expect(confusedBeat.activeNotFoundPose).toBe('confused');
+    expect(confusedBeat.thinkBubbleOpacity).toBeGreaterThan(0.5);
+    expect(confusedBeat.headRotateZ).toBeGreaterThan(5);
+
+    // 3. Startled double-take -> emphatic crossed-arms X + vigorous head shake + drooped ears
+    const surprisedBeat = sampleOtterNotFoundKinematics(5.45, true);
+    expect(surprisedBeat.notFoundPhase).toBe('shake-not-found');
+    expect(surprisedBeat.activeNotFoundPose).toBe('surprised');
+    expect(surprisedBeat.holoAlertIntensity).toBeGreaterThan(0.5);
+
     let minYaw = Infinity;
     let maxYaw = -Infinity;
     let maxAbsPaw = 0;
     let maxCue = 0;
     let maxAlert = 0;
-    for (let t = 3.55; t <= 5.3; t += 0.04) {
+    for (let t = 6.2; t <= 7.5; t += 0.04) {
       const s = sampleOtterNotFoundKinematics(t, true);
       expect(s.notFoundPhase).toBe('shake-not-found');
       expect(s.activeNotFoundPose).toBe('cross-x');
@@ -644,16 +673,97 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(maxCue).toBeGreaterThan(0.5);
     expect(maxAlert).toBeGreaterThan(0.5);
 
-    // 4. Holds out empty red-X patient chart in apologetic shrug, then dips back to peek-ready
-    const holdChart = sampleOtterNotFoundKinematics(6.5, true);
-    expect(holdChart.notFoundPhase).toBe('apologetic-hold');
-    expect(holdChart.activeNotFoundPose).toBe('empty-chart');
-    expect(holdChart.holoAlertIntensity).toBeGreaterThan(0.5);
-    const endTuck = sampleOtterNotFoundKinematics(8.7, false);
-    expect(endTuck.peekOffsetPct).toBeGreaterThan(60);
+    // 4. Polite wave-no -> empty red-X chart shrug -> smooth peek-ready return
+    const waveBeat = sampleOtterNotFoundKinematics(8.4, true);
+    expect(waveBeat.notFoundPhase).toBe('apologetic-hold');
+    expect(waveBeat.activeNotFoundPose).toBe('wave-no');
+    expect(waveBeat.holoAlertIntensity).toBeGreaterThan(0.5);
+
+    const chartBeat = sampleOtterNotFoundKinematics(9.8, true);
+    expect(chartBeat.notFoundPhase).toBe('apologetic-hold');
+    expect(chartBeat.activeNotFoundPose).toBe('empty-chart');
+    expect(chartBeat.holoAlertIntensity).toBeGreaterThan(0.5);
+    expect(chartBeat.clipboardSheenProgress).toBeGreaterThan(0.1);
+
+    const endTuck = sampleOtterNotFoundKinematics(11.1, false);
+    expect(endTuck.notFoundPhase).toBe('peekaboo-tuck');
+    expect(endTuck.activeNotFoundPose).toBe('peek');
+    expect(endTuck.peekOffsetPct).toBeGreaterThan(50);
     expect(endTuck.pawGripOpacity).toBeGreaterThan(0.5);
 
-    // 5. SSR render contracts for multi-pose not-found-peekaboo mode
+    // 5. WebGL2 cinema mesh deformer keeps feet grounded while independently rotating head/arms/tail
+    const neutralCinema = {
+      ...startPeek,
+      rootRotateDeg: 0,
+      rootY: 0,
+      rootScaleX: 1,
+      rootScaleY: 1,
+      legsScaleX: 1,
+      legsScaleY: 1,
+      waistRotateDeg: 0,
+      waistY: 0,
+      bodyScaleX: 1,
+      bodyScaleY: 1,
+      armRightRotateDeg: 0,
+      armRightX: 0,
+      armRightY: 0,
+      pawRightRotateDeg: 0,
+      armLeftRotateDeg: 0,
+      armLeftX: 0,
+      armLeftY: 0,
+      clipboardWristDeg: 0,
+      headRotateZ: 0,
+      headRotateY: 0,
+      headRotateX: 0,
+      headY: 0,
+      earLeftDeg: 0,
+      earRightDeg: 0,
+      tailWavePhase: 0,
+      squashX: 1,
+      squashY: 1,
+    };
+    const [fx, fy] = deformNotFoundCinemaVertex(
+      159,
+      400,
+      { ...neutralCinema, headRotateY: 16 },
+      'cross-x',
+    );
+    expect(Math.abs(fx - 159)).toBeLessThan(0.2);
+    expect(Math.abs(fy - 400)).toBeLessThan(0.2);
+    const [hxYaw] = deformNotFoundCinemaVertex(
+      159,
+      108,
+      { ...neutralCinema, headRotateY: 16 },
+      'cross-x',
+    );
+    expect(Math.abs(hxYaw - 159)).toBeGreaterThan(4);
+    const [wx0, wy0] = deformNotFoundCinemaVertex(60, 175, neutralCinema, 'wave-no');
+    const [wx1, wy1] = deformNotFoundCinemaVertex(
+      60,
+      175,
+      { ...neutralCinema, armRightRotateDeg: 20, pawRightRotateDeg: 18 },
+      'wave-no',
+    );
+    expect(Math.hypot(wx1 - wx0, wy1 - wy0)).toBeGreaterThan(2);
+    const [, cTailA] = deformNotFoundCinemaVertex(308, 358, neutralCinema, 'search');
+    const [, cTailB] = deformNotFoundCinemaVertex(
+      308,
+      358,
+      { ...neutralCinema, tailWavePhase: 0.5 },
+      'search',
+    );
+    expect(Math.abs(cTailA - cTailB)).toBeGreaterThan(10);
+
+    // 6. SSR render contracts & source guards for 7-pose WebGL2 cinema clip
+    const cinemaWebglSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/utils/otterNotFoundCinemaWebGL.ts'),
+      'utf8',
+    );
+    expect(cinemaWebglSrc).toContain('withRigVersion');
+    expect(cinemaWebglSrc).not.toContain('-pow(');
+    expect(cinemaWebglSrc).not.toContain('preserve-3d');
+    expect(EMOJI_RE.test(cinemaWebglSrc)).toBe(false);
+
     const peekRigHtml = renderToStaticMarkup(
       React.createElement(DoctorOtterLiveRig, {
         mode: 'not-found-peekaboo',
@@ -661,11 +771,17 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       }),
     );
     expect(peekRigHtml).toContain('data-rig-mode="not-found-peekaboo"');
+    expect(peekRigHtml).toContain('data-testid="otter-not-found-cinema-canvas"');
     expect(peekRigHtml).toContain('data-testid="otter-rig-peek-carrier"');
-    expect(peekRigHtml).toContain('translate3d(0, 72%, 0)');
+    expect(peekRigHtml).toContain('translate3d(0, 58%, 0)');
+    expect(peekRigHtml).toContain('data-testid="otter-not-found-pose-peek"');
     expect(peekRigHtml).toContain('data-testid="otter-not-found-pose-search"');
+    expect(peekRigHtml).toContain('data-testid="otter-not-found-pose-confused"');
+    expect(peekRigHtml).toContain('data-testid="otter-not-found-pose-surprised"');
     expect(peekRigHtml).toContain('data-testid="otter-not-found-pose-cross"');
+    expect(peekRigHtml).toContain('data-testid="otter-not-found-pose-wave"');
     expect(peekRigHtml).toContain('data-testid="otter-not-found-pose-chart"');
+    expect(peekRigHtml).toContain('data-testid="otter-not-found-think-bubbles"');
     expect(peekRigHtml).toContain('data-testid="otter-not-found-holo-scanner"');
     expect(peekRigHtml).toContain('data-testid="otter-not-found-search-cue"');
     expect(peekRigHtml).toContain('data-testid="otter-not-found-cross-cue"');

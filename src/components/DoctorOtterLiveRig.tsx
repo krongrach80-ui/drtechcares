@@ -4,6 +4,10 @@ import {
   deformHeadMeshVertex,
   type OtterWebGLRenderer,
 } from '../utils/otterLive2DWebGL';
+import {
+  createOtterNotFoundCinemaWebGLRenderer,
+  type OtterNotFoundCinemaRenderer,
+} from '../utils/otterNotFoundCinemaWebGL';
 
 export const OTTER_RIG_TAIL_SRC = '/mascot/rig/otter-rig-tail.png';
 export const OTTER_RIG_TAIL_SHEET_SRC = '/mascot/rig/otter-rig-tail-sheet.png';
@@ -28,13 +32,24 @@ export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_WINK_RIGHT_SRC = '/mascot/rig/otter-rig-wink-right.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
-export const OTTER_RIG_ASSET_VERSION = '20261212v7';
+export const OTTER_RIG_ASSET_VERSION = '20261212v8';
 
+export const OTTER_NOT_FOUND_PEEK_SRC = '/mascot/notfound/otter-notfound-peek.png';
 export const OTTER_NOT_FOUND_SEARCH_SRC = '/mascot/notfound/otter-notfound-search.png';
+export const OTTER_NOT_FOUND_CONFUSED_SRC = '/mascot/notfound/otter-notfound-confused.png';
+export const OTTER_NOT_FOUND_SURPRISED_SRC = '/mascot/notfound/otter-notfound-surprised.png';
 export const OTTER_NOT_FOUND_CROSS_X_SRC = '/mascot/notfound/otter-notfound-cross-x.png';
+export const OTTER_NOT_FOUND_WAVE_NO_SRC = '/mascot/notfound/otter-notfound-wave-no.png';
 export const OTTER_NOT_FOUND_EMPTY_CHART_SRC = '/mascot/notfound/otter-notfound-empty-chart.png';
 
-export type OtterNotFoundPoseKey = 'search' | 'cross-x' | 'empty-chart';
+export type OtterNotFoundPoseKey =
+  | 'peek'
+  | 'search'
+  | 'confused'
+  | 'surprised'
+  | 'cross-x'
+  | 'wave-no'
+  | 'empty-chart';
 
 export function withRigVersion(src: string): string {
   return `${src}?v=${OTTER_RIG_ASSET_VERSION}`;
@@ -92,7 +107,7 @@ export const OTTER_NOT_FOUND_PHASES = [
 
 export type OtterNotFoundPhase = (typeof OTTER_NOT_FOUND_PHASES)[number];
 
-export const OTTER_NOT_FOUND_LOOP_SEC = 8.8;
+export const OTTER_NOT_FOUND_LOOP_SEC = 11.2;
 
 export interface OtterNotFoundKinematicsFrame extends OtterKinematicsFrame {
   notFoundPhase: OtterNotFoundPhase;
@@ -105,6 +120,7 @@ export interface OtterNotFoundKinematicsFrame extends OtterKinematicsFrame {
   notFoundCueOpacity: number;
   holoScanProgress: number;
   holoAlertIntensity: number;
+  thinkBubbleOpacity: number;
   pawGripOpacity: number;
 }
 
@@ -793,6 +809,16 @@ export function sampleOtterKinematics(
  * pops up, checks the patient-record clipboard, then performs a clear polite
  * head-shake + waving-paw "not found" gesture before looping seamlessly.
  */
+/**
+ * Pure 60 FPS 7-scene cinema choreography solver for the Face Login "Account Not Found" clip:
+ * 1. Peek-a-Boo creep & left/right scanning over counter rim (`peek`)
+ * 2. Detective magnifying glass & holographic Face-ID laser search (`search`)
+ * 3. Puzzled head-scratching double-check with `?` bubbles (`confused`)
+ * 4. Startled red-X Face-ID alarm recoil (`surprised`)
+ * 5. Emphatic crossed-arms "X" + vigorous 3D head-shake no (`cross-x`)
+ * 6. Polite palm-out waving-no next to red-X chart (`wave-no`)
+ * 7. Empathetic palm-up shrug presenting empty red-X chart + loop reset (`empty-chart`)
+ */
 export function sampleOtterNotFoundKinematics(
   timeSec: number,
   speaking: boolean,
@@ -802,17 +828,21 @@ export function sampleOtterNotFoundKinematics(
   const tau = Math.PI * 2;
 
   let notFoundPhase: OtterNotFoundPhase = 'peekaboo-creep';
-  if (t >= 8.05) notFoundPhase = 'peekaboo-tuck';
-  else if (t >= 5.65) notFoundPhase = 'apologetic-hold';
-  else if (t >= 3.25) notFoundPhase = 'shake-not-found';
-  else if (t >= 2.05) notFoundPhase = 'check-clipboard';
-  else if (t >= 1.5) notFoundPhase = 'peekaboo-emerge';
+  if (t >= 10.6) notFoundPhase = 'peekaboo-tuck';
+  else if (t >= 7.8) notFoundPhase = 'apologetic-hold';
+  else if (t >= 5.1) notFoundPhase = 'shake-not-found';
+  else if (t >= 2.25) notFoundPhase = 'check-clipboard';
+  else if (t >= 1.75) notFoundPhase = 'peekaboo-emerge';
   else if (t >= 0.65) notFoundPhase = 'peekaboo-peer';
 
-  let activeNotFoundPose: OtterNotFoundPoseKey = 'search';
-  if (t >= 8.58) activeNotFoundPose = 'search';
-  else if (t >= 5.65) activeNotFoundPose = 'empty-chart';
-  else if (t >= 3.25) activeNotFoundPose = 'cross-x';
+  let activeNotFoundPose: OtterNotFoundPoseKey = 'peek';
+  if (t >= 10.95) activeNotFoundPose = 'peek';
+  else if (t >= 9.25) activeNotFoundPose = 'empty-chart';
+  else if (t >= 7.8) activeNotFoundPose = 'wave-no';
+  else if (t >= 5.95) activeNotFoundPose = 'cross-x';
+  else if (t >= 5.1) activeNotFoundPose = 'surprised';
+  else if (t >= 3.65) activeNotFoundPose = 'confused';
+  else if (t >= 1.75) activeNotFoundPose = 'search';
 
   const phaseSpeaks =
     (speaking &&
@@ -827,114 +857,157 @@ export function sampleOtterNotFoundKinematics(
   let peekScale = 1.0;
   if (t < 0.65) {
     const p = smootherstep(0.0, 0.65, t);
-    peekOffsetPct = 72 - 26 * p;
+    peekOffsetPct = 58 - 22 * p;
     peekScale = 0.96 + 0.03 * p;
-  } else if (t < 1.5) {
-    const p = smootherstep(0.65, 1.5, t);
-    peekOffsetPct = 46 - Math.sin(p * Math.PI) * 2.5;
+  } else if (t < 1.75) {
+    const p = smootherstep(0.65, 1.75, t);
+    peekOffsetPct = 36 - Math.sin(p * Math.PI) * 3.0;
     peekScale = 0.99;
-  } else if (t < 2.05) {
-    const p = smootherstep(1.5, 2.02, t);
-    const over = Math.sin(smootherstep(1.74, 2.05, t) * Math.PI) * 2.2;
-    const pScaleRise = smootherstep(1.5, 1.92, t);
-    const pScaleBump = Math.sin(smootherstep(1.72, 2.05, t) * Math.PI) * 0.025;
-    peekOffsetPct = 46 * (1 - p) - over;
+  } else if (t < 2.25) {
+    const p = smootherstep(1.75, 2.22, t);
+    const over = Math.sin(smootherstep(1.94, 2.25, t) * Math.PI) * 2.2;
+    const pScaleRise = smootherstep(1.75, 2.1, t);
+    const pScaleBump = Math.sin(smootherstep(1.92, 2.25, t) * Math.PI) * 0.028;
+    peekOffsetPct = 36 * (1 - p) - over;
     peekScale = 0.99 + 0.01 * pScaleRise + pScaleBump;
-  } else if (t < 8.05) {
+  } else if (t < 10.6) {
     peekOffsetPct = 0;
     peekScale = 1.0;
   } else {
-    const pTuck = smootherstep(8.05, 8.68, t);
-    peekOffsetPct = 72 * pTuck;
+    const pTuck = smootherstep(10.6, 11.08, t);
+    peekOffsetPct = 58 * pTuck;
     peekScale = 1.0 - 0.04 * pTuck;
   }
 
   let pawGripOpacity = 0;
-  if (t < 1.5) pawGripOpacity = 1.0;
-  else if (t < 1.88) pawGripOpacity = 1 - smootherstep(1.5, 1.88, t);
-  else if (t >= 8.22 && t < 8.65) pawGripOpacity = smootherstep(8.22, 8.65, t);
-  else if (t >= 8.65) pawGripOpacity = 1.0;
+  if (t < 1.75) pawGripOpacity = 1.0;
+  else if (t < 2.08) pawGripOpacity = 1 - smootherstep(1.75, 2.08, t);
+  else if (t >= 10.68 && t < 11.05) pawGripOpacity = smootherstep(10.68, 11.05, t);
+  else if (t >= 11.05) pawGripOpacity = 1.0;
 
-  const emergeStretch =
-    Math.sin(smootherstep(1.5, 1.95, t) * Math.PI) * 0.045 -
-    Math.sin(smootherstep(1.82, 2.15, t) * Math.PI) * 0.028;
-  const crossPunch =
-    Math.sin(smootherstep(3.25, 3.48, t) * Math.PI) * 0.068 -
-    Math.sin(smootherstep(3.45, 3.74, t) * Math.PI) * 0.03;
-  const chartPunch =
-    Math.sin(smootherstep(5.65, 5.88, t) * Math.PI) * 0.055 -
-    Math.sin(smootherstep(5.84, 6.1, t) * Math.PI) * 0.02;
-  const squashX = clampRange(1.0 - emergeStretch + crossPunch + chartPunch, 0.9, 1.12);
+  const beatPulse = (start: number, peak: number, end: number, amp: number): number => {
+    const mid = (start + end) * 0.5;
+    if (t < start || t > end) return 0;
+    return (
+      Math.sin(smootherstep(start, peak, t) * Math.PI) * amp -
+      Math.sin(smootherstep(mid, end, t) * Math.PI) * amp * 0.42
+    );
+  };
+  const squashDelta =
+    -beatPulse(1.75, 2.06, 2.35, 0.05) +
+    beatPulse(3.65, 3.88, 4.12, 0.052) +
+    beatPulse(5.1, 5.3, 5.56, 0.068) +
+    beatPulse(5.95, 6.2, 6.48, 0.072) +
+    beatPulse(7.8, 8.04, 8.32, 0.05) +
+    beatPulse(9.25, 9.48, 9.75, 0.052);
+  const squashX = clampRange(1.0 + squashDelta, 0.9, 1.12);
   const squashY = clampRange(1.0 / squashX, 0.9, 1.12);
 
-  // Smooth C2 envelopes matching t=8.8s back to t=0s while paused at 72% peek-ready
-  const preCreepEnv = Math.max(1 - smootherstep(1.55, 2.02, t), smootherstep(8.52, 8.8, t));
-  const lookLeftEnv = smootherstep(0.45, 0.82, t) * (1 - smootherstep(1.0, 1.16, t));
-  const lookRightEnv = smootherstep(1.02, 1.22, t) * (1 - smootherstep(1.38, 1.6, t));
-  const clipEnv = smootherstep(2.05, 2.38, t) * (1 - smootherstep(2.98, 3.25, t));
-  const shakeEnv = smootherstep(3.25, 3.52, t) * (1 - smootherstep(5.32, 5.65, t));
-  const holdEnv = smootherstep(5.52, 5.92, t) * (1 - smootherstep(7.85, 8.2, t));
+  // Smooth C2 choreography envelopes
+  const preCreepEnv = Math.max(1 - smootherstep(1.78, 2.24, t), smootherstep(10.82, 11.2, t));
+  const lookLeftEnv = smootherstep(0.5, 0.88, t) * (1 - smootherstep(1.1, 1.28, t));
+  const lookRightEnv = smootherstep(1.16, 1.38, t) * (1 - smootherstep(1.62, 1.84, t));
+  const searchEnv = smootherstep(2.25, 2.55, t) * (1 - smootherstep(3.4, 3.68, t));
+  const confusedEnv = smootherstep(3.62, 3.92, t) * (1 - smootherstep(4.86, 5.14, t));
+  const surpEnv = smootherstep(5.06, 5.28, t) * (1 - smootherstep(5.78, 6.02, t));
+  const shakeEnv = smootherstep(5.9, 6.18, t) * (1 - smootherstep(7.55, 7.85, t));
+  const waveEnv = smootherstep(7.72, 8.05, t) * (1 - smootherstep(9.05, 9.35, t));
+  const holdEnv = smootherstep(9.18, 9.52, t) * (1 - smootherstep(10.38, 10.68, t));
 
-  const shakeWave = Math.sin((t - 3.35) * tau * 1.15);
-  const pawWave = Math.sin((t - 3.35) * tau * 1.15 - 0.55);
+  const shakeWave = Math.sin((t - 5.95) * tau * 1.18);
+  const pawWave = Math.sin((t - 5.95) * tau * 1.18 - 0.52);
+  const waveArmSin = Math.sin((t - 7.8) * tau * 1.65);
+  const searchSweep = Math.sin((t - 2.25) * tau * 0.92);
 
   const rootRotateDeg =
-    Math.sin((t / loopDur) * tau * 3) * 0.35 + shakeWave * 0.45 * shakeEnv;
-  const rootY = Math.sin((t / loopDur) * tau * 6) * 0.65 * (1 - preCreepEnv * 0.5);
-  const legsScaleY = 1.0 - 0.014 * (0.5 + 0.5 * Math.sin((t / loopDur) * tau * 6));
+    Math.sin((t / loopDur) * tau * 3) * 0.35 + shakeWave * 0.5 * shakeEnv;
+  const rootY =
+    Math.sin((t / loopDur) * tau * 7) * 0.65 * (1 - preCreepEnv * 0.4) - surpEnv * 1.8;
+  const legsScaleY = 1.0 - 0.015 * (0.5 + 0.5 * Math.sin((t / loopDur) * tau * 7));
   const legsScaleX = 1.0 + (1.0 - legsScaleY) * 0.75;
-  const rootScaleX = 1.0 + Math.sin((t / loopDur) * tau * 6) * 0.004;
-  const rootScaleY = 1.0 - Math.sin((t / loopDur) * tau * 6) * 0.004;
+  const rootScaleX = 1.0 + Math.sin((t / loopDur) * tau * 7) * 0.004;
+  const rootScaleY = 1.0 - Math.sin((t / loopDur) * tau * 7) * 0.004;
 
-  const waistRotateDeg = clipEnv * 2.2 + shakeWave * 2.8 * shakeEnv + holdEnv * -1.4;
-  const waistY = clipEnv * 1.5 - speechEnergy * 0.8;
+  const waistRotateDeg =
+    searchEnv * 2.4 +
+    confusedEnv * -2.2 +
+    shakeWave * 3.0 * shakeEnv +
+    waveArmSin * 1.6 * waveEnv +
+    holdEnv * -1.8;
+  const waistY = searchEnv * 1.4 - surpEnv * 2.0 - speechEnergy * 0.8;
 
-  const breath = 0.5 + 0.5 * Math.sin((t / loopDur) * tau * 4);
+  const breath = 0.5 + 0.5 * Math.sin((t / loopDur) * tau * 5);
   const bodyScaleX = 1 + breath * 0.012;
-  const bodyScaleY = 1 + breath * 0.016;
+  const bodyScaleY = 1 + breath * 0.017;
 
-  const tailFreq = 5 / loopDur;
-  const tailAmp = 6.5 + (1 - preCreepEnv) * 2.2 - shakeEnv * 1.4;
+  const tailFreq = 6 / loopDur;
+  const tailAmp = 7.0 + (1 - preCreepEnv) * 2.4 + surpEnv * 2.0 - shakeEnv * 1.2;
   const tailRotateDeg =
     Math.sin(t * tau * tailFreq) * tailAmp - waistRotateDeg * 0.25 + 1.2;
   const tailScaleX = 1 + Math.cos(t * tau * tailFreq) * 0.02;
   const tailWavePhase = ((t * tailFreq) % 1.0 + 1.0) % 1.0;
 
-  const baseArmR = -8.0 - 4.0 * preCreepEnv;
+  const scratchWave = Math.sin((t - 3.65) * tau * 3.2);
   const armRightRotateDeg =
-    baseArmR * (1 - shakeEnv) + (5.5 + shakeWave * 17.0) * shakeEnv;
-  const armRightX = Math.cos((t - 3.35) * tau * 1.15) * 1.6 * shakeEnv;
-  const armRightY = preCreepEnv * 2.5 - shakeEnv * 3.2 + (1 - preCreepEnv) * 1.2;
+    -6.0 * (1 - shakeEnv - waveEnv) +
+    searchSweep * 10.0 * searchEnv +
+    (4.0 + shakeWave * 17.5) * shakeEnv +
+    waveArmSin * 18.0 * waveEnv;
+  const armRightX =
+    Math.cos((t - 2.25) * tau * 0.92) * 2.2 * searchEnv +
+    Math.cos((t - 5.95) * tau * 1.18) * 1.7 * shakeEnv;
+  const armRightY =
+    preCreepEnv * 2.0 +
+    Math.sin((t - 2.25) * tau * 1.84) * 1.6 * searchEnv -
+    surpEnv * 3.5 -
+    shakeEnv * 2.8 -
+    holdEnv * 1.4;
   const pawRightRotateDeg =
-    pawWave * 20.0 * shakeEnv + Math.sin((t / loopDur) * tau * 4) * 2.5 * (1 - preCreepEnv);
+    pawWave * 20.5 * shakeEnv +
+    scratchWave * 16.0 * confusedEnv +
+    Math.cos((t - 7.8) * tau * 1.65) * 22.0 * waveEnv +
+    Math.sin((t / loopDur) * tau * 5) * 2.5 * (1 - preCreepEnv);
 
-  const armLeftRotateDeg = clipEnv * -10.0 + shakeEnv * 4.5 + holdEnv * 2.5;
-  const armLeftX = clipEnv * -1.2;
-  const armLeftY = clipEnv * -4.8 + shakeEnv * 1.8;
-  const clipboardWristDeg = clipEnv * -10.5 + shakeEnv * 5.5;
+  const armLeftRotateDeg = searchEnv * -9.0 + shakeEnv * 4.0 + holdEnv * 3.0;
+  const armLeftX = searchEnv * -1.4 + waveEnv * -1.0;
+  const armLeftY = searchEnv * -4.2 + shakeEnv * 1.5 - holdEnv * 1.2;
+  const clipboardWristDeg = searchEnv * -10.5 + waveEnv * 5.0 + holdEnv * -9.0;
   const clipboardSheenProgress =
-    t >= 2.18 && t <= 3.16 ? smootherstep(2.18, 3.16, t) : 0;
+    t >= 2.35 && t <= 3.5
+      ? smootherstep(2.35, 3.5, t)
+      : t >= 9.35 && t <= 10.35
+        ? smootherstep(9.35, 10.35, t)
+        : 0;
 
   const headRotateY =
-    lookLeftEnv * -11.5 +
-    lookRightEnv * 11.5 +
-    clipEnv * 11.0 +
-    shakeWave * 17.0 * shakeEnv +
-    holdEnv * -3.8;
+    lookLeftEnv * -13.0 +
+    lookRightEnv * 13.0 +
+    searchSweep * 10.5 * searchEnv +
+    confusedEnv * -8.5 +
+    surpEnv * 5.0 +
+    shakeWave * 17.5 * shakeEnv +
+    waveArmSin * 10.0 * waveEnv +
+    holdEnv * -4.5;
   const headRotateZ =
     preCreepEnv * 3.0 +
-    lookLeftEnv * -5.5 +
-    lookRightEnv * 5.5 +
-    clipEnv * -5.2 -
-    shakeWave * 7.5 * shakeEnv +
-    holdEnv * -5.8;
+    lookLeftEnv * -5.8 +
+    lookRightEnv * 5.8 +
+    searchEnv * -4.8 +
+    confusedEnv * 11.5 +
+    surpEnv * -6.5 -
+    shakeWave * 7.8 * shakeEnv -
+    waveArmSin * 4.0 * waveEnv +
+    holdEnv * -6.2;
   const headRotateX =
-    preCreepEnv * -5.0 +
-    clipEnv * 11.5 +
+    preCreepEnv * -5.5 +
+    searchEnv * 10.5 +
+    confusedEnv * -4.0 +
+    surpEnv * -7.5 +
     shakeEnv * 2.0 +
-    holdEnv * 2.2 +
+    holdEnv * 2.5 +
     speechEnergy * 2.0;
-  const headY = Math.sin((t / loopDur) * tau * 4) * 0.9 + speechEnergy * 1.4;
+  const headY =
+    Math.sin((t / loopDur) * tau * 5) * 0.9 - surpEnv * 2.2 + speechEnergy * 1.4;
 
   const muzzleParallaxX = clampRange(headRotateY * 0.28, -3.2, 3.2);
   const muzzleParallaxY = clampRange(headRotateX * 0.14 + lip.noseTwitch * 0.35, -1.9, 1.9);
@@ -945,29 +1018,36 @@ export function sampleOtterNotFoundKinematics(
   const earLeftScale = clampRange(1.0 - headRotateY * 0.0042, 0.94, 1.06);
   const earRightScale = clampRange(1.0 + headRotateY * 0.0042, 0.94, 1.06);
 
-  const earWave = Math.sin((t / loopDur) * tau * 7) * 1.4;
+  const earWave = Math.sin((t / loopDur) * tau * 8) * 1.3;
   const earBase =
     preCreepEnv * 10.0 +
     (lookLeftEnv + lookRightEnv) * 2.0 +
-    clipEnv * 5.0 +
+    searchEnv * 5.5 +
+    confusedEnv * 3.0 +
+    surpEnv * 9.0 +
     shakeEnv * -13.5 +
-    holdEnv * -10.0;
+    waveEnv * -9.5 +
+    holdEnv * -9.5;
   const earAsym =
-    lookLeftEnv * -3.5 + lookRightEnv * 3.5 + clipEnv * -2.0 + holdEnv * 1.2;
+    lookLeftEnv * -3.5 +
+    lookRightEnv * 3.5 +
+    confusedEnv * 5.0 +
+    holdEnv * 1.2;
   const earLeftDeg = clampRange(earBase + earAsym + earWave, -16, 18);
   const earRightDeg = clampRange(earBase - earAsym - earWave * 0.72, -16, 18);
 
   const eyeGazeX = clampRange(
-    lookLeftEnv * -2.9 +
-      lookRightEnv * 2.9 +
-      clipEnv * 2.7 -
+    lookLeftEnv * -3.0 +
+      lookRightEnv * 3.0 +
+      searchSweep * 2.4 * searchEnv +
+      confusedEnv * 2.2 -
       shakeWave * 1.6 * shakeEnv +
       holdEnv * -0.5,
     -3.2,
     3.2,
   );
   const eyeGazeY = clampRange(
-    preCreepEnv * -1.1 + clipEnv * 1.85 + holdEnv * 0.45,
+    preCreepEnv * -1.1 + searchEnv * 1.85 + confusedEnv * -1.2 + holdEnv * 0.5,
     -2.1,
     2.1,
   );
@@ -978,33 +1058,43 @@ export function sampleOtterNotFoundKinematics(
     return smootherstep(dur, 0.018, dist);
   };
   const blinkOpacity = clamp01(
-    Math.max(blinkAt(1.08, 0.13), blinkAt(4.65, 0.14), blinkAt(6.9, 0.14)),
+    Math.max(
+      blinkAt(1.15, 0.13),
+      blinkAt(3.15, 0.13),
+      blinkAt(4.55, 0.14),
+      blinkAt(6.95, 0.14),
+      blinkAt(9.85, 0.14),
+    ),
   );
   const winkRightOpacity = 0;
   const cheekSmileLift = clamp01(
-    0.05 + preCreepEnv * 0.12 + lip.cheekLift * 0.25,
+    0.05 + preCreepEnv * 0.14 + lip.cheekLift * 0.25,
   );
   const browLiftY = clampRange(
     preCreepEnv * -0.7 -
       (lookLeftEnv + lookRightEnv) * 0.45 -
+      surpEnv * 1.3 -
       shakeEnv * 1.4 -
-      holdEnv * 0.85 -
+      (waveEnv + holdEnv) * 0.9 -
       speechEnergy * 0.35,
     -1.9,
     1.0,
   );
 
   const searchCueOpacity =
-    smootherstep(2.1, 2.38, t) * (1 - smootherstep(2.98, 3.25, t));
+    smootherstep(2.22, 2.52, t) * (1 - smootherstep(4.85, 5.1, t));
   const notFoundCueOpacity =
-    smootherstep(3.26, 3.54, t) * (1 - smootherstep(7.55, 8.0, t));
+    smootherstep(5.08, 5.28, t) * (1 - smootherstep(10.22, 10.6, t));
   const holoScanProgress =
-    t >= 2.05 && t <= 3.25
-      ? 0.5 - 0.5 * Math.cos(((t - 2.05) / 1.2) * tau * 1.5)
+    t >= 2.25 && t <= 5.1
+      ? 0.5 - 0.5 * Math.cos(((t - 2.25) / 2.85) * tau * 3.0)
       : 0;
   const holoAlertIntensity = clamp01(
-    notFoundCueOpacity * (notFoundPhase === 'shake-not-found' ? 1.0 : 0.78),
+    notFoundCueOpacity *
+      (notFoundPhase === 'shake-not-found' ? 1.0 : 0.8),
   );
+  const thinkBubbleOpacity =
+    smootherstep(3.65, 3.95, t) * (1 - smootherstep(4.86, 5.12, t));
 
   return {
     activeGesture:
@@ -1019,6 +1109,7 @@ export function sampleOtterNotFoundKinematics(
     notFoundCueOpacity,
     holoScanProgress,
     holoAlertIntensity,
+    thinkBubbleOpacity,
     pawGripOpacity,
     rootRotateDeg,
     rootY,
@@ -1230,6 +1321,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
   const whiskerGradRightId = `otterWhiskerR-${uid}`;
 
   const [webglActive, setWebglActive] = useState(false);
+  const [notFoundWebglActive, setNotFoundWebglActive] = useState(false);
   const modeRef = useRef<OtterRigChoreographyMode>(mode);
   modeRef.current = mode;
   const speakingRef = useRef(speaking);
@@ -1239,8 +1331,15 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 
   const peekCarrierRef = useRef<HTMLDivElement | null>(null);
   const poseBodyRef = useRef<HTMLDivElement | null>(null);
+  const alertBgRef = useRef<SVGSVGElement | null>(null);
+  const thinkBubblesRef = useRef<SVGSVGElement | null>(null);
+  const notFoundWebglCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const posePeekRef = useRef<HTMLImageElement | null>(null);
   const poseSearchRef = useRef<HTMLImageElement | null>(null);
+  const poseConfusedRef = useRef<HTMLImageElement | null>(null);
+  const poseSurprisedRef = useRef<HTMLImageElement | null>(null);
   const poseCrossRef = useRef<HTMLImageElement | null>(null);
+  const poseWaveRef = useRef<HTMLImageElement | null>(null);
   const poseChartRef = useRef<HTMLImageElement | null>(null);
   const crossArcsRef = useRef<SVGSVGElement | null>(null);
   const notFoundSheenRef = useRef<HTMLDivElement | null>(null);
@@ -1303,6 +1402,26 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
     let webglReadyFlag = false;
     let didActivateWebGL = false;
     let renderer: OtterWebGLRenderer | null = null;
+    let notFoundWebglReady = false;
+    let didActivateNotFoundWebGL = false;
+    let notFoundRenderer: OtterNotFoundCinemaRenderer | null = null;
+
+    if (modeRef.current === 'not-found-peekaboo' && notFoundWebglCanvasRef.current) {
+      notFoundRenderer = createOtterNotFoundCinemaWebGLRenderer(notFoundWebglCanvasRef.current, {
+        onReady: () => {
+          if (!unmounted) {
+            notFoundWebglReady = true;
+          }
+        },
+        onContextLost: () => {
+          notFoundWebglReady = false;
+          didActivateNotFoundWebGL = false;
+          if (!unmounted) {
+            setNotFoundWebglActive(false);
+          }
+        },
+      });
+    }
 
     if (modeRef.current !== 'not-found-peekaboo' && webglCanvasRef.current) {
       renderer = createOtterLive2DWebGLRenderer(webglCanvasRef.current, {
@@ -1338,9 +1457,6 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       peekScale: makeSpring(k0Peek?.peekScale ?? 1),
       squashX: makeSpring(k0Peek?.squashX ?? 1),
       squashY: makeSpring(k0Peek?.squashY ?? 1),
-      poseSearchW: makeSpring(k0Peek?.activeNotFoundPose === 'search' ? 1 : 0),
-      poseCrossW: makeSpring(k0Peek?.activeNotFoundPose === 'cross-x' ? 1 : 0),
-      poseChartW: makeSpring(k0Peek?.activeNotFoundPose === 'empty-chart' ? 1 : 0),
       rootRotateDeg: makeSpring(k0.rootRotateDeg),
       rootY: makeSpring(k0.rootY),
       rootScaleX: makeSpring(k0.rootScaleX),
@@ -1383,12 +1499,15 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       mouthOpacity: makeSpring(l0.mouthOpacity),
     };
 
-    // Dual-buffer viseme & tail frame indices
+    // Dual-buffer viseme, tail frame, and 7-pose cinema cross-dissolve state
     let activeVisemeIdx = initialVisemeIdx;
     let outgoingVisemeIdx = initialVisemeIdx;
     let crossfadeT = 1.0;
     let lastTailIdxA = -1;
     let lastTailIdxB = -1;
+    let activeCinemaPose: OtterNotFoundPoseKey = k0Peek?.activeNotFoundPose ?? 'peek';
+    let outgoingCinemaPose: OtterNotFoundPoseKey | null = null;
+    let cinemaBlendT = 1.0;
 
     const stepFrame = (nowMs: number) => {
       if (typeof document !== 'undefined' && document.hidden) {
@@ -1424,19 +1543,18 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         return springs[key].value;
       };
 
-      const peekY = upd('peekOffsetPct', notFoundKin?.peekOffsetPct ?? 0, 108, 17.5);
-      const peekS = upd('peekScale', notFoundKin?.peekScale ?? 1, 120, 17);
-      const sqX = upd('squashX', notFoundKin?.squashX ?? 1, 210, 16);
-      const sqY = upd('squashY', notFoundKin?.squashY ?? 1, 210, 16);
-      const wSearch = clamp01(
-        upd('poseSearchW', notFoundKin?.activeNotFoundPose === 'search' ? 1 : 0, 380, 30),
-      );
-      const wCross = clamp01(
-        upd('poseCrossW', notFoundKin?.activeNotFoundPose === 'cross-x' ? 1 : 0, 380, 30),
-      );
-      const wChart = clamp01(
-        upd('poseChartW', notFoundKin?.activeNotFoundPose === 'empty-chart' ? 1 : 0, 380, 30),
-      );
+      const peekY = upd('peekOffsetPct', notFoundKin?.peekOffsetPct ?? 0, 118, 17.5);
+      const peekS = upd('peekScale', notFoundKin?.peekScale ?? 1, 130, 17);
+      const sqX = upd('squashX', notFoundKin?.squashX ?? 1, 225, 16);
+      const sqY = upd('squashY', notFoundKin?.squashY ?? 1, 225, 16);
+      if (notFoundKin) {
+        if (notFoundKin.activeNotFoundPose !== activeCinemaPose) {
+          outgoingCinemaPose = activeCinemaPose;
+          activeCinemaPose = notFoundKin.activeNotFoundPose;
+          cinemaBlendT = 0;
+        }
+        cinemaBlendT = Math.min(1.0, cinemaBlendT + dtSec / 0.115);
+      }
       if (peekCarrierRef.current) {
         if (notFoundKin) {
           peekCarrierRef.current.style.transform = `translate3d(0, ${peekY.toFixed(3)}%, 0) scale(${peekS.toFixed(4)})`;
@@ -1537,34 +1655,114 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         gripPawsRef.current.style.opacity = gOp.toFixed(3);
         gripPawsRef.current.style.transform = `translate3d(0, ${gripWiggle.toFixed(2)}px, 0)`;
       }
+      if (alertBgRef.current && notFoundKin) {
+        const bgIntensity =
+          notFoundKin.notFoundPhase === 'shake-not-found'
+            ? clamp01(notFoundKin.holoAlertIntensity * (0.45 + 0.35 * Math.sin(t * 10.5)))
+            : 0;
+        alertBgRef.current.style.opacity = bgIntensity.toFixed(3);
+        alertBgRef.current.style.transform = `rotate(${(t * 18).toFixed(1)}deg)`;
+      }
+      if (thinkBubblesRef.current && notFoundKin) {
+        const thOp = clamp01(notFoundKin.thinkBubbleOpacity);
+        const floatY = Math.sin(t * 4.5) * 3.5;
+        thinkBubblesRef.current.style.opacity = thOp.toFixed(3);
+        thinkBubblesRef.current.style.transform = `translate3d(0, ${(floatY - thOp * 3).toFixed(2)}px, 0) scale(${(0.8 + thOp * 0.2).toFixed(3)})`;
+      }
 
       if (notFoundKin) {
-        const bodyYaw = headY * 0.85;
-        const bodyRoll = headZ * 0.72 + waistRot * 0.45;
-        const bodyShiftX =
-          notFoundKin.notFoundPhase === 'shake-not-found'
-            ? -headY * 0.28
-            : notFoundKin.notFoundPhase === 'check-clipboard'
-              ? 1.5
-              : 0;
-        const bodyShiftY = headTY * 0.75 + rootY * 0.5;
-        if (poseBodyRef.current) {
-          poseBodyRef.current.style.transform = `perspective(720px) translate3d(${bodyShiftX.toFixed(2)}px, ${bodyShiftY.toFixed(2)}px, 0) scale(${(sqX * bodySx).toFixed(4)}, ${(sqY * bodySy).toFixed(4)}) rotateY(${bodyYaw.toFixed(2)}deg) rotateZ(${bodyRoll.toFixed(2)}deg)`;
+        const primaryAlpha = smootherstep(0, 1, cinemaBlendT);
+        const secondaryAlpha = 1.0 - primaryAlpha;
+        const cinemaKin = {
+          ...rawKin,
+          rootRotateDeg: rootRot,
+          rootY,
+          rootScaleX: rootSx,
+          rootScaleY: rootSy,
+          legsScaleX: legsSx,
+          legsScaleY: legsSy,
+          waistRotateDeg: waistRot,
+          waistY,
+          bodyScaleX: bodySx,
+          bodyScaleY: bodySy,
+          armRightRotateDeg: armRRot,
+          armRightX: armRX,
+          armRightY: armRY,
+          pawRightRotateDeg: pawRRot,
+          armLeftRotateDeg: armLRot,
+          armLeftX: armLX,
+          armLeftY: armLY,
+          clipboardWristDeg: cbWrist,
+          headRotateZ: headZ,
+          headRotateY: headY,
+          headRotateX: headX,
+          headY: headTY,
+          earLeftDeg: earL,
+          earRightDeg: earR,
+          squashX: sqX,
+          squashY: sqY,
+        };
+
+        if (notFoundRenderer && notFoundWebglReady && notFoundRenderer.isReady()) {
+          notFoundRenderer.render(
+            cinemaKin,
+            activeCinemaPose,
+            outgoingCinemaPose,
+            primaryAlpha,
+            secondaryAlpha,
+            rawKin.clipboardSheenProgress,
+            rawKin.blinkOpacity,
+          );
+          if (!didActivateNotFoundWebGL) {
+            didActivateNotFoundWebGL = true;
+            setNotFoundWebglActive(true);
+          }
+          if (poseBodyRef.current && poseBodyRef.current.style.transform) {
+            poseBodyRef.current.style.transform = '';
+          }
+        } else {
+          const bodyYaw = headY * 0.85;
+          const bodyRoll = headZ * 0.72 + waistRot * 0.45;
+          const bodyShiftX =
+            notFoundKin.notFoundPhase === 'shake-not-found'
+              ? -headY * 0.28
+              : notFoundKin.notFoundPhase === 'check-clipboard'
+                ? 1.5
+                : 0;
+          const bodyShiftY = headTY * 0.75 + rootY * 0.5;
+          if (poseBodyRef.current) {
+            poseBodyRef.current.style.transform = `perspective(720px) translate3d(${bodyShiftX.toFixed(2)}px, ${bodyShiftY.toFixed(2)}px, 0) scale(${(sqX * bodySx).toFixed(4)}, ${(sqY * bodySy).toFixed(4)}) rotateY(${bodyYaw.toFixed(2)}deg) rotateZ(${bodyRoll.toFixed(2)}deg)`;
+          }
+          const poseRefMap: Record<OtterNotFoundPoseKey, HTMLImageElement | null> = {
+            peek: posePeekRef.current,
+            search: poseSearchRef.current,
+            confused: poseConfusedRef.current,
+            surprised: poseSurprisedRef.current,
+            'cross-x': poseCrossRef.current,
+            'wave-no': poseWaveRef.current,
+            'empty-chart': poseChartRef.current,
+          };
+          for (const [k, el] of Object.entries(poseRefMap) as [
+            OtterNotFoundPoseKey,
+            HTMLImageElement | null,
+          ][]) {
+            if (!el) continue;
+            const op =
+              k === activeCinemaPose
+                ? primaryAlpha
+                : k === outgoingCinemaPose
+                  ? secondaryAlpha
+                  : 0;
+            el.style.opacity = op.toFixed(3);
+          }
         }
-        const sumW = Math.max(0.001, wSearch + wCross + wChart);
-        if (poseSearchRef.current) {
-          poseSearchRef.current.style.opacity = (wSearch / sumW).toFixed(3);
-        }
-        if (poseCrossRef.current) {
-          poseCrossRef.current.style.opacity = (wCross / sumW).toFixed(3);
-        }
-        if (poseChartRef.current) {
-          poseChartRef.current.style.opacity = (wChart / sumW).toFixed(3);
-        }
+
         if (crossArcsRef.current) {
           const arcOp =
-            notFoundKin.notFoundPhase === 'shake-not-found'
-              ? clamp01(notFoundKin.holoAlertIntensity * (0.52 + 0.48 * Math.abs(Math.sin(t * 9.5))))
+            notFoundKin.activeNotFoundPose === 'cross-x'
+              ? clamp01(
+                  notFoundKin.holoAlertIntensity * (0.55 + 0.45 * Math.abs(Math.sin(t * 9.5))),
+                )
               : 0;
           crossArcsRef.current.style.opacity = arcOp.toFixed(3);
         }
@@ -1856,6 +2054,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       unmounted = true;
       if (rafId) window.cancelAnimationFrame(rafId);
       renderer?.dispose();
+      notFoundRenderer?.dispose();
     };
   }, []);
 
@@ -1873,6 +2072,43 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         data-rig-gestures={OTTER_CHOREOGRAPHY_GESTURES.length}
         className={`relative h-full w-full select-none pointer-events-none ${className}`}
       >
+        {/* Radial Alert Speed-Lines Backdrop Behind Otter During Crimson Reject */}
+        <svg
+          ref={alertBgRef}
+          viewBox="0 0 240 240"
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-[1] h-64 w-64 select-none"
+          style={{ opacity: 0, transformOrigin: '50% 50%' }}
+        >
+          <g stroke="#FDA4AF" strokeWidth="2.2" strokeLinecap="round" strokeOpacity="0.55">
+            <line x1="120" y1="8" x2="120" y2="34" />
+            <line x1="120" y1="206" x2="120" y2="232" />
+            <line x1="8" y1="120" x2="34" y2="120" />
+            <line x1="206" y1="120" x2="232" y2="120" />
+            <line x1="38" y1="38" x2="58" y2="58" />
+            <line x1="202" y1="38" x2="182" y2="58" />
+            <line x1="38" y1="202" x2="58" y2="182" />
+            <line x1="202" y1="202" x2="182" y2="182" />
+          </g>
+        </svg>
+
+        {/* Puzzled Floating Question-Mark Bubbles During Confused Pose (zero emojis) */}
+        <svg
+          ref={thinkBubblesRef}
+          data-testid="otter-not-found-think-bubbles"
+          viewBox="0 0 64 76"
+          aria-hidden="true"
+          className="pointer-events-none absolute top-7 left-2 z-[14] h-14 w-12 select-none"
+          style={{ opacity: 0 }}
+        >
+          <circle cx="14" cy="54" r="7.5" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.8" />
+          <path d="M12.2 52 a2 2 0 0 1 3.8 0.8 c0 1.2-1.8 1.4-1.8 2.6" fill="none" stroke="#B45309" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="14.1" cy="57.8" r="1.0" fill="#B45309" />
+          <circle cx="34" cy="24" r="12" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="2.1" />
+          <path d="M30.5 20.5 a3.7 3.7 0 0 1 7.1 1.4 c0 2.1-3.3 2.5-3.3 4.5" fill="none" stroke="#B45309" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="34.2" cy="30.2" r="1.5" fill="#B45309" />
+        </svg>
+
         {/* Top-Left Compact Status Pill (zero emojis) */}
         <div
           ref={statusPillRef}
@@ -1961,83 +2197,107 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           </div>
         </div>
 
-        {/* Unified Vertical Peek-a-Boo Carrier (Starts visibly peeking at 72% — NEVER blank!) */}
+        {/* Unified Vertical Peek-a-Boo Carrier (Starts visibly at 58% peek-ready — NEVER blank!) */}
         <div
           ref={peekCarrierRef}
           data-testid="otter-rig-peek-carrier"
           className="relative h-full w-full"
           style={{
-            transform: 'translate3d(0, 72%, 0) scale(0.96)',
+            transform: 'translate3d(0, 58%, 0) scale(0.96)',
             transformOrigin: '50% 100%',
             willChange: 'transform',
           }}
         >
+          {/* GPU-Accelerated 60 FPS WebGL2 Continuous Skinned 7-Pose Cinema Mesh */}
+          <canvas
+            ref={notFoundWebglCanvasRef}
+            data-testid="otter-not-found-cinema-canvas"
+            data-render-engine="webgl2-live2d-mesh"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[11] h-full w-full select-none"
+            style={{ opacity: notFoundWebglActive ? 1 : 0 }}
+          />
+
+          {/* Kinetic Crimson "X" Motion Arcs Flanking Crossed Arms During Shake */}
+          <svg
+            ref={crossArcsRef}
+            viewBox="0 0 318 420"
+            preserveAspectRatio="xMidYMax meet"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[12] h-full w-full select-none"
+            style={{ opacity: 0 }}
+          >
+            <path d="M 62 214 Q 44 236 58 262" fill="none" stroke="#F43F5E" strokeWidth="4.2" strokeLinecap="round" />
+            <path d="M 48 222 Q 36 238 46 254" fill="none" stroke="#FB7185" strokeWidth="3" strokeLinecap="round" />
+            <path d="M 244 214 Q 262 236 248 262" fill="none" stroke="#F43F5E" strokeWidth="4.2" strokeLinecap="round" />
+            <path d="M 258 222 Q 270 238 260 254" fill="none" stroke="#FB7185" strokeWidth="3" strokeLinecap="round" />
+          </svg>
+
+          {/* Diagonal Clipboard Specular Gleam While Inspecting Chart */}
+          <div
+            ref={notFoundSheenRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[54%] left-[44%] z-[13] h-24 w-7 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+            style={{ opacity: 0, transform: 'translate3d(-40%, 0, 0) rotate(-18deg)' }}
+          />
+
+          {/* SSR + Non-WebGL2 7-Pose Preloaded Fallback Layers */}
           <div
             ref={poseBodyRef}
-            className="relative h-full w-full"
-            style={{ transformOrigin: '50% 95%', willChange: 'transform' }}
+            className="relative z-[10] h-full w-full"
+            style={{
+              opacity: notFoundWebglActive ? 0 : 1,
+              transformOrigin: '50% 95%',
+              willChange: 'transform, opacity',
+            }}
           >
-            {/* Kinetic Crimson "X" Motion Arcs Flanking Crossed Arms During Shake */}
-            <svg
-              ref={crossArcsRef}
-              viewBox="0 0 318 420"
-              preserveAspectRatio="xMidYMax meet"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-[12] h-full w-full select-none"
-              style={{ opacity: 0 }}
-            >
-              <path
-                d="M 62 214 Q 44 236 58 262"
-                fill="none"
-                stroke="#F43F5E"
-                strokeWidth="4.2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 48 222 Q 36 238 46 254"
-                fill="none"
-                stroke="#FB7185"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 244 214 Q 262 236 248 262"
-                fill="none"
-                stroke="#F43F5E"
-                strokeWidth="4.2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 258 222 Q 270 238 260 254"
-                fill="none"
-                stroke="#FB7185"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
-
-            {/* Subtle Diagonal Clipboard Shine While Checking Record */}
-            <div
-              ref={notFoundSheenRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute top-[54%] left-[44%] z-[13] h-24 w-7 bg-gradient-to-r from-transparent via-white/75 to-transparent"
-              style={{ opacity: 0, transform: 'translate3d(-40%, 0, 0) rotate(-18deg)' }}
-            />
-
-            {/* Pose 1: Detective Search with Magnifying Glass & Empty Chart */}
             <img
-              ref={poseSearchRef}
-              data-testid="otter-not-found-pose-search"
-              src={withRigVersion(OTTER_NOT_FOUND_SEARCH_SRC)}
+              ref={posePeekRef}
+              data-testid="otter-not-found-pose-peek"
+              src={withRigVersion(OTTER_NOT_FOUND_PEEK_SRC)}
               alt={altText}
               decoding="sync"
               loading="eager"
               draggable={false}
-              className="pointer-events-none absolute inset-0 z-[10] h-full w-full select-none object-contain object-bottom"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
               style={{ opacity: 1 }}
             />
-
-            {/* Pose 2: Crossed-Arms "X" Rejection + Apologetic Expression */}
+            <img
+              ref={poseSearchRef}
+              data-testid="otter-not-found-pose-search"
+              src={withRigVersion(OTTER_NOT_FOUND_SEARCH_SRC)}
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              loading="eager"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+              style={{ opacity: 0 }}
+            />
+            <img
+              ref={poseConfusedRef}
+              data-testid="otter-not-found-pose-confused"
+              src={withRigVersion(OTTER_NOT_FOUND_CONFUSED_SRC)}
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              loading="eager"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+              style={{ opacity: 0 }}
+            />
+            <img
+              ref={poseSurprisedRef}
+              data-testid="otter-not-found-pose-surprised"
+              src={withRigVersion(OTTER_NOT_FOUND_SURPRISED_SRC)}
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              loading="eager"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+              style={{ opacity: 0 }}
+            />
             <img
               ref={poseCrossRef}
               data-testid="otter-not-found-pose-cross"
@@ -2047,11 +2307,21 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               decoding="sync"
               loading="eager"
               draggable={false}
-              className="pointer-events-none absolute inset-0 z-[10] h-full w-full select-none object-contain object-bottom"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
               style={{ opacity: 0 }}
             />
-
-            {/* Pose 3: Polite Palm-Up Shrug Showing Empty Red-X Patient Clipboard */}
+            <img
+              ref={poseWaveRef}
+              data-testid="otter-not-found-pose-wave"
+              src={withRigVersion(OTTER_NOT_FOUND_WAVE_NO_SRC)}
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              loading="eager"
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
+              style={{ opacity: 0 }}
+            />
             <img
               ref={poseChartRef}
               data-testid="otter-not-found-pose-chart"
@@ -2061,7 +2331,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               decoding="sync"
               loading="eager"
               draggable={false}
-              className="pointer-events-none absolute inset-0 z-[10] h-full w-full select-none object-contain object-bottom"
+              className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-bottom"
               style={{ opacity: 0 }}
             />
           </div>

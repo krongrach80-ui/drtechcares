@@ -783,7 +783,7 @@ export function NotFoundPeekabooOtterStage({
 }: NotFoundPeekabooOtterStageProps) {
   return (
     <div
-      className={`relative shrink-0 w-[212px] h-[236px] sm:w-[238px] sm:h-[262px] rounded-[28px] overflow-hidden border-2 border-rose-200/95 bg-gradient-to-b from-sky-50/95 via-white to-rose-100/85 shadow-[inset_0_2px_14px_rgba(225,29,72,0.08)] select-none ${className}`}
+      className={`relative shrink-0 w-[224px] h-[248px] sm:w-[252px] sm:h-[274px] rounded-[28px] overflow-hidden border-2 border-rose-200/95 bg-gradient-to-b from-sky-50/95 via-white to-rose-100/85 shadow-[inset_0_2px_14px_rgba(225,29,72,0.08)] select-none ${className}`}
       data-testid="drtechcare-mascot"
       data-character="mortech-sea-otter"
       data-render-style="3d"
@@ -808,7 +808,7 @@ export function NotFoundPeekabooOtterStage({
         className="absolute inset-x-0 top-0 bottom-[18px] z-10 overflow-hidden flex items-end justify-center"
       >
         <div
-          className="w-[84%] max-w-[190px] aspect-[318/420] translate-y-[6px]"
+          className="w-[88%] max-w-[208px] aspect-[318/420] translate-y-[6px]"
           style={{
             filter: 'drop-shadow(0 12px 20px rgba(15, 76, 129, 0.2))',
           }}
