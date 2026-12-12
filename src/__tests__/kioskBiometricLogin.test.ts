@@ -296,6 +296,7 @@ describe('Fast ~1s Face Scan Decision & Automatic Unregistered Signup Popup', ()
     expect(html).toContain('data-testid="doctor-otter-live-rig"');
     expect(html).toContain('data-rig-mode="not-found-peekaboo"');
     expect(html).toContain('data-testid="kiosk-not-found-feedback-panel"');
+    expect(html).not.toContain('ผลการสแกนใบหน้าไม่ตรงกับบัญชีใดในฐานข้อมูล');
     expect(EMOJI_RE.test(html)).toBe(false);
     expect(EMOJI_RE.test(KIOSK_NOT_FOUND_VOICE_PROMPT_TH)).toBe(false);
 

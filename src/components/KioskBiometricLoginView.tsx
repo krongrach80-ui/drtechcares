@@ -853,15 +853,10 @@ export function UnregisteredFaceSignupPopup({
       data-testid="unregistered-face-signup-modal"
     >
       <div className="w-[94vw] max-w-3xl rounded-[32px] bg-white border-[3px] border-red-500/45 shadow-2xl p-7 sm:p-10 md:p-12 text-center animate-popup-spring">
-        <KineticAuthStatusBadge
-          key={`not-found-${scanKey}`}
-          status="not_found"
-          testId="kiosk-not-found-feedback-panel"
-          heading="ไม่พบบัญชี"
-          subtitle="ผลการสแกนใบหน้าไม่ตรงกับบัญชีใดในฐานข้อมูล"
-        />
-
-        <div className="mt-6 rounded-3xl border-2 border-rose-200 bg-rose-50/80 p-6 sm:p-7 flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left">
+        <div
+          data-testid="kiosk-not-found-feedback-panel"
+          className="rounded-3xl border-2 border-rose-200 bg-rose-50/80 p-6 sm:p-7 flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left"
+        >
           <NotFoundPeekabooOtterStage key={`not-found-otter-${scanKey}`} isSpeaking={isSpeaking} />
           <div className="min-w-0 flex-1">
             <h2 className="text-3xl sm:text-4xl font-black text-red-700 leading-tight">
