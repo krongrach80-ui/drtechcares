@@ -129,6 +129,12 @@ export default {
           pathnameLower.startsWith('/mediapipe/')
         ) {
           headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (
+          pathnameLower === '/' ||
+          pathnameLower === '/index.html' ||
+          pathnameLower.startsWith('/mascot/')
+        ) {
+          headers.set('Cache-Control', 'no-cache, must-revalidate');
         }
         return new Response(assetRes.body, {
           status: assetRes.status,
@@ -234,6 +240,7 @@ export default {
           new Request(indexUrl.toString(), { method: 'GET', headers: request.headers }),
         );
         const headers = new Headers(spaRes.headers);
+        headers.set('Cache-Control', 'no-cache, must-revalidate');
         headers.set('X-Robots-Tag', 'noindex, nofollow');
         headers.set('X-Content-Type-Options', 'nosniff');
         return new Response(request.method === 'HEAD' ? null : spaRes.body, {

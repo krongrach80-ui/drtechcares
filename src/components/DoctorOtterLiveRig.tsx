@@ -28,6 +28,12 @@ export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_WINK_RIGHT_SRC = '/mascot/rig/otter-rig-wink-right.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
+export const OTTER_RIG_ASSET_VERSION = '20261212v5';
+
+export function withRigVersion(src: string): string {
+  return `${src}?v=${OTTER_RIG_ASSET_VERSION}`;
+}
+
 export const OTTER_RIG_TARGET_FPS = 60;
 export const OTTER_RIG_LAYERS_COUNT = 15;
 export const OTTER_RIG_VISEME_COUNT = 16;
@@ -1402,6 +1408,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       data-rig-layers={OTTER_RIG_LAYERS_COUNT}
       data-rig-physics="spring-2nd-order"
       data-rig-mesh="webgl2-live2d-skinned"
+      data-rig-version={OTTER_RIG_ASSET_VERSION}
       data-rig-gestures={OTTER_CHOREOGRAPHY_GESTURES.length}
       className={`relative h-full w-full select-none pointer-events-none ${className}`}
     >
@@ -1496,7 +1503,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           <g clipPath={`url(#${tailClipId})`}>
             <image
               ref={tailImageBRef}
-              href={OTTER_RIG_TAIL_SHEET_SRC}
+              href={withRigVersion(OTTER_RIG_TAIL_SHEET_SRC)}
               x={OTTER_RIG_TAIL_BOX.x}
               y={OTTER_RIG_TAIL_BOX.y}
               width={OTTER_RIG_TAIL_BOX.width * OTTER_RIG_TAIL_FRAME_COUNT}
@@ -1506,7 +1513,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             />
             <image
               ref={tailImageARef}
-              href={OTTER_RIG_TAIL_SHEET_SRC}
+              href={withRigVersion(OTTER_RIG_TAIL_SHEET_SRC)}
               x={OTTER_RIG_TAIL_BOX.x - OTTER_RIG_TAIL_BOX.width}
               y={OTTER_RIG_TAIL_BOX.y}
               width={OTTER_RIG_TAIL_BOX.width * OTTER_RIG_TAIL_FRAME_COUNT}
@@ -1517,22 +1524,22 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           </g>
         </svg>
 
-        {/* Layer 2 (Grounded z-[1]): Scrub Trousers & Feet Anchored Firmly on Floor */}
+        {/* Layer 2 (Grounded z-[1]): Kept for DOM fallback compatibility; unified body holds legs */}
         <img
           ref={legsRef}
           data-testid="otter-rig-legs"
-          src={OTTER_RIG_LEGS_SRC}
+          src={withRigVersion(OTTER_RIG_LEGS_SRC)}
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="pointer-events-none absolute inset-0 z-[1] h-full w-full select-none object-contain object-bottom"
+          className="pointer-events-none absolute inset-0 z-[1] h-full w-full select-none object-contain object-bottom opacity-0"
           style={{
             transformOrigin: OTTER_RIG_PIVOTS.legs,
             willChange: 'transform',
           }}
         />
 
-        {/* Layer 3 (Waist Pivot Container z-[2]): Upper Trunk, Both 2-Joint Arms, & 2.5D Head */}
+        {/* Layer 3 (Waist Pivot Container z-[2]): Unified Seamless Fallback Body + 2.5D Head */}
         <div
           ref={waistRef}
           data-testid="otter-rig-waist"
@@ -1542,11 +1549,11 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             willChange: 'transform',
           }}
         >
-          {/* 3a (Back-Socket z-[2]): 2-Joint Elliptical Waving Right Arm */}
+          {/* 3a (Back-Socket z-[2]): Obsolete arm cutouts kept invisible so unified body has 0 seams */}
           <div
             ref={armRightRef}
             data-testid="otter-rig-arm-right"
-            className="pointer-events-none absolute inset-0 z-[2]"
+            className="pointer-events-none absolute inset-0 z-[2] opacity-0"
             style={{
               transformOrigin: OTTER_RIG_PIVOTS.armRight,
               willChange: 'transform',
@@ -1555,7 +1562,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             <img
               ref={pawRightRef}
               data-testid="otter-rig-arm-right-paw"
-              src={OTTER_RIG_ARM_RIGHT_PAW_SRC}
+              src={withRigVersion(OTTER_RIG_ARM_RIGHT_PAW_SRC)}
               alt=""
               aria-hidden="true"
               draggable={false}
@@ -1566,7 +1573,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               }}
             />
             <img
-              src={OTTER_RIG_ARM_RIGHT_UPPER_SRC}
+              src={withRigVersion(OTTER_RIG_ARM_RIGHT_UPPER_SRC)}
               alt=""
               aria-hidden="true"
               draggable={false}
@@ -1574,11 +1581,11 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             />
           </div>
 
-          {/* 3b (Mid z-[3]): Clean 2x HiDPI Doctor Torso */}
+          {/* 3b (Mid z-[3]): Unified Unbroken 2x HiDPI Doctor Body (Legs + Arms + Coat + Symmetrical Neck) */}
           <img
             ref={bodyRef}
             data-testid="otter-rig-body"
-            src={OTTER_RIG_TORSO_SRC}
+            src={withRigVersion(OTTER_RIG_BODY_SRC)}
             alt={altText}
             draggable={false}
             className="pointer-events-none absolute inset-0 z-[3] h-full w-full select-none object-contain object-bottom"
@@ -1588,7 +1595,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             }}
           />
 
-          {/* 3c (Front z-[4]): 2-Joint Left Arm + Patient-Record Clipboard + Specular Sheen */}
+          {/* 3c (Front z-[4]): Specular Clipboard Sheen + Hidden Legacy Left Cutouts */}
           <div
             ref={armLeftRef}
             data-testid="otter-rig-arm-left"
@@ -1608,11 +1615,11 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               }}
             >
               <img
-                src={OTTER_RIG_CLIPBOARD_HAND_SRC}
+                src={withRigVersion(OTTER_RIG_CLIPBOARD_HAND_SRC)}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="pointer-events-none h-full w-full select-none object-contain object-bottom"
+                className="pointer-events-none h-full w-full select-none object-contain object-bottom opacity-0"
               />
               <svg
                 data-testid="otter-rig-clipboard-sheen"
@@ -1653,11 +1660,11 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               </svg>
             </div>
             <img
-              src={OTTER_RIG_ARM_LEFT_SLEEVE_SRC}
+              src={withRigVersion(OTTER_RIG_ARM_LEFT_SLEEVE_SRC)}
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none object-contain object-bottom"
+              className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none object-contain object-bottom opacity-0"
             />
           </div>
 
@@ -1675,7 +1682,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             <img
               ref={earLeftRef}
               data-testid="otter-rig-ear-left"
-              src={OTTER_RIG_EAR_LEFT_SRC}
+              src={withRigVersion(OTTER_RIG_EAR_LEFT_SRC)}
               alt=""
               aria-hidden="true"
               draggable={false}
@@ -1688,7 +1695,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             <img
               ref={earRightRef}
               data-testid="otter-rig-ear-right"
-              src={OTTER_RIG_EAR_RIGHT_SRC}
+              src={withRigVersion(OTTER_RIG_EAR_RIGHT_SRC)}
               alt=""
               aria-hidden="true"
               draggable={false}
@@ -1701,7 +1708,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 
             {/* Depth 1 (Skull Anchor): Earless Nose-Free 2x Skull with Spherical Shaded Sclera */}
             <img
-              src={OTTER_RIG_HEAD_EYES_OPEN_SRC}
+              src={withRigVersion(OTTER_RIG_HEAD_EYES_OPEN_SRC)}
               alt=""
               aria-hidden="true"
               draggable={false}
@@ -1751,7 +1758,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                 <g clipPath={`url(#${eyeClipId})`}>
                   <g ref={pupilsRef}>
                     <image
-                      href={OTTER_RIG_EYE_PUPILS_SRC}
+                      href={withRigVersion(OTTER_RIG_EYE_PUPILS_SRC)}
                       x="0"
                       y="0"
                       width="318"
@@ -1809,7 +1816,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                   <image
                     ref={blinkImgRef}
                     data-testid="otter-rig-blink-layer"
-                    href={OTTER_RIG_HEAD_BLINK_SRC}
+                    href={withRigVersion(OTTER_RIG_HEAD_BLINK_SRC)}
                     x="0"
                     y="0"
                     width="318"
@@ -1822,7 +1829,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                   <image
                     ref={winkImgRef}
                     data-testid="otter-rig-wink-right"
-                    href={OTTER_RIG_WINK_RIGHT_SRC}
+                    href={withRigVersion(OTTER_RIG_WINK_RIGHT_SRC)}
                     x="0"
                     y="0"
                     width="318"
@@ -1846,7 +1853,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             >
               {/* Protruding 3D Wet Nose & Upper Cheek Pads */}
               <img
-                src={OTTER_RIG_MUZZLE_SRC}
+                src={withRigVersion(OTTER_RIG_MUZZLE_SRC)}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
@@ -1880,7 +1887,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                     <g ref={mouthFlexRef}>
                       <image
                         ref={mouthImageBRef}
-                        href={OTTER_RIG_TALK_SHEET_SRC}
+                        href={withRigVersion(OTTER_RIG_TALK_SHEET_SRC)}
                         x={OTTER_RIG_VISEME_BOX.x - initialVisemeIdx * OTTER_RIG_VISEME_BOX.width}
                         y={OTTER_RIG_VISEME_BOX.y}
                         width={OTTER_RIG_VISEME_BOX.width * OTTER_RIG_VISEME_COUNT}
@@ -1890,7 +1897,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                       />
                       <image
                         ref={mouthImageARef}
-                        href={OTTER_RIG_TALK_SHEET_SRC}
+                        href={withRigVersion(OTTER_RIG_TALK_SHEET_SRC)}
                         x={OTTER_RIG_VISEME_BOX.x - initialVisemeIdx * OTTER_RIG_VISEME_BOX.width}
                         y={OTTER_RIG_VISEME_BOX.y}
                         width={OTTER_RIG_VISEME_BOX.width * OTTER_RIG_VISEME_COUNT}
@@ -1907,7 +1914,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               <img
                 ref={jawRef}
                 data-testid="otter-rig-jaw"
-                src={OTTER_RIG_JAW_SRC}
+                src={withRigVersion(OTTER_RIG_JAW_SRC)}
                 alt=""
                 aria-hidden="true"
                 draggable={false}

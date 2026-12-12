@@ -14,6 +14,7 @@ import {
   OTTER_RIG_VISEME_BOX,
   OTTER_RIG_VISEME_COUNT,
   OTTER_RIG_WINK_RIGHT_SRC,
+  withRigVersion,
   type OtterKinematicsFrame,
   type OtterLipSyncFrame,
 } from '../components/DoctorOtterLiveRig';
@@ -390,7 +391,8 @@ void main() {
     float rotX = cx * 0.994 + cy * 0.108;
     float rotY = -cx * 0.108 + cy * 0.994;
     if (abs(rotX) < 27.0 && abs(rotY) < 35.0) {
-      float band = exp(-pow((rotX - uSheenParams.x) / 9.5, 2.0));
+      float dSheen = (rotX - uSheenParams.x) / 9.5;
+      float band = exp(-(dSheen * dSheen));
       float shine = band * uSheenParams.y * tex.a;
       tex.rgb = min(vec3(tex.a), tex.rgb + vec3(0.88, 0.95, 1.0) * shine);
     }
@@ -669,15 +671,18 @@ export function createOtterLive2DWebGLRenderer(
   callbacks: { onReady?: () => void; onContextLost?: () => void } = {},
 ): OtterWebGLRenderer | null {
   let gl: WebGL2RenderingContext | null = null;
+  const primaryOpts: WebGLContextAttributes = {
+    alpha: true,
+    premultipliedAlpha: true,
+    antialias: true,
+    depth: false,
+    stencil: false,
+    powerPreference: 'high-performance',
+  };
   try {
-    gl = canvas.getContext('webgl2', {
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: true,
-      depth: false,
-      stencil: false,
-      powerPreference: 'high-performance',
-    });
+    gl =
+      canvas.getContext('webgl2', primaryOpts) ??
+      canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true });
   } catch {
     return null;
   }
@@ -790,7 +795,7 @@ export function createOtterLive2DWebGLRenderer(
         callbacks.onReady?.();
       }
     };
-    img.src = src;
+    img.src = withRigVersion(src);
   }
 
   const handleContextLost = (e: Event) => {

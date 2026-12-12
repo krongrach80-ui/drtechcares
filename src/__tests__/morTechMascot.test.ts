@@ -28,6 +28,7 @@ import {
   DoctorOtterLiveRig,
   OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
   OTTER_CHOREOGRAPHY_GESTURES,
+  OTTER_RIG_ASSET_VERSION,
   OTTER_RIG_ARM_LEFT_SLEEVE_SRC,
   OTTER_RIG_ARM_RIGHT_PAW_SRC,
   OTTER_RIG_ARM_RIGHT_UPPER_SRC,
@@ -363,6 +364,8 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(rigHtml).toContain('data-rig-layers="15"');
     expect(rigHtml).toContain('data-rig-physics="spring-2nd-order"');
     expect(rigHtml).toContain('data-rig-mesh="webgl2-live2d-skinned"');
+    expect(rigHtml).toContain(`data-rig-version="${OTTER_RIG_ASSET_VERSION}"`);
+    expect(rigHtml).toContain(`/mascot/rig/otter-rig-body.png?v=${OTTER_RIG_ASSET_VERSION}`);
     expect(rigHtml).toContain('data-testid="otter-live2d-webgl-canvas"');
     expect(rigHtml).toContain('data-render-engine="webgl2-live2d-mesh"');
     expect(rigHtml).toContain('data-testid="otter-live2d-whiskers-overlay"');
@@ -552,6 +555,8 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       path.join(process.cwd(), 'src/components/DoctorOtterLiveRig.tsx'),
       'utf8',
     );
+    expect(webglSrc).toContain('withRigVersion');
+    expect(webglSrc).not.toContain('-pow(');
     expect(webglSrc).not.toContain('preserve-3d');
     expect(rigSrc).not.toContain('preserve-3d');
     expect(EMOJI_RE.test(webglSrc)).toBe(false);
