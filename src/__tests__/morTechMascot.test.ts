@@ -787,7 +787,8 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     expect(peekRigHtml).toContain('data-testid="otter-not-found-search-cue"');
     expect(peekRigHtml).toContain('data-testid="otter-not-found-cross-cue"');
     expect(peekRigHtml).toContain('data-testid="otter-not-found-grip-paws"');
-    expect(peekRigHtml).toContain('data-testid="otter-not-found-status-pill"');
+    expect(peekRigHtml).not.toContain('data-testid="otter-not-found-status-pill"');
+    expect(peekRigHtml).not.toContain('ไม่พบข้อมูล');
     expect(peekRigHtml).not.toContain('preserve-3d');
     expect(EMOJI_RE.test(peekRigHtml)).toBe(false);
   });

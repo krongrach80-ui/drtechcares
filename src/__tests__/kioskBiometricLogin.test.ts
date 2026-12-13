@@ -284,12 +284,12 @@ describe('Fast ~1s Face Scan Decision & Automatic Unregistered Signup Popup', ()
     const html = renderToStaticMarkup(element);
 
     expect(html).toContain('ไม่พบบัญชีผู้ป่วยในระบบ');
-    expect(html).toContain(
-      'ใบหน้านี้ยังไม่ได้ลงทะเบียนใช้งานตู้กายภาพบำบัด Dr.Tech.Care กรุณาสมัครบัญชีใหม่ก่อนเริ่มฝึก',
-    );
-    expect(html).toContain('สมัครบัญชี / ลงทะเบียนคนไข้ใหม่');
-    expect(html).toContain('สแกนใหม่อีกครั้ง');
-    expect(html).toContain('เรียกเจ้าหน้าที่ช่วยเหลือ');
+    expect(html).toContain('ยังไม่ได้ลงทะเบียนในระบบ');
+    expect(html).toContain('กรุณาสมัครบัญชีใหม่ก่อนเริ่มฝึก');
+    expect(html).toContain('สมัครบัญชีใหม่');
+    expect(html).toContain('สแกนใหม่');
+    expect(html).toContain('เรียกเจ้าหน้าที่');
+    expect(html).not.toContain('ไม่พบข้อมูล');
     expect(html).toContain('data-testid="drtechcare-mascot"');
     expect(html).toContain('data-testid="not-found-peekaboo-stage"');
     expect(html).toContain('data-pose="not-found-peekaboo"');
@@ -335,9 +335,9 @@ describe('Fast ~1s Face Scan Decision & Automatic Unregistered Signup Popup', ()
       return '';
     };
 
-    const signupBtn = buttons.find((b) => textOf(b).includes('สมัครบัญชี / ลงทะเบียนคนไข้ใหม่'));
-    const rescanBtn = buttons.find((b) => textOf(b).includes('สแกนใหม่อีกครั้ง'));
-    const callStaffBtn = buttons.find((b) => textOf(b).includes('เรียกเจ้าหน้าที่ช่วยเหลือ'));
+    const signupBtn = buttons.find((b) => textOf(b).includes('สมัครบัญชีใหม่'));
+    const rescanBtn = buttons.find((b) => textOf(b).includes('สแกนใหม่'));
+    const callStaffBtn = buttons.find((b) => textOf(b).includes('เรียกเจ้าหน้าที่'));
 
     expect(signupBtn).toBeDefined();
     expect(rescanBtn).toBeDefined();

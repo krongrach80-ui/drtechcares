@@ -1344,7 +1344,6 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
   const crossArcsRef = useRef<SVGSVGElement | null>(null);
   const notFoundSheenRef = useRef<HTMLDivElement | null>(null);
   const gripPawsRef = useRef<HTMLDivElement | null>(null);
-  const statusPillRef = useRef<HTMLDivElement | null>(null);
   const searchCueRef = useRef<HTMLDivElement | null>(null);
   const notFoundCueRef = useRef<HTMLDivElement | null>(null);
   const holoLaserRef = useRef<HTMLDivElement | null>(null);
@@ -1643,11 +1642,6 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         const ringOp = notFoundKin.holoAlertIntensity * (1 - ringCycle) * 0.72;
         holoRingRef.current.style.opacity = ringOp.toFixed(3);
         holoRingRef.current.style.transform = `scale(${ringScale.toFixed(3)})`;
-      }
-      if (statusPillRef.current && notFoundKin) {
-        const pOp = clamp01(notFoundKin.holoAlertIntensity);
-        statusPillRef.current.style.opacity = pOp.toFixed(3);
-        statusPillRef.current.style.transform = `translate3d(0, ${((1 - pOp) * -5).toFixed(2)}px, 0) scale(${(0.86 + pOp * 0.14).toFixed(3)})`;
       }
       if (gripPawsRef.current && notFoundKin) {
         const gOp = clamp01(notFoundKin.pawGripOpacity);
@@ -2109,33 +2103,11 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           <circle cx="34.2" cy="30.2" r="1.5" fill="#B45309" />
         </svg>
 
-        {/* Top-Left Compact Status Pill (zero emojis) */}
-        <div
-          ref={statusPillRef}
-          data-testid="otter-not-found-status-pill"
-          aria-hidden="true"
-          className="pointer-events-none absolute top-2 left-1.5 z-[16] inline-flex items-center gap-1 rounded-full border border-rose-300/90 bg-white/95 px-2.5 py-0.5 shadow-sm"
-          style={{ opacity: 0, transform: 'translate3d(0, -5px, 0) scale(0.86)' }}
-        >
-          <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" fill="none">
-            <circle cx="8" cy="8" r="7" fill="#E11D48" />
-            <path
-              d="M5.2 5.2 L10.8 10.8 M10.8 5.2 L5.2 10.8"
-              stroke="#FFFFFF"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-            />
-          </svg>
-          <span className="text-[11px] font-black tracking-tight text-rose-700 leading-none">
-            ไม่พบข้อมูล
-          </span>
-        </div>
-
         {/* Top-Right 60 FPS Holographic Biometric Face-ID Scanner HUD (zero emojis) */}
         <div
           data-testid="otter-not-found-holo-scanner"
           aria-hidden="true"
-          className="pointer-events-none absolute top-1.5 right-1.5 z-[15] h-12 w-12"
+          className="pointer-events-none absolute top-2 right-1 z-[15] h-11 w-11"
         >
           {/* Cyan Searching Face-ID Scan Card + Sweeping Laser Beam */}
           <div

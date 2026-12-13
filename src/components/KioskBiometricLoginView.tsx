@@ -808,7 +808,7 @@ export function NotFoundPeekabooOtterStage({
         className="absolute inset-x-0 top-0 bottom-[18px] z-10 overflow-hidden flex items-end justify-center"
       >
         <div
-          className="w-[88%] max-w-[208px] aspect-[318/420] translate-y-[6px]"
+          className="h-full aspect-[318/420] max-w-full translate-y-[4px]"
           style={{
             filter: 'drop-shadow(0 12px 20px rgba(15, 76, 129, 0.2))',
           }}
@@ -860,52 +860,54 @@ export function UnregisteredFaceSignupPopup({
       className="fixed inset-0 z-50 bg-[#0F4C81]/45 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-backdrop-fade"
       data-testid="unregistered-face-signup-modal"
     >
-      <div className="w-[94vw] max-w-3xl rounded-[32px] bg-white border-[3px] border-red-500/45 shadow-2xl p-7 sm:p-10 md:p-12 text-center animate-popup-spring">
+      <div className="w-[94vw] max-w-2xl rounded-[28px] bg-white border-2 border-rose-200/90 shadow-2xl p-6 sm:p-8 text-center animate-popup-spring">
         <div
           data-testid="kiosk-not-found-feedback-panel"
-          className="rounded-3xl border-2 border-rose-200 bg-rose-50/80 p-6 sm:p-7 flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left"
+          className="rounded-3xl border border-rose-200/80 bg-rose-50/60 p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left"
         >
           <NotFoundPeekabooOtterStage key={`not-found-otter-${scanKey}`} isSpeaking={isSpeaking} />
           <div className="min-w-0 flex-1">
-            <h2 className="text-3xl sm:text-4xl font-black text-red-700 leading-tight">
+            <h2 className="text-2xl sm:text-[26px] font-bold tracking-tight text-rose-700 leading-snug">
               ไม่พบบัญชีผู้ป่วยในระบบ
             </h2>
-            <p className="text-xl sm:text-2xl font-bold text-slate-700 mt-2 leading-snug">
-              ใบหน้านี้ยังไม่ได้ลงทะเบียนใช้งานตู้กายภาพบำบัด Dr.Tech.Care กรุณาสมัครบัญชีใหม่ก่อนเริ่มฝึก
+            <p className="text-base sm:text-lg font-medium text-slate-600 mt-2 leading-relaxed">
+              ยังไม่ได้ลงทะเบียนในระบบ
+              <br />
+              กรุณาสมัครบัญชีใหม่ก่อนเริ่มฝึก
             </p>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-4 mt-7">
+        <div className="flex flex-col sm:flex-row gap-3.5 mt-6">
           <button
             type="button"
             data-testid="unregistered-signup-btn"
             onClick={onRegisterNewPatient}
-            className="btn-tactile btn-primary-sheen bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xl sm:text-2xl px-8 py-5 sm:py-6 rounded-2xl shadow-lg flex-1 inline-flex items-center justify-center gap-3 cursor-pointer"
+            className="btn-tactile btn-primary-sheen bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-lg sm:text-xl px-6 py-4 rounded-2xl shadow-lg flex-1 inline-flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap"
           >
-            <UserPlus className="w-7 h-7 shrink-0" />
-            <span>สมัครบัญชี / ลงทะเบียนคนไข้ใหม่</span>
+            <UserPlus className="w-6 h-6 shrink-0" />
+            <span>สมัครบัญชีใหม่</span>
           </button>
           <button
             type="button"
             data-testid="unregistered-rescan-btn"
             onClick={onRescan}
-            className="btn-tactile bg-slate-100 hover:bg-slate-200 border-2 border-slate-300 text-slate-800 font-extrabold text-xl sm:text-2xl px-7 py-5 sm:py-6 rounded-2xl inline-flex items-center justify-center gap-2.5 cursor-pointer"
+            className="btn-tactile bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-semibold text-lg sm:text-xl px-6 py-4 rounded-2xl inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
           >
-            <RefreshCw className="w-6 h-6 shrink-0" />
-            <span>สแกนใหม่อีกครั้ง</span>
+            <RefreshCw className="w-5 h-5 shrink-0" />
+            <span>สแกนใหม่</span>
           </button>
         </div>
 
-        <div className="mt-5 flex justify-center">
+        <div className="mt-4 flex justify-center">
           <button
             type="button"
             data-testid="unregistered-call-staff-btn"
             onClick={onCallStaff}
-            className="btn-tactile inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-amber-200 bg-amber-50 hover:bg-amber-100 px-6 py-3.5 text-lg sm:text-xl font-extrabold text-amber-900 cursor-pointer"
+            className="btn-tactile inline-flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 hover:bg-amber-100 px-5 py-2.5 text-base sm:text-lg font-medium text-amber-800 cursor-pointer whitespace-nowrap"
           >
-            <Bell className="w-5 h-5 text-amber-600 shrink-0" />
-            <span>เรียกเจ้าหน้าที่ช่วยเหลือ</span>
+            <Bell className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>เรียกเจ้าหน้าที่</span>
           </button>
         </div>
       </div>
