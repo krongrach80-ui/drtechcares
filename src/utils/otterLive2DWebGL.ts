@@ -744,7 +744,7 @@ export function createOtterLive2DWebGLRenderer(
   const eyesMesh = createGridMesh(gl, 12, 10, 124, 52, 218, 84);
   const blinkMesh = createGridMesh(gl, 12, 8, 116, 46, 226, 90);
   const winkMesh = createGridMesh(gl, 8, 8, 174, 48, 226, 88);
-  const muzzleMesh = createGridMesh(gl, 12, 10, 128, 64, 214, 100);
+  const muzzleMesh = createGridMesh(gl, 12, 10, 128, 75, 214, 100);
   const mouthMesh = createGridMesh(
     gl,
     10,

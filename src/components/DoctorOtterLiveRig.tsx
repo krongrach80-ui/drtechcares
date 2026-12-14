@@ -32,7 +32,7 @@ export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_WINK_RIGHT_SRC = '/mascot/rig/otter-rig-wink-right.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
-export const OTTER_RIG_ASSET_VERSION = '20261214v15';
+export const OTTER_RIG_ASSET_VERSION = '20261214v16';
 
 export const OTTER_NOT_FOUND_PEEK_SRC = '/mascot/notfound/otter-notfound-peek.png';
 export const OTTER_NOT_FOUND_SEARCH_SRC = '/mascot/notfound/otter-notfound-search.png';
@@ -63,18 +63,18 @@ export const OTTER_RIG_TAIL_FRAME_COUNT = 24;
 export const OTTER_RIG_TAIL_BOX = { x: 194, y: 300, width: 124, height: 118 } as const;
 
 export const OTTER_EYE_CLIP_LEFT = {
-  cx: 143.81,
-  cy: 67.15,
-  rx: 9.78,
-  ry: 8.66,
+  cx: 143.94,
+  cy: 67.82,
+  rx: 10.62,
+  ry: 9.93,
   rotDeg: 0.0,
 } as const;
 
 export const OTTER_EYE_CLIP_RIGHT = {
-  cx: 197.84,
-  cy: 67.15,
-  rx: 9.78,
-  ry: 8.66,
+  cx: 197.71,
+  cy: 67.82,
+  rx: 10.62,
+  ry: 9.93,
   rotDeg: 0.0,
 } as const;
 
