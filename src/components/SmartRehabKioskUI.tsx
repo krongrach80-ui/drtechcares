@@ -131,6 +131,7 @@ import {
   Eye,
   EyeOff,
   Gamepad2,
+  Hand,
   Mic,
   Pause,
   Play,
@@ -183,8 +184,10 @@ import {
 import {
   REHAB_POST_SPEECH_COOLDOWN_SEC,
   buildRehabExerciseBriefing,
+  evaluateBothHandsRaisedForBriefingSkip,
   isRehabExerciseLockedByBriefing,
   playRehabBriefingSpeech,
+  stepBriefingSkipHoldState,
   type RehabBriefingPhase,
 } from '../utils/rehabExerciseBriefing';
 import {
@@ -2645,6 +2648,29 @@ export function SmartRehabKioskUI({
   const exercisePrepLockedRef = useRef<boolean>(exercisePrepLocked);
   exercisePrepLockedRef.current = exercisePrepLocked;
   const stopBriefingSpeechRef = useRef<(() => void) | null>(null);
+  const briefingStartedAtMsRef = useRef<number>(Date.now());
+  const briefingSkipHoldMsRef = useRef<number>(0);
+  const briefingSkipProgressUiRef = useRef<number>(0);
+  const briefingSkipBlockedUiRef = useRef<boolean>(false);
+  const [briefingSkipProgressPct, setBriefingSkipProgressPct] = useState<number>(0);
+  const [briefingSkipBlockedByOwner, setBriefingSkipBlockedByOwner] = useState<boolean>(false);
+
+  const handleSkipBriefingSpeech = () => {
+    if (rehabBriefingPhaseRef.current !== 'SPEAKING_BRIEFING') return;
+    stopBriefingSpeechRef.current?.();
+    stopBriefingSpeechRef.current = null;
+    cancelAllKioskVoiceSpeech();
+    briefingSkipHoldMsRef.current = 0;
+    briefingSkipProgressUiRef.current = 0;
+    briefingSkipBlockedUiRef.current = false;
+    setBriefingSkipProgressPct(0);
+    setBriefingSkipBlockedByOwner(false);
+    setBriefingCountdownSec(REHAB_POST_SPEECH_COOLDOWN_SEC);
+    setRehabBriefingPhase('COUNTDOWN');
+    playGameSfx('unlock', { muted: voiceMutedRef.current });
+  };
+  const handleSkipBriefingSpeechRef = useRef<() => void>(handleSkipBriefingSpeech);
+  handleSkipBriefingSpeechRef.current = handleSkipBriefingSpeech;
 
   const handleToggleVoiceMute = () => {
     const next = writeStoredKioskVoiceMuted(!voiceMutedRef.current);
@@ -3461,6 +3487,12 @@ export function SmartRehabKioskUI({
     }
 
     let cancelled = false;
+    briefingStartedAtMsRef.current = Date.now();
+    briefingSkipHoldMsRef.current = 0;
+    briefingSkipProgressUiRef.current = 0;
+    briefingSkipBlockedUiRef.current = false;
+    setBriefingSkipProgressPct(0);
+    setBriefingSkipBlockedByOwner(false);
     setBriefingCountdownSec(REHAB_POST_SPEECH_COOLDOWN_SEC);
     setRehabBriefingPhase('SPEAKING_BRIEFING');
     const stopHandle = playRehabBriefingSpeech(
@@ -5423,6 +5455,40 @@ export function SmartRehabKioskUI({
             }
 
             const prepGateLockedNow = exercisePrepLockedRef.current;
+
+            // Touchless AI voice briefing skip: allow owner raising BOTH hands during SPEAKING_BRIEFING to skip immediately
+            if (rehabBriefingPhaseRef.current === 'SPEAKING_BRIEFING') {
+              const twoHandsSkip = evaluateBothHandsRaisedForBriefingSkip(activeLms);
+              const skipStep = stepBriefingSkipHoldState({
+                holdMs: briefingSkipHoldMsRef.current,
+                dtMs: wallDtMs,
+                elapsedSinceBriefingStartMs: Math.max(0, Date.now() - briefingStartedAtMsRef.current),
+                bothHandsRaised: twoHandsSkip.bothHandsRaised,
+                ownerBlocked: ownerGuardLockedNow || multiPersonConfirmed,
+              });
+              briefingSkipHoldMsRef.current = skipStep.nextHoldMs;
+              if (skipStep.progressPct !== briefingSkipProgressUiRef.current) {
+                briefingSkipProgressUiRef.current = skipStep.progressPct;
+                setBriefingSkipProgressPct(skipStep.progressPct);
+              }
+              if (skipStep.blockedByOwner !== briefingSkipBlockedUiRef.current) {
+                briefingSkipBlockedUiRef.current = skipStep.blockedByOwner;
+                setBriefingSkipBlockedByOwner(skipStep.blockedByOwner);
+              }
+              if (skipStep.triggered) {
+                handleSkipBriefingSpeechRef.current();
+              }
+            } else if (
+              briefingSkipHoldMsRef.current > 0 ||
+              briefingSkipProgressUiRef.current > 0 ||
+              briefingSkipBlockedUiRef.current
+            ) {
+              briefingSkipHoldMsRef.current = 0;
+              briefingSkipProgressUiRef.current = 0;
+              briefingSkipBlockedUiRef.current = false;
+              setBriefingSkipProgressPct(0);
+              setBriefingSkipBlockedByOwner(false);
+            }
             const blockCounting =
               prepGateLockedNow ||
               multiPersonConfirmed ||
@@ -5802,6 +5868,11 @@ export function SmartRehabKioskUI({
             });
           } else {
             smoothedRenderKeypointsRef.current = null;
+            if (briefingSkipHoldMsRef.current > 0 || briefingSkipProgressUiRef.current > 0) {
+              briefingSkipHoldMsRef.current = 0;
+              briefingSkipProgressUiRef.current = 0;
+              setBriefingSkipProgressPct(0);
+            }
             const holdPctKeep = Math.min(100, (holdElapsedSecRef.current / holdTargetSec) * 100);
             if (holdProgressBarRef.current) holdProgressBarRef.current.style.width = `${holdPctKeep}%`;
             if (holdTimerTextRef.current) {
@@ -7562,13 +7633,58 @@ export function SmartRehabKioskUI({
                     {activeExerciseBriefing.howTo}
                   </p>
 
-                  <p className="mt-6 text-lg sm:text-2xl font-bold text-slate-600">
-                    {zone5VoiceLang === 'en'
-                      ? 'A 3-second countdown will begin automatically once instructions finish.'
-                      : zone5VoiceLang === 'zh'
-                        ? '语音讲解结束后将自动开始 3 秒倒计时。'
-                        : 'เมื่อพูดแนะนำจบ ระบบจะนับถอยหลัง 3 วินาทีก่อนเริ่มนับท่าครับ'}
-                  </p>
+                  <div
+                    data-testid="rehab-briefing-skip-two-hands-bar"
+                    className="mt-6 w-full max-w-2xl flex flex-col items-center gap-2.5"
+                  >
+                    <button
+                      type="button"
+                      data-testid="rehab-briefing-skip-btn"
+                      onClick={handleSkipBriefingSpeech}
+                      className="relative w-full overflow-hidden rounded-3xl border-[3px] border-sky-400 bg-sky-50/95 hover:bg-sky-100/90 px-6 py-4 shadow-md cursor-pointer transition active:scale-[0.99]"
+                    >
+                      <div
+                        data-testid="rehab-briefing-skip-progress-fill"
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-400/55 via-teal-400/60 to-sky-400/55 transition-[width] duration-75"
+                        style={{ width: `${briefingSkipProgressPct}%` }}
+                      />
+                      <div className="relative z-10 flex items-center justify-center gap-3 text-xl sm:text-2xl font-black text-[#0F4C81]">
+                        <Hand className="h-7 w-7 text-emerald-600 shrink-0" />
+                        <span>
+                          {briefingSkipProgressPct > 0
+                            ? zone5VoiceLang === 'en'
+                              ? `Skipping AI voice... ${briefingSkipProgressPct}%`
+                              : zone5VoiceLang === 'zh'
+                                ? `正在跳过 AI 语音讲解... ${briefingSkipProgressPct}%`
+                                : `กำลังข้ามเสียงพูด AI... ${briefingSkipProgressPct}%`
+                            : zone5VoiceLang === 'en'
+                              ? 'Raise both hands to skip AI voice'
+                              : zone5VoiceLang === 'zh'
+                                ? '举起双手保持片刻，跳过 AI 语音讲解'
+                                : 'ยกมือทั้งสองข้างค้างไว้ เพื่อข้ามเสียงพูด AI'}
+                        </span>
+                        <SkipForward className="h-6 w-6 text-[#0284C7] shrink-0" />
+                      </div>
+                    </button>
+
+                    {briefingSkipBlockedByOwner ? (
+                      <p className="text-base sm:text-lg font-extrabold text-amber-700">
+                        {zone5VoiceLang === 'en'
+                          ? 'Only the verified patient alone in frame can skip voice briefing.'
+                          : zone5VoiceLang === 'zh'
+                            ? '仅限已验证的患者本人独自在画面内时可举手跳过语音。'
+                            : 'รอเจ้าของบัญชีอยู่ในกรอบกล้องคนเดียว จึงจะยกมือข้ามเสียงพูดได้ครับ'}
+                      </p>
+                    ) : (
+                      <p className="text-base sm:text-xl font-bold text-slate-600">
+                        {zone5VoiceLang === 'en'
+                          ? 'Or listen until the end — a 3-second countdown will begin automatically.'
+                          : zone5VoiceLang === 'zh'
+                            ? '或听完讲解，结束后将自动开始 3 秒倒计时。'
+                            : 'หรือฟังจนจบ ระบบจะนับถอยหลัง 3 วินาทีก่อนเริ่มนับท่าให้อัตโนมัติครับ'}
+                      </p>
+                    )}
+                  </div>
                 </>
               ) : (
                 <>

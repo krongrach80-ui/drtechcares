@@ -3,12 +3,17 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { POSE_INDEX } from '@drtechcares/pose-engine';
 import {
+  REHAB_BRIEFING_SKIP_HOLD_MS,
+  REHAB_BRIEFING_SKIP_MIN_ELAPSED_MS,
   REHAB_POST_SPEECH_COOLDOWN_SEC,
   buildRehabExerciseBriefing,
   cleanSpokenExerciseName,
   computeRehabBriefingWatchdogMs,
+  evaluateBothHandsRaisedForBriefingSkip,
   isRehabExerciseLockedByBriefing,
+  stepBriefingSkipHoldState,
 } from '../utils/rehabExerciseBriefing';
 import {
   POSE_TEST_PATIENT,
@@ -93,6 +98,10 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
     expect(html).toContain('data-testid="rehab-briefing-exercise-name"');
     expect(html).toContain('data-testid="rehab-briefing-side-pill"');
     expect(html).toContain('data-testid="rehab-briefing-howto-text"');
+    expect(html).toContain('data-testid="rehab-briefing-skip-two-hands-bar"');
+    expect(html).toContain('data-testid="rehab-briefing-skip-btn"');
+    expect(html).toContain('data-testid="rehab-briefing-skip-progress-fill"');
+    expect(html).toContain('ยกมือทั้งสองข้างค้างไว้ เพื่อข้ามเสียงพูด AI');
     expect(html).toContain('ยกแขนไปด้านหน้า');
     expect(EMOJI_RE.test(html)).toBe(false);
 
@@ -118,6 +127,95 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
     // Zero Unicode emojis across modified/added files
     expect(EMOJI_RE.test(rehabSrc)).toBe(false);
     expect(EMOJI_RE.test(briefingSrc)).toBe(false);
+  });
+
+  it('allows skipping AI exercise voice briefing by holding BOTH hands raised, with grace window and owner lock', () => {
+    const makePose = (opts: { leftWristY: number; rightWristY: number; leftVis?: number; rightVis?: number }) => {
+      const lms = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.95 }));
+      lms[POSE_INDEX.LEFT_SHOULDER] = { x: 0.4, y: 0.45, visibility: 0.98 };
+      lms[POSE_INDEX.RIGHT_SHOULDER] = { x: 0.6, y: 0.45, visibility: 0.98 };
+      lms[POSE_INDEX.LEFT_ELBOW] = { x: 0.36, y: 0.52, visibility: 0.95 };
+      lms[POSE_INDEX.RIGHT_ELBOW] = { x: 0.64, y: 0.52, visibility: 0.95 };
+      lms[POSE_INDEX.LEFT_WRIST] = { x: 0.34, y: opts.leftWristY, visibility: opts.leftVis ?? 0.96 };
+      lms[POSE_INDEX.RIGHT_WRIST] = { x: 0.66, y: opts.rightWristY, visibility: opts.rightVis ?? 0.96 };
+      return lms;
+    };
+
+    // Both hands resting low -> false
+    const restEval = evaluateBothHandsRaisedForBriefingSkip(makePose({ leftWristY: 0.72, rightWristY: 0.72 }));
+    expect(restEval.bothHandsRaised).toBe(false);
+
+    // Only one hand raised -> false
+    const leftOnlyEval = evaluateBothHandsRaisedForBriefingSkip(makePose({ leftWristY: 0.25, rightWristY: 0.72 }));
+    expect(leftOnlyEval.leftRaised).toBe(true);
+    expect(leftOnlyEval.rightRaised).toBe(false);
+    expect(leftOnlyEval.bothHandsRaised).toBe(false);
+
+    // Both hands raised clearly -> true
+    const bothRaisedEval = evaluateBothHandsRaisedForBriefingSkip(makePose({ leftWristY: 0.24, rightWristY: 0.26 }));
+    expect(bothRaisedEval.bothHandsRaised).toBe(true);
+
+    // Low wrist visibility -> false
+    const lowVisEval = evaluateBothHandsRaisedForBriefingSkip(
+      makePose({ leftWristY: 0.24, rightWristY: 0.24, rightVis: 0.12 }),
+    );
+    expect(lowVisEval.bothHandsRaised).toBe(false);
+
+    // Initial grace window prevents false-skip right after previous exercise
+    const tooEarly = stepBriefingSkipHoldState({
+      holdMs: 0,
+      dtMs: 200,
+      elapsedSinceBriefingStartMs: REHAB_BRIEFING_SKIP_MIN_ELAPSED_MS - 50,
+      bothHandsRaised: true,
+      ownerBlocked: false,
+    });
+    expect(tooEarly.progressPct).toBe(0);
+    expect(tooEarly.triggered).toBe(false);
+
+    // Smooth hold progression -> triggers cleanly at REHAB_BRIEFING_SKIP_HOLD_MS
+    let holdMs = 0;
+    let triggered = false;
+    for (let i = 0; i < 6; i++) {
+      const step = stepBriefingSkipHoldState({
+        holdMs,
+        dtMs: 180,
+        elapsedSinceBriefingStartMs: REHAB_BRIEFING_SKIP_MIN_ELAPSED_MS + 300 + i * 180,
+        bothHandsRaised: true,
+        ownerBlocked: false,
+      });
+      holdMs = step.nextHoldMs;
+      if (step.triggered) {
+        triggered = true;
+        expect(step.progressPct).toBe(100);
+        expect(step.nextHoldMs).toBe(REHAB_BRIEFING_SKIP_HOLD_MS);
+        break;
+      }
+    }
+    expect(triggered).toBe(true);
+
+    // Owner guard / multi-person lock immediately resets progress and blocks skip
+    const blocked = stepBriefingSkipHoldState({
+      holdMs: 600,
+      dtMs: 180,
+      elapsedSinceBriefingStartMs: 2000,
+      bothHandsRaised: true,
+      ownerBlocked: true,
+    });
+    expect(blocked.nextHoldMs).toBe(0);
+    expect(blocked.progressPct).toBe(0);
+    expect(blocked.triggered).toBe(false);
+    expect(blocked.blockedByOwner).toBe(true);
+
+    // Lowering hands smoothly decays hold progress without triggering
+    const decayed = stepBriefingSkipHoldState({
+      holdMs: 500,
+      dtMs: 100,
+      elapsedSinceBriefingStartMs: 2000,
+      bothHandsRaised: false,
+      ownerBlocked: false,
+    });
+    expect(decayed.nextHoldMs).toBeLessThan(500);
+    expect(decayed.triggered).toBe(false);
   });
 });
 

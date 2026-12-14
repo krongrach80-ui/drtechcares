@@ -1,5 +1,6 @@
 import {
   CLINICAL_MASTER_EXERCISE_MAP,
+  POSE_INDEX,
   parseExerciseCodeAndSide,
   type ExerciseSideCode,
 } from '@drtechcares/pose-engine';
@@ -13,8 +14,122 @@ import {
 } from '../components/VoiceCoachBanner';
 
 export const REHAB_POST_SPEECH_COOLDOWN_SEC = 3;
+export const REHAB_BRIEFING_SKIP_HOLD_MS = 900;
+export const REHAB_BRIEFING_SKIP_MIN_ELAPSED_MS = 450;
 
 export type RehabBriefingPhase = 'SPEAKING_BRIEFING' | 'COUNTDOWN' | 'READY';
+
+export interface BriefingSkipLandmarkLike {
+  x: number;
+  y: number;
+  visibility?: number;
+}
+
+export interface BriefingTwoHandsEvaluation {
+  bothHandsRaised: boolean;
+  leftRaised: boolean;
+  rightRaised: boolean;
+}
+
+export interface BriefingSkipHoldStepResult {
+  nextHoldMs: number;
+  progressPct: number;
+  triggered: boolean;
+  blockedByOwner: boolean;
+}
+
+/**
+ * Evaluates whether the tracked patient is clearly raising BOTH hands (at or above shoulder height)
+ * to skip the AI exercise voice briefing touchlessly.
+ */
+export function evaluateBothHandsRaisedForBriefingSkip(
+  landmarks: readonly BriefingSkipLandmarkLike[] | null | undefined,
+): BriefingTwoHandsEvaluation {
+  if (!landmarks || landmarks.length <= POSE_INDEX.RIGHT_WRIST) {
+    return { bothHandsRaised: false, leftRaised: false, rightRaised: false };
+  }
+  const lSh = landmarks[POSE_INDEX.LEFT_SHOULDER];
+  const rSh = landmarks[POSE_INDEX.RIGHT_SHOULDER];
+  const lEl = landmarks[POSE_INDEX.LEFT_ELBOW];
+  const rEl = landmarks[POSE_INDEX.RIGHT_ELBOW];
+  const lWr = landmarks[POSE_INDEX.LEFT_WRIST];
+  const rWr = landmarks[POSE_INDEX.RIGHT_WRIST];
+
+  const isVisible = (pt: BriefingSkipLandmarkLike | undefined, minVis = 0.35): boolean =>
+    Boolean(
+      pt &&
+        Number.isFinite(pt.x) &&
+        Number.isFinite(pt.y) &&
+        (pt.visibility ?? 1) >= minVis &&
+        pt.x >= 0.01 &&
+        pt.x <= 0.99 &&
+        pt.y >= 0.01 &&
+        pt.y <= 0.98,
+    );
+
+  if (!isVisible(lSh) || !isVisible(rSh)) {
+    return { bothHandsRaised: false, leftRaised: false, rightRaised: false };
+  }
+
+  const shoulderSpan = Math.max(0.08, Math.hypot(rSh.x - lSh.x, rSh.y - lSh.y));
+  const wristHeightTolerance = shoulderSpan * 0.14;
+  const forearmLiftTolerance = shoulderSpan * 0.18;
+
+  const leftRaised =
+    isVisible(lWr) &&
+    lWr.y <= lSh.y + wristHeightTolerance &&
+    (!isVisible(lEl, 0.3) || lWr.y <= lEl.y + forearmLiftTolerance);
+
+  const rightRaised =
+    isVisible(rWr) &&
+    rWr.y <= rSh.y + wristHeightTolerance &&
+    (!isVisible(rEl, 0.3) || rWr.y <= rEl.y + forearmLiftTolerance);
+
+  return {
+    bothHandsRaised: leftRaised && rightRaised,
+    leftRaised,
+    rightRaised,
+  };
+}
+
+/**
+ * Pure hold accumulator for touchlessly skipping the AI voice briefing by raising both hands.
+ * Strictly blocked when Account Owner Face Guard locks or multiple people are present,
+ * and applies an initial grace window so hands still lowering from the previous exercise never false-skip.
+ */
+export function stepBriefingSkipHoldState(input: {
+  holdMs: number;
+  dtMs: number;
+  elapsedSinceBriefingStartMs: number;
+  bothHandsRaised: boolean;
+  ownerBlocked: boolean;
+  holdTargetMs?: number;
+  minElapsedMs?: number;
+}): BriefingSkipHoldStepResult {
+  const targetMs = Math.max(250, input.holdTargetMs ?? REHAB_BRIEFING_SKIP_HOLD_MS);
+  const minElapsedMs = Math.max(0, input.minElapsedMs ?? REHAB_BRIEFING_SKIP_MIN_ELAPSED_MS);
+  const safeDt = Math.max(0, Math.min(250, Number.isFinite(input.dtMs) ? input.dtMs : 0));
+  const curHold = Math.max(0, Number.isFinite(input.holdMs) ? input.holdMs : 0);
+
+  if (input.ownerBlocked) {
+    return { nextHoldMs: 0, progressPct: 0, triggered: false, blockedByOwner: true };
+  }
+  if (input.elapsedSinceBriefingStartMs < minElapsedMs) {
+    return { nextHoldMs: 0, progressPct: 0, triggered: false, blockedByOwner: false };
+  }
+
+  const nextHoldMs = input.bothHandsRaised
+    ? Math.min(targetMs, curHold + safeDt)
+    : Math.max(0, curHold - safeDt * 2.2);
+  const progressPct = Math.min(100, Math.max(0, Math.round((nextHoldMs / targetMs) * 100)));
+
+  return {
+    nextHoldMs,
+    progressPct,
+    triggered: input.bothHandsRaised && nextHoldMs >= targetMs,
+    blockedByOwner: false,
+  };
+}
 
 export interface RehabExerciseBriefingContent {
   baseCode: string;
