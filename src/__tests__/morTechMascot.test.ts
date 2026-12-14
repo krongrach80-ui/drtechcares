@@ -503,11 +503,11 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     const [footX, footY] = deformBodyNeckVertex(164, 400, neckKin, silentLip);
     expect(Math.abs(footX - 164)).toBeLessThan(0.2);
     expect(Math.abs(footY - 400)).toBeLessThan(0.2);
-    const [neckTopX] = deformBodyNeckVertex(169, 118, neckKin, silentLip);
-    const [neckMidX] = deformBodyNeckVertex(169, 138, neckKin, silentLip);
-    const [sternumX] = deformBodyNeckVertex(169, 168, neckKin, silentLip);
-    expect(Math.abs(neckTopX - 169)).toBeGreaterThan(Math.abs(neckMidX - 169));
-    expect(Math.abs(neckMidX - 169)).toBeGreaterThanOrEqual(Math.abs(sternumX - 169));
+    const [neckTopX] = deformBodyNeckVertex(171, 116, neckKin, silentLip);
+    const [neckMidX] = deformBodyNeckVertex(171, 138, neckKin, silentLip);
+    const [sternumX] = deformBodyNeckVertex(171, 168, neckKin, silentLip);
+    expect(Math.abs(neckTopX - 171)).toBeGreaterThan(Math.abs(neckMidX - 171));
+    expect(Math.abs(neckMidX - 171)).toBeGreaterThanOrEqual(Math.abs(sternumX - 171));
 
     // 4. Two-bone arm skinning: distal paw bends cleanly relative to shoulder sleeve
     const armKin = { ...neutralKin, armRightRotateDeg: 10, pawRightRotateDeg: 22 };
@@ -533,8 +533,8 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     // 4b. Unified seamless mesh guarantees zero neck gap, symmetrical untouched coat lapels,
     // continuous raised-arm bend, and tear-free coat skirt draping
     const neckPitchKin = { ...neutralKin, headRotateZ: 8, headRotateY: 10, headRotateX: 6 };
-    const [nbx, nby] = deformBodyNeckVertex(169, 118, neckPitchKin, silentLip);
-    const [nhx, nhy] = deformHeadMeshVertex(169, 118, neckPitchKin, silentLip, 0);
+    const [nbx, nby] = deformBodyNeckVertex(171, 116, neckPitchKin, silentLip);
+    const [nhx, nhy] = deformHeadMeshVertex(171, 116, neckPitchKin, silentLip, 0);
     expect(Math.hypot(nbx - nhx, nby - nhy)).toBeLessThan(0.5);
 
     const [ll0x, ll0y] = deformBodyNeckVertex(114, 138, neutralKin, silentLip);
@@ -572,7 +572,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     let prevGazeY = sampleOtterKinematics(0, true, true).eyeGazeY;
     let maxGazeStep = 0;
     let maxNeckStretch = 0;
-    const restNeckSpan = 158 - 118;
+    const restNeckSpan = 158 - 116;
     for (let step = 0; step < Math.round(OTTER_CHOREOGRAPHY_LOOP_SEC * 60); step += 1) {
       const ts = step / 60;
       const k = sampleOtterKinematics(ts, true, true);
@@ -589,20 +589,20 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       prevGazeX = k.eyeGazeX;
       prevGazeY = k.eyeGazeY;
 
-      const [, neckTopY] = deformBodyNeckVertex(169, 118, k, l);
-      const [, collarY] = deformBodyNeckVertex(169, 158, k, l);
+      const [, neckTopY] = deformBodyNeckVertex(171, 116, k, l);
+      const [, collarY] = deformBodyNeckVertex(171, 158, k, l);
       const neckStretch = collarY - neckTopY - restNeckSpan;
       maxNeckStretch = Math.max(maxNeckStretch, neckStretch);
     }
     expect(maxGazeStep).toBeLessThan(0.16);
     expect(maxNeckStretch).toBeLessThan(1.5);
 
-    // Positive headRotateX (+10 deg bow) pitches the nose DOWNWARD (+Y) while pinning the adult neck socket (169, 118)
+    // Positive headRotateX (+10 deg bow) pitches the nose DOWNWARD (+Y) while pinning the adult neck socket (171, 116)
     const bowPitchKin = { ...neutralKin, headRotateX: 10 };
-    const [, noseBowY] = deformHeadMeshVertex(168, 80.5, bowPitchKin, silentLip, 4);
-    const [, neckSocketBowY] = deformHeadMeshVertex(169, 118, bowPitchKin, silentLip, 0);
-    expect(noseBowY).toBeGreaterThan(81.0);
-    expect(Math.abs(neckSocketBowY - 118)).toBeLessThan(1.5);
+    const [, noseBowY] = deformHeadMeshVertex(170, 81, bowPitchKin, silentLip, 4);
+    const [, neckSocketBowY] = deformHeadMeshVertex(171, 116, bowPitchKin, silentLip, 0);
+    expect(noseBowY).toBeGreaterThan(81.5);
+    expect(Math.abs(neckSocketBowY - 116)).toBeLessThan(1.5);
 
     // 6. Strict source guards: behind-the-eyelids render order, level eyes, 2x supersampling, mipmaps, zero preserve-3d/emojis
     const webglSrc = fs.readFileSync(

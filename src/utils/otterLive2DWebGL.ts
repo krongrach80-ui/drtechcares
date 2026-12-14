@@ -148,9 +148,9 @@ export function deformBodyNeckVertex(
   // 5. Apply grounded-legs + continuous waist chain
   const [tx, ty] = applyWaistBoneTransform(x, y, kin);
 
-  // 6. Symmetrical fur-only adult neck blend (`0.00px` head lock at `y=118`, `0.00px` lapel bleed outside `126..208`)
-  const neckVertW = quintic(158, 118, rigY);
-  const collarColW = quintic(126, 140, rigX) * (1 - quintic(194, 208, rigX));
+  // 6. Symmetrical fur-only adult neck blend (`0.00px` head lock at `y=116`, `0.00px` lapel bleed outside `126..210`)
+  const neckVertW = quintic(158, 116, rigY);
+  const collarColW = quintic(126, 140, rigX) * (1 - quintic(196, 210, rigX));
   const wNeck = neckVertW * collarColW;
   if (wNeck > 0.001) {
     const [hx, hy] = deformHeadMeshVertex(rigX, rigY, kin, lip, 0);
@@ -162,7 +162,7 @@ export function deformBodyNeckVertex(
 
 /**
  * True Live2D 3D Spherical Ellipsoid Head & Face Mesh Deformer:
- * Maps 2D skull/eye/eyelid/muzzle/mouth vertices onto a curved 3D ellipsoid (`cx=169, cy=69`),
+ * Maps 2D skull/eye/eyelid/muzzle/mouth vertices onto a curved 3D ellipsoid (`cx=171, cy=70`),
  * applies real 3D yaw & pitch rotation with perspective foreshortening, plus Pixar cheek-puff smile elasticity
  * and brow-ridge arch lift — aligning 0.00px seamlessly onto the sculpted adult neck below.
  */
@@ -173,17 +173,17 @@ export function deformHeadMeshVertex(
   lip: OtterLipSyncFrame,
   layerDepthOffset = 0,
 ): [number, number] {
-  const cx = 169;
-  const cy = 69;
-  const rx = 70;
-  const ry = 56;
+  const cx = 171;
+  const cy = 70;
+  const rx = 64;
+  const ry = 52;
 
   // 1. Plush symmetrical Duchenne cheek puff & brow ridge local skin elasticity (before 3D projection)
   let lx = rigX;
   let ly = rigY;
 
-  const dCheekL = ((lx - 126) / 24) ** 2 + ((ly - 84) / 18) ** 2;
-  const dCheekR = ((lx - 212) / 24) ** 2 + ((ly - 84) / 18) ** 2;
+  const dCheekL = ((lx - 132) / 22) ** 2 + ((ly - 84) / 17) ** 2;
+  const dCheekR = ((lx - 210) / 22) ** 2 + ((ly - 84) / 17) ** 2;
   const smilePuff = kin.cheekSmileLift * 0.95 + lip.cheekLift * 0.72;
   if (dCheekL < 1.3) {
     const cw = Math.exp(-dCheekL * 2.5);
@@ -196,9 +196,9 @@ export function deformHeadMeshVertex(
     ly -= smilePuff * 0.85 * cw;
   }
 
-  // Subtle symmetrical eyebrow arch skin lift (`y = 40..60`)
-  if (ly >= 38 && ly <= 62) {
-    const browW = quintic(38, 46, ly) * (1 - quintic(54, 62, ly));
+  // Subtle symmetrical eyebrow arch skin lift (`y = 42..62`)
+  if (ly >= 42 && ly <= 64) {
+    const browW = quintic(42, 50, ly) * (1 - quintic(56, 64, ly));
     ly += kin.browLiftY * 0.72 * browW;
   }
 
@@ -206,7 +206,7 @@ export function deformHeadMeshVertex(
   const nx = (lx - cx) / rx;
   const ny = (ly - cy) / ry;
   const r2 = Math.min(0.985, nx * nx + ny * ny);
-  const muzzleBump = Math.exp(-(((lx - 168) / 28) ** 2 + ((ly - 80.5) / 19) ** 2) * 1.8) * 14;
+  const muzzleBump = Math.exp(-(((lx - 170) / 26) ** 2 + ((ly - 81) / 18) ** 2) * 1.8) * 14;
   const z = 44 * Math.sqrt(Math.max(0, 1 - r2)) + muzzleBump + layerDepthOffset;
 
   // 3. Rotate (dx, dy, z) in real 3D space around head center (`yaw`, anatomical `pitch`) & project
@@ -233,20 +233,20 @@ export function deformHeadMeshVertex(
   let px = cx + x1 * relPersp;
   let py = cy + y2 * relPersp;
 
-  // Pin the occipital neck-skull socket (`169, 118`) vertically against pitch drift so nodding/looking up
+  // Pin the occipital neck-skull socket (`171, 116`) vertically against pitch drift so nodding/looking up
   // pivots smoothly right on top of the adult neck without ever stretching it!
-  const neckDy = 118 - cy;
+  const neckDy = 116 - cy;
   const neckZ0 = 28.0;
   const neckZ1 = neckZ0 * cyY;
   const neckY2 = neckDy * cp + neckZ1 * sp;
   const neckZ2 = -neckDy * sp + neckZ1 * cp;
   const neckPersp0 = focal / Math.max(180, focal - neckZ0);
   const neckPersp = focal / Math.max(180, focal - neckZ2);
-  const neckPinDy = cy + neckY2 * (neckPersp / neckPersp0) - 118;
+  const neckPinDy = cy + neckY2 * (neckPersp / neckPersp0) - 116;
   py -= neckPinDy * 0.92;
 
-  // 4. Head tilt around neck joint (`169, 118`) + compact non-stretching vertical nod offset, then chain through waist/legs!
-  [px, py] = rotate2D(px, py, 169, 118, kin.headRotateZ);
+  // 4. Head tilt around neck joint (`171, 116`) + compact non-stretching vertical nod offset, then chain through waist/legs!
+  [px, py] = rotate2D(px, py, 171, 116, kin.headRotateZ);
   py += clampRange(kin.headY, -0.55, 2.35);
 
   return applyWaistBoneTransform(px, py, kin);
@@ -477,8 +477,8 @@ void main() {
 
   // Gentle world-anchored studio corneal key sheen (moves only ~0.22x with corneal dome)
   vec2 glintShift = gazeSoft * 0.22;
-  float glL = smoothstep(2.05, 0.45, length(pRig - (vec2(141.2, 63.5) + glintShift)));
-  float glR = smoothstep(2.05, 0.45, length(pRig - (vec2(197.3, 63.5) + glintShift)));
+  float glL = smoothstep(1.95, 0.42, length(pRig - (vec2(145.4, 65.2) + glintShift)));
+  float glR = smoothstep(1.95, 0.42, length(pRig - (vec2(196.2, 65.2) + glintShift)));
   float sheen = max(glL, glR) * 0.18 * irisTex.a;
 
   // Subtle warm lower-iris amber bounce glow opposite the studio key light
@@ -738,13 +738,13 @@ export function createOtterLive2DWebGLRenderer(
   // Build dense unified adult body mesh (`[34..260, 92..418]`) + clean symmetrical articulated youthful-cute facial meshes
   const tailMesh = createGridMesh(gl, 22, 8, 202, 326, 306, 390);
   const bodyNeckMesh = createGridMesh(gl, 40, 54, 34, 92, 260, 418);
-  const earLeftMesh = createGridMesh(gl, 6, 6, 96, 30, 136, 68);
-  const earRightMesh = createGridMesh(gl, 6, 6, 202, 30, 242, 68);
-  const headMesh = createGridMesh(gl, 22, 20, 94, 6, 244, 130);
-  const eyesMesh = createGridMesh(gl, 12, 10, 118, 48, 220, 84);
-  const blinkMesh = createGridMesh(gl, 12, 8, 110, 42, 228, 90);
-  const winkMesh = createGridMesh(gl, 8, 8, 172, 44, 228, 88);
-  const muzzleMesh = createGridMesh(gl, 12, 10, 124, 62, 214, 100);
+  const earLeftMesh = createGridMesh(gl, 6, 6, 102, 36, 138, 72);
+  const earRightMesh = createGridMesh(gl, 6, 6, 204, 36, 240, 72);
+  const headMesh = createGridMesh(gl, 22, 20, 102, 14, 240, 128);
+  const eyesMesh = createGridMesh(gl, 12, 10, 124, 52, 218, 84);
+  const blinkMesh = createGridMesh(gl, 12, 8, 116, 46, 226, 90);
+  const winkMesh = createGridMesh(gl, 8, 8, 174, 48, 226, 88);
+  const muzzleMesh = createGridMesh(gl, 12, 10, 128, 64, 214, 100);
   const mouthMesh = createGridMesh(
     gl,
     10,
@@ -755,7 +755,7 @@ export function createOtterLive2DWebGLRenderer(
     OTTER_RIG_VISEME_BOX.y + OTTER_RIG_VISEME_BOX.height,
     { u0: 0, v0: 0, u1: 1, v1: 1 },
   );
-  const jawMesh = createGridMesh(gl, 10, 8, 124, 92, 214, 126);
+  const jawMesh = createGridMesh(gl, 10, 8, 128, 92, 214, 124);
 
   if (
     !tailMesh ||
@@ -897,15 +897,15 @@ export function createOtterLive2DWebGLRenderer(
 
     // 5. Symmetrical Counter-Parallax Perspective Articulated Ears behind 3D Skull
     const defEarL = (rx: number, ry: number): [number, number] => {
-      const [erx, ery] = rotate2D(rx, ry, 109, 46, kin.earLeftDeg);
-      const sx = 109 + (erx - 109) * kin.earLeftScale;
-      const sy = 46 + (ery - 46) * kin.earLeftScale;
+      const [erx, ery] = rotate2D(rx, ry, 117, 51, kin.earLeftDeg);
+      const sx = 117 + (erx - 117) * kin.earLeftScale;
+      const sy = 51 + (ery - 51) * kin.earLeftScale;
       return deformHeadMeshVertex(sx, sy, kin, lip, -20);
     };
     const defEarR = (rx: number, ry: number): [number, number] => {
-      const [erx, ery] = rotate2D(rx, ry, 229, 46, kin.earRightDeg);
-      const sx = 229 + (erx - 229) * kin.earRightScale;
-      const sy = 46 + (ery - 46) * kin.earRightScale;
+      const [erx, ery] = rotate2D(rx, ry, 224, 51, kin.earRightDeg);
+      const sx = 224 + (erx - 224) * kin.earRightScale;
+      const sy = 51 + (ery - 51) * kin.earRightScale;
       return deformHeadMeshVertex(sx, sy, kin, lip, -20);
     };
     updateAndDrawMesh(gl, meshProg, earLeftMesh, defEarL, t.earLeft);
@@ -917,8 +917,8 @@ export function createOtterLive2DWebGLRenderer(
     updateAndDrawMesh(gl, eyeProg, eyesMesh, defHeadBase, t.pupils, {
       isEyesProgram: true,
       gazeOffset: [
-        (kin.eyeGazeX * 0.78) / OTTER_RIG_VIEWBOX_W,
-        (kin.eyeGazeY * 0.74) / OTTER_RIG_VIEWBOX_H,
+        (kin.eyeGazeX * 0.74) / OTTER_RIG_VIEWBOX_W,
+        (kin.eyeGazeY * 0.70) / OTTER_RIG_VIEWBOX_H,
       ],
     });
 
@@ -928,7 +928,7 @@ export function createOtterLive2DWebGLRenderer(
     // 8. Plush Curved Sliding Upper Eyelid Curtains (100% Opaque Close & Wink locked to skull surface!)
     if (kin.blinkOpacity > 0.015) {
       const sweep = quintic(0.02, 0.96, kin.blinkOpacity);
-      const cutY = (44 + sweep * 46) / OTTER_RIG_VIEWBOX_H;
+      const cutY = (46 + sweep * 44) / OTTER_RIG_VIEWBOX_H;
       updateAndDrawMesh(gl, meshProg, blinkMesh, defHeadBase, t.blink, {
         opacity: quintic(0, 0.08, kin.blinkOpacity),
         clipRect: [0, 0, 1, cutY],
@@ -937,7 +937,7 @@ export function createOtterLive2DWebGLRenderer(
     }
     if (kin.winkRightOpacity > 0.015) {
       const sweep = quintic(0.02, 0.96, kin.winkRightOpacity);
-      const cutY = (46 + sweep * 42) / OTTER_RIG_VIEWBOX_H;
+      const cutY = (48 + sweep * 40) / OTTER_RIG_VIEWBOX_H;
       updateAndDrawMesh(gl, meshProg, winkMesh, defHeadBase, t.wink, {
         opacity: quintic(0, 0.08, kin.winkRightOpacity),
         clipRect: [0, 0, 1, cutY],
@@ -955,8 +955,8 @@ export function createOtterLive2DWebGLRenderer(
       const sx = 1 + (lip.mouthWidth - 1) * 0.024;
       const sy = 0.992 + Math.max(0, lip.jawOpen) * 0.018;
       const defMouth = (rx: number, ry: number) => {
-        const fx = 167.0 + (rx - 167.0) * sx;
-        const fy = 97.0 + (ry - 97.0) * sy;
+        const fx = 170.0 + (rx - 170.0) * sx;
+        const fy = 95.0 + (ry - 95.0) * sy;
         return defMuzzle(fx, fy);
       };
       const baseOp = quintic(0.02, 0.1, lip.mouthOpacity);
