@@ -530,7 +530,7 @@ export function KioskBrandIntroOverlay({
         onClick={() => {
           if (canSkip) onSkip?.();
         }}
-        className={`standby-intro-overlay fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-4 pb-14 text-center text-white select-none transition-all duration-400 ease-out ${
+        className={`standby-intro-overlay fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-2 pb-12 text-center text-white select-none transition-all duration-400 ease-out ${
           isExiting ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
         }`}
         style={{
@@ -555,21 +555,21 @@ export function KioskBrandIntroOverlay({
         />
 
         {/* Center Hero Showcase: Live Articulated 3D Speaking & Waving Doctor Otter + Brand Lockup */}
-        <div className="relative z-10 flex flex-col items-center max-w-2xl">
+        <div className="relative z-10 flex flex-col items-center w-full max-w-4xl">
           {/* Giant Live2D-Style 3D Speaking & Waving Mascot Stage */}
-          <div className="relative flex items-center justify-center mb-3 sm:mb-4">
+          <div className="relative flex items-center justify-center mb-2 sm:mb-3">
             {/* Expanding Holographic Halo Rings Around the Giant 3D Otter */}
             <div
               aria-hidden="true"
-              className="standby-intro-ring-1 pointer-events-none absolute h-64 w-64 sm:h-76 sm:w-76 md:h-84 md:w-84 rounded-full border-2 border-cyan-200/50"
+              className="standby-intro-ring-1 pointer-events-none absolute h-[min(86vw,54vh,640px)] w-[min(86vw,54vh,640px)] rounded-full border-2 border-cyan-200/50"
             />
             <div
               aria-hidden="true"
-              className="standby-intro-ring-2 pointer-events-none absolute h-64 w-64 sm:h-76 sm:w-76 md:h-84 md:w-84 rounded-full border-2 border-emerald-300/40"
+              className="standby-intro-ring-2 pointer-events-none absolute h-[min(86vw,54vh,640px)] w-[min(86vw,54vh,640px)] rounded-full border-2 border-emerald-300/40"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute h-72 w-72 sm:h-84 sm:w-84 rounded-full opacity-65 blur-2xl"
+              className="pointer-events-none absolute h-[min(92vw,58vh,700px)] w-[min(92vw,58vh,700px)] rounded-full opacity-65 blur-2xl"
               style={{
                 background:
                   'radial-gradient(circle, rgba(52, 211, 153, 0.38) 0%, rgba(56, 189, 248, 0.2) 52%, transparent 74%)',
@@ -688,11 +688,11 @@ export function KioskBrandIntroOverlay({
             <div
               data-testid="kiosk-intro-voice-arcs"
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-[-18px] top-[14%] flex items-center justify-between"
+              className="pointer-events-none absolute inset-x-[-14px] sm:inset-x-[-22px] top-[14%] flex items-center justify-between"
             >
               <motion.svg
                 viewBox="0 0 36 68"
-                className="h-14 w-8 sm:h-16 sm:w-9"
+                className="h-16 w-9 sm:h-20 sm:w-11"
                 animate={{
                   scale: [0.94, 1.16, 0.94],
                   opacity: [0.5, 1, 0.5],
@@ -718,7 +718,7 @@ export function KioskBrandIntroOverlay({
 
               <motion.svg
                 viewBox="0 0 36 68"
-                className="h-14 w-8 sm:h-16 sm:w-9"
+                className="h-16 w-9 sm:h-20 sm:w-11"
                 animate={{
                   scale: [0.94, 1.16, 0.94],
                   opacity: [0.5, 1, 0.5],
@@ -750,13 +750,13 @@ export function KioskBrandIntroOverlay({
               initial={{ y: 76, scale: 0.72, opacity: 0 }}
               animate={{ y: 0, scale: 1, opacity: 1 }}
               transition={{ type: 'spring', stiffness: 165, damping: 16, mass: 0.88 }}
-              className="relative z-10 flex items-end justify-center w-[min(68vw,38vh,360px)] aspect-[318/420]"
+              className="relative z-10 flex items-end justify-center w-[min(88vw,46vh,720px)] aspect-[318/420]"
               style={{ perspective: 950, willChange: 'transform, opacity' }}
             >
               {/* Holographic Neon Spotlight Pedestal + Synced Shadow */}
               <motion.div
                 aria-hidden="true"
-                className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 h-8 w-52 sm:w-64 rounded-full border border-emerald-200/55"
+                className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 h-9 sm:h-11 w-[76%] rounded-full border border-emerald-200/55"
                 style={{
                   background:
                     'radial-gradient(ellipse at center, rgba(110, 231, 183, 0.42) 0%, rgba(56, 189, 248, 0.16) 58%, transparent 78%)',
