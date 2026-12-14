@@ -293,27 +293,29 @@ function makeCurvedArrow(from: Pt, to: Pt, bulge = 20): { d: string; tipAngleDeg
 const EMERALD = '#10b981';
 const EMERALD_DARK = '#047857';
 const EMERALD_LIGHT = '#34d399';
-const OTTER_FUR_3D = '#b88b62';
-const OTTER_FUR_3D_LIGHT = '#cfa47b';
 const OTTER_FUR_3D_DARK = '#7b5233';
 const OTTER_PAD_ROSE = '#f3a4b8';
 const OTTER_PAD_ROSE_HIGHLIGHT = '#ffd9e3';
-const COAT_WHITE = '#f8fafc';
-const SCRUB_TEAL = '#3e9289';
-const SCRUB_TEAL_LIGHT = '#5fb5ab';
-const SCRUB_TEAL_DARK = '#1f5a54';
 
-export const COACH_3D_ASSET_VERSION = '20261214v21';
+export const COACH_3D_ASSET_VERSION = '20261214v22';
 const withCoach3dVersion = (assetPath: string): string => `${assetPath}?v=${COACH_3D_ASSET_VERSION}`;
 
 export const OTTER_COACH_3D_ASSETS = {
   headFront: withCoach3dVersion('/mascot/coach3d/otter-coach-head-front.png'),
   headSide: withCoach3dVersion('/mascot/coach3d/otter-coach-head-side.png'),
   torsoFront: withCoach3dVersion('/mascot/coach3d/otter-coach-torso-front.png'),
+  torsoSide: withCoach3dVersion('/mascot/coach3d/otter-coach-torso-side.png'),
+  legsStanding: withCoach3dVersion('/mascot/coach3d/otter-coach-legs-standing.png'),
+  legsSide: withCoach3dVersion('/mascot/coach3d/otter-coach-legs-side.png'),
+  sleeveUpper: withCoach3dVersion('/mascot/coach3d/otter-coach-sleeve-upper.png'),
+  sleeveForearm: withCoach3dVersion('/mascot/coach3d/otter-coach-sleeve-forearm.png'),
+  legThigh: withCoach3dVersion('/mascot/coach3d/otter-coach-leg-thigh.png'),
+  legShin: withCoach3dVersion('/mascot/coach3d/otter-coach-leg-shin.png'),
   pawFront: withCoach3dVersion('/mascot/coach3d/otter-coach-paw-front.png'),
   pawBack: withCoach3dVersion('/mascot/coach3d/otter-coach-paw-back.png'),
   foot: withCoach3dVersion('/mascot/coach3d/otter-coach-foot.png'),
   tail: withCoach3dVersion('/mascot/coach3d/otter-coach-tail.png'),
+  finger3d: withCoach3dVersion('/mascot/coach3d/otter-coach-finger-3d.png'),
 } as const;
 
 function MascotOtterHeadFront({
@@ -329,8 +331,8 @@ function MascotOtterHeadFront({
   neckTurnShiftX?: number;
   scale?: number;
 }) {
-  const w = 64 * scale;
-  const h = 53 * scale;
+  const w = 68 * scale;
+  const h = 56 * scale;
   const turnShiftX = neckTurnShiftX * 0.55;
   const turnScaleX = 1 - Math.min(0.14, Math.abs(neckTurnShiftX) * 0.011);
   const turnTiltDeg = headTiltDeg + neckTurnShiftX * 0.55;
@@ -352,8 +354,8 @@ function MascotOtterHeadFront({
 }
 
 function MascotOtterHeadSide({ cx, cy, scale = 1 }: { cx: number; cy: number; scale?: number }) {
-  const w = 60 * scale;
-  const h = 51 * scale;
+  const w = 72 * scale;
+  const h = 56 * scale;
   return (
     <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)})`}>
       <image
@@ -382,8 +384,8 @@ function Otter3DTail({
   rotateDeg?: number;
   scale?: number;
 }) {
-  const w = 50 * scale;
-  const h = 29 * scale;
+  const w = 54 * scale;
+  const h = 31 * scale;
   return (
     <g
       transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${rotateDeg.toFixed(1)}) scale(${flipX ? -1 : 1}, 1)`}
@@ -403,11 +405,12 @@ function Otter3DTail({
 function Otter3DTorso({
   cx,
   topY,
-  width = 60,
-  height = 92,
+  width = 64,
+  height = 94,
   rotateDeg = 0,
   pivotY,
   scaleX = 1,
+  variant = 'front',
 }: {
   cx: number;
   topY: number;
@@ -416,18 +419,54 @@ function Otter3DTorso({
   rotateDeg?: number;
   pivotY?: number;
   scaleX?: number;
+  variant?: 'front' | 'side';
 }) {
   const py = pivotY ?? topY + height * 0.8;
+  const href = variant === 'side' ? OTTER_COACH_3D_ASSETS.torsoSide : OTTER_COACH_3D_ASSETS.torsoFront;
   return (
     <g transform={`translate(${cx.toFixed(1)}, ${py.toFixed(1)}) rotate(${rotateDeg.toFixed(1)}) scale(${scaleX.toFixed(3)}, 1)`}>
       <image
-        href={OTTER_COACH_3D_ASSETS.torsoFront}
+        href={href}
         x={(-width / 2).toFixed(1)}
         y={(topY - py).toFixed(1)}
         width={width.toFixed(1)}
         height={height.toFixed(1)}
         preserveAspectRatio="xMidYMid meet"
         filter="url(#coachSoftDrop)"
+      />
+    </g>
+  );
+}
+
+function TexturedLimbSegment({
+  from,
+  to,
+  href,
+  thickness,
+  padStart = 0.22,
+  padEnd = 0.2,
+}: {
+  from: Pt;
+  to: Pt;
+  href: string;
+  thickness: number;
+  padStart?: number;
+  padEnd?: number;
+}) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.max(4, Math.hypot(dx, dy));
+  const rotDeg = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
+  const imgH = len * (1 + padStart + padEnd);
+  return (
+    <g transform={`translate(${from.x.toFixed(1)}, ${from.y.toFixed(1)}) rotate(${rotDeg.toFixed(1)})`}>
+      <image
+        href={href}
+        x={(-thickness / 2).toFixed(1)}
+        y={(-padStart * len).toFixed(1)}
+        width={thickness.toFixed(1)}
+        height={imgH.toFixed(1)}
+        preserveAspectRatio="none"
       />
     </g>
   );
@@ -460,177 +499,129 @@ function ActiveOrMutedLimb({
   flipFoot?: boolean;
   footTiltDeg?: number;
 }) {
-  const pathD = p3
-    ? `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} L ${p3.x.toFixed(1)} ${p3.y.toFixed(1)}`
-    : `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   const endPt = p3 ?? p2;
   const distalFrom = p3 ? p2 : p1;
   const distalAngleDeg = (Math.atan2(endPt.y - distalFrom.y, endPt.x - distalFrom.x) * 180) / Math.PI;
+  const limbFilter = active ? 'url(#coachActiveGlow)' : 'url(#coachSoftDrop)';
 
-  const outerStroke =
-    limbKind === 'arm'
-      ? active
-        ? '#059669'
-        : '#cbd5e1'
-      : limbKind === 'leg'
-        ? active
-          ? '#059669'
-          : SCRUB_TEAL_DARK
-        : active
-          ? '#8c5f3c'
-          : OTTER_FUR_3D_DARK;
+  if (limbKind === 'leg') {
+    const thighW = Math.max(20, width * 1.56);
+    const shinW = Math.max(18.5, width * 1.46);
+    return (
+      <g filter={limbFilter}>
+        <TexturedLimbSegment
+          from={p1}
+          to={p2}
+          href={OTTER_COACH_3D_ASSETS.legThigh}
+          thickness={thighW}
+          padStart={0.22}
+          padEnd={0.24}
+        />
+        {p3 && (
+          <TexturedLimbSegment
+            from={p2}
+            to={p3}
+            href={OTTER_COACH_3D_ASSETS.legShin}
+            thickness={shinW}
+            padStart={0.22}
+            padEnd={0.14}
+          />
+        )}
+        {showEndpointDot && p3 && (
+          <g
+            transform={`translate(${endPt.x.toFixed(1)}, ${(endPt.y + 2).toFixed(1)}) rotate(${footTiltDeg.toFixed(1)}) scale(${flipFoot ? -1 : 1}, 1)`}
+          >
+            <image
+              href={OTTER_COACH_3D_ASSETS.foot}
+              x={-17}
+              y={-6}
+              width={33}
+              height={13.5}
+              preserveAspectRatio="xMidYMid meet"
+            />
+          </g>
+        )}
+      </g>
+    );
+  }
 
-  const coreStroke =
-    limbKind === 'arm'
-      ? COAT_WHITE
-      : limbKind === 'leg'
-        ? active
-          ? SCRUB_TEAL_LIGHT
-          : SCRUB_TEAL
-        : active
-          ? OTTER_FUR_3D_LIGHT
-          : OTTER_FUR_3D;
+  if (limbKind === 'finger') {
+    const fingerW = Math.max(10, width * 1.25);
+    return (
+      <g filter={limbFilter}>
+        <TexturedLimbSegment
+          from={p1}
+          to={p2}
+          href={OTTER_COACH_3D_ASSETS.finger3d}
+          thickness={fingerW}
+          padStart={0.2}
+          padEnd={0.24}
+        />
+        {p3 && (
+          <TexturedLimbSegment
+            from={p2}
+            to={p3}
+            href={OTTER_COACH_3D_ASSETS.finger3d}
+            thickness={fingerW * 0.94}
+            padStart={0.2}
+            padEnd={0.22}
+          />
+        )}
+      </g>
+    );
+  }
 
-  const highlightStroke =
-    limbKind === 'arm'
-      ? '#ffffff'
-      : limbKind === 'leg'
-        ? '#86d6cd'
-        : '#e7c5a1';
+  // Real Pixar 3D White Lab-Coat Upper Sleeve + Tailored Forearm Cuff + Sculpted 3D Pink-Pad Paw
+  const upperW = Math.max(17, width * 1.44);
+  const forearmW = Math.max(16, width * 1.36);
+  const pawW = active ? 25.5 : 22;
+  const pawH = active ? 28.5 : 24.5;
 
   return (
-    <g filter="url(#coachSoftDrop)">
-      {active && (
-        <path
-          d={pathD}
-          fill="none"
-          stroke={EMERALD_LIGHT}
-          strokeOpacity={0.34}
-          strokeWidth={width + 9}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-      {/* Outer 3D shading rim */}
-      <path
-        d={pathD}
-        fill="none"
-        stroke={outerStroke}
-        strokeOpacity={active ? 0.85 : 0.9}
-        strokeWidth={width + 2.4}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Main 3D lab-coat sleeve / teal scrub trouser / caramel fur core */}
-      <path
-        d={pathD}
-        fill="none"
-        stroke={coreStroke}
-        strokeWidth={width}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Soft specular 3D cylindrical volume highlight */}
-      <path
-        d={pathD}
-        fill="none"
-        stroke={highlightStroke}
-        strokeOpacity={limbKind === 'arm' ? 0.92 : 0.42}
-        strokeWidth={Math.max(2.5, width * 0.46)}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Subtle Active Emerald Rehab Glow along moving limb */}
-      {active && limbKind !== 'finger' && (
-        <path
-          d={pathD}
-          fill="none"
-          stroke={EMERALD}
-          strokeOpacity={limbKind === 'arm' ? 0.16 : 0.22}
-          strokeWidth={Math.max(3, width - 2.5)}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-      {/* Delicate clinical joint indicator on bent active limbs */}
-      {active && limbKind !== 'finger' && p3 && (
-        <circle
-          cx={p2.x}
-          cy={p2.y}
-          r={3.2}
-          fill="#ffffff"
-          fillOpacity={0.9}
-          stroke={EMERALD}
-          strokeWidth={1.6}
-        />
-      )}
-
-      {/* 3D Sculpted Doctor Otter Paw / Foot / Fingertip Endpoint */}
-      {showEndpointDot && p3 && limbKind === 'arm' && (
+    <g filter={limbFilter}>
+      {/* Draw paw first at the cuff mouth so the crisp tailored white doctor cuff overlaps the wrist naturally */}
+      {showEndpointDot && p3 && (
         <g
           transform={`translate(${endPt.x.toFixed(1)}, ${endPt.y.toFixed(1)}) rotate(${(distalAngleDeg + 90).toFixed(1)}) scale(${mirrorPaw ? -1 : 1}, 1)`}
         >
-          {active && (
-            <circle
-              cx={0}
-              cy={-8}
-              r={13}
-              fill={EMERALD_LIGHT}
-              fillOpacity={0.2}
-              stroke={EMERALD}
-              strokeWidth={1.6}
-              strokeOpacity={0.72}
-            />
-          )}
           <image
             href={pawFace === 'back' ? OTTER_COACH_3D_ASSETS.pawBack : OTTER_COACH_3D_ASSETS.pawFront}
-            x={active ? -12.5 : -10.5}
-            y={active ? -22.5 : -18.5}
-            width={active ? 25 : 21}
-            height={active ? 27.5 : 23}
+            x={(-pawW / 2).toFixed(1)}
+            y={(-pawH * 0.86).toFixed(1)}
+            width={pawW.toFixed(1)}
+            height={pawH.toFixed(1)}
             preserveAspectRatio="xMidYMid meet"
           />
         </g>
       )}
-      {showEndpointDot && p3 && limbKind === 'leg' && (
-        <g
-          transform={`translate(${endPt.x.toFixed(1)}, ${(endPt.y + 1).toFixed(1)}) rotate(${footTiltDeg.toFixed(1)}) scale(${flipFoot ? -1 : 1}, 1)`}
-        >
-          {active && (
-            <ellipse
-              cx={-2}
-              cy={2}
-              rx={16}
-              ry={8}
-              fill={EMERALD_LIGHT}
-              fillOpacity={0.22}
-              stroke={EMERALD}
-              strokeWidth={1.6}
-              strokeOpacity={0.7}
-            />
-          )}
-          <image
-            href={OTTER_COACH_3D_ASSETS.foot}
-            x={-16}
-            y={-5.5}
-            width={31}
-            height={13}
-            preserveAspectRatio="xMidYMid meet"
+      {p3 ? (
+        <>
+          <TexturedLimbSegment
+            from={p1}
+            to={p2}
+            href={OTTER_COACH_3D_ASSETS.sleeveUpper}
+            thickness={upperW}
+            padStart={0.24}
+            padEnd={0.26}
           />
-        </g>
-      )}
-      {showEndpointDot && p3 && limbKind === 'finger' && (
-        <g>
-          <circle
-            cx={endPt.x}
-            cy={endPt.y}
-            r={5.2}
-            fill={OTTER_FUR_3D_LIGHT}
-            stroke={OTTER_FUR_3D_DARK}
-            strokeWidth={1.4}
+          <TexturedLimbSegment
+            from={p2}
+            to={p3}
+            href={OTTER_COACH_3D_ASSETS.sleeveForearm}
+            thickness={forearmW}
+            padStart={0.24}
+            padEnd={0.12}
           />
-          <circle cx={endPt.x} cy={endPt.y} r={2.8} fill={OTTER_PAD_ROSE} />
-        </g>
+        </>
+      ) : (
+        <TexturedLimbSegment
+          from={p1}
+          to={p2}
+          href={OTTER_COACH_3D_ASSETS.sleeveForearm}
+          thickness={forearmW * 1.1}
+          padStart={0.18}
+          padEnd={0.1}
+        />
       )}
     </g>
   );
@@ -683,19 +674,20 @@ function HoldPulseTarget({
   bounds?: { minX: number; maxX: number; minY: number };
 }) {
   if (phase === 'hold') {
-    const ringRadius = 11 + Math.sin(phaseProgress * Math.PI * 4) * 3.5;
-    // Keep badge clear of top pills and otter's face (prefer outer edge away from center head)
-    const isNearTop = pt.y < bounds.minY + 34;
+    const ringRadius = 15 + Math.sin(phaseProgress * Math.PI * 4) * 2.5;
+    // Keep badge crisp and cleanly off to open whitespace (never over otter head, chin, or ears!)
+    const isNearTop = pt.y < bounds.minY + 42;
+    const isMidChest = !isNearTop && pt.y < bounds.minY + 84;
     const midX = (bounds.minX + bounds.maxX) * 0.5;
     const safeY = isNearTop
-      ? pt.y < bounds.minY + 12
-        ? bounds.minY + 14
-        : Math.max(bounds.minY + 4, pt.y - 16)
-      : Math.max(bounds.minY, pt.y - 20);
+      ? Math.max(bounds.minY + 2, pt.y - 4)
+      : isMidChest
+        ? pt.y + 24
+        : Math.max(bounds.minY, pt.y - 24);
     const shiftedX = isNearTop
       ? pt.x <= midX
-        ? Math.min(bounds.maxX, Math.max(bounds.minX, pt.x + 56))
-        : Math.min(bounds.maxX, Math.max(bounds.minX, pt.x + 18))
+        ? Math.min(bounds.maxX, Math.max(bounds.minX, pt.x + 76))
+        : Math.min(bounds.maxX, Math.max(bounds.minX, pt.x + 24))
       : pt.x;
     const safeX = Math.min(bounds.maxX, Math.max(bounds.minX, shiftedX));
     return (
@@ -706,18 +698,17 @@ function HoldPulseTarget({
           r={ringRadius}
           fill="none"
           stroke={EMERALD}
-          strokeWidth={2.5}
-          strokeOpacity={0.65}
+          strokeWidth={2}
+          strokeOpacity={0.55}
         />
-        <circle cx={pt.x} cy={pt.y} r={8} fill={EMERALD} fillOpacity={0.22} />
         <g transform={`translate(${safeX}, ${safeY})`}>
-          <rect x={-42} y={-9.5} width={84} height={19} rx={9.5} fill={EMERALD_DARK} />
+          <rect x={-40} y={-9} width={80} height={18} rx={9} fill={EMERALD_DARK} fillOpacity={0.94} />
           <text
             x={0}
             y={3}
             textAnchor="middle"
             fill="#ffffff"
-            fontSize={compact ? 9.2 : 9.8}
+            fontSize={compact ? 8.8 : 9.4}
             fontWeight={800}
           >
             ค้าง {targetHoldSec}วิ ({countdownSec}s)
@@ -795,21 +786,30 @@ function FrontStandingBase({
   rightLegOutDeg?: number;
   tiptoeLift?: number;
 }) {
-  const headCenter = { x: cx, y: 39 };
-  const leftHip = { x: cx - 14, y: 124 };
-  const rightHip = { x: cx + 14, y: 124 };
+  const headCenter = { x: cx, y: 40 };
+  const leftHip = { x: cx - 13, y: 122 };
+  const rightHip = { x: cx + 13, y: 122 };
 
-  const leftKnee = polarPt(leftHip, 40 - leftKneeLift * 0.4, -leftLegOutDeg);
-  leftKnee.y -= leftKneeLift * 0.65;
-  leftKnee.x -= leftKneeLift * 0.15;
-  const leftAnkle = polarPt(leftKnee, 40, -leftLegOutDeg * 0.8);
-  leftAnkle.y -= leftKneeLift * 0.45 + tiptoeLift;
+  const legsStationary =
+    leftKneeLift === 0 &&
+    rightKneeLift === 0 &&
+    leftLegOutDeg === 0 &&
+    rightLegOutDeg === 0 &&
+    tiptoeLift === 0 &&
+    !leftHipHighlight &&
+    !rightHipHighlight;
 
-  const rightKnee = polarPt(rightHip, 40 - rightKneeLift * 0.4, rightLegOutDeg);
-  rightKnee.y -= rightKneeLift * 0.65;
-  rightKnee.x += rightKneeLift * 0.15;
-  const rightAnkle = polarPt(rightKnee, 40, rightLegOutDeg * 0.8);
-  rightAnkle.y -= rightKneeLift * 0.45 + tiptoeLift;
+  const leftKnee = polarPt(leftHip, 32 - leftKneeLift * 0.35, -leftLegOutDeg);
+  leftKnee.y -= leftKneeLift * 0.62;
+  leftKnee.x -= leftKneeLift * 0.14;
+  const leftAnkle = polarPt(leftKnee, 30, -leftLegOutDeg * 0.8);
+  leftAnkle.y -= leftKneeLift * 0.42 + tiptoeLift;
+
+  const rightKnee = polarPt(rightHip, 32 - rightKneeLift * 0.35, rightLegOutDeg);
+  rightKnee.y -= rightKneeLift * 0.62;
+  rightKnee.x += rightKneeLift * 0.14;
+  const rightAnkle = polarPt(rightKnee, 30, rightLegOutDeg * 0.8);
+  rightAnkle.y -= rightKneeLift * 0.42 + tiptoeLift;
 
   const avgShoulderLift = (shoulderLiftLeft + shoulderLiftRight) * 0.35;
   const tiptoeFootTilt = tiptoeLift * 1.4;
@@ -817,48 +817,63 @@ function FrontStandingBase({
   return (
     <g data-testid="mascot-coach-character">
       {/* Studio floor shadow */}
-      <ellipse cx={cx} cy={210} rx={58} ry={8} fill="url(#coachFloorGrad)" />
+      <ellipse cx={cx} cy={186} rx={52} ry={7.5} fill="url(#coachFloorGrad)" />
 
       {/* 3D Light-Brown Otter Tail peeking smoothly behind coat */}
-      <Otter3DTail x={cx + 18} y={140} flipX={false} rotateDeg={4} scale={0.96} />
+      <Otter3DTail x={cx + 16} y={146} flipX={false} rotateDeg={6} scale={0.96} />
 
-      {/* 3D Medical Teal Scrub Legs & 3D Light-Brown Feet */}
-      <ActiveOrMutedLimb
-        p1={leftHip}
-        p2={leftKnee}
-        p3={leftAnkle}
-        active={leftHipHighlight}
-        width={16.5}
-        limbKind="leg"
-        flipFoot={false}
-        footTiltDeg={tiptoeFootTilt}
-      />
-      <ActiveOrMutedLimb
-        p1={rightHip}
-        p2={rightKnee}
-        p3={rightAnkle}
-        active={rightHipHighlight}
-        width={16.5}
-        limbKind="leg"
-        flipFoot={true}
-        footTiltDeg={-tiptoeFootTilt}
-      />
+      {/* Complete Photorealistic 3D Standing Legs (when upper-body pose) OR Articulated 3D Scrub Trousers */}
+      {legsStationary ? (
+        <image
+          href={OTTER_COACH_3D_ASSETS.legsStanding}
+          x={(cx - 43).toFixed(1)}
+          y="136"
+          width="82"
+          height="49"
+          preserveAspectRatio="xMidYMid meet"
+          filter="url(#coachSoftDrop)"
+        />
+      ) : (
+        <>
+          <ActiveOrMutedLimb
+            p1={leftHip}
+            p2={leftKnee}
+            p3={leftAnkle}
+            active={leftHipHighlight}
+            width={16}
+            limbKind="leg"
+            flipFoot={false}
+            footTiltDeg={tiptoeFootTilt}
+          />
+          <ActiveOrMutedLimb
+            p1={rightHip}
+            p2={rightKnee}
+            p3={rightAnkle}
+            active={rightHipHighlight}
+            width={16}
+            limbKind="leg"
+            flipFoot={true}
+            footTiltDeg={-tiptoeFootTilt}
+          />
+        </>
+      )}
 
       {/* 3D Doctor Otter White Lab Coat + Teal Scrubs + Stethoscope + Heart Pin */}
       <Otter3DTorso
         cx={cx}
         topY={51 - avgShoulderLift}
-        width={62}
-        height={94}
+        width={68}
+        height={98}
+        variant="front"
       />
 
-      {/* 3D Doctor Otter Head (Pixar v20) */}
+      {/* 3D Doctor Otter Head */}
       <MascotOtterHeadFront
         cx={headCenter.x}
         cy={headCenter.y}
         headTiltDeg={headTiltDeg}
         neckTurnShiftX={neckTurnShiftX}
-        scale={1.04}
+        scale={1.12}
       />
     </g>
   );
@@ -986,119 +1001,119 @@ function AnimatedRehabCoachModelInner({
     !isSeatedLowerKind &&
     (viewMode === 'side' || (viewMode === 'auto' && isDefaultSideKind));
 
-  // Dynamic tight framing per exercise category so Nong MorTech fills the stage ~2x larger
-  // without empty side margins or unused lower-body whitespace on upper-body exercises.
+  // Tight heroic full-body framing so our 3D Doctor Otter fills ~94% of the stage large, centered, and complete (head to feet!)
   const stageFrame = (() => {
     if (hideEmbeddedChrome) {
       if (useSideStandingView) {
         return {
-          x: 20,
-          y: -26,
-          w: 204,
-          h: 242,
-          leftPillX: 68,
-          rightPillX: 184,
-          pillY: -12,
-          holdBounds: { minX: 78, maxX: 180, minY: 6 },
+          x: 34,
+          y: -18,
+          w: 168,
+          h: 204,
+          leftPillX: 74,
+          rightPillX: 162,
+          pillY: -8,
+          holdBounds: { minX: 76, maxX: 164, minY: 6 },
         };
       }
       if (isHandZoomKind) {
         return {
           x: 20,
-          y: 18,
-          w: 210,
-          h: 184,
-          leftPillX: 59,
-          rightPillX: 190,
-          pillY: 33,
-          holdBounds: { minX: 68, maxX: 184, minY: 48 },
+          y: 16,
+          w: 208,
+          h: 178,
+          leftPillX: 60,
+          rightPillX: 186,
+          pillY: 28,
+          holdBounds: { minX: 68, maxX: 184, minY: 44 },
+        };
+      }
+      if (isSeatedLowerKind) {
+        return {
+          x: 36,
+          y: -8,
+          w: 186,
+          h: 210,
+          leftPillX: 74,
+          rightPillX: 184,
+          pillY: 4,
+          holdBounds: { minX: 76, maxX: 182, minY: 20 },
         };
       }
       return {
-        x: 18,
-        y: -24,
-        w: 224,
-        h: 242,
-        leftPillX: 58,
-        rightPillX: 200,
-        pillY: -10,
-        holdBounds: { minX: 66, maxX: 194, minY: 6 },
+        x: 34,
+        y: -18,
+        w: 192,
+        h: 204,
+        leftPillX: 72,
+        rightPillX: 188,
+        pillY: -8,
+        holdBounds: { minX: 72, maxX: 188, minY: 6 },
       };
     }
     if (useSideStandingView) {
       return {
-        x: 26,
-        y: -28,
-        w: 202,
-        h: 180,
-        leftPillX: 68,
-        rightPillX: 188,
-        pillY: -14,
-        holdBounds: { minX: 74, maxX: 182, minY: 4 },
+        x: 34,
+        y: -20,
+        w: 168,
+        h: 206,
+        leftPillX: 72,
+        rightPillX: 164,
+        pillY: -10,
+        holdBounds: { minX: 76, maxX: 166, minY: 6 },
       };
     }
     if (isHandZoomKind) {
       return {
         x: 20,
-        y: 22,
-        w: 210,
+        y: 18,
+        w: 208,
         h: 176,
-        leftPillX: 59,
-        rightPillX: 190,
-        pillY: 33,
-        holdBounds: { minX: 68, maxX: 184, minY: 48 },
+        leftPillX: 60,
+        rightPillX: 186,
+        pillY: 30,
+        holdBounds: { minX: 68, maxX: 184, minY: 44 },
       };
     }
-    if (
-      kind === 'sit_to_stand' ||
-      kind === 'knee_lift' ||
-      kind === 'hip_abduction' ||
-      kind === 'heel_toe_raise' ||
-      kind === 'knee_extension' ||
-      kind === 'trunk_reach'
-    ) {
+    if (isSeatedLowerKind) {
       return {
-        x: 24,
-        y: 2,
-        w: 212,
-        h: 212,
-        leftPillX: 64,
-        rightPillX: 196,
-        pillY: 13,
-        holdBounds: { minX: 66, maxX: 192, minY: 28 },
+        x: 36,
+        y: -6,
+        w: 186,
+        h: 210,
+        leftPillX: 74,
+        rightPillX: 184,
+        pillY: 6,
+        holdBounds: { minX: 76, maxX: 182, minY: 20 },
       };
     }
     return {
-      x: 16,
-      y: -24,
-      w: 228,
-      h: 174,
-      leftPillX: 58,
-      rightPillX: 200,
+      x: 34,
+      y: -20,
+      w: 192,
+      h: 206,
+      leftPillX: 72,
+      rightPillX: 188,
       pillY: -10,
-      holdBounds: { minX: 64, maxX: 196, minY: 8 },
+      holdBounds: { minX: 72, maxX: 188, minY: 6 },
     };
   })();
 
   const renderScene = () => {
-    // 1. SIDE / 3/4 VIEW: SHOULDER FLEXION / SCAP PROTRACT / CLASPED FORWARD PUSH (OR ANY UPPER-BODY POSE WHEN viewMode === 'side')
+    // 1. SIDE / 3/4 VIEW: SHOULDER FLEXION / SCAP PROTRACT / CLASPED FORWARD PUSH (GENUINE PIXAR 3D 3/4 PROFILE!)
     if (useSideStandingView) {
-      // Face right (+x is forward); mirror gently when testing LEFT side in interactive mode
-      const cx = 104;
+      // Centered heroically inside x=34..202 so full 3D Doctor Otter is BIG, balanced, and complete from head to both 3D feet!
+      const cx = 114;
       const sideShrugLift =
         kind === 'shoulder_shrug_roll'
-          ? (isManual ? frame.motionProgress : Math.sin(frame.motionProgress * Math.PI)) * 12
+          ? (isManual ? frame.motionProgress : Math.sin(frame.motionProgress * Math.PI)) * 10
           : 0;
       const sideNeckDeg =
         kind === 'neck_tilt' || kind === 'neck_turn'
-          ? (isManual ? frame.motionProgress : Math.sin(frame.motionProgress * Math.PI)) * 22
+          ? (isManual ? frame.motionProgress : Math.sin(frame.motionProgress * Math.PI)) * 20
           : 0;
-      const shoulder = { x: cx - 12, y: 69 - sideShrugLift };
-      const hip = { x: cx - 2, y: 126 };
-      const knee = { x: cx + 4, y: 164 };
-      const ankle = { x: cx + 2, y: 202 };
-      const backKnee = { x: cx - 6, y: 164 };
-      const backAnkle = { x: cx - 8, y: 200 };
+      // Near left-side 3/4 shoulder (aligns seamlessly onto otter-coach-torso-side shoulder seam!)
+      const shoulder = { x: cx - 19, y: 74 - sideShrugLift };
 
       const reachMaxDeg =
         kind === 'shoulder_flexion' || kind === 'shoulder_abduction' || kind === 'clasped_arm_raise'
@@ -1106,50 +1121,50 @@ function AnimatedRehabCoachModelInner({
           : 90;
       const forwardPushPx =
         kind === 'scap_protract' || kind === 'clasped_forward_push'
-          ? 24 * frame.motionProgress
+          ? 20 * frame.motionProgress
           : 0;
 
       let curElbow: Pt;
       let curWrist: Pt;
       let targetElbow: Pt;
       let targetWrist: Pt;
-      let restWrist = polarPt(shoulder, 54, kind === 'scap_protract' || kind === 'clasped_forward_push' ? 90 : 4);
+      let restWrist = polarPt(shoulder, 50, kind === 'scap_protract' || kind === 'clasped_forward_push' ? 90 : 4);
 
       if (kind === 'elbow_flexion') {
-        const elbowPt = { x: shoulder.x + 2, y: shoulder.y + 28 };
+        const elbowPt = { x: shoulder.x + 1, y: shoulder.y + 26 };
         const faAng = lerp(4, 146, frame.motionProgress);
         curElbow = elbowPt;
-        curWrist = polarPt(elbowPt, 26, faAng);
+        curWrist = polarPt(elbowPt, 24, faAng);
         targetElbow = elbowPt;
-        targetWrist = polarPt(elbowPt, 26, 146);
-        restWrist = polarPt(elbowPt, 26, 4);
+        targetWrist = polarPt(elbowPt, 24, 146);
+        restWrist = polarPt(elbowPt, 24, 4);
       } else if (kind === 'hand_to_head') {
-        const restE = { x: shoulder.x + 2, y: shoulder.y + 28 };
-        const restW = { x: shoulder.x + 3, y: shoulder.y + 52 };
-        targetElbow = { x: shoulder.x + 28, y: 44 };
-        targetWrist = { x: cx + 8, y: 20 };
+        const restE = { x: shoulder.x + 1, y: shoulder.y + 26 };
+        const restW = { x: shoulder.x + 2, y: shoulder.y + 50 };
+        targetElbow = { x: shoulder.x + 26, y: 48 };
+        targetWrist = { x: cx + 4, y: 20 };
         curElbow = lerpPt(restE, targetElbow, frame.motionProgress);
         curWrist = lerpPt(restW, targetWrist, frame.motionProgress);
         restWrist = restW;
       } else if (kind === 'shoulder_rotation') {
-        const elbowPt = { x: shoulder.x + 2, y: shoulder.y + 26 };
+        const elbowPt = { x: shoulder.x + 1, y: shoulder.y + 26 };
         const faAng = lerp(88, 152, frame.motionProgress);
         curElbow = elbowPt;
-        curWrist = polarPt(elbowPt, 26, faAng);
+        curWrist = polarPt(elbowPt, 24, faAng);
         targetElbow = elbowPt;
-        targetWrist = polarPt(elbowPt, 26, 152);
-        restWrist = polarPt(elbowPt, 26, 88);
+        targetWrist = polarPt(elbowPt, 24, 152);
+        restWrist = polarPt(elbowPt, 24, 88);
       } else if (kind === 'cross_body_reach') {
-        const restE = { x: shoulder.x + 2, y: shoulder.y + 28 };
-        const restW = { x: shoulder.x + 3, y: shoulder.y + 52 };
-        targetElbow = { x: shoulder.x + 24, y: 84 };
-        targetWrist = { x: shoulder.x + 42, y: 66 };
+        const restE = { x: shoulder.x + 1, y: shoulder.y + 26 };
+        const restW = { x: shoulder.x + 2, y: shoulder.y + 50 };
+        targetElbow = { x: shoulder.x + 24, y: 88 };
+        targetWrist = { x: shoulder.x + 42, y: 72 };
         curElbow = lerpPt(restE, targetElbow, frame.motionProgress);
         curWrist = lerpPt(restW, targetWrist, frame.motionProgress);
         restWrist = restW;
       } else if (kind === 'neck_tilt' || kind === 'neck_turn' || kind === 'shoulder_shrug_roll') {
-        curElbow = { x: shoulder.x + 2, y: shoulder.y + 28 };
-        curWrist = { x: shoulder.x + 3, y: shoulder.y + 52 };
+        curElbow = { x: shoulder.x + 1, y: shoulder.y + 26 };
+        curWrist = { x: shoulder.x + 2, y: shoulder.y + 50 };
         targetElbow = curElbow;
         targetWrist = curWrist;
       } else {
@@ -1159,16 +1174,16 @@ function AnimatedRehabCoachModelInner({
             : reachMaxDeg * frame.motionProgress;
         curElbow = polarPt(
           { x: shoulder.x + forwardPushPx * 0.45, y: shoulder.y },
-          29,
+          27,
           currentArmAngle,
         );
-        curWrist = polarPt(curElbow, 25, currentArmAngle);
+        curWrist = polarPt(curElbow, 24, currentArmAngle);
         targetElbow = polarPt(
-          { x: shoulder.x + (kind === 'scap_protract' || kind === 'clasped_forward_push' ? 11 : 0), y: shoulder.y },
-          29,
+          { x: shoulder.x + (kind === 'scap_protract' || kind === 'clasped_forward_push' ? 10 : 0), y: shoulder.y },
+          27,
           reachMaxDeg,
         );
-        targetWrist = polarPt(targetElbow, 25, reachMaxDeg);
+        targetWrist = polarPt(targetElbow, 24, reachMaxDeg);
       }
 
       const flipLeftTransform =
@@ -1178,19 +1193,16 @@ function AnimatedRehabCoachModelInner({
 
       return (
         <g data-testid="mascot-coach-character" transform={flipLeftTransform}>
-          <ellipse cx={cx} cy={208} rx={56} ry={8} fill="url(#coachFloorGrad)" />
-          {/* 3D Light-Brown Otter Tail on Back */}
-          <Otter3DTail x={cx - 12} y={136} flipX={true} rotateDeg={-6} scale={0.94} />
-          {/* 3D Teal Scrub Standing Legs + 3D Feet */}
-          <ActiveOrMutedLimb p1={{ x: hip.x - 5, y: hip.y }} p2={backKnee} p3={backAnkle} active={false} width={13} limbKind="leg" flipFoot={true} />
-          <ActiveOrMutedLimb p1={hip} p2={knee} p3={ankle} active={false} width={14} limbKind="leg" flipFoot={true} />
-          {/* Background Arm (muted if single side, or parallel active if BOTH) */}
+          <ellipse cx={cx} cy={184} rx={52} ry={7.5} fill="url(#coachFloorGrad)" />
+          {/* 3D Light-Brown Otter Tail curving behind back */}
+          <Otter3DTail x={cx - 18} y={146} flipX={true} rotateDeg={-8} scale={0.98} />
+          {/* Far/Rear 3D White Lab-Coat Arm (drawn cleanly behind torso — zero stray fingers under coat hem!) */}
           {kind !== 'clasped_forward_push' &&
             (resolvedSide === 'BOTH' ? (
               <ActiveOrMutedLimb
-                p1={{ x: shoulder.x + 14, y: shoulder.y - 2 }}
-                p2={{ x: curElbow.x + 14, y: curElbow.y - 3 }}
-                p3={{ x: curWrist.x + 14, y: curWrist.y - 4 }}
+                p1={{ x: cx + 18, y: shoulder.y }}
+                p2={{ x: curElbow.x + 36, y: curElbow.y - 2 }}
+                p3={{ x: curWrist.x + 36, y: curWrist.y - 3 }}
                 active={kind !== 'neck_tilt' && kind !== 'neck_turn'}
                 width={12}
                 limbKind="arm"
@@ -1198,26 +1210,37 @@ function AnimatedRehabCoachModelInner({
               />
             ) : (
               <ActiveOrMutedLimb
-                p1={{ x: shoulder.x + 12, y: shoulder.y }}
-                p2={{ x: cx + 8, y: 98 }}
-                p3={{ x: cx + 10, y: 124 }}
+                p1={{ x: cx + 18, y: shoulder.y + 1 }}
+                p2={{ x: cx + 22, y: shoulder.y + 24 }}
+                p3={{ x: cx + 24, y: shoulder.y + 44 }}
                 active={false}
-                width={11}
+                width={11.5}
                 limbKind="arm"
                 pawFace="back"
+                mirrorPaw={true}
               />
             ))}
-          {/* 3D Doctor Otter White Lab Coat + Teal Scrubs + Stethoscope + Heart Pin */}
-          <Otter3DTorso
-            cx={cx + 5}
-            topY={52 - sideShrugLift * 0.5}
-            width={56}
-            height={88}
-            scaleX={0.9}
+          {/* Real Pixar 3D 3/4-Right Standing Teal Scrub Trousers & BOTH 3D Feet */}
+          <image
+            href={OTTER_COACH_3D_ASSETS.legsSide}
+            x={(cx - 35).toFixed(1)}
+            y="137"
+            width="78"
+            height="46"
+            preserveAspectRatio="xMidYMid meet"
+            filter="url(#coachSoftDrop)"
           />
-          {/* 3D Doctor Otter Side Head */}
-          <g transform={sideNeckDeg ? `rotate(${sideNeckDeg.toFixed(1)} ${cx + 8} 66)` : undefined}>
-            <MascotOtterHeadSide cx={cx + 10} cy={41} scale={1.0} />
+          {/* Real Pixar 3D 3/4-Right Doctor Lab Coat + Teal Scrubs + Stethoscope + Heart Pin */}
+          <Otter3DTorso
+            cx={cx}
+            topY={51 - sideShrugLift * 0.5}
+            width={60}
+            height={104}
+            variant="side"
+          />
+          {/* Real Pixar 3D 3/4-Right Doctor Otter Head */}
+          <g transform={sideNeckDeg ? `rotate(${sideNeckDeg.toFixed(1)} ${cx + 2} 66)` : undefined}>
+            <MascotOtterHeadSide cx={cx + 2} cy={40} scale={1.1} />
           </g>
 
           {/* Dashed Target Ghost + Star */}
@@ -1227,13 +1250,13 @@ function AnimatedRehabCoachModelInner({
           {(kind === 'scap_protract' || kind === 'clasped_forward_push') && (
             <TargetStarBadge x={targetWrist.x + 18} y={targetWrist.y} />
           )}
-          {/* Active 3D White Lab-Coat Arm + 3D Sculpted Pink-Pad Paw */}
+          {/* Active Photorealistic 3D White Lab-Coat Arm + Sculpted 3D Pink-Pad Paw */}
           <ActiveOrMutedLimb
             p1={{ x: shoulder.x + forwardPushPx * 0.45, y: shoulder.y }}
             p2={curElbow}
             p3={curWrist}
             active={kind !== 'neck_tilt' && kind !== 'neck_turn'}
-            width={13.5}
+            width={13}
             limbKind="arm"
           />
           {(kind === 'clasped_forward_push' || kind === 'clasped_arm_raise') && (
@@ -1391,7 +1414,7 @@ function AnimatedRehabCoachModelInner({
               bulge={18}
             />
           )}
-          <text x={130} y={190} textAnchor="middle" fill="#0f172a" fontSize={12} fontWeight={800}>
+          <text x={124} y={188} textAnchor="middle" fill="#0f172a" fontSize={10.8} fontWeight={800}>
             {spreadRatio > 0.5 ? 'กระดกข้อมือ + กาง 5 นิ้ว' : 'ผ่อนข้อมือ / กำหลวมๆ'} • {sideLabel}
           </text>
           {isHoldOrLower && (
@@ -1430,18 +1453,18 @@ function AnimatedRehabCoachModelInner({
             <rect x={68} y={136} width={52} height={8} rx={4} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.5} />
             <Otter3DTail x={hip.x - 10} y={hip.y + 8} flipX={true} rotateDeg={-10} scale={0.84} />
             <ActiveOrMutedLimb p1={hip} p2={knee} p3={ankle} active width={15.5} limbKind="leg" flipFoot={true} />
-            {/* 3D Doctor Otter Lab-Coat Torso dynamically tilting with trunk */}
+            {/* Real Pixar 3D 3/4-Right Doctor Lab-Coat Torso dynamically tilting with trunk */}
             <Otter3DTorso
               cx={hip.x + 2}
-              topY={hip.y - 68}
-              width={56}
-              height={84}
+              topY={hip.y - 75}
+              width={62}
+              height={96}
               rotateDeg={trunkAngleDeg}
               pivotY={hip.y}
-              scaleX={0.94}
+              variant="side"
             />
-            <MascotOtterHeadSide cx={shoulder.x + 4} cy={shoulder.y - 22} scale={0.94} />
-            <ActiveOrMutedLimb p1={{ x: shoulder.x - 4, y: shoulder.y + 6 }} p2={lerpPt(shoulder, hand, 0.5)} p3={{ x: hand.x - 2, y: hand.y - 8 }} active={false} width={11.5} limbKind="arm" />
+            <MascotOtterHeadSide cx={shoulder.x + 2} cy={shoulder.y - 25} scale={1.04} />
+            <ActiveOrMutedLimb p1={{ x: shoulder.x - 10, y: shoulder.y + 8 }} p2={lerpPt({ x: shoulder.x - 8, y: shoulder.y + 8 }, hand, 0.5)} p3={{ x: hand.x - 4, y: hand.y - 8 }} active={false} width={11.5} limbKind="arm" />
             {isMoving && <DirectionalArrow from={{ x: 112, y: 120 }} to={{ x: 148, y: 58 }} bulge={-16} />}
             {isHoldOrLower && (
               <HoldPulseTarget
@@ -1492,17 +1515,17 @@ function AnimatedRehabCoachModelInner({
           />
           <Otter3DTorso
             cx={hip.x + 2}
-            topY={hip.y - 68}
-            width={56}
-            height={84}
+            topY={hip.y - 75}
+            width={62}
+            height={96}
             rotateDeg={trunkLeanDeg}
             pivotY={hip.y}
-            scaleX={0.94}
+            variant="side"
           />
-          <MascotOtterHeadSide cx={shoulder.x + 4} cy={shoulder.y - 20} scale={0.94} />
+          <MascotOtterHeadSide cx={shoulder.x + 2} cy={shoulder.y - 24} scale={1.04} />
           <ActiveOrMutedLimb
-            p1={{ x: shoulder.x - 4, y: shoulder.y + 6 }}
-            p2={lerpPt(shoulder, reachHand, 0.5)}
+            p1={{ x: shoulder.x - 10, y: shoulder.y + 8 }}
+            p2={lerpPt({ x: shoulder.x - 8, y: shoulder.y + 8 }, reachHand, 0.5)}
             p3={reachHand}
             active={kind === 'trunk_reach'}
             width={11.5}
@@ -1545,8 +1568,8 @@ function AnimatedRehabCoachModelInner({
         ? linearOrWave * (resolvedSide === 'LEFT' ? -10 : 10)
         : 0;
 
-    const ls: Pt = { x: cx - 23, y: 67 - shoulderLiftLeft };
-    const rs: Pt = { x: cx + 23, y: 67 - shoulderLiftRight };
+    const ls: Pt = { x: cx - 20, y: 69 - shoulderLiftLeft };
+    const rs: Pt = { x: cx + 20, y: 69 - shoulderLiftRight };
 
     // Rest arm poses (Pixar-proportioned doctor sleeves reaching coat pocket height)
     const lowerBodyRestSplay = kind === 'knee_lift' || kind === 'hip_abduction' ? 8 : 0;
@@ -1842,7 +1865,7 @@ function AnimatedRehabCoachModelInner({
       data-testid="animated-rehab-coach-model"
       data-coach-phase={frame.phase}
       data-render-style="3d"
-      className={`relative flex flex-col items-center justify-center overflow-hidden ${className}`}
+      className={`relative flex flex-col items-center justify-center overflow-hidden ${!hideEmbeddedChrome ? 'rounded-2xl bg-gradient-to-b from-sky-50 to-emerald-50/90' : ''} ${className}`}
     >
       <svg
         viewBox={`${stageFrame.x} ${stageFrame.y} ${stageFrame.w} ${stageFrame.h}`}
@@ -1869,8 +1892,12 @@ function AnimatedRehabCoachModelInner({
             <stop offset="0%" stopColor="#94a3b8" />
             <stop offset="100%" stopColor="#475569" />
           </linearGradient>
-          <filter id="coachSoftDrop" x="-15%" y="-15%" width="130%" height="130%">
+          <filter id="coachSoftDrop" x="-18%" y="-18%" width="136%" height="136%">
             <feDropShadow dx="0" dy="1.8" stdDeviation="1.5" floodColor="#0f172a" floodOpacity="0.16" />
+          </filter>
+          <filter id="coachActiveGlow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="0" stdDeviation="2.6" floodColor="#10b981" floodOpacity="0.82" />
+            <feDropShadow dx="0" dy="1.6" stdDeviation="1.3" floodColor="#047857" floodOpacity="0.28" />
           </filter>
         </defs>
         {!hideEmbeddedChrome && (
@@ -1960,7 +1987,7 @@ export function Zone2PipCoachOverlay({
   return (
     <div
       data-testid="kiosk-pip-coach-box"
-      className="absolute top-20 left-3 z-20 w-48 h-56 sm:w-60 sm:h-72 md:w-64 md:h-76 bg-white/96 border-[3px] border-emerald-500 rounded-3xl shadow-2xl p-2 flex flex-col items-center justify-between gap-1.5 animate-popup-spring transition-all duration-250 ease-out"
+      className="absolute top-20 left-3 z-20 w-56 h-64 sm:w-68 sm:h-80 md:w-76 md:h-88 bg-white/96 border-[3px] border-emerald-500 rounded-3xl shadow-2xl p-1.5 flex flex-col items-center justify-between gap-1 animate-popup-spring transition-all duration-250 ease-out"
     >
       <div className="w-full flex items-center justify-between gap-1.5 shrink-0">
         <span
@@ -2029,9 +2056,9 @@ export function Zone4CoachStageAndSteps({
   return (
     <>
       {/* Left 8 Columns: GIANT Zoomed Nong MorTech Mascot Coach Stage */}
-      <div className="col-span-7 sm:col-span-8 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-2 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
-        <div className="w-full flex items-center justify-between gap-2 shrink-0 z-10 mb-0.5">
-          <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs sm:text-sm md:text-base font-black px-3 py-1 rounded-full truncate shadow-xs">
+      <div className="col-span-7 sm:col-span-8 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
+        <div className="w-full flex items-center justify-between gap-2 shrink-0 z-10 px-1 pt-0.5">
+          <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs sm:text-sm font-black px-2.5 py-0.5 rounded-full truncate shadow-xs">
             <span className="inline-block w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
             <span className="truncate">น้องหมอเทคสาธิต • {cleanPhaseLabel}</span>
           </span>
@@ -2039,9 +2066,9 @@ export function Zone4CoachStageAndSteps({
             type="button"
             onClick={onExpandPreview}
             data-testid="kiosk-coach-expand-btn"
-            className="inline-flex items-center gap-1.5 bg-white hover:bg-sky-50 border-2 border-blue-300 text-blue-800 text-xs sm:text-sm font-black px-3 py-1 rounded-xl shrink-0 cursor-pointer shadow-xs active:scale-95 transition"
+            className="inline-flex items-center gap-1 bg-white hover:bg-sky-50 border-2 border-blue-300 text-blue-800 text-xs sm:text-sm font-black px-2.5 py-0.5 rounded-xl shrink-0 cursor-pointer shadow-xs active:scale-95 transition"
           >
-            <Maximize2 className="w-4 h-4 shrink-0" />
+            <Maximize2 className="w-3.5 h-3.5 shrink-0" />
             <span>ขยายใหญ่</span>
           </button>
         </div>
@@ -2161,7 +2188,7 @@ export function ExpandedCoachModal({
           </button>
         </div>
 
-        <div className="w-full h-80 sm:h-96 rounded-2xl border-2 border-sky-200 overflow-hidden bg-sky-50">
+        <div className="w-full h-96 sm:h-[28rem] rounded-2xl border-2 border-sky-200 overflow-hidden bg-sky-50">
           <AnimatedRehabCoachModel
             exercise={exercise}
             targetSide={targetSide}

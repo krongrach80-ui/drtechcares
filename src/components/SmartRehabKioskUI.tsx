@@ -7036,7 +7036,7 @@ export function SmartRehabKioskUI({
       {/* ZONE 4: GIANT Zoomed Nong MorTech Stage + Oversized Arm Callout + Enlarged Checklist Bar */}
       <section
         aria-label="ขั้นตอนการฝึกและตารางตรวจสอบเช็คลิสต์"
-        className="shrink-0 h-[clamp(220px,33dvh,390px)] bg-white border-2 border-sky-100 rounded-2xl p-2.5 shadow-xs flex flex-col gap-2 overflow-hidden"
+        className="shrink-0 h-[clamp(270px,38dvh,450px)] bg-white border-2 border-sky-100 rounded-2xl p-2 shadow-xs flex flex-col gap-1.5 overflow-hidden"
       >
         <div className="flex-1 min-h-0 grid grid-cols-12 gap-2.5 items-stretch overflow-hidden">
           <Zone4CoachStageAndSteps
