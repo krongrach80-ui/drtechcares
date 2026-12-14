@@ -747,8 +747,8 @@ export function createOtterLive2DWebGLRenderer(
   const muzzleMesh = createGridMesh(gl, 12, 10, 128, 75, 214, 100);
   const mouthMesh = createGridMesh(
     gl,
-    10,
-    8,
+    20,
+    14,
     OTTER_RIG_VISEME_BOX.x,
     OTTER_RIG_VISEME_BOX.y,
     OTTER_RIG_VISEME_BOX.x + OTTER_RIG_VISEME_BOX.width,
