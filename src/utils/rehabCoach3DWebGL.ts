@@ -12,7 +12,7 @@ export const COACH_RIG_TEX_H = 576;
 export const COACH_RIG_OFF_X = 44;
 export const COACH_RIG_OFF_Y = 36;
 export const COACH_FLUID_TARGET_FPS = 120;
-export const COACH_FLUID_RIG_VERSION = '20261214v24';
+export const COACH_FLUID_RIG_VERSION = '20261214v25';
 
 export type FluidCoachMotionKind =
   | 'shoulder_flexion'
@@ -48,6 +48,9 @@ export const COACH_3D_RIG_ASSETS = {
   bodySideClean: withRigVer('/mascot/coach3d/rig/body_side_clean.webp'),
   armFrontRestR: withRigVer('/mascot/coach3d/rig/arm_front_rest_r.webp'),
   armFrontAbdR: withRigVer('/mascot/coach3d/rig/arm_front_abd_r.webp'),
+  armFrontSleeveR: withRigVer('/mascot/coach3d/rig/arm_front_sleeve_r.webp'),
+  pawFront3d: withRigVer('/mascot/coach3d/rig/paw_front_3d.webp'),
+  pawBack3d: withRigVer('/mascot/coach3d/rig/paw_back_3d.webp'),
   armSideRest: withRigVer('/mascot/coach3d/rig/arm_side_rest.webp'),
   armSideFlex180: withRigVer('/mascot/coach3d/rig/arm_side_flex180.webp'),
   bodyFrontNoLleg: withRigVer('/mascot/coach3d/rig/body_front_no_lleg.webp'),
@@ -83,10 +86,31 @@ export interface FluidArmRenderCmd {
   mirrorRigX?: number;
 }
 
+export interface FluidPawRenderCmd {
+  tex: 'pawFront3d' | 'pawBack3d';
+  /** Wrist cuff attachment center in 432x576 rig space */
+  wristPt: Vec2;
+  /** Forearm axis angle in radians (0 = +X right, -pi/2 = up) */
+  forearmRad: number;
+  /** Additional wrist hinge angle in degrees (negative = cock wrist UP) */
+  wristBendDeg: number;
+  /** Scale of 256x256 paw texture into 432x576 rig space (~0.35 = ~90px paw) */
+  scale: number;
+  /** Cross-palm width scale (for 3D forearm pronation/supination roll) */
+  rollScaleX: number;
+  /** Action mode for 16x16 vertex-level finger deformation */
+  fingerMode: 'none' | 'wrist_spread' | 'thumb_pinch';
+  /** 0..1 continuous finger articulation progress */
+  fingerProgress: number;
+  /** Mirror horizontally around FRONT_CX (216) for LEFT side */
+  mirrorRigX?: number;
+}
+
 export interface FluidPoseRenderPlan {
   bodyTex: CoachRigTexKey;
   mirrorStageX: boolean;
   arms: FluidArmRenderCmd[];
+  paws?: FluidPawRenderCmd[];
   leg?: {
     tex: CoachRigTexKey;
     mode: 'knee_lift' | 'hip_abduction' | 'knee_extension';
@@ -403,6 +427,60 @@ export function deformFluidBodyVertex(
 }
 
 /**
+ * Continuous 60-120 FPS 3rd-Bone Articulated 3D Paw Vertex Deformer (256x256 paw space -> 432x576 rig space).
+ * Supports 3D pronation/supination roll (forearm_turn), wrist hinge + 5-finger spread/curl (wrist_finger),
+ * and organic thumb-to-index fine pinch (thumb_pinch) while keeping wrist root tucked inside the white coat cuff!
+ */
+export function deformFluidPawVertex(
+  px: number,
+  py: number,
+  paw: FluidPawRenderCmd,
+): [number, number] {
+  let vx = px;
+  let vy = py;
+  const t = clamp01(paw.fingerProgress);
+
+  if (paw.fingerMode === 'wrist_spread') {
+    // Smooth 5-finger loose-fist curl (t=0) -> wide 5-finger fan spread (t=1)
+    const wFing = quintic01(158, 76, py);
+    const fanX = lerp(0.76, 1.18, t);
+    const curlDownY = lerp(38, -6, t);
+    vx = 128 + (vx - 128) * (1 + (fanX - 1) * wFing);
+    vy = vy + curlDownY * wFing;
+  } else if (paw.fingerMode === 'thumb_pinch') {
+    // Organic opposing pinch between index finger (x~140, y~68) and thumb (x~200, y~126) -> meeting at (168, 96)!
+    const wIdx =
+      quintic01(108, 132, px) *
+      (1 - quintic01(158, 178, px)) *
+      (1 - quintic01(98, 136, py));
+    const wThumb =
+      quintic01(162, 188, px) *
+      quintic01(82, 112, py) *
+      (1 - quintic01(158, 186, py));
+    // Open wide slightly at t=0, pinch tightly together at t=1
+    const pinchAmt = lerp(-0.18, 1.0, t);
+    vx += (26 * wIdx - 30 * wThumb) * pinchAmt;
+    vy += (28 * wIdx - 28 * wThumb) * pinchAmt;
+  }
+
+  // Local paw coords anchored at wrist root (128, 208): -Y points along fingers!
+  const lx = (vx - 128) * paw.scale * paw.rollScaleX;
+  const ly = (vy - 208) * paw.scale;
+
+  // Align -Y (fingers) along forearmRad + wristBendDeg
+  const worldRot = paw.forearmRad + Math.PI * 0.5 + paw.wristBendDeg * DEG2RAD;
+  const c = Math.cos(worldRot);
+  const s = Math.sin(worldRot);
+  let ox = paw.wristPt.x + lx * c - ly * s;
+  const oy = paw.wristPt.y + lx * s + ly * c;
+
+  if (typeof paw.mirrorRigX === 'number') {
+    ox = 2 * paw.mirrorRigX - ox;
+  }
+  return [ox, oy];
+}
+
+/**
  * Continuous 60-120 FPS Solid 3D Leg Vertex Deformer (432x576 rig space).
  */
 export function deformFluidLegVertex(
@@ -602,35 +680,35 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 7. SCAP PROTRACT / CLASPED FORWARD PUSH / CROSS BODY REACH
-  if (
-    kind === 'scap_protract' ||
-    kind === 'clasped_forward_push' ||
-    kind === 'cross_body_reach'
-  ) {
-    if (kind === 'cross_body_reach' && isBoth) {
-      const a1 = lerp(73.3, 46.0, t);
-      const a2 = lerp(76.3, -128.0, t);
-      const L1 = lerp(83.5, 72.0, t);
-      const L2 = lerp(92.6, 72.0, t);
-      const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
-      return {
-        bodyTex: 'bodyFrontClean',
-        mirrorStageX: false,
-        arms: [frontArmHelper(dst, t * 0.7, true), frontArmHelper(dst, t * 0.7, false)],
-        bodyMode: 'idle',
-        bodyParam: 0,
-        headGlanceDeg: idleNod,
-        isSideView: false,
-      };
-    }
-    const protractX =
-      kind === 'cross_body_reach' ? 6 * quintic01(0.4, 1, t) : 13 * quintic01(0.42, 1, t);
+  // 7A. CROSS BODY REACH (#3: Hand sweeps directly INWARD across chest right onto opposite shoulder!)
+  if (kind === 'cross_body_reach') {
+    const a1 = lerp(73.3, isBoth ? 66.0 : 62.0, t);
+    // Sweep clockwise inward (+76 deg -> +206 deg = -154 deg) across belly/chest directly to opposite shoulder!
+    const a2 = lerp(76.3, isBoth ? 224.0 : 206.0, t);
+    const L1 = lerp(83.5, isBoth ? 66.0 : 62.0, t);
+    const L2 = lerp(92.6, isBoth ? 88.0 : 122.0, t);
+    const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
+    return {
+      bodyTex: frontBodyForSide(),
+      mirrorStageX: false,
+      arms: makeFrontSideArms(dst, t * 0.78),
+      bodyMode: 'idle',
+      bodyParam: 0,
+      headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? 3.0 * t : -3.0 * t),
+      isSideView: false,
+    };
+  }
+
+  // 7B. SCAP PROTRACT (#5) & CLASPED FORWARD PUSH (#12)
+  if (kind === 'scap_protract' || kind === 'clasped_forward_push') {
+    const isForwardPush = kind === 'clasped_forward_push';
+    const protractX = (isForwardPush ? 14 : 13) * quintic01(0.35, 1, t);
     const SPro: Vec2 = { x: SRC_ARM_SIDE_REST.S.x + protractX, y: SRC_ARM_SIDE_REST.S.y - 4 * t };
-    const a1 = lerp(105.6, kind === 'cross_body_reach' ? -6.0 : 5.0, t);
-    const a2 = lerp(92.3, kind === 'cross_body_reach' ? -14.0 : -3.0, t);
-    const L1 = lerp(89.3, 60.0, t);
-    const L2 = lerp(98.1, 78.0, t);
+    // Forward push starts bent at chest level and extends straight forward; scap protract raises from side and reaches out
+    const a1 = isForwardPush ? lerp(58.0, 4.0, t) : lerp(105.6, 5.0, t);
+    const a2 = isForwardPush ? lerp(-42.0, -2.0, t) : lerp(92.3, -3.0, t);
+    const L1 = isForwardPush ? lerp(52.0, 66.0, t) : lerp(89.3, 60.0, t);
+    const L2 = isForwardPush ? lerp(50.0, 84.0, t) : lerp(98.1, 78.0, t);
     const dst = fk2Bone(SPro, a1, L1, a2, L2);
     return {
       bodyTex: 'bodySideClean',
@@ -649,6 +727,116 @@ export function buildFluidPoseRenderPlan(
       bodyParam: 0,
       headGlanceDeg: idleNod + 2.5 * t,
       isSideView: true,
+    };
+  }
+
+  // 7C. FULL-BODY 3D WRIST / FOREARM / HAND EXERCISES (#8 forearm_turn, #9 wrist_finger, #10 thumb_pinch)
+  // Complete standing Pixar 3D Doctor Otter with white coat sleeve cuff + 3rd-bone articulated 3D paw (ZERO floating head!)
+  if (kind === 'forearm_turn' || kind === 'wrist_finger' || kind === 'thumb_pinch') {
+    const makeSleeveAndPaw = (
+      dstR: ArmBoneChain,
+      pawSpec: Omit<FluidPawRenderCmd, 'wristPt' | 'forearmRad' | 'mirrorRigX'>,
+    ): { arms: FluidArmRenderCmd[]; paws: FluidPawRenderCmd[] } => {
+      // Exact cuff exit point along E -> W where white lab-coat cuff ends (u2 = 0.62)
+      const wristPt: Vec2 = {
+        x: lerp(dstR.E.x, dstR.W.x, 0.62),
+        y: lerp(dstR.E.y, dstR.W.y, 0.62),
+      };
+      const forearmRad = Math.atan2(dstR.W.y - dstR.E.y, dstR.W.x - dstR.E.x);
+      const makeArm = (mirrorForLeft: boolean): FluidArmRenderCmd => ({
+        texA: 'armFrontSleeveR',
+        srcA: SRC_ARM_FRONT_ABD_R,
+        texB: 'armFrontSleeveR',
+        srcB: SRC_ARM_FRONT_ABD_R,
+        dst: dstR,
+        morphT: 0,
+        mirrorRigX: mirrorForLeft ? FRONT_CX : undefined,
+      });
+      const makePaw = (mirrorForLeft: boolean): FluidPawRenderCmd => ({
+        ...pawSpec,
+        wristPt,
+        forearmRad,
+        mirrorRigX: mirrorForLeft ? FRONT_CX : undefined,
+      });
+      if (isBoth) {
+        return {
+          arms: [makeArm(true), makeArm(false)],
+          paws: [makePaw(true), makePaw(false)],
+        };
+      }
+      return {
+        arms: [makeArm(isLeft)],
+        paws: [makePaw(isLeft)],
+      };
+    };
+
+    if (kind === 'forearm_turn') {
+      // Elbow tucked cleanly beside waist, forearm held outward; 3D paw flips 180 deg pronation -> supination!
+      const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 68.0, 74.0, 6.0 - 4.0 * Math.sin(t * Math.PI), 76.0);
+      const flipCos = Math.cos(t * Math.PI);
+      const isPalmUp = t > 0.5;
+      const { arms, paws } = makeSleeveAndPaw(dstR, {
+        tex: isPalmUp ? 'pawFront3d' : 'pawBack3d',
+        wristBendDeg: -6.0 * Math.sin(t * Math.PI),
+        scale: 0.36,
+        rollScaleX: Math.max(0.22, Math.abs(flipCos)),
+        fingerMode: 'none',
+        fingerProgress: t,
+      });
+      return {
+        bodyTex: frontBodyForSide(),
+        mirrorStageX: false,
+        arms,
+        paws,
+        bodyMode: 'idle',
+        bodyParam: 0,
+        headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.6 : 2.6),
+        isSideView: false,
+      };
+    }
+
+    if (kind === 'wrist_finger') {
+      // Elbow tucked comfortably, forearm horizontal; wrist cocks UP -62 deg while 5 fingers fan wide open!
+      const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 68.0, 74.0, 10.0, 74.0);
+      const { arms, paws } = makeSleeveAndPaw(dstR, {
+        tex: 'pawFront3d',
+        wristBendDeg: lerp(28.0, -64.0, t),
+        scale: 0.37,
+        rollScaleX: 1.0,
+        fingerMode: 'wrist_spread',
+        fingerProgress: t,
+      });
+      return {
+        bodyTex: frontBodyForSide(),
+        mirrorStageX: false,
+        arms,
+        paws,
+        bodyMode: 'idle',
+        bodyParam: 0,
+        headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.6 : 2.6),
+        isSideView: false,
+      };
+    }
+
+    // thumb_pinch (#10): Forearm raised gently at chest height so otter clearly demonstrates thumb-index fine pinch!
+    const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 62.0, 70.0, -24.0, 74.0);
+    const { arms, paws } = makeSleeveAndPaw(dstR, {
+      tex: 'pawFront3d',
+      wristBendDeg: lerp(-8.0, 6.0, t),
+      scale: 0.39,
+      rollScaleX: 1.0,
+      fingerMode: 'thumb_pinch',
+      fingerProgress: t,
+    });
+    return {
+      bodyTex: frontBodyForSide(),
+      mirrorStageX: false,
+      arms,
+      paws,
+      bodyMode: 'idle',
+      bodyParam: 0,
+      headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.8 : 2.8),
+      isSideView: false,
     };
   }
 
@@ -934,6 +1122,8 @@ function createSubGridMesh(
   x1: number,
   y1: number,
   sortByArmAxis?: { S: Vec2; W: Vec2 },
+  texW = COACH_RIG_TEX_W,
+  texH = COACH_RIG_TEX_H,
 ): GridMesh | null {
   const vxCount = (cols + 1) * (rows + 1);
   const baseRig = new Float32Array(vxCount * 2);
@@ -943,10 +1133,10 @@ function createSubGridMesh(
   let k = 0;
   for (let r = 0; r <= rows; r += 1) {
     const ry = y0 + ((y1 - y0) * r) / rows;
-    const v = ry / COACH_RIG_TEX_H;
+    const v = ry / texH;
     for (let c = 0; c <= cols; c += 1) {
       const rx = x0 + ((x1 - x0) * c) / cols;
-      const u = rx / COACH_RIG_TEX_W;
+      const u = rx / texW;
       baseRig[k] = rx;
       baseRig[k + 1] = ry;
       positions[k] = rx + COACH_RIG_OFF_X;
@@ -1076,6 +1266,11 @@ export function createRehabCoach3DWebGLRenderer(
     S: SRC_ARM_FRONT_ABD_R.S,
     W: SRC_ARM_FRONT_ABD_R.W,
   });
+  const armFrontSleeveMesh = createSubGridMesh(gl, 18, 20, 268, 118, 376, 244, {
+    S: SRC_ARM_FRONT_ABD_R.S,
+    W: SRC_ARM_FRONT_ABD_R.W,
+  });
+  const pawMesh = createSubGridMesh(gl, 16, 16, 0, 0, 256, 256, undefined, 256, 256);
   const armSideRestMesh = createSubGridMesh(gl, 18, 28, 96, 172, 176, 442, {
     S: SRC_ARM_SIDE_REST.S,
     W: SRC_ARM_SIDE_REST.W,
@@ -1090,6 +1285,8 @@ export function createRehabCoach3DWebGLRenderer(
     !legMesh ||
     !armFrontRestMesh ||
     !armFrontAbdMesh ||
+    !armFrontSleeveMesh ||
+    !pawMesh ||
     !armSideRestMesh ||
     !armSideFlex180Mesh
   ) {
@@ -1100,6 +1297,7 @@ export function createRehabCoach3DWebGLRenderer(
   const armMeshByKey: Partial<Record<CoachRigTexKey, GridMesh>> = {
     armFrontRestR: armFrontRestMesh,
     armFrontAbdR: armFrontAbdMesh,
+    armFrontSleeveR: armFrontSleeveMesh,
     armSideRest: armSideRestMesh,
     armSideFlex180: armSideFlex180Mesh,
   };
@@ -1249,6 +1447,11 @@ export function createRehabCoach3DWebGLRenderer(
       if (!ensureTexture(arm.texA)) return false;
       if (arm.morphT > 0.01 && !ensureTexture(arm.texB)) return false;
     }
+    if (plan.paws) {
+      for (const paw of plan.paws) {
+        if (!ensureTexture(paw.tex)) return false;
+      }
+    }
 
     resize();
     gl.clearColor(0, 0, 0, 0);
@@ -1279,7 +1482,24 @@ export function createRehabCoach3DWebGLRenderer(
       );
     }
 
-    // 3. Draw co-skinned 2-bone articulated Pixar 3D arm(s) (solid 96-100% opaque morph, ZERO ghosting!)
+    // 3. Draw 3rd-bone articulated 3D paw(s) BEFORE the white coat sleeve cuff so cuff wraps naturally around wrist!
+    if (plan.paws) {
+      for (const paw of plan.paws) {
+        const pawTex = textures[paw.tex];
+        if (pawTex) {
+          drawMesh(
+            pawMesh,
+            pawTex,
+            (px, py) => deformFluidPawVertex(px, py, paw),
+            plan.mirrorStageX,
+            1,
+            [0, 0],
+          );
+        }
+      }
+    }
+
+    // 4. Draw co-skinned 2-bone articulated Pixar 3D arm(s) / white coat sleeve(s) (solid 96-100% opaque morph, ZERO ghosting!)
     for (const arm of plan.arms) {
       const bt = arm.texA === arm.texB ? 0 : quintic01(0.16, 0.84, arm.morphT);
       const texA = textures[arm.texA];
@@ -1328,6 +1548,8 @@ export function createRehabCoach3DWebGLRenderer(
       legMesh,
       armFrontRestMesh,
       armFrontAbdMesh,
+      armFrontSleeveMesh,
+      pawMesh,
       armSideRestMesh,
       armSideFlex180Mesh,
     ]) {

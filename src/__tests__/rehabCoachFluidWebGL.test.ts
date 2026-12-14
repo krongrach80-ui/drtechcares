@@ -14,6 +14,7 @@ import {
   deformFluidArmVertex,
   deformFluidBodyVertex,
   deformFluidLegVertex,
+  deformFluidPawVertex,
   type FluidCoachMotionKind,
 } from '../utils/rehabCoach3DWebGL';
 import {
@@ -21,9 +22,12 @@ import {
   getLiveSharedCoachElapsedSec,
   resetSharedCoachClockEpoch,
 } from '../components/AnimatedRehabCoachModel';
-import type { ExercisePrescriptionOption } from '../hooks/useKioskSocket';
+import {
+  buildAll15ClinicalExercisePrescriptions,
+  type ExercisePrescriptionOption,
+} from '../hooks/useKioskSocket';
 
-const WHOLE_BODY_KINDS: FluidCoachMotionKind[] = [
+const ALL_21_KINDS: FluidCoachMotionKind[] = [
   'shoulder_flexion',
   'shoulder_abduction',
   'shoulder_rotation',
@@ -31,6 +35,9 @@ const WHOLE_BODY_KINDS: FluidCoachMotionKind[] = [
   'scap_protract',
   'elbow_flexion',
   'hand_to_head',
+  'forearm_turn',
+  'wrist_finger',
+  'thumb_pinch',
   'clasped_arm_raise',
   'clasped_forward_push',
   'neck_tilt',
@@ -69,8 +76,8 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
     expect(webglSrc).not.toMatch(/\.shadowBlur\s*=\s*[1-9]/);
   });
 
-  it('produces smooth continuous intermediate kinematics across all 18 whole-body exercise kinds and sides', () => {
-    for (const kind of WHOLE_BODY_KINDS) {
+  it('produces smooth continuous intermediate kinematics across all 21 exercise kinds and sides (including wrist/hand 3D paws)', () => {
+    for (const kind of ALL_21_KINDS) {
       for (const side of ['LEFT', 'RIGHT', 'BOTH'] as const) {
         const p0 = buildFluidPoseRenderPlan(kind, side, 'auto', 0, 0);
         const pMid = buildFluidPoseRenderPlan(kind, side, 'auto', 0.5, 1.0);
@@ -80,7 +87,15 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
         expect(COACH_3D_RIG_ASSETS[pMid.bodyTex]).toBeTruthy();
         expect(COACH_3D_RIG_ASSETS[p1.bodyTex]).toBeTruthy();
 
-        if (p0.arms.length > 0) {
+        if (p0.paws && p0.paws.length > 0 && pMid.paws && p1.paws) {
+          // 3rd-bone articulated 3D paw exercises (#8 forearm_turn, #9 wrist_finger, #10 thumb_pinch)
+          const [px0, py0] = deformFluidPawVertex(200, 120, p0.paws[0]);
+          const [pxM, pyM] = deformFluidPawVertex(200, 120, pMid.paws[0]);
+          const [px1, py1] = deformFluidPawVertex(200, 120, p1.paws[0]);
+          expect(
+            Math.hypot(px1 - px0, py1 - py0) + Math.hypot(pxM - px0, pyM - py0),
+          ).toBeGreaterThan(5);
+        } else if (p0.arms.length > 0) {
           const w0 = p0.arms[0].dst.W;
           const wMid = pMid.arms[0].dst.W;
           const w1 = p1.arms[0].dst.W;
@@ -177,5 +192,23 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
     expect(html).toContain('data-target-fps="120"');
     expect(html).toContain('data-testid="mascot-coach-character"');
     expect(EMOJI_RE.test(html)).toBe(false);
+
+    // Every single one of the 15 clinical exercises (#1-#15 including #8, #9, #10 hand/wrist) MUST use the unified full-body 3D WebGL model!
+    const all15 = buildAll15ClinicalExercisePrescriptions();
+    expect(all15).toHaveLength(15);
+    for (const item of all15) {
+      const itemHtml = renderToStaticMarkup(
+        React.createElement(AnimatedRehabCoachModel, {
+          exercise: item,
+          targetSide: item.prescribed_side,
+          manualProgress: 0.7,
+        }),
+      );
+      expect(itemHtml, `Exercise ${item.exercise_id} missing full-body WebGL engine`).toContain(
+        'data-motion-engine="webgl-60-120fps"',
+      );
+      expect(itemHtml).toContain('data-testid="rehab-coach-webgl-canvas"');
+      expect(itemHtml).not.toContain('otter-coach-head-front.png');
+    }
   });
 });
