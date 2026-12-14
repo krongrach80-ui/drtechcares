@@ -64,6 +64,7 @@ import {
 } from '../components/SmartRehabKioskUI';
 import {
   AnimatedRehabCoachModel,
+  OTTER_COACH_3D_ASSETS,
   computeCoachTimelineFrame,
 } from '../components/AnimatedRehabCoachModel';
 import {
@@ -3705,6 +3706,14 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     expect(fLower.activeStepNumber).toBe(3);
     expect(fLower.motionProgress).toBeLessThan(1);
 
+    // Verify all 7 3D Doctor Otter coach assets exist on disk as non-empty PNGs
+    for (const assetUrl of Object.values(OTTER_COACH_3D_ASSETS)) {
+      const cleanRel = assetUrl.split('?')[0].replace(/^\/+/, '');
+      const fullAssetPath = path.resolve(process.cwd(), 'public', cleanRel);
+      expect(fs.existsSync(fullAssetPath), `Missing 3D coach asset ${cleanRel}`).toBe(true);
+      expect(fs.statSync(fullAssetPath).size).toBeGreaterThan(1000);
+    }
+
     const all15 = buildAll15ClinicalExercisePrescriptions();
     expect(all15).toHaveLength(15);
 
@@ -3719,6 +3728,9 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
         );
         expect(htmlHold).toContain('animated-rehab-coach-model');
         expect(htmlHold).toContain('data-coach-phase="hold"');
+        expect(htmlHold).toContain('data-render-style="3d"');
+        expect(htmlHold).toContain('/mascot/coach3d/');
+        expect(htmlHold).not.toContain('#9C6644');
         expect(htmlHold).toContain('#10b981');
         expect(htmlHold).toContain(
           side === 'LEFT' ? 'ซ้าย (L)' : side === 'RIGHT' ? 'ขวา (R)' : 'ทั้ง 2 ข้าง',

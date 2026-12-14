@@ -293,28 +293,28 @@ function makeCurvedArrow(from: Pt, to: Pt, bulge = 20): { d: string; tipAngleDeg
 const EMERALD = '#10b981';
 const EMERALD_DARK = '#047857';
 const EMERALD_LIGHT = '#34d399';
-const OTTER_FUR = '#9C6644';
-const OTTER_FUR_LIGHT = '#B8825C';
-const OTTER_FUR_DARK = '#7A4B2E';
-const OTTER_OUTLINE = '#5C3620';
-const OTTER_CREAM = '#F7E7CE';
-const OTTER_PAW_PAD = '#F2DFC2';
-const MINT_SCARF = '#10B981';
-const MINT_DARK = '#065F46';
+const OTTER_FUR_3D = '#b88b62';
+const OTTER_FUR_3D_LIGHT = '#cfa47b';
+const OTTER_FUR_3D_DARK = '#7b5233';
+const OTTER_PAD_ROSE = '#f3a4b8';
+const OTTER_PAD_ROSE_HIGHLIGHT = '#ffd9e3';
+const COAT_WHITE = '#f8fafc';
+const SCRUB_TEAL = '#3e9289';
+const SCRUB_TEAL_LIGHT = '#5fb5ab';
+const SCRUB_TEAL_DARK = '#1f5a54';
 
-function MascotEmblem({ cx, cy, scale = 1 }: { cx: number; cy: number; scale?: number }) {
-  return (
-    <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) scale(${scale})`}>
-      <circle cx={0} cy={0} r={7.2} fill="#FFFFFF" stroke="#0D9488" strokeWidth={1.6} />
-      <path
-        d="M 0 4.5 C 0 4.5 -5 1.7 -5 -1.4 C -5 -3 -3.8 -4.1 -2.3 -4.1 C -1.3 -4.1 -0.5 -3.6 0 -2.8 C 0.5 -3.6 1.3 -4.1 2.3 -4.1 C 3.8 -4.1 5 -3 5 -1.4 C 5 1.7 0 4.5 0 4.5 Z"
-        fill="#10B981"
-      />
-      <rect x={-0.8} y={-2.2} width={1.6} height={4.2} rx={0.6} fill="#FFFFFF" />
-      <rect x={-2.1} y={-0.9} width={4.2} height={1.6} rx={0.6} fill="#FFFFFF" />
-    </g>
-  );
-}
+export const COACH_3D_ASSET_VERSION = '20261214v21';
+const withCoach3dVersion = (assetPath: string): string => `${assetPath}?v=${COACH_3D_ASSET_VERSION}`;
+
+export const OTTER_COACH_3D_ASSETS = {
+  headFront: withCoach3dVersion('/mascot/coach3d/otter-coach-head-front.png'),
+  headSide: withCoach3dVersion('/mascot/coach3d/otter-coach-head-side.png'),
+  torsoFront: withCoach3dVersion('/mascot/coach3d/otter-coach-torso-front.png'),
+  pawFront: withCoach3dVersion('/mascot/coach3d/otter-coach-paw-front.png'),
+  pawBack: withCoach3dVersion('/mascot/coach3d/otter-coach-paw-back.png'),
+  foot: withCoach3dVersion('/mascot/coach3d/otter-coach-foot.png'),
+  tail: withCoach3dVersion('/mascot/coach3d/otter-coach-tail.png'),
+} as const;
 
 function MascotOtterHeadFront({
   cx,
@@ -329,100 +329,111 @@ function MascotOtterHeadFront({
   neckTurnShiftX?: number;
   scale?: number;
 }) {
+  const w = 64 * scale;
+  const h = 53 * scale;
+  const turnShiftX = neckTurnShiftX * 0.55;
+  const turnScaleX = 1 - Math.min(0.14, Math.abs(neckTurnShiftX) * 0.011);
+  const turnTiltDeg = headTiltDeg + neckTurnShiftX * 0.55;
   return (
-    <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${headTiltDeg}) scale(${scale})`}>
-      {/* Rounded Sea Otter Ears */}
-      <circle cx={-23} cy={-12} r={7.8} fill={OTTER_FUR_DARK} stroke={OTTER_OUTLINE} strokeWidth={2.1} />
-      <circle cx={-23} cy={-11.5} r={3.8} fill={OTTER_PAW_PAD} />
-      <circle cx={23} cy={-12} r={7.8} fill={OTTER_FUR_DARK} stroke={OTTER_OUTLINE} strokeWidth={2.1} />
-      <circle cx={23} cy={-11.5} r={3.8} fill={OTTER_PAW_PAD} />
-
-      {/* Plump Otter Head */}
-      <ellipse cx={0} cy={0} rx={25} ry={21.5} fill={OTTER_FUR} stroke={OTTER_OUTLINE} strokeWidth={2.3} />
-      {/* Cream Facial Mask */}
-      <ellipse cx={neckTurnShiftX * 0.45} cy={4.5} rx={19.5} ry={15} fill={OTTER_CREAM} />
-
-      {/* Signature Mint Sport Headband + Heart Cross */}
-      <path
-        d="M -23.5 -6 C -15 -14 15 -14 23.5 -6 C 24 -12 19 -19.5 0 -20 C -19 -19.5 -24 -12 -23.5 -6 Z"
-        fill={MINT_SCARF}
-        stroke={MINT_DARK}
-        strokeWidth={1.8}
-        strokeLinejoin="round"
+    <g
+      transform={`translate(${(cx + turnShiftX).toFixed(1)}, ${cy.toFixed(1)}) rotate(${turnTiltDeg.toFixed(1)}, 0, ${(16 * scale).toFixed(1)}) scale(${turnScaleX.toFixed(3)}, 1)`}
+    >
+      <image
+        href={OTTER_COACH_3D_ASSETS.headFront}
+        x={(-w / 2).toFixed(1)}
+        y={(-h / 2).toFixed(1)}
+        width={w.toFixed(1)}
+        height={h.toFixed(1)}
+        preserveAspectRatio="xMidYMid meet"
+        filter="url(#coachSoftDrop)"
       />
-      <MascotEmblem cx={neckTurnShiftX * 0.35} cy={-13} scale={0.85} />
-
-      {/* Expressive Dark Eyes with White Sparkles */}
-      <circle cx={-9 + neckTurnShiftX} cy={1.5} r={3.8} fill="#2A1A10" />
-      <circle cx={9 + neckTurnShiftX} cy={1.5} r={3.8} fill="#2A1A10" />
-      <circle cx={-7.7 + neckTurnShiftX} cy={0.2} r={1.3} fill="#FFFFFF" />
-      <circle cx={10.3 + neckTurnShiftX} cy={0.2} r={1.3} fill="#FFFFFF" />
-
-      {/* Rosy Cheeks */}
-      <ellipse cx={-15.5 + neckTurnShiftX * 0.7} cy={6.8} rx={3.8} ry={2.1} fill="#FB7185" opacity={0.38} />
-      <ellipse cx={15.5 + neckTurnShiftX * 0.7} cy={6.8} rx={3.8} ry={2.1} fill="#FB7185" opacity={0.38} />
-
-      {/* Cute Otter Nose & Happy Smile */}
-      <path
-        d={`M ${(-4 + neckTurnShiftX).toFixed(1)} 4.6 C ${(-4 + neckTurnShiftX).toFixed(1)} 3.1 ${(4 + neckTurnShiftX).toFixed(1)} 3.1 ${(4 + neckTurnShiftX).toFixed(1)} 4.6 C ${(4 + neckTurnShiftX).toFixed(1)} 6.8 ${(1.8 + neckTurnShiftX).toFixed(1)} 8.6 ${neckTurnShiftX.toFixed(1)} 8.6 C ${(-1.8 + neckTurnShiftX).toFixed(1)} 8.6 ${(-4 + neckTurnShiftX).toFixed(1)} 6.8 ${(-4 + neckTurnShiftX).toFixed(1)} 4.6 Z`}
-        fill="#3E2414"
-      />
-      <path
-        d={`M ${(-6 + neckTurnShiftX).toFixed(1)} 10.6 Q ${(-2.5 + neckTurnShiftX).toFixed(1)} 13.6 ${neckTurnShiftX.toFixed(1)} 11.4 Q ${(2.5 + neckTurnShiftX).toFixed(1)} 13.6 ${(6 + neckTurnShiftX).toFixed(1)} 10.6`}
-        fill="none"
-        stroke={OTTER_OUTLINE}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-
-      {/* Crisp Otter Whiskers */}
-      <g stroke={OTTER_FUR_DARK} strokeWidth={1.3} strokeLinecap="round" opacity={0.7}>
-        <line x1={-17} y1={6} x2={-24.5} y2={4.5} />
-        <line x1={-17} y1={9} x2={-24} y2={10.2} />
-        <line x1={17} y1={6} x2={24.5} y2={4.5} />
-        <line x1={17} y1={9} x2={24} y2={10.2} />
-      </g>
     </g>
   );
 }
 
 function MascotOtterHeadSide({ cx, cy, scale = 1 }: { cx: number; cy: number; scale?: number }) {
+  const w = 60 * scale;
+  const h = 51 * scale;
   return (
-    <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) scale(${scale})`}>
-      {/* Back Ear */}
-      <circle cx={-12} cy={-14} r={7.2} fill={OTTER_FUR_DARK} stroke={OTTER_OUTLINE} strokeWidth={2} />
-      <circle cx={-12} cy={-13.5} r={3.4} fill={OTTER_PAW_PAD} />
-      {/* Plump Side Otter Head */}
-      <ellipse cx={0} cy={0} rx={22.5} ry={20.5} fill={OTTER_FUR} stroke={OTTER_OUTLINE} strokeWidth={2.3} />
-      {/* Side Cream Snout & Cheek */}
-      <ellipse cx={12.5} cy={5.5} rx={12.5} ry={11} fill={OTTER_CREAM} />
-      {/* Signature Mint Headband */}
-      <path
-        d="M -21 -5 C -8 -13 12 -13 21 -6 C 20 -13 12 -20 -1 -20 C -15 -20 -22 -12 -21 -5 Z"
-        fill={MINT_SCARF}
-        stroke={MINT_DARK}
-        strokeWidth={1.8}
-        strokeLinejoin="round"
+    <g transform={`translate(${cx.toFixed(1)}, ${cy.toFixed(1)})`}>
+      <image
+        href={OTTER_COACH_3D_ASSETS.headSide}
+        x={(-w / 2).toFixed(1)}
+        y={(-h / 2).toFixed(1)}
+        width={w.toFixed(1)}
+        height={h.toFixed(1)}
+        preserveAspectRatio="xMidYMid meet"
+        filter="url(#coachSoftDrop)"
       />
-      <MascotEmblem cx={7} cy={-12.5} scale={0.78} />
-      {/* Front Eye */}
-      <circle cx={10.5} cy={1} r={3.6} fill="#2A1A10" />
-      <circle cx={11.8} cy={-0.3} r={1.3} fill="#FFFFFF" />
-      {/* Rosy Cheek */}
-      <ellipse cx={8} cy={7.5} rx={3.6} ry={2} fill="#FB7185" opacity={0.38} />
-      {/* Side Cute Nose */}
-      <ellipse cx={23.2} cy={4} rx={4} ry={3} fill="#3E2414" />
-      {/* Happy Side Smile */}
-      <path d="M 14 10.5 Q 19 13 22 9.5" fill="none" stroke={OTTER_OUTLINE} strokeWidth={2} strokeLinecap="round" />
-      {/* Side Whiskers */}
-      <g stroke={OTTER_FUR_DARK} strokeWidth={1.3} strokeLinecap="round" opacity={0.72}>
-        <line x1={18} y1={6.5} x2={26} y2={5.5} />
-        <line x1={18} y1={9} x2={25.5} y2={10.5} />
-      </g>
     </g>
   );
 }
+
+function Otter3DTail({
+  x,
+  y,
+  flipX = false,
+  rotateDeg = 0,
+  scale = 1,
+}: {
+  x: number;
+  y: number;
+  flipX?: boolean;
+  rotateDeg?: number;
+  scale?: number;
+}) {
+  const w = 50 * scale;
+  const h = 29 * scale;
+  return (
+    <g
+      transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${rotateDeg.toFixed(1)}) scale(${flipX ? -1 : 1}, 1)`}
+    >
+      <image
+        href={OTTER_COACH_3D_ASSETS.tail}
+        x={(-4 * scale).toFixed(1)}
+        y={(-h * 0.58).toFixed(1)}
+        width={w.toFixed(1)}
+        height={h.toFixed(1)}
+        preserveAspectRatio="xMidYMid meet"
+      />
+    </g>
+  );
+}
+
+function Otter3DTorso({
+  cx,
+  topY,
+  width = 60,
+  height = 92,
+  rotateDeg = 0,
+  pivotY,
+  scaleX = 1,
+}: {
+  cx: number;
+  topY: number;
+  width?: number;
+  height?: number;
+  rotateDeg?: number;
+  pivotY?: number;
+  scaleX?: number;
+}) {
+  const py = pivotY ?? topY + height * 0.8;
+  return (
+    <g transform={`translate(${cx.toFixed(1)}, ${py.toFixed(1)}) rotate(${rotateDeg.toFixed(1)}) scale(${scaleX.toFixed(3)}, 1)`}>
+      <image
+        href={OTTER_COACH_3D_ASSETS.torsoFront}
+        x={(-width / 2).toFixed(1)}
+        y={(topY - py).toFixed(1)}
+        width={width.toFixed(1)}
+        height={height.toFixed(1)}
+        preserveAspectRatio="xMidYMid meet"
+        filter="url(#coachSoftDrop)"
+      />
+    </g>
+  );
+}
+
+type CoachLimbKind = 'arm' | 'leg' | 'finger';
 
 function ActiveOrMutedLimb({
   p1,
@@ -431,6 +442,11 @@ function ActiveOrMutedLimb({
   active,
   width = 14,
   showEndpointDot = true,
+  limbKind = 'arm',
+  pawFace = 'front',
+  mirrorPaw = false,
+  flipFoot = false,
+  footTiltDeg = 0,
 }: {
   p1: Pt;
   p2: Pt;
@@ -438,79 +454,182 @@ function ActiveOrMutedLimb({
   active: boolean;
   width?: number;
   showEndpointDot?: boolean;
+  limbKind?: CoachLimbKind;
+  pawFace?: 'front' | 'back';
+  mirrorPaw?: boolean;
+  flipFoot?: boolean;
+  footTiltDeg?: number;
 }) {
   const pathD = p3
     ? `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} L ${p3.x.toFixed(1)} ${p3.y.toFixed(1)}`
     : `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   const endPt = p3 ?? p2;
+  const distalFrom = p3 ? p2 : p1;
+  const distalAngleDeg = (Math.atan2(endPt.y - distalFrom.y, endPt.x - distalFrom.x) * 180) / Math.PI;
+
+  const outerStroke =
+    limbKind === 'arm'
+      ? active
+        ? '#059669'
+        : '#cbd5e1'
+      : limbKind === 'leg'
+        ? active
+          ? '#059669'
+          : SCRUB_TEAL_DARK
+        : active
+          ? '#8c5f3c'
+          : OTTER_FUR_3D_DARK;
+
+  const coreStroke =
+    limbKind === 'arm'
+      ? COAT_WHITE
+      : limbKind === 'leg'
+        ? active
+          ? SCRUB_TEAL_LIGHT
+          : SCRUB_TEAL
+        : active
+          ? OTTER_FUR_3D_LIGHT
+          : OTTER_FUR_3D;
+
+  const highlightStroke =
+    limbKind === 'arm'
+      ? '#ffffff'
+      : limbKind === 'leg'
+        ? '#86d6cd'
+        : '#e7c5a1';
 
   return (
-    <g>
+    <g filter="url(#coachSoftDrop)">
       {active && (
         <path
           d={pathD}
           fill="none"
           stroke={EMERALD_LIGHT}
-          strokeOpacity={0.42}
-          strokeWidth={width + 11}
+          strokeOpacity={0.34}
+          strokeWidth={width + 9}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       )}
-      {/* Dark otter fur outline */}
+      {/* Outer 3D shading rim */}
       <path
         d={pathD}
         fill="none"
-        stroke={active ? EMERALD_DARK : OTTER_OUTLINE}
-        strokeWidth={width + 4}
+        stroke={outerStroke}
+        strokeOpacity={active ? 0.85 : 0.9}
+        strokeWidth={width + 2.4}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {/* Plump otter fur limb core */}
+      {/* Main 3D lab-coat sleeve / teal scrub trouser / caramel fur core */}
       <path
         d={pathD}
         fill="none"
-        stroke={active ? OTTER_FUR_LIGHT : OTTER_FUR}
+        stroke={coreStroke}
         strokeWidth={width}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {/* Active Emerald Rehab Wristband / Sport Sleeve Accent */}
-      {active && (
+      {/* Soft specular 3D cylindrical volume highlight */}
+      <path
+        d={pathD}
+        fill="none"
+        stroke={highlightStroke}
+        strokeOpacity={limbKind === 'arm' ? 0.92 : 0.42}
+        strokeWidth={Math.max(2.5, width * 0.46)}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Subtle Active Emerald Rehab Glow along moving limb */}
+      {active && limbKind !== 'finger' && (
         <path
           d={pathD}
           fill="none"
           stroke={EMERALD}
-          strokeOpacity={0.35}
-          strokeWidth={width - 3}
+          strokeOpacity={limbKind === 'arm' ? 0.16 : 0.22}
+          strokeWidth={Math.max(3, width - 2.5)}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       )}
-      {/* Joint cue dot */}
-      <circle
-        cx={p2.x}
-        cy={p2.y}
-        r={active ? 5.2 : 3.2}
-        fill={active ? '#ffffff' : OTTER_FUR_LIGHT}
-        stroke={active ? EMERALD_DARK : OTTER_OUTLINE}
-        strokeWidth={active ? 2.2 : 1.4}
-      />
-      {/* Cute Otter Paw at Endpoint */}
-      {showEndpointDot && p3 && (
+      {/* Delicate clinical joint indicator on bent active limbs */}
+      {active && limbKind !== 'finger' && p3 && (
+        <circle
+          cx={p2.x}
+          cy={p2.y}
+          r={3.2}
+          fill="#ffffff"
+          fillOpacity={0.9}
+          stroke={EMERALD}
+          strokeWidth={1.6}
+        />
+      )}
+
+      {/* 3D Sculpted Doctor Otter Paw / Foot / Fingertip Endpoint */}
+      {showEndpointDot && p3 && limbKind === 'arm' && (
+        <g
+          transform={`translate(${endPt.x.toFixed(1)}, ${endPt.y.toFixed(1)}) rotate(${(distalAngleDeg + 90).toFixed(1)}) scale(${mirrorPaw ? -1 : 1}, 1)`}
+        >
+          {active && (
+            <circle
+              cx={0}
+              cy={-8}
+              r={13}
+              fill={EMERALD_LIGHT}
+              fillOpacity={0.2}
+              stroke={EMERALD}
+              strokeWidth={1.6}
+              strokeOpacity={0.72}
+            />
+          )}
+          <image
+            href={pawFace === 'back' ? OTTER_COACH_3D_ASSETS.pawBack : OTTER_COACH_3D_ASSETS.pawFront}
+            x={active ? -12.5 : -10.5}
+            y={active ? -22.5 : -18.5}
+            width={active ? 25 : 21}
+            height={active ? 27.5 : 23}
+            preserveAspectRatio="xMidYMid meet"
+          />
+        </g>
+      )}
+      {showEndpointDot && p3 && limbKind === 'leg' && (
+        <g
+          transform={`translate(${endPt.x.toFixed(1)}, ${(endPt.y + 1).toFixed(1)}) rotate(${footTiltDeg.toFixed(1)}) scale(${flipFoot ? -1 : 1}, 1)`}
+        >
+          {active && (
+            <ellipse
+              cx={-2}
+              cy={2}
+              rx={16}
+              ry={8}
+              fill={EMERALD_LIGHT}
+              fillOpacity={0.22}
+              stroke={EMERALD}
+              strokeWidth={1.6}
+              strokeOpacity={0.7}
+            />
+          )}
+          <image
+            href={OTTER_COACH_3D_ASSETS.foot}
+            x={-16}
+            y={-5.5}
+            width={31}
+            height={13}
+            preserveAspectRatio="xMidYMid meet"
+          />
+        </g>
+      )}
+      {showEndpointDot && p3 && limbKind === 'finger' && (
         <g>
           <circle
             cx={endPt.x}
             cy={endPt.y}
-            r={active ? 9.5 : 7.5}
-            fill={active ? OTTER_FUR_LIGHT : OTTER_FUR_DARK}
-            stroke={active ? EMERALD_DARK : OTTER_OUTLINE}
-            strokeWidth={active ? 2.8 : 2}
+            r={5.2}
+            fill={OTTER_FUR_3D_LIGHT}
+            stroke={OTTER_FUR_3D_DARK}
+            strokeWidth={1.4}
           />
-          <circle cx={endPt.x} cy={endPt.y + 0.5} r={active ? 4.2 : 3.2} fill={OTTER_PAW_PAD} />
-          {active && (
-            <circle cx={endPt.x} cy={endPt.y} r={11.5} fill="none" stroke={EMERALD} strokeWidth={2} strokeOpacity={0.75} />
-          )}
+          <circle cx={endPt.x} cy={endPt.y} r={2.8} fill={OTTER_PAD_ROSE} />
         </g>
       )}
     </g>
@@ -565,8 +684,20 @@ function HoldPulseTarget({
 }) {
   if (phase === 'hold') {
     const ringRadius = 11 + Math.sin(phaseProgress * Math.PI * 4) * 3.5;
-    // Place badge below the raised hand when hand sits near the top pills so they never overlap
-    const safeY = pt.y < bounds.minY + 18 ? Math.min(bounds.minY + 26, pt.y + 22) : Math.max(bounds.minY, pt.y - 18);
+    // Keep badge clear of top pills and otter's face (prefer outer edge away from center head)
+    const isNearTop = pt.y < bounds.minY + 34;
+    const midX = (bounds.minX + bounds.maxX) * 0.5;
+    const safeY = isNearTop
+      ? pt.y < bounds.minY + 12
+        ? bounds.minY + 14
+        : Math.max(bounds.minY + 4, pt.y - 16)
+      : Math.max(bounds.minY, pt.y - 20);
+    const shiftedX = isNearTop
+      ? pt.x <= midX
+        ? Math.min(bounds.maxX, Math.max(bounds.minX, pt.x + 56))
+        : Math.min(bounds.maxX, Math.max(bounds.minX, pt.x + 18))
+      : pt.x;
+    const safeX = Math.min(bounds.maxX, Math.max(bounds.minX, shiftedX));
     return (
       <g>
         <circle
@@ -579,9 +710,7 @@ function HoldPulseTarget({
           strokeOpacity={0.65}
         />
         <circle cx={pt.x} cy={pt.y} r={8} fill={EMERALD} fillOpacity={0.22} />
-        <g
-          transform={`translate(${Math.min(bounds.maxX, Math.max(bounds.minX, pt.x))}, ${safeY})`}
-        >
+        <g transform={`translate(${safeX}, ${safeY})`}>
           <rect x={-42} y={-9.5} width={84} height={19} rx={9.5} fill={EMERALD_DARK} />
           <text
             x={0}
@@ -666,86 +795,70 @@ function FrontStandingBase({
   rightLegOutDeg?: number;
   tiptoeLift?: number;
 }) {
-  const headCenter = { x: cx, y: 36 };
-  const lsY = 64 - shoulderLiftLeft;
-  const rsY = 64 - shoulderLiftRight;
-  const leftShoulder = { x: cx - 24, y: lsY };
-  const rightShoulder = { x: cx + 24, y: rsY };
-  const leftHip = { x: cx - 15, y: 122 };
-  const rightHip = { x: cx + 15, y: 122 };
+  const headCenter = { x: cx, y: 39 };
+  const leftHip = { x: cx - 14, y: 124 };
+  const rightHip = { x: cx + 14, y: 124 };
 
-  const leftKnee = polarPt(leftHip, 42 - leftKneeLift * 0.4, -leftLegOutDeg);
+  const leftKnee = polarPt(leftHip, 40 - leftKneeLift * 0.4, -leftLegOutDeg);
   leftKnee.y -= leftKneeLift * 0.65;
   leftKnee.x -= leftKneeLift * 0.15;
-  const leftAnkle = polarPt(leftKnee, 42, -leftLegOutDeg * 0.8);
+  const leftAnkle = polarPt(leftKnee, 40, -leftLegOutDeg * 0.8);
   leftAnkle.y -= leftKneeLift * 0.45 + tiptoeLift;
 
-  const rightKnee = polarPt(rightHip, 42 - rightKneeLift * 0.4, rightLegOutDeg);
+  const rightKnee = polarPt(rightHip, 40 - rightKneeLift * 0.4, rightLegOutDeg);
   rightKnee.y -= rightKneeLift * 0.65;
   rightKnee.x += rightKneeLift * 0.15;
-  const rightAnkle = polarPt(rightKnee, 42, rightLegOutDeg * 0.8);
+  const rightAnkle = polarPt(rightKnee, 40, rightLegOutDeg * 0.8);
   rightAnkle.y -= rightKneeLift * 0.45 + tiptoeLift;
+
+  const avgShoulderLift = (shoulderLiftLeft + shoulderLiftRight) * 0.35;
+  const tiptoeFootTilt = tiptoeLift * 1.4;
 
   return (
     <g data-testid="mascot-coach-character">
-      {/* Subtle floor shadow */}
-      <ellipse cx={cx} cy={210} rx={58} ry={7} fill="#0F4C81" opacity={0.14} />
+      {/* Studio floor shadow */}
+      <ellipse cx={cx} cy={210} rx={58} ry={8} fill="url(#coachFloorGrad)" />
 
-      {/* Cute Otter Tail peeking behind */}
-      <path
-        d={`M ${cx - 18} 138 C ${cx - 46} 142, ${cx - 56} 126, ${cx - 48} 118 C ${cx - 42} 112, ${cx - 34} 124, ${cx - 16} 126 Z`}
-        fill={OTTER_FUR_DARK}
-        stroke={OTTER_OUTLINE}
-        strokeWidth={2.2}
-        strokeLinejoin="round"
+      {/* 3D Light-Brown Otter Tail peeking smoothly behind coat */}
+      <Otter3DTail x={cx + 18} y={140} flipX={false} rotateDeg={4} scale={0.96} />
+
+      {/* 3D Medical Teal Scrub Legs & 3D Light-Brown Feet */}
+      <ActiveOrMutedLimb
+        p1={leftHip}
+        p2={leftKnee}
+        p3={leftAnkle}
+        active={leftHipHighlight}
+        width={16.5}
+        limbKind="leg"
+        flipFoot={false}
+        footTiltDeg={tiptoeFootTilt}
+      />
+      <ActiveOrMutedLimb
+        p1={rightHip}
+        p2={rightKnee}
+        p3={rightAnkle}
+        active={rightHipHighlight}
+        width={16.5}
+        limbKind="leg"
+        flipFoot={true}
+        footTiltDeg={-tiptoeFootTilt}
       />
 
-      {/* Otter Hind Legs & Paws */}
-      <ActiveOrMutedLimb p1={leftHip} p2={leftKnee} p3={leftAnkle} active={leftHipHighlight} width={14} />
-      <ActiveOrMutedLimb p1={rightHip} p2={rightKnee} p3={rightAnkle} active={rightHipHighlight} width={14} />
-
-      {/* Plump Otter Torso + Soft Cream Belly */}
-      <ellipse
+      {/* 3D Doctor Otter White Lab Coat + Teal Scrubs + Stethoscope + Heart Pin */}
+      <Otter3DTorso
         cx={cx}
-        cy={102 - (shoulderLiftLeft + shoulderLiftRight) * 0.25}
-        rx={33}
-        ry={40}
-        fill={OTTER_FUR}
-        stroke={OTTER_OUTLINE}
-        strokeWidth={2.4}
-      />
-      <ellipse
-        cx={cx}
-        cy={106 - (shoulderLiftLeft + shoulderLiftRight) * 0.25}
-        rx={21.5}
-        ry={27}
-        fill={OTTER_CREAM}
+        topY={51 - avgShoulderLift}
+        width={62}
+        height={94}
       />
 
-      {/* Signature Mint Clinical Scarf + Flowing Tail + Medical Emblem */}
-      <path
-        d={`M ${cx - 28} ${68 - shoulderLiftLeft * 0.6} C ${cx - 16} ${79 - shoulderLiftLeft * 0.4}, ${cx + 16} ${79 - shoulderLiftRight * 0.4}, ${cx + 28} ${68 - shoulderLiftRight * 0.6} C ${cx + 30} ${76 - shoulderLiftRight * 0.4}, ${cx + 22} ${84 - shoulderLiftRight * 0.4}, ${cx} ${85 - (shoulderLiftLeft + shoulderLiftRight) * 0.3} C ${cx - 22} ${84 - shoulderLiftLeft * 0.4}, ${cx - 30} ${76 - shoulderLiftLeft * 0.4}, ${cx - 28} ${68 - shoulderLiftLeft * 0.6} Z`}
-        fill={MINT_SCARF}
-        stroke={MINT_DARK}
-        strokeWidth={2}
-        strokeLinejoin="round"
-      />
-      <path
-        d={`M ${cx + 10} 79 L ${cx + 22} 80 L ${cx + 26} 102 C ${cx + 20} 104, ${cx + 14} 104, ${cx + 10} 100 Z`}
-        fill={MINT_SCARF}
-        stroke={MINT_DARK}
-        strokeWidth={1.8}
-        strokeLinejoin="round"
-      />
-      <MascotEmblem cx={cx} cy={79 - (shoulderLiftLeft + shoulderLiftRight) * 0.3} scale={0.95} />
-
-      {/* Nong MorTech Otter Head */}
+      {/* 3D Doctor Otter Head (Pixar v20) */}
       <MascotOtterHeadFront
         cx={headCenter.x}
-        cy={headCenter.y + 8}
+        cy={headCenter.y}
         headTiltDeg={headTiltDeg}
         neckTurnShiftX={neckTurnShiftX}
-        scale={1.06}
+        scale={1.04}
       />
     </g>
   );
@@ -879,14 +992,14 @@ function AnimatedRehabCoachModelInner({
     if (hideEmbeddedChrome) {
       if (useSideStandingView) {
         return {
-          x: 24,
-          y: -10,
-          w: 196,
-          h: 226,
-          leftPillX: 73,
-          rightPillX: 180,
-          pillY: 5,
-          holdBounds: { minX: 78, maxX: 174, minY: 22 },
+          x: 20,
+          y: -26,
+          w: 204,
+          h: 242,
+          leftPillX: 68,
+          rightPillX: 184,
+          pillY: -12,
+          holdBounds: { minX: 78, maxX: 180, minY: 6 },
         };
       }
       if (isHandZoomKind) {
@@ -902,26 +1015,26 @@ function AnimatedRehabCoachModelInner({
         };
       }
       return {
-        x: 22,
-        y: -10,
-        w: 216,
-        h: 226,
-        leftPillX: 61,
-        rightPillX: 198,
-        pillY: 3,
-        holdBounds: { minX: 66, maxX: 192, minY: 20 },
+        x: 18,
+        y: -24,
+        w: 224,
+        h: 242,
+        leftPillX: 58,
+        rightPillX: 200,
+        pillY: -10,
+        holdBounds: { minX: 66, maxX: 194, minY: 6 },
       };
     }
     if (useSideStandingView) {
       return {
-        x: 36,
-        y: -6,
-        w: 184,
-        h: 152,
-        leftPillX: 73,
-        rightPillX: 180,
-        pillY: 5,
-        holdBounds: { minX: 78, maxX: 174, minY: 22 },
+        x: 26,
+        y: -28,
+        w: 202,
+        h: 180,
+        leftPillX: 68,
+        rightPillX: 188,
+        pillY: -14,
+        holdBounds: { minX: 74, maxX: 182, minY: 4 },
       };
     }
     if (isHandZoomKind) {
@@ -956,14 +1069,14 @@ function AnimatedRehabCoachModelInner({
       };
     }
     return {
-      x: 22,
-      y: -8,
-      w: 216,
-      h: 154,
-      leftPillX: 61,
-      rightPillX: 198,
-      pillY: 3,
-      holdBounds: { minX: 66, maxX: 192, minY: 20 },
+      x: 16,
+      y: -24,
+      w: 228,
+      h: 174,
+      leftPillX: 58,
+      rightPillX: 200,
+      pillY: -10,
+      holdBounds: { minX: 64, maxX: 196, minY: 8 },
     };
   })();
 
@@ -980,15 +1093,16 @@ function AnimatedRehabCoachModelInner({
         kind === 'neck_tilt' || kind === 'neck_turn'
           ? (isManual ? frame.motionProgress : Math.sin(frame.motionProgress * Math.PI)) * 22
           : 0;
-      const shoulder = { x: cx + 2, y: 66 - sideShrugLift };
-      const hip = { x: cx - 2, y: 124 };
-      const backArmEnd = { x: cx - 10, y: 122 };
-      const knee = { x: cx + 2, y: 164 };
-      const ankle = { x: cx - 2, y: 204 };
+      const shoulder = { x: cx - 12, y: 69 - sideShrugLift };
+      const hip = { x: cx - 2, y: 126 };
+      const knee = { x: cx + 4, y: 164 };
+      const ankle = { x: cx + 2, y: 202 };
+      const backKnee = { x: cx - 6, y: 164 };
+      const backAnkle = { x: cx - 8, y: 200 };
 
       const reachMaxDeg =
         kind === 'shoulder_flexion' || kind === 'shoulder_abduction' || kind === 'clasped_arm_raise'
-          ? Math.min(178, Math.max(60, targetRom))
+          ? Math.min(176, Math.max(60, targetRom))
           : 90;
       const forwardPushPx =
         kind === 'scap_protract' || kind === 'clasped_forward_push'
@@ -999,43 +1113,43 @@ function AnimatedRehabCoachModelInner({
       let curWrist: Pt;
       let targetElbow: Pt;
       let targetWrist: Pt;
-      let restWrist = polarPt(shoulder, 68, kind === 'scap_protract' || kind === 'clasped_forward_push' ? 90 : 4);
+      let restWrist = polarPt(shoulder, 54, kind === 'scap_protract' || kind === 'clasped_forward_push' ? 90 : 4);
 
       if (kind === 'elbow_flexion') {
-        const elbowPt = { x: shoulder.x + 2, y: shoulder.y + 34 };
+        const elbowPt = { x: shoulder.x + 2, y: shoulder.y + 28 };
         const faAng = lerp(4, 146, frame.motionProgress);
         curElbow = elbowPt;
-        curWrist = polarPt(elbowPt, 32, faAng);
+        curWrist = polarPt(elbowPt, 26, faAng);
         targetElbow = elbowPt;
-        targetWrist = polarPt(elbowPt, 32, 146);
-        restWrist = polarPt(elbowPt, 32, 4);
+        targetWrist = polarPt(elbowPt, 26, 146);
+        restWrist = polarPt(elbowPt, 26, 4);
       } else if (kind === 'hand_to_head') {
-        const restE = { x: shoulder.x + 2, y: shoulder.y + 34 };
-        const restW = { x: shoulder.x + 3, y: shoulder.y + 66 };
-        targetElbow = { x: shoulder.x + 30, y: 42 };
-        targetWrist = { x: cx + 6, y: 20 };
+        const restE = { x: shoulder.x + 2, y: shoulder.y + 28 };
+        const restW = { x: shoulder.x + 3, y: shoulder.y + 52 };
+        targetElbow = { x: shoulder.x + 28, y: 44 };
+        targetWrist = { x: cx + 8, y: 20 };
         curElbow = lerpPt(restE, targetElbow, frame.motionProgress);
         curWrist = lerpPt(restW, targetWrist, frame.motionProgress);
         restWrist = restW;
       } else if (kind === 'shoulder_rotation') {
-        const elbowPt = { x: shoulder.x + 2, y: shoulder.y + 32 };
+        const elbowPt = { x: shoulder.x + 2, y: shoulder.y + 26 };
         const faAng = lerp(88, 152, frame.motionProgress);
         curElbow = elbowPt;
-        curWrist = polarPt(elbowPt, 32, faAng);
+        curWrist = polarPt(elbowPt, 26, faAng);
         targetElbow = elbowPt;
-        targetWrist = polarPt(elbowPt, 32, 152);
-        restWrist = polarPt(elbowPt, 32, 88);
+        targetWrist = polarPt(elbowPt, 26, 152);
+        restWrist = polarPt(elbowPt, 26, 88);
       } else if (kind === 'cross_body_reach') {
-        const restE = { x: shoulder.x + 2, y: shoulder.y + 34 };
-        const restW = { x: shoulder.x + 3, y: shoulder.y + 66 };
+        const restE = { x: shoulder.x + 2, y: shoulder.y + 28 };
+        const restW = { x: shoulder.x + 3, y: shoulder.y + 52 };
         targetElbow = { x: shoulder.x + 24, y: 84 };
         targetWrist = { x: shoulder.x + 42, y: 66 };
         curElbow = lerpPt(restE, targetElbow, frame.motionProgress);
         curWrist = lerpPt(restW, targetWrist, frame.motionProgress);
         restWrist = restW;
       } else if (kind === 'neck_tilt' || kind === 'neck_turn' || kind === 'shoulder_shrug_roll') {
-        curElbow = { x: shoulder.x + 2, y: shoulder.y + 34 };
-        curWrist = { x: shoulder.x + 3, y: shoulder.y + 66 };
+        curElbow = { x: shoulder.x + 2, y: shoulder.y + 28 };
+        curWrist = { x: shoulder.x + 3, y: shoulder.y + 52 };
         targetElbow = curElbow;
         targetWrist = curWrist;
       } else {
@@ -1045,16 +1159,16 @@ function AnimatedRehabCoachModelInner({
             : reachMaxDeg * frame.motionProgress;
         curElbow = polarPt(
           { x: shoulder.x + forwardPushPx * 0.45, y: shoulder.y },
-          36,
+          29,
           currentArmAngle,
         );
-        curWrist = polarPt(curElbow, 32, currentArmAngle);
+        curWrist = polarPt(curElbow, 25, currentArmAngle);
         targetElbow = polarPt(
           { x: shoulder.x + (kind === 'scap_protract' || kind === 'clasped_forward_push' ? 11 : 0), y: shoulder.y },
-          36,
+          29,
           reachMaxDeg,
         );
-        targetWrist = polarPt(targetElbow, 32, reachMaxDeg);
+        targetWrist = polarPt(targetElbow, 25, reachMaxDeg);
       }
 
       const flipLeftTransform =
@@ -1064,51 +1178,46 @@ function AnimatedRehabCoachModelInner({
 
       return (
         <g data-testid="mascot-coach-character" transform={flipLeftTransform}>
-          <ellipse cx={cx} cy={208} rx={56} ry={7} fill="#0F4C81" opacity={0.14} />
-          {/* Cute Otter Tail on Back */}
-          <path
-            d={`M ${cx - 16} 130 C ${cx - 46} 136, ${cx - 56} 118, ${cx - 46} 109 C ${cx - 40} 103, ${cx - 28} 116, ${cx - 14} 118 Z`}
-            fill={OTTER_FUR_DARK}
-            stroke={OTTER_OUTLINE}
-            strokeWidth={2.2}
-            strokeLinejoin="round"
-          />
-          {/* Standing Otter Legs */}
-          <ActiveOrMutedLimb p1={hip} p2={knee} p3={ankle} active={false} width={14} />
+          <ellipse cx={cx} cy={208} rx={56} ry={8} fill="url(#coachFloorGrad)" />
+          {/* 3D Light-Brown Otter Tail on Back */}
+          <Otter3DTail x={cx - 12} y={136} flipX={true} rotateDeg={-6} scale={0.94} />
+          {/* 3D Teal Scrub Standing Legs + 3D Feet */}
+          <ActiveOrMutedLimb p1={{ x: hip.x - 5, y: hip.y }} p2={backKnee} p3={backAnkle} active={false} width={13} limbKind="leg" flipFoot={true} />
+          <ActiveOrMutedLimb p1={hip} p2={knee} p3={ankle} active={false} width={14} limbKind="leg" flipFoot={true} />
           {/* Background Arm (muted if single side, or parallel active if BOTH) */}
           {kind !== 'clasped_forward_push' &&
             (resolvedSide === 'BOTH' ? (
               <ActiveOrMutedLimb
-                p1={{ x: shoulder.x - 10, y: shoulder.y - 3 }}
-                p2={{ x: curElbow.x - 10, y: curElbow.y - 4 }}
-                p3={{ x: curWrist.x - 10, y: curWrist.y - 5 }}
+                p1={{ x: shoulder.x + 14, y: shoulder.y - 2 }}
+                p2={{ x: curElbow.x + 14, y: curElbow.y - 3 }}
+                p3={{ x: curWrist.x + 14, y: curWrist.y - 4 }}
                 active={kind !== 'neck_tilt' && kind !== 'neck_turn'}
                 width={12}
+                limbKind="arm"
+                mirrorPaw={true}
               />
             ) : (
               <ActiveOrMutedLimb
-                p1={shoulder}
-                p2={{ x: cx - 6, y: 98 }}
-                p3={backArmEnd}
+                p1={{ x: shoulder.x + 12, y: shoulder.y }}
+                p2={{ x: cx + 8, y: 98 }}
+                p3={{ x: cx + 10, y: 124 }}
                 active={false}
-                width={12}
+                width={11}
+                limbKind="arm"
+                pawFace="back"
               />
             ))}
-          {/* Plump Side Otter Torso + Cream Belly */}
-          <ellipse cx={cx} cy={104} rx={24} ry={38} fill={OTTER_FUR} stroke={OTTER_OUTLINE} strokeWidth={2.4} />
-          <ellipse cx={cx + 10} cy={106} rx={12.5} ry={25} fill={OTTER_CREAM} />
-          {/* Side Mint Clinical Scarf + Badge */}
-          <path
-            d={`M ${cx - 20} ${70 - sideShrugLift * 0.6} C ${cx - 6} ${79 - sideShrugLift * 0.6}, ${cx + 14} ${79 - sideShrugLift * 0.6}, ${cx + 22} ${70 - sideShrugLift * 0.6} C ${cx + 24} ${78 - sideShrugLift * 0.6}, ${cx + 16} ${85 - sideShrugLift * 0.6}, ${cx + 2} ${86 - sideShrugLift * 0.6} C ${cx - 12} ${85 - sideShrugLift * 0.6}, ${cx - 22} ${78 - sideShrugLift * 0.6}, ${cx - 20} ${70 - sideShrugLift * 0.6} Z`}
-            fill={MINT_SCARF}
-            stroke={MINT_DARK}
-            strokeWidth={1.9}
-            strokeLinejoin="round"
+          {/* 3D Doctor Otter White Lab Coat + Teal Scrubs + Stethoscope + Heart Pin */}
+          <Otter3DTorso
+            cx={cx + 5}
+            topY={52 - sideShrugLift * 0.5}
+            width={56}
+            height={88}
+            scaleX={0.9}
           />
-          <MascotEmblem cx={cx + 11} cy={79 - sideShrugLift * 0.6} scale={0.85} />
-          {/* Nong MorTech Side Otter Head */}
-          <g transform={sideNeckDeg ? `rotate(${sideNeckDeg.toFixed(1)} ${cx + 2} 66)` : undefined}>
-            <MascotOtterHeadSide cx={cx + 2} cy={46} scale={1.06} />
+          {/* 3D Doctor Otter Side Head */}
+          <g transform={sideNeckDeg ? `rotate(${sideNeckDeg.toFixed(1)} ${cx + 8} 66)` : undefined}>
+            <MascotOtterHeadSide cx={cx + 10} cy={41} scale={1.0} />
           </g>
 
           {/* Dashed Target Ghost + Star */}
@@ -1118,13 +1227,14 @@ function AnimatedRehabCoachModelInner({
           {(kind === 'scap_protract' || kind === 'clasped_forward_push') && (
             <TargetStarBadge x={targetWrist.x + 18} y={targetWrist.y} />
           )}
-          {/* Active Forearm/Upper Arm */}
+          {/* Active 3D White Lab-Coat Arm + 3D Sculpted Pink-Pad Paw */}
           <ActiveOrMutedLimb
             p1={{ x: shoulder.x + forwardPushPx * 0.45, y: shoulder.y }}
             p2={curElbow}
             p3={curWrist}
             active={kind !== 'neck_tilt' && kind !== 'neck_turn'}
-            width={14}
+            width={13.5}
+            limbKind="arm"
           />
           {(kind === 'clasped_forward_push' || kind === 'clasped_arm_raise') && (
             <circle cx={curWrist.x} cy={curWrist.y} r={11} fill="#10b981" fillOpacity={0.28} stroke="#047857" strokeWidth={2} />
@@ -1152,34 +1262,46 @@ function AnimatedRehabCoachModelInner({
       const forearmStart = { x: 46, y: 152 };
 
       if (kind === 'forearm_turn') {
-        const flipScaleY = lerp(1, -1, frame.motionProgress);
-        const palmLabel = frame.motionProgress > 0.5 ? 'หงายมือ (Up)' : 'คว่ำมือ (Down)';
+        const turnCos = Math.cos(frame.motionProgress * Math.PI);
+        const flipScaleY = Math.max(0.18, Math.abs(turnCos));
+        const isPalmUp = frame.motionProgress > 0.5;
+        const palmLabel = isPalmUp ? 'หงายมือ (Up)' : 'คว่ำมือ (Down)';
         return (
           <g data-testid="mascot-coach-character">
-            <MascotOtterHeadFront cx={62} cy={72} scale={0.78} />
-            {/* Otter Forearm */}
-            <ActiveOrMutedLimb p1={forearmStart} p2={wrist} active width={16} showEndpointDot={false} />
-            {/* Rotating Otter Paw + Thumb */}
-            <g transform={`translate(${wrist.x + 38}, ${wrist.y - 8}) scale(1, ${flipScaleY.toFixed(2)})`}>
-              <ellipse cx={0} cy={0} rx={36} ry={18} fill={OTTER_FUR_LIGHT} stroke={EMERALD_DARK} strokeWidth={3} />
-              <ellipse cx={2} cy={0} rx={22} ry={10} fill={OTTER_PAW_PAD} />
-              <line x1={-6} y1={-12} x2={-14} y2={-28} stroke={EMERALD} strokeWidth={8} strokeLinecap="round" />
-              <circle cx={0} cy={0} r={5} fill={EMERALD} />
+            <MascotOtterHeadFront cx={62} cy={70} scale={0.8} />
+            {/* 3D Doctor White Lab-Coat Forearm */}
+            <ActiveOrMutedLimb p1={forearmStart} p2={wrist} active width={16} limbKind="arm" showEndpointDot={false} />
+            {/* Rotating 3D Otter Paw (swaps seamlessly between 3D dorsal back-of-paw and 3D pink-pad palm) */}
+            <g transform={`translate(${wrist.x + 29}, ${wrist.y - 5}) scale(1, ${flipScaleY.toFixed(3)})`}>
+              <ellipse cx={6} cy={0} rx={36} ry={26} fill={EMERALD_LIGHT} fillOpacity={0.22} stroke={EMERALD} strokeWidth={1.8} strokeOpacity={0.7} />
+              <g transform="rotate(84)">
+                <image
+                  href={isPalmUp ? OTTER_COACH_3D_ASSETS.pawFront : OTTER_COACH_3D_ASSETS.pawBack}
+                  x={-34}
+                  y={-40}
+                  width={68}
+                  height={76}
+                  preserveAspectRatio="xMidYMid meet"
+                  filter="url(#coachSoftDrop)"
+                />
+              </g>
             </g>
             {/* Curved rotation indicator */}
             <path
-              d="M 160 72 A 28 28 0 0 1 198 110"
+              d="M 158 68 A 30 30 0 0 1 198 110"
               fill="none"
               stroke="#0284c7"
               strokeWidth={3.5}
               strokeDasharray="5 3"
+              strokeLinecap="round"
             />
+            <polygon points="-5,-4 5,0 -5,4" fill="#0284c7" transform="translate(198, 110) rotate(82)" />
             <text x={130} y={182} textAnchor="middle" fill="#0f172a" fontSize={12} fontWeight={800}>
               {palmLabel} • {sideLabel}
             </text>
             {isHoldOrLower && (
               <HoldPulseTarget
-                pt={{ x: wrist.x + 36, y: wrist.y - 16 }}
+                pt={{ x: wrist.x + 36, y: wrist.y - 18 }}
                 phase={frame.phase}
                 countdownSec={frame.countdownSec}
                 targetHoldSec={targetHoldSec}
@@ -1199,14 +1321,16 @@ function AnimatedRehabCoachModelInner({
         const thumbTip = { x: wrist.x + 66, y: wrist.y - 4 + openGap * 0.55 };
         return (
           <g data-testid="mascot-coach-character">
-            <MascotOtterHeadFront cx={60} cy={72} scale={0.76} />
-            <ActiveOrMutedLimb p1={forearmStart} p2={wrist} active width={15} showEndpointDot={false} />
-            <circle cx={fingerBase.x - 4} cy={fingerBase.y + 4} r={19} fill={OTTER_FUR_LIGHT} stroke={EMERALD_DARK} strokeWidth={2.5} />
-            <circle cx={fingerBase.x - 4} cy={fingerBase.y + 4} r={10} fill={OTTER_PAW_PAD} />
-            {/* Index finger */}
-            <ActiveOrMutedLimb p1={fingerBase} p2={{ x: wrist.x + 50, y: wrist.y - 18 }} p3={indexTip} active width={9} />
-            {/* Thumb */}
-            <ActiveOrMutedLimb p1={{ x: wrist.x + 18, y: wrist.y + 10 }} p2={{ x: wrist.x + 48, y: wrist.y + 14 }} p3={thumbTip} active width={9} />
+            <MascotOtterHeadFront cx={60} cy={70} scale={0.78} />
+            <ActiveOrMutedLimb p1={forearmStart} p2={wrist} active width={15} limbKind="arm" showEndpointDot={false} />
+            {/* 3D Caramel Otter Palm with Glossy Rose Cushion */}
+            <circle cx={fingerBase.x - 4} cy={fingerBase.y + 4} r={22} fill={EMERALD_LIGHT} fillOpacity={0.22} />
+            <circle cx={fingerBase.x - 4} cy={fingerBase.y + 4} r={19.5} fill="url(#coachFurLimbGrad)" stroke={OTTER_FUR_3D_DARK} strokeWidth={1.6} filter="url(#coachSoftDrop)" />
+            <ellipse cx={fingerBase.x - 3} cy={fingerBase.y + 5} rx={10.5} ry={8.5} fill={OTTER_PAD_ROSE} />
+            <ellipse cx={fingerBase.x - 6} cy={fingerBase.y + 2} rx={3.6} ry={2.2} fill={OTTER_PAD_ROSE_HIGHLIGHT} opacity={0.8} />
+            {/* 3D Shaded Index Finger & Thumb */}
+            <ActiveOrMutedLimb p1={fingerBase} p2={{ x: wrist.x + 50, y: wrist.y - 18 }} p3={indexTip} active width={9.5} limbKind="finger" />
+            <ActiveOrMutedLimb p1={{ x: wrist.x + 18, y: wrist.y + 10 }} p2={{ x: wrist.x + 48, y: wrist.y + 14 }} p3={thumbTip} active width={9.5} limbKind="finger" />
             {/* Pinch Star */}
             {frame.motionProgress > 0.78 && (
               <circle cx={(indexTip.x + thumbTip.x) / 2} cy={(indexTip.y + thumbTip.y) / 2} r={12} fill={EMERALD} fillOpacity={0.35} stroke={EMERALD_DARK} strokeWidth={2.5} />
@@ -1229,53 +1353,40 @@ function AnimatedRehabCoachModelInner({
         );
       }
 
-      // WRIST EXTENSION & 5-FINGER SPREAD / FIST
-      const wristTiltDeg = lerp(-12, Math.min(75, targetRom), frame.motionProgress);
+      // WRIST EXTENSION & FINGER SPREAD (3D Sculpted Doctor Otter Paw)
+      const wristTiltDeg = lerp(-12, Math.min(72, targetRom), frame.motionProgress);
       const spreadRatio = frame.motionProgress;
-      const targetWristTilt = Math.min(75, targetRom);
-      const fingers = [-36, -18, 0, 18, 36];
-      const wristJoint = { x: 102, y: 128 };
+      const targetWristTilt = Math.min(72, targetRom);
+      const wristJoint = { x: 100, y: 132 };
       const palmOrigin = { x: wristJoint.x, y: wristJoint.y };
+      const spreadScaleX = lerp(0.84, 1.12, spreadRatio);
+      const spreadScaleY = lerp(0.92, 1.05, spreadRatio);
 
       return (
         <g data-testid="mascot-coach-character">
-          <MascotOtterHeadFront cx={58} cy={72} scale={0.76} />
-          {/* Zoomed Otter Forearm */}
-          <ActiveOrMutedLimb p1={{ x: 38, y: 158 }} p2={wristJoint} active width={16} showEndpointDot={false} />
-          {/* Ghost Wrist */}
-          <g transform={`translate(${palmOrigin.x}, ${palmOrigin.y}) rotate(${-targetWristTilt})`} opacity={0.35}>
-            <rect x={4} y={-14} width={44} height={28} rx={12} fill="none" stroke={EMERALD_DARK} strokeWidth={2.5} strokeDasharray="5 3" />
+          <MascotOtterHeadFront cx={54} cy={66} scale={0.72} />
+          {/* 3D Doctor White Lab-Coat Forearm */}
+          <ActiveOrMutedLimb p1={{ x: 36, y: 158 }} p2={wristJoint} active width={16} limbKind="arm" showEndpointDot={false} />
+          {/* Dashed Target Ghost Paw Silhouette */}
+          <g transform={`translate(${palmOrigin.x}, ${palmOrigin.y}) rotate(${-targetWristTilt})`} opacity={0.38}>
+            <rect x={4} y={-22} width={58} height={44} rx={20} fill="none" stroke={EMERALD_DARK} strokeWidth={2.5} strokeDasharray="5 3" />
           </g>
-          {/* Active Articulated Otter Paw + 5 Fingers */}
-          <g transform={`translate(${palmOrigin.x}, ${palmOrigin.y}) rotate(${-wristTiltDeg})`}>
-            <rect x={2} y={-15} width={44} height={30} rx={13} fill={OTTER_FUR_LIGHT} stroke={EMERALD_DARK} strokeWidth={3} />
-            <ellipse cx={22} cy={0} rx={13} ry={9} fill={OTTER_PAW_PAD} />
-            {fingers.map((baseAngle, idx) => {
-              const splayedAngle = baseAngle * lerp(0.18, 1.0, spreadRatio);
-              const fingerLen = idx === 0 ? lerp(20, 32, spreadRatio) : lerp(22, 46, spreadRatio);
-              const angleOffset = idx === 0 ? splayedAngle - 24 : splayedAngle - 2;
-              const startF = { x: idx === 0 ? 24 : 42, y: baseAngle * 0.25 };
-              const rad = (angleOffset * Math.PI) / 180;
-              const tipF = { x: startF.x + Math.cos(rad) * fingerLen, y: startF.y + Math.sin(rad) * fingerLen };
-              return (
-                <g key={baseAngle}>
-                  <line
-                    x1={startF.x}
-                    y1={startF.y}
-                    x2={tipF.x}
-                    y2={tipF.y}
-                    stroke={EMERALD}
-                    strokeWidth={idx === 0 ? 8 : 7}
-                    strokeLinecap="round"
-                  />
-                  <circle cx={tipF.x} cy={tipF.y} r={4} fill="#ffffff" stroke={EMERALD_DARK} strokeWidth={2} />
-                </g>
-              );
-            })}
+          {/* Active Articulated 3D Doctor Otter Paw (Pivots & Spreads at Wrist!) */}
+          <g transform={`translate(${palmOrigin.x}, ${palmOrigin.y}) rotate(${90 - wristTiltDeg}) scale(${spreadScaleX.toFixed(3)}, ${spreadScaleY.toFixed(3)})`}>
+            <ellipse cx={0} cy={-38} rx={30} ry={34} fill={EMERALD_LIGHT} fillOpacity={0.20} stroke={EMERALD} strokeWidth={1.6} strokeOpacity={0.68} />
+            <image
+              href={OTTER_COACH_3D_ASSETS.pawFront}
+              x={-37}
+              y={-76}
+              width={74}
+              height={82}
+              preserveAspectRatio="xMidYMid meet"
+              filter="url(#coachSoftDrop)"
+            />
           </g>
           {isMoving && (
             <DirectionalArrow
-              from={{ x: 162, y: 132 }}
+              from={{ x: 164, y: 132 }}
               to={{ x: 152, y: 66 }}
               bulge={18}
             />
@@ -1285,7 +1396,7 @@ function AnimatedRehabCoachModelInner({
           </text>
           {isHoldOrLower && (
             <HoldPulseTarget
-              pt={{ x: 145, y: 74 }}
+              pt={{ x: 146, y: 80 }}
               phase={frame.phase}
               countdownSec={frame.countdownSec}
               targetHoldSec={targetHoldSec}
@@ -1310,17 +1421,27 @@ function AnimatedRehabCoachModelInner({
         const ankle = { x: 134, y: 202 };
         const hand = { x: shoulder.x + lerp(28, 10, standT), y: shoulder.y + lerp(26, 48, standT) };
 
+        const trunkAngleDeg = (Math.atan2(shoulder.x - hip.x, hip.y - shoulder.y) * 180) / Math.PI;
         return (
           <g data-testid="mascot-coach-character">
-            {/* Chair */}
-            <path d="M 62 78 L 68 142 L 116 142 L 116 202 M 68 142 L 68 202" fill="none" stroke="#64748b" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
-            <ActiveOrMutedLimb p1={hip} p2={knee} p3={ankle} active width={14} />
-            {/* Otter Torso + Scarf */}
-            <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} stroke={OTTER_OUTLINE} strokeWidth={28} strokeLinecap="round" />
-            <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} stroke={OTTER_FUR} strokeWidth={23} strokeLinecap="round" />
-            <line x1={hip.x + 4} y1={hip.y - 4} x2={shoulder.x + 5} y2={shoulder.y + 8} stroke={OTTER_CREAM} strokeWidth={11} strokeLinecap="round" />
-            <MascotOtterHeadSide cx={shoulder.x + 2} cy={shoulder.y - 22} scale={0.95} />
-            <ActiveOrMutedLimb p1={shoulder} p2={lerpPt(shoulder, hand, 0.55)} p3={hand} active={false} width={11} />
+            <ellipse cx={112} cy={206} rx={62} ry={8} fill="url(#coachFloorGrad)" />
+            {/* 3D Brushed Clinical Chair */}
+            <path d="M 62 78 L 68 142 L 118 142 L 118 202 M 68 142 L 68 202" fill="none" stroke="url(#coachChairFrameGrad)" strokeWidth={6.5} strokeLinecap="round" strokeLinejoin="round" />
+            <rect x={68} y={136} width={52} height={8} rx={4} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.5} />
+            <Otter3DTail x={hip.x - 10} y={hip.y + 8} flipX={true} rotateDeg={-10} scale={0.84} />
+            <ActiveOrMutedLimb p1={hip} p2={knee} p3={ankle} active width={15.5} limbKind="leg" flipFoot={true} />
+            {/* 3D Doctor Otter Lab-Coat Torso dynamically tilting with trunk */}
+            <Otter3DTorso
+              cx={hip.x + 2}
+              topY={hip.y - 68}
+              width={56}
+              height={84}
+              rotateDeg={trunkAngleDeg}
+              pivotY={hip.y}
+              scaleX={0.94}
+            />
+            <MascotOtterHeadSide cx={shoulder.x + 4} cy={shoulder.y - 22} scale={0.94} />
+            <ActiveOrMutedLimb p1={{ x: shoulder.x - 4, y: shoulder.y + 6 }} p2={lerpPt(shoulder, hand, 0.5)} p3={{ x: hand.x - 2, y: hand.y - 8 }} active={false} width={11.5} limbKind="arm" />
             {isMoving && <DirectionalArrow from={{ x: 112, y: 120 }} to={{ x: 148, y: 58 }} bulge={-16} />}
             {isHoldOrLower && (
               <HoldPulseTarget
@@ -1354,25 +1475,38 @@ function AnimatedRehabCoachModelInner({
 
       return (
         <g data-testid="mascot-coach-character">
-          {/* Chair */}
-          <path d={`M ${chairX - 24} 78 L ${chairX - 18} 142 L 136 142 L 136 202 M ${chairX - 18} 142 L ${chairX - 18} 202`} fill="none" stroke="#64748b" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
+          <ellipse cx={120} cy={206} rx={68} ry={8} fill="url(#coachFloorGrad)" />
+          {/* 3D Brushed Clinical Chair */}
+          <path d={`M ${chairX - 24} 78 L ${chairX - 18} 142 L 136 142 L 136 202 M ${chairX - 18} 142 L ${chairX - 18} 202`} fill="none" stroke="url(#coachChairFrameGrad)" strokeWidth={6.5} strokeLinecap="round" strokeLinejoin="round" />
+          <rect x={chairX - 18} y={136} width={68} height={8} rx={4} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.5} />
+          <Otter3DTail x={hip.x - 10} y={hip.y + 8} flipX={true} rotateDeg={-10} scale={0.84} />
           <ActiveOrMutedLimb
             p1={hip}
             p2={knee}
             p3={ankle}
             active={kind === 'knee_extension'}
-            width={14}
+            width={15.5}
+            limbKind="leg"
+            flipFoot={true}
+            footTiltDeg={kind === 'knee_extension' ? -frame.motionProgress * 54 : 0}
           />
-          <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} stroke={OTTER_OUTLINE} strokeWidth={28} strokeLinecap="round" />
-          <line x1={hip.x} y1={hip.y} x2={shoulder.x} y2={shoulder.y} stroke={OTTER_FUR} strokeWidth={23} strokeLinecap="round" />
-          <line x1={hip.x + 4} y1={hip.y - 4} x2={shoulder.x + 5} y2={shoulder.y + 8} stroke={OTTER_CREAM} strokeWidth={11} strokeLinecap="round" />
-          <MascotOtterHeadSide cx={shoulder.x + 2} cy={shoulder.y - 20} scale={0.95} />
+          <Otter3DTorso
+            cx={hip.x + 2}
+            topY={hip.y - 68}
+            width={56}
+            height={84}
+            rotateDeg={trunkLeanDeg}
+            pivotY={hip.y}
+            scaleX={0.94}
+          />
+          <MascotOtterHeadSide cx={shoulder.x + 4} cy={shoulder.y - 20} scale={0.94} />
           <ActiveOrMutedLimb
-            p1={shoulder}
+            p1={{ x: shoulder.x - 4, y: shoulder.y + 6 }}
             p2={lerpPt(shoulder, reachHand, 0.5)}
             p3={reachHand}
             active={kind === 'trunk_reach'}
-            width={12}
+            width={11.5}
+            limbKind="arm"
           />
           {kind === 'trunk_reach' && <TargetStarBadge x={218} y={88} />}
           {kind === 'knee_extension' && isMoving && (
@@ -1411,14 +1545,15 @@ function AnimatedRehabCoachModelInner({
         ? linearOrWave * (resolvedSide === 'LEFT' ? -10 : 10)
         : 0;
 
-    const ls: Pt = { x: cx - 24, y: 64 - shoulderLiftLeft };
-    const rs: Pt = { x: cx + 24, y: 64 - shoulderLiftRight };
+    const ls: Pt = { x: cx - 23, y: 67 - shoulderLiftLeft };
+    const rs: Pt = { x: cx + 23, y: 67 - shoulderLiftRight };
 
-    // Rest arm poses
-    let leftElbow = { x: ls.x - 8, y: ls.y + 34 };
-    let leftWrist = { x: ls.x - 10, y: ls.y + 68 };
-    let rightElbow = { x: rs.x + 8, y: rs.y + 34 };
-    let rightWrist = { x: rs.x + 10, y: rs.y + 68 };
+    // Rest arm poses (Pixar-proportioned doctor sleeves reaching coat pocket height)
+    const lowerBodyRestSplay = kind === 'knee_lift' || kind === 'hip_abduction' ? 8 : 0;
+    let leftElbow = { x: ls.x - 7 - lowerBodyRestSplay * 0.5, y: ls.y + 26 };
+    let leftWrist = { x: ls.x - 9 - lowerBodyRestSplay, y: ls.y + 50 };
+    let rightElbow = { x: rs.x + 7 + lowerBodyRestSplay * 0.5, y: rs.y + 26 };
+    let rightWrist = { x: rs.x + 9 + lowerBodyRestSplay, y: rs.y + 50 };
 
     let targetGhostLeft: [Pt, Pt, Pt] | null = null;
     let targetGhostRight: [Pt, Pt, Pt] | null = null;
@@ -1428,22 +1563,22 @@ function AnimatedRehabCoachModelInner({
 
     if (kind === 'shoulder_flexion') {
       const t = frame.motionProgress;
-      const liftY = lerp(68, -62, t);
-      const midY = lerp(34, -31, t);
+      const liftY = lerp(50, -52, t);
+      const midY = lerp(26, -26, t);
       if (isLeftArm) {
         leftElbow = { x: ls.x - 4, y: ls.y + midY };
         leftWrist = { x: ls.x - 5, y: ls.y + liftY };
-        targetGhostLeft = [ls, { x: ls.x - 4, y: ls.y - 31 }, { x: ls.x - 5, y: ls.y - 62 }];
-        arrowFrom = { x: ls.x - 8, y: ls.y + 60 };
-        arrowTo = { x: ls.x - 5, y: ls.y - 58 };
+        targetGhostLeft = [ls, { x: ls.x - 4, y: ls.y - 26 }, { x: ls.x - 5, y: ls.y - 52 }];
+        arrowFrom = { x: ls.x - 8, y: ls.y + 46 };
+        arrowTo = { x: ls.x - 5, y: ls.y - 48 };
         activeEndpoint = leftWrist;
       }
       if (isRightArm) {
         rightElbow = { x: rs.x + 4, y: rs.y + midY };
         rightWrist = { x: rs.x + 5, y: rs.y + liftY };
-        targetGhostRight = [rs, { x: rs.x + 4, y: rs.y - 31 }, { x: rs.x + 5, y: rs.y - 62 }];
-        arrowFrom = { x: rs.x + 8, y: rs.y + 60 };
-        arrowTo = { x: rs.x + 5, y: rs.y - 58 };
+        targetGhostRight = [rs, { x: rs.x + 4, y: rs.y - 26 }, { x: rs.x + 5, y: rs.y - 52 }];
+        arrowFrom = { x: rs.x + 8, y: rs.y + 46 };
+        arrowTo = { x: rs.x + 5, y: rs.y - 48 };
         activeEndpoint = rightWrist;
       }
     } else if (kind === 'scap_protract' || kind === 'clasped_forward_push') {
@@ -1459,82 +1594,82 @@ function AnimatedRehabCoachModelInner({
         activeEndpoint = pushPt;
       } else {
         if (isLeftArm) {
-          leftElbow = { x: ls.x - 4, y: lerp(ls.y + 30, ls.y + 12, t) };
-          leftWrist = { x: ls.x - 2, y: lerp(ls.y + 60, ls.y + 16, t) };
+          leftElbow = { x: ls.x - 4, y: lerp(ls.y + 26, ls.y + 12, t) };
+          leftWrist = { x: ls.x - 2, y: lerp(ls.y + 50, ls.y + 16, t) };
           targetGhostLeft = [ls, { x: ls.x - 4, y: ls.y + 12 }, { x: ls.x - 2, y: ls.y + 16 }];
           activeEndpoint = leftWrist;
         }
         if (isRightArm) {
-          rightElbow = { x: rs.x + 4, y: lerp(rs.y + 30, rs.y + 12, t) };
-          rightWrist = { x: rs.x + 2, y: lerp(rs.y + 60, rs.y + 16, t) };
+          rightElbow = { x: rs.x + 4, y: lerp(rs.y + 26, rs.y + 12, t) };
+          rightWrist = { x: rs.x + 2, y: lerp(rs.y + 50, rs.y + 16, t) };
           targetGhostRight = [rs, { x: rs.x + 4, y: rs.y + 12 }, { x: rs.x + 2, y: rs.y + 16 }];
           activeEndpoint = rightWrist;
         }
       }
     } else if (kind === 'shoulder_abduction') {
-      const maxAbd = Math.min(172, Math.max(45, targetRom));
+      const maxAbd = Math.min(168, Math.max(45, targetRom));
       const ang = maxAbd * frame.motionProgress;
       if (isLeftArm) {
-        leftElbow = polarPt(ls, 34, -ang - 8);
-        leftWrist = polarPt(leftElbow, 32, -ang - 8);
-        const ge = polarPt(ls, 34, -maxAbd - 8);
-        const gw = polarPt(ge, 32, -maxAbd - 8);
+        leftElbow = polarPt(ls, 27, -ang - 8);
+        leftWrist = polarPt(leftElbow, 25, -ang - 8);
+        const ge = polarPt(ls, 27, -maxAbd - 8);
+        const gw = polarPt(ge, 25, -maxAbd - 8);
         targetGhostLeft = [ls, ge, gw];
-        arrowFrom = polarPt(ls, 66, -12);
+        arrowFrom = polarPt(ls, 52, -12);
         arrowTo = gw;
         activeEndpoint = leftWrist;
       }
       if (isRightArm) {
-        rightElbow = polarPt(rs, 34, ang + 8);
-        rightWrist = polarPt(rightElbow, 32, ang + 8);
-        const ge = polarPt(rs, 34, maxAbd + 8);
-        const gw = polarPt(ge, 32, maxAbd + 8);
+        rightElbow = polarPt(rs, 27, ang + 8);
+        rightWrist = polarPt(rightElbow, 25, ang + 8);
+        const ge = polarPt(rs, 27, maxAbd + 8);
+        const gw = polarPt(ge, 25, maxAbd + 8);
         targetGhostRight = [rs, ge, gw];
-        arrowFrom = polarPt(rs, 66, 12);
+        arrowFrom = polarPt(rs, 52, 12);
         arrowTo = gw;
         activeEndpoint = rightWrist;
       }
     } else if (kind === 'elbow_flexion') {
       const curlT = frame.motionProgress;
       if (isLeftArm) {
-        leftElbow = { x: ls.x - 6, y: ls.y + 34 };
-        const faAng = lerp(-8, -148, curlT);
-        leftWrist = polarPt(leftElbow, 32, faAng);
-        const gw = polarPt(leftElbow, 32, -148);
+        leftElbow = { x: ls.x - 6, y: ls.y + 28 };
+        const faAng = lerp(-8, -144, curlT);
+        leftWrist = polarPt(leftElbow, 26, faAng);
+        const gw = polarPt(leftElbow, 26, -144);
         targetGhostLeft = [ls, leftElbow, gw];
-        arrowFrom = polarPt(leftElbow, 32, -12);
+        arrowFrom = polarPt(leftElbow, 26, -12);
         arrowTo = gw;
         activeEndpoint = leftWrist;
       }
       if (isRightArm) {
-        rightElbow = { x: rs.x + 6, y: rs.y + 34 };
-        const faAng = lerp(8, 148, curlT);
-        rightWrist = polarPt(rightElbow, 32, faAng);
-        const gw = polarPt(rightElbow, 32, 148);
+        rightElbow = { x: rs.x + 6, y: rs.y + 28 };
+        const faAng = lerp(8, 144, curlT);
+        rightWrist = polarPt(rightElbow, 26, faAng);
+        const gw = polarPt(rightElbow, 26, 144);
         targetGhostRight = [rs, rightElbow, gw];
-        arrowFrom = polarPt(rightElbow, 32, 12);
+        arrowFrom = polarPt(rightElbow, 26, 12);
         arrowTo = gw;
         activeEndpoint = rightWrist;
       }
     } else if (kind === 'shoulder_rotation') {
       const rotT = frame.motionProgress;
       if (isLeftArm) {
-        leftElbow = { x: ls.x - 10, y: ls.y + 32 };
-        const rotAng = lerp(-90, -162, rotT);
-        leftWrist = polarPt(leftElbow, 32, rotAng);
-        const gw = polarPt(leftElbow, 32, -162);
+        leftElbow = { x: ls.x - 9, y: ls.y + 27 };
+        const rotAng = lerp(-90, -158, rotT);
+        leftWrist = polarPt(leftElbow, 26, rotAng);
+        const gw = polarPt(leftElbow, 26, -158);
         targetGhostLeft = [ls, leftElbow, gw];
-        arrowFrom = polarPt(leftElbow, 32, -92);
+        arrowFrom = polarPt(leftElbow, 26, -92);
         arrowTo = gw;
         activeEndpoint = leftWrist;
       }
       if (isRightArm) {
-        rightElbow = { x: rs.x + 10, y: rs.y + 32 };
-        const rotAng = lerp(90, 162, rotT);
-        rightWrist = polarPt(rightElbow, 32, rotAng);
-        const gw = polarPt(rightElbow, 32, 162);
+        rightElbow = { x: rs.x + 9, y: rs.y + 27 };
+        const rotAng = lerp(90, 158, rotT);
+        rightWrist = polarPt(rightElbow, 26, rotAng);
+        const gw = polarPt(rightElbow, 26, 158);
         targetGhostRight = [rs, rightElbow, gw];
-        arrowFrom = polarPt(rightElbow, 32, 92);
+        arrowFrom = polarPt(rightElbow, 26, 92);
         arrowTo = gw;
         activeEndpoint = rightWrist;
       }
@@ -1650,7 +1785,9 @@ function AnimatedRehabCoachModelInner({
             kind !== 'heel_toe_raise' &&
             isLeftArm
           }
-          width={12}
+          width={12.5}
+          limbKind="arm"
+          mirrorPaw={false}
         />
         <ActiveOrMutedLimb
           p1={rs}
@@ -1664,7 +1801,9 @@ function AnimatedRehabCoachModelInner({
             kind !== 'heel_toe_raise' &&
             isRightArm
           }
-          width={12}
+          width={12.5}
+          limbKind="arm"
+          mirrorPaw={true}
         />
 
         {kind === 'clasped_arm_raise' && (
@@ -1702,6 +1841,7 @@ function AnimatedRehabCoachModelInner({
     <div
       data-testid="animated-rehab-coach-model"
       data-coach-phase={frame.phase}
+      data-render-style="3d"
       className={`relative flex flex-col items-center justify-center overflow-hidden ${className}`}
     >
       <svg
@@ -1709,25 +1849,39 @@ function AnimatedRehabCoachModelInner({
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full max-h-full select-none"
         role="img"
-        aria-label={`น้องหมอเทคมาสคอตสาธิต ${exercise.name_th} (${sideLabel})`}
+        aria-label={`น้องหมอเทคมาสคอต 3D สาธิต ${exercise.name_th} (${sideLabel})`}
       >
+        <defs>
+          <linearGradient id="coachBgGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f0f9ff" />
+            <stop offset="100%" stopColor="#ecfdf5" />
+          </linearGradient>
+          <radialGradient id="coachFloorGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#0f4c81" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#0f4c81" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="coachFurLimbGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#d9b086" />
+            <stop offset="55%" stopColor="#b88b62" />
+            <stop offset="100%" stopColor="#855a39" />
+          </linearGradient>
+          <linearGradient id="coachChairFrameGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#94a3b8" />
+            <stop offset="100%" stopColor="#475569" />
+          </linearGradient>
+          <filter id="coachSoftDrop" x="-15%" y="-15%" width="130%" height="130%">
+            <feDropShadow dx="0" dy="1.8" stdDeviation="1.5" floodColor="#0f172a" floodOpacity="0.16" />
+          </filter>
+        </defs>
         {!hideEmbeddedChrome && (
-          <>
-            <defs>
-              <linearGradient id="coachBgGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f0f9ff" />
-                <stop offset="100%" stopColor="#ecfdf5" />
-              </linearGradient>
-            </defs>
-            <rect
-              x={stageFrame.x}
-              y={stageFrame.y}
-              width={stageFrame.w}
-              height={stageFrame.h}
-              rx={12}
-              fill="url(#coachBgGrad)"
-            />
-          </>
+          <rect
+            x={stageFrame.x}
+            y={stageFrame.y}
+            width={stageFrame.w}
+            height={stageFrame.h}
+            rx={12}
+            fill="url(#coachBgGrad)"
+          />
         )}
 
         {renderScene()}
