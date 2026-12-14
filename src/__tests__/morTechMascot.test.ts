@@ -37,6 +37,8 @@ import {
   OTTER_NOT_FOUND_PHASES,
   OTTER_NOT_FOUND_SEARCH_SRC,
   OTTER_NOT_FOUND_SURPRISED_SRC,
+  OTTER_EYE_CLIP_LEFT,
+  OTTER_EYE_CLIP_RIGHT,
   OTTER_NOT_FOUND_WAVE_NO_SRC,
   OTTER_RIG_ASSET_VERSION,
   OTTER_RIG_ARM_LEFT_SLEEVE_SRC,
@@ -610,6 +612,13 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     const rigSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/DoctorOtterLiveRig.tsx'),
       'utf8',
+    );
+    // Symmetrical dead-level eyes & behind-the-eyelids render order (zero protruding eye rim possible!)
+    expect(OTTER_EYE_CLIP_LEFT.cy).toBe(OTTER_EYE_CLIP_RIGHT.cy);
+    expect(OTTER_EYE_CLIP_LEFT.rotDeg).toBe(0);
+    expect(OTTER_EYE_CLIP_RIGHT.rotDeg).toBe(0);
+    expect(webglSrc.indexOf('eyesMesh, defHeadBase, t.pupils')).toBeLessThan(
+      webglSrc.indexOf('headMesh, defHeadBase, t.headOpen'),
     );
     expect(webglSrc).toContain('withRigVersion');
     expect(webglSrc).toContain('generateMipmap');
