@@ -29,6 +29,8 @@ import {
   OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
   OTTER_CHOREOGRAPHY_GESTURES,
   OTTER_CHOREOGRAPHY_LOOP_SEC,
+  OTTER_EYE_CLIP_LEFT,
+  OTTER_EYE_CLIP_RIGHT,
   OTTER_NOT_FOUND_CONFUSED_SRC,
   OTTER_NOT_FOUND_CROSS_X_SRC,
   OTTER_NOT_FOUND_EMPTY_CHART_SRC,
@@ -483,29 +485,29 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     const silentLip = sampleOtterLipSync(0, false);
 
     // 1. Zero-distortion identity at rest on both skull (z=0) and muzzle (z=+4) depth layers
-    const [h0x, h0y] = deformHeadMeshVertex(155, 122, neutralKin, silentLip, 0);
-    const [m0x, m0y] = deformHeadMeshVertex(155, 122, neutralKin, silentLip, 4);
-    expect(Math.abs(h0x - 155)).toBeLessThan(1e-4);
-    expect(Math.abs(h0y - 122)).toBeLessThan(1e-4);
-    expect(Math.abs(m0x - 155)).toBeLessThan(1e-4);
-    expect(Math.abs(m0y - 122)).toBeLessThan(1e-4);
+    const [h0x, h0y] = deformHeadMeshVertex(160, 70, neutralKin, silentLip, 0);
+    const [m0x, m0y] = deformHeadMeshVertex(160, 70, neutralKin, silentLip, 4);
+    expect(Math.abs(h0x - 160)).toBeLessThan(1e-4);
+    expect(Math.abs(h0y - 70)).toBeLessThan(1e-4);
+    expect(Math.abs(m0x - 160)).toBeLessThan(1e-4);
+    expect(Math.abs(m0y - 70)).toBeLessThan(1e-4);
 
     // 2. True 3D spherical projection: nose center shifts further than outer cheek under yaw
     const yawKin = { ...neutralKin, headRotateY: 12 };
-    const [noseYawX] = deformHeadMeshVertex(155, 122, yawKin, silentLip, 4);
-    const [cheekYawX] = deformHeadMeshVertex(72, 122, yawKin, silentLip, 0);
-    expect(Math.abs(noseYawX - 155)).toBeGreaterThan(Math.abs(cheekYawX - 72));
+    const [noseYawX] = deformHeadMeshVertex(160, 70, yawKin, silentLip, 4);
+    const [cheekYawX] = deformHeadMeshVertex(114, 70, yawKin, silentLip, 0);
+    expect(Math.abs(noseYawX - 160)).toBeGreaterThan(Math.abs(cheekYawX - 114));
 
-    // 3. Seamless neck-to-chest skinning & firmly grounded feet
+    // 3. Seamless adult neck-to-chest skinning & firmly grounded feet
     const neckKin = { ...neutralKin, headRotateZ: 8, headRotateY: 10 };
-    const [footX, footY] = deformBodyNeckVertex(155, 400, neckKin, silentLip);
-    expect(Math.abs(footX - 155)).toBeLessThan(0.2);
+    const [footX, footY] = deformBodyNeckVertex(164, 400, neckKin, silentLip);
+    expect(Math.abs(footX - 164)).toBeLessThan(0.2);
     expect(Math.abs(footY - 400)).toBeLessThan(0.2);
-    const [neckTopX] = deformBodyNeckVertex(155, 166, neckKin, silentLip);
-    const [neckMidX] = deformBodyNeckVertex(155, 188, neckKin, silentLip);
-    const [sternumX] = deformBodyNeckVertex(155, 210, neckKin, silentLip);
-    expect(Math.abs(neckTopX - 155)).toBeGreaterThan(Math.abs(neckMidX - 155));
-    expect(Math.abs(neckMidX - 155)).toBeGreaterThanOrEqual(Math.abs(sternumX - 155));
+    const [neckTopX] = deformBodyNeckVertex(164, 102, neckKin, silentLip);
+    const [neckMidX] = deformBodyNeckVertex(164, 128, neckKin, silentLip);
+    const [sternumX] = deformBodyNeckVertex(164, 164, neckKin, silentLip);
+    expect(Math.abs(neckTopX - 164)).toBeGreaterThan(Math.abs(neckMidX - 164));
+    expect(Math.abs(neckMidX - 164)).toBeGreaterThanOrEqual(Math.abs(sternumX - 164));
 
     // 4. Two-bone arm skinning: distal paw bends cleanly relative to shoulder sleeve
     const armKin = { ...neutralKin, armRightRotateDeg: 10, pawRightRotateDeg: 22 };
@@ -531,22 +533,22 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     // 4b. Unified seamless mesh guarantees zero neck gap, symmetrical untouched coat lapels,
     // continuous raised-arm bend, and tear-free coat skirt draping
     const neckPitchKin = { ...neutralKin, headRotateZ: 8, headRotateY: 10, headRotateX: 6 };
-    const [nbx, nby] = deformBodyNeckVertex(155, 166, neckPitchKin, silentLip);
-    const [nhx, nhy] = deformHeadMeshVertex(155, 166, neckPitchKin, silentLip, 0);
+    const [nbx, nby] = deformBodyNeckVertex(164, 102, neckPitchKin, silentLip);
+    const [nhx, nhy] = deformHeadMeshVertex(164, 102, neckPitchKin, silentLip, 0);
     expect(Math.hypot(nbx - nhx, nby - nhy)).toBeLessThan(0.5);
 
-    const [ll0x, ll0y] = deformBodyNeckVertex(104, 186, neutralKin, silentLip);
-    const [ll1x, ll1y] = deformBodyNeckVertex(104, 186, neckPitchKin, silentLip);
-    const [rl0x, rl0y] = deformBodyNeckVertex(202, 186, neutralKin, silentLip);
-    const [rl1x, rl1y] = deformBodyNeckVertex(202, 186, neckPitchKin, silentLip);
+    const [ll0x, ll0y] = deformBodyNeckVertex(114, 138, neutralKin, silentLip);
+    const [ll1x, ll1y] = deformBodyNeckVertex(114, 138, neckPitchKin, silentLip);
+    const [rl0x, rl0y] = deformBodyNeckVertex(214, 138, neutralKin, silentLip);
+    const [rl1x, rl1y] = deformBodyNeckVertex(214, 138, neckPitchKin, silentLip);
     expect(Math.hypot(ll1x - ll0x, ll1y - ll0y)).toBeLessThan(1e-4);
     expect(Math.hypot(rl1x - rl0x, rl1y - rl0y)).toBeLessThan(1e-4);
 
     const waveBodyKin = { ...neutralKin, armRightRotateDeg: 18, pawRightRotateDeg: 16 };
-    const [wp0x, wp0y] = deformBodyNeckVertex(32, 134, neutralKin, silentLip);
-    const [wp1x, wp1y] = deformBodyNeckVertex(32, 134, waveBodyKin, silentLip);
-    const [st0x, st0y] = deformBodyNeckVertex(148, 220, neutralKin, silentLip);
-    const [st1x, st1y] = deformBodyNeckVertex(148, 220, waveBodyKin, silentLip);
+    const [wp0x, wp0y] = deformBodyNeckVertex(60, 130, neutralKin, silentLip);
+    const [wp1x, wp1y] = deformBodyNeckVertex(60, 130, waveBodyKin, silentLip);
+    const [st0x, st0y] = deformBodyNeckVertex(160, 200, neutralKin, silentLip);
+    const [st1x, st1y] = deformBodyNeckVertex(160, 200, waveBodyKin, silentLip);
     expect(Math.hypot(wp1x - wp0x, wp1y - wp0y)).toBeGreaterThan(4);
     expect(Math.hypot(st1x - st0x, st1y - st0y)).toBeLessThan(1e-4);
 
@@ -570,7 +572,7 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     let prevGazeY = sampleOtterKinematics(0, true, true).eyeGazeY;
     let maxGazeStep = 0;
     let maxNeckStretch = 0;
-    const restNeckSpan = 202 - 166;
+    const restNeckSpan = 152 - 102;
     for (let step = 0; step < Math.round(OTTER_CHOREOGRAPHY_LOOP_SEC * 60); step += 1) {
       const ts = step / 60;
       const k = sampleOtterKinematics(ts, true, true);
@@ -587,22 +589,22 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       prevGazeX = k.eyeGazeX;
       prevGazeY = k.eyeGazeY;
 
-      const [, neckTopY] = deformBodyNeckVertex(158, 166, k, l);
-      const [, collarY] = deformBodyNeckVertex(158, 202, k, l);
+      const [, neckTopY] = deformBodyNeckVertex(166, 102, k, l);
+      const [, collarY] = deformBodyNeckVertex(166, 152, k, l);
       const neckStretch = collarY - neckTopY - restNeckSpan;
       maxNeckStretch = Math.max(maxNeckStretch, neckStretch);
     }
     expect(maxGazeStep).toBeLessThan(0.16);
     expect(maxNeckStretch).toBeLessThan(1.5);
 
-    // Positive headRotateX (+10 deg bow) pitches the nose DOWNWARD (+Y) while pinning the neck socket (158, 166)
+    // Positive headRotateX (+10 deg bow) pitches the nose DOWNWARD (+Y) while pinning the adult neck socket (166, 102)
     const bowPitchKin = { ...neutralKin, headRotateX: 10 };
-    const [, noseBowY] = deformHeadMeshVertex(155, 122, bowPitchKin, silentLip, 4);
-    const [, neckSocketBowY] = deformHeadMeshVertex(158, 166, bowPitchKin, silentLip, 0);
-    expect(noseBowY).toBeGreaterThan(122.5);
-    expect(Math.abs(neckSocketBowY - 166)).toBeLessThan(1.5);
+    const [, noseBowY] = deformHeadMeshVertex(160, 70, bowPitchKin, silentLip, 4);
+    const [, neckSocketBowY] = deformHeadMeshVertex(166, 102, bowPitchKin, silentLip, 0);
+    expect(noseBowY).toBeGreaterThan(70.5);
+    expect(Math.abs(neckSocketBowY - 102)).toBeLessThan(1.5);
 
-    // 6. Strict source guards: zero preserve-3d, zero -pow(, 2x supersampling, mipmaps, and zero Unicode emojis
+    // 6. Strict source guards: behind-the-eyelids render order, level eyes, 2x supersampling, mipmaps, zero preserve-3d/emojis
     const webglSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/utils/otterLive2DWebGL.ts'),
       'utf8',
@@ -610,6 +612,12 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     const rigSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/DoctorOtterLiveRig.tsx'),
       'utf8',
+    );
+    expect(Math.abs(OTTER_EYE_CLIP_LEFT.cy - OTTER_EYE_CLIP_RIGHT.cy)).toBeLessThanOrEqual(0.5);
+    expect(OTTER_EYE_CLIP_LEFT.rotDeg).toBe(0);
+    expect(OTTER_EYE_CLIP_RIGHT.rotDeg).toBe(0);
+    expect(webglSrc.indexOf('eyesMesh, defHeadBase, t.pupils')).toBeLessThan(
+      webglSrc.indexOf('headMesh, defHeadBase, t.headOpen'),
     );
     expect(webglSrc).toContain('withRigVersion');
     expect(webglSrc).toContain('generateMipmap');

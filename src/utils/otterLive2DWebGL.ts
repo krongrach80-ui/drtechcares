@@ -111,46 +111,46 @@ export function deformBodyNeckVertex(
     y = 246 + (y - 246) * (1 + (kin.bodyScaleY - 1) * bw);
   }
 
-  // 2. Smooth C2 raised right arm & paw bone weights on unified mesh (0 bleed on lapels/chest!)
+  // 2. Smooth C2 raised right arm & paw bone weights on unified mature-adult mesh (0 bleed on lapels/chest!)
   const wArmR =
-    (1 - quintic(80, 108, rigX)) * quintic(230, 182, rigY) * quintic(98, 114, rigY);
+    (1 - quintic(106, 128, rigX)) * quintic(214, 160, rigY) * quintic(90, 108, rigY);
   if (wArmR > 0.001) {
-    const cuffProj = (46 - rigX) * 0.64 + (160 - rigY) * 0.77;
+    const cuffProj = (68 - rigX) * 0.64 + (152 - rigY) * 0.77;
     const wPawR = quintic(-2, 10, cuffProj);
     if (wPawR > 0.001) {
-      [x, y] = rotate2D(x, y, 46, 160, kin.pawRightRotateDeg * 0.55 * wPawR * wArmR);
+      [x, y] = rotate2D(x, y, 68, 152, kin.pawRightRotateDeg * 0.55 * wPawR * wArmR);
     }
-    [x, y] = rotate2D(x, y, 82, 190, kin.armRightRotateDeg * 0.45 * wArmR);
+    [x, y] = rotate2D(x, y, 116, 146, kin.armRightRotateDeg * 0.45 * wArmR);
     x += kin.armRightX * 0.45 * wArmR;
     y += kin.armRightY * 0.55 * wArmR;
   }
 
-  // 3. Smooth C2 left arm & rigid clipboard presentation sway (fades cleanly below clipboard bottom y=378..394)
+  // 3. Smooth C2 left arm & genuine 3D clinical clipboard sway (fades cleanly below clipboard y=292..310)
   const wArmL =
-    quintic(152, 180, rigX) * quintic(186, 212, rigY) * (1 - quintic(378, 394, rigY));
+    quintic(160, 184, rigX) * quintic(150, 178, rigY) * (1 - quintic(292, 310, rigY));
   if (wArmL > 0.001) {
-    const wClip = quintic(244, 268, rigY);
+    const wClip = quintic(196, 222, rigY);
     if (wClip > 0.001) {
-      [x, y] = rotate2D(x, y, 212, 260, kin.clipboardWristDeg * 0.16 * wClip * wArmL);
+      [x, y] = rotate2D(x, y, 202, 240, kin.clipboardWristDeg * 0.16 * wClip * wArmL);
     }
-    [x, y] = rotate2D(x, y, 202, 204, kin.armLeftRotateDeg * 0.22 * wArmL);
+    [x, y] = rotate2D(x, y, 208, 146, kin.armLeftRotateDeg * 0.22 * wArmL);
     x += kin.armLeftX * 0.3 * wArmL;
     y += kin.armLeftY * 0.55 * wArmL;
   }
 
-  // 4. Continuous smooth left lab-coat hem drape (isolated from rigid clipboard on right, zero step jumps)
-  if (rigY >= 275 && rigY <= 362 && rigX <= 136) {
-    const coatLat = 1 - quintic(110, 136, rigX);
-    const flapV = quintic(275, 345, rigY) * (1 - quintic(352, 364, rigY));
+  // 4. Continuous smooth left lab-coat hem drape (isolated from clipboard on right, zero step jumps)
+  if (rigY >= 240 && rigY <= 338 && rigX <= 134) {
+    const coatLat = 1 - quintic(106, 134, rigX);
+    const flapV = quintic(240, 318, rigY) * (1 - quintic(328, 338, rigY));
     x -= kin.waistRotateDeg * 0.14 * flapV * coatLat;
   }
 
   // 5. Apply grounded-legs + continuous waist chain
   const [tx, ty] = applyWaistBoneTransform(x, y, kin);
 
-  // 6. Symmetrical fur-only neck blend (`0.00px` head lock at `y=166`, `0.00px` lapel bleed outside `114..192`)
-  const neckVertW = quintic(202, 166, rigY);
-  const collarColW = quintic(114, 132, rigX) * (1 - quintic(174, 192, rigX));
+  // 6. Symmetrical fur-only adult neck blend (`0.00px` head lock at `y=102`, `0.00px` lapel bleed outside `124..206`)
+  const neckVertW = quintic(152, 102, rigY);
+  const collarColW = quintic(124, 138, rigX) * (1 - quintic(192, 206, rigX));
   const wNeck = neckVertW * collarColW;
   if (wNeck > 0.001) {
     const [hx, hy] = deformHeadMeshVertex(rigX, rigY, kin, lip, 0);
@@ -162,9 +162,9 @@ export function deformBodyNeckVertex(
 
 /**
  * True Live2D 3D Spherical Ellipsoid Head & Face Mesh Deformer:
- * Maps 2D skull/eye/eyelid/muzzle/mouth vertices onto a curved 3D ellipsoid (`cx=158, cy=104`),
+ * Maps 2D skull/eye/eyelid/muzzle/mouth vertices onto a curved 3D ellipsoid (`cx=166, cy=62`),
  * applies real 3D yaw & pitch rotation with perspective foreshortening, plus Pixar cheek-puff smile elasticity
- * and brow-ridge arch lift — aligning 0.00px seamlessly onto the skinned neck below.
+ * and brow-ridge arch lift — aligning 0.00px seamlessly onto the sculpted adult neck below.
  */
 export function deformHeadMeshVertex(
   rigX: number,
@@ -173,41 +173,41 @@ export function deformHeadMeshVertex(
   lip: OtterLipSyncFrame,
   layerDepthOffset = 0,
 ): [number, number] {
-  const cx = 158;
-  const cy = 104;
-  const rx = 104;
-  const ry = 84;
+  const cx = 166;
+  const cy = 62;
+  const rx = 62;
+  const ry = 52;
 
-  // 1. Plush Duchenne cheek puff & brow ridge local skin elasticity (before 3D projection)
+  // 1. Plush symmetrical Duchenne cheek puff & brow ridge local skin elasticity (before 3D projection)
   let lx = rigX;
   let ly = rigY;
 
-  const dCheekL = ((lx - 106) / 30) ** 2 + ((ly - 126) / 22) ** 2;
-  const dCheekR = ((lx - 212) / 30) ** 2 + ((ly - 134) / 22) ** 2;
-  const smilePuff = kin.cheekSmileLift * 1.15 + lip.cheekLift * 0.85;
+  const dCheekL = ((lx - 132) / 22) ** 2 + ((ly - 74) / 16) ** 2;
+  const dCheekR = ((lx - 202) / 22) ** 2 + ((ly - 74) / 16) ** 2;
+  const smilePuff = kin.cheekSmileLift * 0.95 + lip.cheekLift * 0.72;
   if (dCheekL < 1.3) {
     const cw = Math.exp(-dCheekL * 2.5);
-    lx -= smilePuff * 0.75 * cw;
-    ly -= smilePuff * 1.1 * cw;
+    lx -= smilePuff * 0.58 * cw;
+    ly -= smilePuff * 0.85 * cw;
   }
   if (dCheekR < 1.3) {
     const cw = Math.exp(-dCheekR * 2.5);
-    lx += smilePuff * 0.75 * cw;
-    ly -= smilePuff * 1.1 * cw;
+    lx += smilePuff * 0.58 * cw;
+    ly -= smilePuff * 0.85 * cw;
   }
 
-  // Subtle eyebrow arch skin lift (`y = 64..86`)
-  if (ly >= 62 && ly <= 88) {
-    const browW = quintic(62, 74, ly) * (1 - quintic(78, 88, ly));
-    ly += kin.browLiftY * 0.85 * browW;
+  // Subtle symmetrical eyebrow arch skin lift (`y = 32..50`)
+  if (ly >= 30 && ly <= 52) {
+    const browW = quintic(30, 38, ly) * (1 - quintic(44, 52, ly));
+    ly += kin.browLiftY * 0.72 * browW;
   }
 
-  // 2. Spherical 3D dome height z(x, y) centered on nose/face (`muzzle` gets highest z for organic 2.5D depth!)
+  // 2. Spherical 3D dome height z(x, y) centered on sculpted nose/muzzle (`muzzle` gets highest z for organic 2.5D depth!)
   const nx = (lx - cx) / rx;
   const ny = (ly - cy) / ry;
   const r2 = Math.min(0.985, nx * nx + ny * ny);
-  const muzzleBump = Math.exp(-(((lx - 155) / 34) ** 2 + ((ly - 122) / 24) ** 2) * 1.8) * 14;
-  const z = 48 * Math.sqrt(Math.max(0, 1 - r2)) + muzzleBump + layerDepthOffset;
+  const muzzleBump = Math.exp(-(((lx - 160) / 26) ** 2 + ((ly - 70) / 18) ** 2) * 1.8) * 14;
+  const z = 44 * Math.sqrt(Math.max(0, 1 - r2)) + muzzleBump + layerDepthOffset;
 
   // 3. Rotate (dx, dy, z) in real 3D space around head center (`yaw`, anatomical `pitch`) & project
   // Screen space is +X right, +Y down, +Z toward viewer: +pitch (+headRotateX) nods the face DOWN (+Y)!
@@ -233,20 +233,20 @@ export function deformHeadMeshVertex(
   let px = cx + x1 * relPersp;
   let py = cy + y2 * relPersp;
 
-  // Pin the occipital neck-skull socket (`158, 166`) vertically against pitch drift so nodding/looking up
-  // pivots right on top of the collar without ever stretching the neck fur cylinder!
-  const neckDy = 166 - cy;
-  const neckZ0 = 32.4;
+  // Pin the occipital neck-skull socket (`166, 102`) vertically against pitch drift so nodding/looking up
+  // pivots smoothly right on top of the adult neck without ever stretching it!
+  const neckDy = 102 - cy;
+  const neckZ0 = 28.0;
   const neckZ1 = neckZ0 * cyY;
   const neckY2 = neckDy * cp + neckZ1 * sp;
   const neckZ2 = -neckDy * sp + neckZ1 * cp;
   const neckPersp0 = focal / Math.max(180, focal - neckZ0);
   const neckPersp = focal / Math.max(180, focal - neckZ2);
-  const neckPinDy = cy + neckY2 * (neckPersp / neckPersp0) - 166;
+  const neckPinDy = cy + neckY2 * (neckPersp / neckPersp0) - 102;
   py -= neckPinDy * 0.92;
 
-  // 4. Head tilt around neck joint (`158, 172`) + compact non-stretching vertical nod offset, then chain through waist/legs!
-  [px, py] = rotate2D(px, py, 158, 172, kin.headRotateZ);
+  // 4. Head tilt around neck joint (`166, 102`) + compact non-stretching vertical nod offset, then chain through waist/legs!
+  [px, py] = rotate2D(px, py, 166, 102, kin.headRotateZ);
   py += clampRange(kin.headY, -0.55, 2.35);
 
   return applyWaistBoneTransform(px, py, kin);
@@ -407,14 +407,14 @@ void main() {
     discard;
   }
   vec4 tex = texture(uTex, vUv);
-  // Subtle dynamic 2.5D sheen highlight strictly across patient clipboard paper when presenting!
+  // Subtle dynamic 2.5D sheen highlight strictly across the genuine 3D clinical clipboard chart paper!
   if (uSheenParams.z > 0.5 && tex.a > 0.4) {
-    float cx = (vRigPos.x - 187.0);
-    float cy = (vRigPos.y - 321.0);
-    float rotX = cx * 0.994 + cy * 0.108;
-    float rotY = -cx * 0.108 + cy * 0.994;
-    if (abs(rotX) < 27.0 && abs(rotY) < 35.0) {
-      float dSheen = (rotX - uSheenParams.x) / 9.5;
+    float cx = (vRigPos.x - 196.0);
+    float cy = (vRigPos.y - 232.0);
+    float rotX = cx * 0.743 + cy * 0.669;
+    float rotY = -cx * 0.669 + cy * 0.743;
+    if (abs(rotX) < 19.0 && abs(rotY) < 28.0) {
+      float dSheen = (rotX - uSheenParams.x) / 8.5;
       float band = exp(-(dSheen * dSheen));
       float shine = band * uSheenParams.y * tex.a;
       tex.rgb = min(vec3(tex.a), tex.rgb + vec3(0.88, 0.95, 1.0) * shine);
@@ -450,8 +450,9 @@ void main() {
   vec2 loc = isLeft ? locL : locR;
   vec2 eyeRadius = isLeft ? uLeftEye.zw : uRightEye.zw;
 
-  // Lush anti-aliased socket border so eyeballs sit naturally inside the furry eyelids
-  float mask = smoothstep(1.015, 0.885, dMin);
+  // Behind-the-eyelids eyeball sphere: safely extends slightly behind opaque eyelid fur (dMin <= 1.24)
+  // so real 3D lashes on headOpen frame the eyeball with ZERO protruding border and ZERO gap!
+  float mask = smoothstep(1.26, 1.12, dMin);
   if (mask <= 0.004) discard;
 
   // Soft spherical eyeball roll-off + gentle 3D corneal dome curvature (prevents rigid flat sliding)
@@ -460,30 +461,32 @@ void main() {
   vec2 gazeSoft = gazeRig / (1.0 + 0.075 * gLen);
   float domeCurve = 1.0 + 0.045 * min(1.0, dot(loc, loc));
   vec2 curvedOffset = (gazeSoft * domeCurve) / vec2(318.0, 420.0);
-  vec2 pupUv = vUv - curvedOffset;
-  vec4 tex = texture(uTex, pupUv);
+  vec4 irisTex = texture(uTex, vUv - curvedOffset);
 
-  // Dynamic gaze-coupled upper eyelid AO shadow (lowers smoothly when looking down, lifts when looking up)
+  // Dynamic gaze-coupled upper eyelid AO shadow + subtle spherical scleral perimeter depth
   float lidFollow = clamp(gazeSoft.y / max(eyeRadius.y, 1.0), -0.35, 0.45);
-  float topFrac = clamp((-loc.y + 0.16 + lidFollow * 0.42) / 1.18, 0.0, 1.0);
-  float topAo = 1.0 - 0.25 * (topFrac * topFrac);
-  // Subtle spherical scleral rim shading for 3D depth around socket perimeter
-  float rimAo = 1.0 - 0.11 * min(1.0, dMin * dMin);
+  float topFrac = clamp((-loc.y + 0.18 + lidFollow * 0.42) / 1.18, 0.0, 1.0);
+  float topAo = 1.0 - 0.30 * (topFrac * topFrac);
+  float rimAo = 1.0 - 0.14 * min(1.0, dMin * dMin);
   float ao = topAo * rimAo;
 
-  // Gentle world-anchored studio corneal key sheen (moves only ~0.22x with corneal curvature, never races ahead!)
+  // Warm Pixar studio ivory sclera behind pure circular 3D iris (irisTex is premultiplied RGBA!)
+  vec3 scleraRgb = vec3(0.948, 0.932, 0.916) * ao;
+  vec3 irisRgb = irisTex.rgb * ao;
+  vec3 eyeballRgb = irisRgb + scleraRgb * (1.0 - irisTex.a);
+
+  // Gentle world-anchored studio corneal key sheen (moves only ~0.22x with corneal dome)
   vec2 glintShift = gazeSoft * 0.22;
-  float glL = smoothstep(2.3, 0.45, length(pRig - (vec2(129.6, 89.2) + glintShift)));
-  float glR = smoothstep(2.3, 0.45, length(pRig - (vec2(204.2, 101.6) + glintShift)));
-  float sheen = max(glL, glR) * 0.2;
+  float glL = smoothstep(1.85, 0.40, length(pRig - (vec2(143.75, 54.0) + glintShift)));
+  float glR = smoothstep(1.85, 0.40, length(pRig - (vec2(189.25, 53.75) + glintShift)));
+  float sheen = max(glL, glR) * 0.18 * irisTex.a;
 
   // Subtle warm lower-iris amber bounce glow opposite the studio key light
-  float warmMask = clamp((loc.y + 0.15) * (1.0 - dMin * 0.65), 0.0, 1.0);
-  vec3 warmBounce = vec3(0.11, 0.06, 0.025) * warmMask * tex.a;
+  float warmMask = clamp((loc.y + 0.15) * (1.0 - min(1.0, dMin) * 0.55), 0.0, 1.0);
+  vec3 warmBounce = vec3(0.11, 0.06, 0.025) * warmMask * irisTex.a;
 
-  vec3 rgb = tex.rgb * ao + (vec3(sheen) * tex.a) + warmBounce;
-  vec4 col = vec4(min(vec3(tex.a), rgb), tex.a) * mask * uOpacity;
-  outColor = col;
+  vec3 finalRgb = min(vec3(1.0), eyeballRgb + vec3(sheen) + warmBounce);
+  outColor = vec4(finalRgb, 1.0) * (mask * uOpacity);
 }`;
 
 function compileShader(
@@ -732,16 +735,16 @@ export function createOtterLive2DWebGLRenderer(
   const eyeProg = linkProgram(gl, VERT_SRC, FRAG_EYES_SRC);
   if (!meshProg || !eyeProg) return null;
 
-  // Build dense unified body mesh (`[6..264, 102..414]`) + clean articulated facial/tail meshes
-  const tailMesh = createGridMesh(gl, 22, 8, 190, 332, 318, 392);
-  const bodyNeckMesh = createGridMesh(gl, 40, 54, 6, 102, 264, 414);
-  const earLeftMesh = createGridMesh(gl, 6, 6, 76, 36, 130, 82);
-  const earRightMesh = createGridMesh(gl, 6, 6, 222, 48, 276, 94);
-  const headMesh = createGridMesh(gl, 22, 20, 52, 12, 268, 184);
-  const eyesMesh = createGridMesh(gl, 12, 10, 100, 74, 228, 128);
-  const blinkMesh = createGridMesh(gl, 12, 8, 72, 62, 250, 138);
-  const winkMesh = createGridMesh(gl, 8, 8, 174, 76, 240, 132);
-  const muzzleMesh = createGridMesh(gl, 12, 10, 114, 100, 198, 148);
+  // Build dense unified adult body mesh (`[34..260, 88..414]`) + clean symmetrical articulated facial/tail meshes
+  const tailMesh = createGridMesh(gl, 22, 8, 202, 322, 306, 386);
+  const bodyNeckMesh = createGridMesh(gl, 40, 54, 34, 88, 260, 414);
+  const earLeftMesh = createGridMesh(gl, 6, 6, 110, 30, 144, 64);
+  const earRightMesh = createGridMesh(gl, 6, 6, 198, 30, 234, 64);
+  const headMesh = createGridMesh(gl, 22, 20, 104, 10, 234, 114);
+  const eyesMesh = createGridMesh(gl, 12, 10, 118, 38, 214, 72);
+  const blinkMesh = createGridMesh(gl, 12, 8, 114, 34, 218, 74);
+  const winkMesh = createGridMesh(gl, 8, 8, 168, 36, 218, 72);
+  const muzzleMesh = createGridMesh(gl, 12, 10, 124, 54, 204, 88);
   const mouthMesh = createGridMesh(
     gl,
     10,
@@ -752,7 +755,7 @@ export function createOtterLive2DWebGLRenderer(
     OTTER_RIG_VISEME_BOX.y + OTTER_RIG_VISEME_BOX.height,
     { u0: 0, v0: 0, u1: 1, v1: 1 },
   );
-  const jawMesh = createGridMesh(gl, 10, 8, 108, 130, 210, 184);
+  const jawMesh = createGridMesh(gl, 10, 8, 126, 82, 206, 112);
 
   if (
     !tailMesh ||
@@ -892,36 +895,40 @@ export function createOtterLive2DWebGLRenderer(
       { sheenParams: [sheenOffsetX, sheenOp, sheenOp > 0.005 ? 1 : 0, 0] },
     );
 
-    // 5. Counter-Parallax Perspective Articulated Ears behind 3D Skull
+    // 5. Symmetrical Counter-Parallax Perspective Articulated Adult Ears behind 3D Skull
     const defEarL = (rx: number, ry: number): [number, number] => {
-      const [erx, ery] = rotate2D(rx, ry, 101, 58, kin.earLeftDeg);
-      const sx = 101 + (erx - 101) * kin.earLeftScale;
-      const sy = 58 + (ery - 58) * kin.earLeftScale;
+      const [erx, ery] = rotate2D(rx, ry, 126, 46, kin.earLeftDeg);
+      const sx = 126 + (erx - 126) * kin.earLeftScale;
+      const sy = 46 + (ery - 46) * kin.earLeftScale;
       return deformHeadMeshVertex(sx, sy, kin, lip, -20);
     };
     const defEarR = (rx: number, ry: number): [number, number] => {
-      const [erx, ery] = rotate2D(rx, ry, 248, 72, kin.earRightDeg);
-      const sx = 248 + (erx - 248) * kin.earRightScale;
-      const sy = 72 + (ery - 72) * kin.earRightScale;
+      const [erx, ery] = rotate2D(rx, ry, 216, 46, kin.earRightDeg);
+      const sx = 216 + (erx - 216) * kin.earRightScale;
+      const sy = 46 + (ery - 46) * kin.earRightScale;
       return deformHeadMeshVertex(sx, sy, kin, lip, -20);
     };
     updateAndDrawMesh(gl, meshProg, earLeftMesh, defEarL, t.earLeft);
     updateAndDrawMesh(gl, meshProg, earRightMesh, defEarR, t.earRight);
 
-    // 6. 3D Ellipsoid Deformed Head Base (nose-free skull + spherical shaded sclera)
+    // 6. True Behind-the-Eyelids 3D Spherical Eyeballs (Shaded Sclera + Moving Pure Irises)
+    // Drawn BEFORE headOpen so real 3D lashes & furry eyelids physically frame the eyeballs with ZERO protruding border!
     const defHeadBase = (rx: number, ry: number) => deformHeadMeshVertex(rx, ry, kin, lip, 0);
-    updateAndDrawMesh(gl, meshProg, headMesh, defHeadBase, t.headOpen);
-
-    // 7. Living Clipped 3D Eye Gaze Irises + Upper Eyelid AO (locked to skull surface)
     updateAndDrawMesh(gl, eyeProg, eyesMesh, defHeadBase, t.pupils, {
       isEyesProgram: true,
-      gazeOffset: [kin.eyeGazeX / OTTER_RIG_VIEWBOX_W, kin.eyeGazeY / OTTER_RIG_VIEWBOX_H],
+      gazeOffset: [
+        (kin.eyeGazeX * 0.72) / OTTER_RIG_VIEWBOX_W,
+        (kin.eyeGazeY * 0.68) / OTTER_RIG_VIEWBOX_H,
+      ],
     });
+
+    // 7. 3D Ellipsoid Deformed Head Base (Intact Real 3D Eyelashes Framing Pixel-Exact Eye Apertures!)
+    updateAndDrawMesh(gl, meshProg, headMesh, defHeadBase, t.headOpen);
 
     // 8. Plush Curved Sliding Upper Eyelid Curtains (100% Opaque Close & Wink locked to skull surface!)
     if (kin.blinkOpacity > 0.015) {
       const sweep = quintic(0.02, 0.96, kin.blinkOpacity);
-      const cutY = (62 + sweep * 76) / OTTER_RIG_VIEWBOX_H;
+      const cutY = (34 + sweep * 40) / OTTER_RIG_VIEWBOX_H;
       updateAndDrawMesh(gl, meshProg, blinkMesh, defHeadBase, t.blink, {
         opacity: quintic(0, 0.08, kin.blinkOpacity),
         clipRect: [0, 0, 1, cutY],
@@ -930,7 +937,7 @@ export function createOtterLive2DWebGLRenderer(
     }
     if (kin.winkRightOpacity > 0.015) {
       const sweep = quintic(0.02, 0.96, kin.winkRightOpacity);
-      const cutY = (76 + sweep * 56) / OTTER_RIG_VIEWBOX_H;
+      const cutY = (36 + sweep * 36) / OTTER_RIG_VIEWBOX_H;
       updateAndDrawMesh(gl, meshProg, winkMesh, defHeadBase, t.wink, {
         opacity: quintic(0, 0.08, kin.winkRightOpacity),
         clipRect: [0, 0, 1, cutY],
@@ -948,8 +955,8 @@ export function createOtterLive2DWebGLRenderer(
       const sx = 1 + (lip.mouthWidth - 1) * 0.024;
       const sy = 0.992 + Math.max(0, lip.jawOpen) * 0.018;
       const defMouth = (rx: number, ry: number) => {
-        const fx = 154.5 + (rx - 154.5) * sx;
-        const fy = 141 + (ry - 141) * sy;
+        const fx = 165.0 + (rx - 165.0) * sx;
+        const fy = 86.0 + (ry - 86.0) * sy;
         return defMuzzle(fx, fy);
       };
       const baseOp = quintic(0.02, 0.1, lip.mouthOpacity);
