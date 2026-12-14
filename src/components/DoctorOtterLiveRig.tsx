@@ -32,7 +32,7 @@ export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_WINK_RIGHT_SRC = '/mascot/rig/otter-rig-wink-right.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
-export const OTTER_RIG_ASSET_VERSION = '20261214v10';
+export const OTTER_RIG_ASSET_VERSION = '20261214v9';
 
 export const OTTER_NOT_FOUND_PEEK_SRC = '/mascot/notfound/otter-notfound-peek.png';
 export const OTTER_NOT_FOUND_SEARCH_SRC = '/mascot/notfound/otter-notfound-search.png';
@@ -58,24 +58,24 @@ export function withRigVersion(src: string): string {
 export const OTTER_RIG_TARGET_FPS = 60;
 export const OTTER_RIG_LAYERS_COUNT = 15;
 export const OTTER_RIG_VISEME_COUNT = 16;
-export const OTTER_RIG_VISEME_BOX = { x: 100, y: 118, width: 120, height: 62 } as const;
+export const OTTER_RIG_VISEME_BOX = { x: 98, y: 126, width: 120, height: 62 } as const;
 export const OTTER_RIG_TAIL_FRAME_COUNT = 24;
 export const OTTER_RIG_TAIL_BOX = { x: 194, y: 300, width: 124, height: 118 } as const;
 
 export const OTTER_EYE_CLIP_LEFT = {
-  cx: 124.5,
-  cy: 88.25,
-  rx: 16.5,
-  ry: 13.25,
-  rotDeg: 0.0,
+  cx: 121.6,
+  cy: 93.0,
+  rx: 13.5,
+  ry: 10.4,
+  rotDeg: -7.0,
 } as const;
 
 export const OTTER_EYE_CLIP_RIGHT = {
-  cx: 200.5,
-  cy: 88.25,
-  rx: 16.0,
-  ry: 13.25,
-  rotDeg: 0.0,
+  cx: 204.6,
+  cy: 106.1,
+  rx: 13.7,
+  ry: 11.3,
+  rotDeg: 11.0,
 } as const;
 
 export const OTTER_CHOREOGRAPHY_GESTURES = [
@@ -128,19 +128,19 @@ export interface OtterNotFoundKinematicsFrame extends OtterKinematicsFrame {
 export const OTTER_RIG_PIVOTS = {
   root: '50% 95%',
   legs: '50% 97%',
-  waist: '50% 77.5%',
-  tail: '68.0% 84.5%',
-  body: '50% 70%',
-  armRight: '28.9% 42.4%',
-  pawRight: '17.0% 36.7%',
-  armLeft: '67.3% 42.4%',
-  clipboardHand: '66.7% 63.3%',
-  head: '50.6% 39.5%',
-  eyesGroup: '50.6% 21.0%',
-  muzzle: '50.3% 26.5%',
-  earLeft: '30.82% 14.76%',
-  earRight: '70.44% 14.76%',
-  jaw: '50.6% 32.5%',
+  waist: '50% 78.5%',
+  tail: '69.18% 84.52%',
+  body: '50% 72%',
+  armRight: '24.53% 44.76%',
+  pawRight: '14.47% 38.10%',
+  armLeft: '64.78% 48.57%',
+  clipboardHand: '66.67% 61.90%',
+  head: '49.69% 40.95%',
+  eyesGroup: '49.69% 23.80%',
+  muzzle: '48.74% 29.80%',
+  earLeft: '31.76% 13.81%',
+  earRight: '77.99% 17.14%',
+  jaw: '48.74% 35.0%',
 } as const;
 
 export interface SpringState {
@@ -1269,10 +1269,11 @@ const OTTER_WHISKERS_LEFT: ReadonlyArray<{
   t: [number, number];
   w: number;
 }> = [
-  { a: [134, 114], c: [108, 111], t: [78, 116], w: 0.7 },
-  { a: [132, 118], c: [104, 119], t: [74, 127], w: 0.75 },
-  { a: [133, 122], c: [106, 126], t: [80, 138], w: 0.68 },
-  { a: [137, 126], c: [113, 133], t: [90, 146], w: 0.6 },
+  { a: [131, 129], c: [103, 122], t: [68, 126], w: 1.05 },
+  { a: [129, 132], c: [96, 131], t: [59, 139], w: 1.15 },
+  { a: [127, 135], c: [96, 141], t: [62, 152], w: 1.05 },
+  { a: [131, 138], c: [102, 147], t: [73, 161], w: 0.92 },
+  { a: [134, 140], c: [109, 152], t: [86, 167], w: 0.82 },
 ];
 
 const OTTER_WHISKERS_RIGHT: ReadonlyArray<{
@@ -1281,10 +1282,11 @@ const OTTER_WHISKERS_RIGHT: ReadonlyArray<{
   t: [number, number];
   w: number;
 }> = [
-  { a: [188, 114], c: [214, 111], t: [244, 116], w: 0.7 },
-  { a: [190, 118], c: [218, 119], t: [248, 127], w: 0.75 },
-  { a: [189, 122], c: [216, 126], t: [242, 138], w: 0.68 },
-  { a: [185, 126], c: [209, 133], t: [232, 146], w: 0.6 },
+  { a: [177, 131], c: [206, 124], t: [242, 128], w: 1.05 },
+  { a: [180, 134], c: [213, 134], t: [250, 143], w: 1.15 },
+  { a: [182, 137], c: [214, 143], t: [248, 156], w: 1.05 },
+  { a: [179, 140], c: [208, 149], t: [239, 163], w: 0.92 },
+  { a: [175, 142], c: [202, 154], t: [226, 169], w: 0.82 },
 ];
 
 function rotatePoint2D(
@@ -1883,13 +1885,13 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           timeSec: t,
         });
 
-        // Project delicate animated SVG micro-whiskers onto the symmetrical 3D ellipsoid muzzle surface
+        // Project crisp tapered SVG whiskers identically onto the 3D ellipsoid muzzle surface
         for (let wi = 0; wi < OTTER_WHISKERS_LEFT.length; wi += 1) {
           const el = webglWhiskerLeftPathRefs.current[wi];
           if (!el) continue;
           const wSpec = OTTER_WHISKERS_LEFT[wi];
-          const [caX, caY] = rotatePoint2D(wSpec.c[0], wSpec.c[1] + whLift, 134, 120, -whAngle * 0.65);
-          const [taX, taY] = rotatePoint2D(wSpec.t[0], wSpec.t[1] + whLift, 134, 120, -whAngle * 1.25);
+          const [caX, caY] = rotatePoint2D(wSpec.c[0], wSpec.c[1] + whLift, 131, 134, -whAngle * 0.65);
+          const [taX, taY] = rotatePoint2D(wSpec.t[0], wSpec.t[1] + whLift, 131, 134, -whAngle * 1.25);
           const [paX, paY] = deformHeadMeshVertex(wSpec.a[0], wSpec.a[1] + whLift, smoothedKin, smoothedLip, 4);
           const [pcX, pcY] = deformHeadMeshVertex(caX, caY, smoothedKin, smoothedLip, 4);
           const [ptX, ptY] = deformHeadMeshVertex(taX, taY, smoothedKin, smoothedLip, 4);
@@ -1899,8 +1901,8 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           const el = webglWhiskerRightPathRefs.current[wi];
           if (!el) continue;
           const wSpec = OTTER_WHISKERS_RIGHT[wi];
-          const [caX, caY] = rotatePoint2D(wSpec.c[0], wSpec.c[1] + whLift, 188, 120, whAngle * 0.65);
-          const [taX, taY] = rotatePoint2D(wSpec.t[0], wSpec.t[1] + whLift, 188, 120, whAngle * 1.25);
+          const [caX, caY] = rotatePoint2D(wSpec.c[0], wSpec.c[1] + whLift, 179, 136, whAngle * 0.65);
+          const [taX, taY] = rotatePoint2D(wSpec.t[0], wSpec.t[1] + whLift, 179, 136, whAngle * 1.25);
           const [paX, paY] = deformHeadMeshVertex(wSpec.a[0], wSpec.a[1] + whLift, smoothedKin, smoothedLip, 4);
           const [pcX, pcY] = deformHeadMeshVertex(caX, caY, smoothedKin, smoothedLip, 4);
           const [ptX, ptY] = deformHeadMeshVertex(taX, taY, smoothedKin, smoothedLip, 4);
@@ -2068,7 +2070,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           const sy = 0.992 + Math.max(0, jawOpen) * 0.018;
           mouthFlexRef.current.setAttribute(
             'transform',
-            `translate(161, 131) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) translate(-161, -131)`,
+            `translate(154.5, 141) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) translate(-154.5, -141)`,
           );
         }
       } else if (mouthSvgRef.current) {
@@ -2401,14 +2403,14 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       >
         <defs>
           <linearGradient id={`${whiskerGradLeftId}-gl`} x1="100%" y1="0%" x2="0%" y2="25%">
-            <stop offset="0%" stopColor="#FAF6EE" stopOpacity="0.42" />
-            <stop offset="55%" stopColor="#F8F2E6" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="#F4ECDE" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#FAF6EE" stopOpacity="0.90" />
+            <stop offset="55%" stopColor="#F8F2E6" stopOpacity="0.62" />
+            <stop offset="100%" stopColor="#F4ECDE" stopOpacity="0.06" />
           </linearGradient>
           <linearGradient id={`${whiskerGradRightId}-gl`} x1="0%" y1="0%" x2="100%" y2="25%">
-            <stop offset="0%" stopColor="#FAF6EE" stopOpacity="0.42" />
-            <stop offset="55%" stopColor="#F8F2E6" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="#F4ECDE" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#FAF6EE" stopOpacity="0.90" />
+            <stop offset="55%" stopColor="#F8F2E6" stopOpacity="0.62" />
+            <stop offset="100%" stopColor="#F4ECDE" stopOpacity="0.06" />
           </linearGradient>
         </defs>
         <g fill="none" strokeLinecap="round">
@@ -2674,10 +2676,19 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
               }}
             />
 
-            {/* Depth 1 (Behind-the-Eyelids Eyeballs): Spherical Sclera + Moving Pure Irises Behind Eyelid Mask */}
+            {/* Depth 1 (Skull Anchor): Earless Nose-Free 2x Skull with Spherical Shaded Sclera */}
+            <img
+              src={withRigVersion(OTTER_RIG_HEAD_EYES_OPEN_SRC)}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="pointer-events-none relative z-[1] h-full w-full select-none object-contain object-bottom"
+            />
+
+            {/* Depth 2 (Mid): Eyes, Eyebrows, Duchenne Cheek Push & Physical Sliding Eyelids */}
             <div
               ref={eyesDepthRef}
-              className="pointer-events-none absolute inset-0 z-[1]"
+              className="pointer-events-none absolute inset-0 z-[2]"
               style={{
                 transformOrigin: OTTER_RIG_PIVOTS.eyesGroup,
                 willChange: 'transform',
@@ -2695,38 +2706,26 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                     <ellipse
                       cx={OTTER_EYE_CLIP_LEFT.cx}
                       cy={OTTER_EYE_CLIP_LEFT.cy}
-                      rx={OTTER_EYE_CLIP_LEFT.rx + 2}
-                      ry={OTTER_EYE_CLIP_LEFT.ry + 2}
+                      rx={OTTER_EYE_CLIP_LEFT.rx}
+                      ry={OTTER_EYE_CLIP_LEFT.ry}
+                      transform={`rotate(${OTTER_EYE_CLIP_LEFT.rotDeg} ${OTTER_EYE_CLIP_LEFT.cx} ${OTTER_EYE_CLIP_LEFT.cy})`}
                     />
                     <ellipse
                       cx={OTTER_EYE_CLIP_RIGHT.cx}
                       cy={OTTER_EYE_CLIP_RIGHT.cy}
-                      rx={OTTER_EYE_CLIP_RIGHT.rx + 2}
-                      ry={OTTER_EYE_CLIP_RIGHT.ry + 2}
+                      rx={OTTER_EYE_CLIP_RIGHT.rx}
+                      ry={OTTER_EYE_CLIP_RIGHT.ry}
+                      transform={`rotate(${OTTER_EYE_CLIP_RIGHT.rotDeg} ${OTTER_EYE_CLIP_RIGHT.cx} ${OTTER_EYE_CLIP_RIGHT.cy})`}
                     />
                   </clipPath>
                   <linearGradient id={eyeLidGradId} x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#2D1B10" stopOpacity="0.24" />
-                    <stop offset="34%" stopColor="#2D1B10" stopOpacity="0.06" />
+                    <stop offset="0%" stopColor="#2D1B10" stopOpacity="0.25" />
+                    <stop offset="32%" stopColor="#2D1B10" stopOpacity="0.06" />
                     <stop offset="100%" stopColor="#2D1B10" stopOpacity="0" />
                   </linearGradient>
                 </defs>
 
                 <g clipPath={`url(#${eyeClipId})`}>
-                  <ellipse
-                    cx={OTTER_EYE_CLIP_LEFT.cx}
-                    cy={OTTER_EYE_CLIP_LEFT.cy}
-                    rx={OTTER_EYE_CLIP_LEFT.rx + 2}
-                    ry={OTTER_EYE_CLIP_LEFT.ry + 2}
-                    fill="#F5F2EE"
-                  />
-                  <ellipse
-                    cx={OTTER_EYE_CLIP_RIGHT.cx}
-                    cy={OTTER_EYE_CLIP_RIGHT.cy}
-                    rx={OTTER_EYE_CLIP_RIGHT.rx + 2}
-                    ry={OTTER_EYE_CLIP_RIGHT.ry + 2}
-                    fill="#F5F2EE"
-                  />
                   <g ref={pupilsRef}>
                     <image
                       href={withRigVersion(OTTER_RIG_EYE_PUPILS_SRC)}
@@ -2737,89 +2736,80 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                       preserveAspectRatio="none"
                     />
                   </g>
-                  <g ref={catchlightRef} style={{ opacity: 0.22 }}>
-                    <circle cx="128.5" cy="85.0" r="1.4" fill="#FFFFFF" />
-                    <circle cx="198.2" cy="85.0" r="1.4" fill="#FFFFFF" />
+                  <g ref={catchlightRef} style={{ opacity: 0.48 }}>
+                    <circle cx="131.2" cy="88.8" r="1.1" fill="#FFFFFF" />
+                    <circle cx="204.4" cy="101.0" r="1.1" fill="#FFFFFF" />
                   </g>
-                  <rect x="106" y="73" width="38" height="24" fill={`url(#${eyeLidGradId})`} />
-                  <rect x="182" y="73" width="38" height="24" fill={`url(#${eyeLidGradId})`} />
+                  <rect x="104" y="80" width="38" height="24" fill={`url(#${eyeLidGradId})`} />
+                  <rect x="188" y="92" width="38" height="26" fill={`url(#${eyeLidGradId})`} />
                 </g>
 
-                {/* Subtle Symmetrical Duchenne Smile Lower-Eyelid Cheek Lift */}
-                <g ref={lowerLidSmileRef} fill="none" strokeLinecap="round" style={{ opacity: 0.16 }}>
-                  <path d="M 111 101 Q 124 98 137 101" stroke="#E5C9A8" strokeWidth="1.4" />
-                  <path d="M 187 101 Q 200 98 213 101" stroke="#E5C9A8" strokeWidth="1.4" />
+                {/* Subtle Duchenne Smile Lower-Eyelid Cheek Lift */}
+                <g ref={lowerLidSmileRef} fill="none" strokeLinecap="round" style={{ opacity: 0.2 }}>
+                  <path d="M 110 103 Q 123 99.5 135 101" stroke="#E5C9A8" strokeWidth="1.6" />
+                  <path d="M 192 115.5 Q 205 113 218 117" stroke="#E5C9A8" strokeWidth="1.6" />
                 </g>
 
-                {/* Soft Symmetrical Curved Eyebrows */}
+                {/* Soft Curved Eyebrows Following Eye Depth Plane */}
                 <g ref={browGroupRef} fill="none" strokeLinecap="round">
                   <path
-                    d="M 111 66 Q 124 61 137 66"
+                    d="M 109 77 Q 120 71 131 74"
                     stroke="#5E3D28"
-                    strokeOpacity="0.22"
-                    strokeWidth="1.3"
+                    strokeOpacity="0.30"
+                    strokeWidth="1.5"
                   />
                   <path
-                    d="M 187 66 Q 200 61 213 66"
+                    d="M 197 86 Q 210 83 221 91"
                     stroke="#5E3D28"
-                    strokeOpacity="0.22"
-                    strokeWidth="1.3"
+                    strokeOpacity="0.30"
+                    strokeWidth="1.5"
+                  />
+                </g>
+              </svg>
+
+              {/* Physical Sliding Upper Eyelid Curtains (Full Bow-Smile & Playful Wink) */}
+              <svg
+                viewBox="0 0 318 420"
+                preserveAspectRatio="xMidYMax meet"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none"
+              >
+                <defs>
+                  <clipPath id={blinkCurtainId}>
+                    <rect ref={blinkCurtainRectRef} x="74" y="66" width="174" height="0" />
+                  </clipPath>
+                  <clipPath id={winkCurtainId}>
+                    <rect ref={winkCurtainRectRef} x="174" y="76" width="66" height="0" />
+                  </clipPath>
+                </defs>
+                <g clipPath={`url(#${blinkCurtainId})`}>
+                  <image
+                    ref={blinkImgRef}
+                    data-testid="otter-rig-blink-layer"
+                    href={withRigVersion(OTTER_RIG_HEAD_BLINK_SRC)}
+                    x="0"
+                    y="0"
+                    width="318"
+                    height="420"
+                    preserveAspectRatio="none"
+                    style={{ opacity: 0 }}
+                  />
+                </g>
+                <g clipPath={`url(#${winkCurtainId})`}>
+                  <image
+                    ref={winkImgRef}
+                    data-testid="otter-rig-wink-right"
+                    href={withRigVersion(OTTER_RIG_WINK_RIGHT_SRC)}
+                    x="0"
+                    y="0"
+                    width="318"
+                    height="420"
+                    preserveAspectRatio="none"
+                    style={{ opacity: 0 }}
                   />
                 </g>
               </svg>
             </div>
-
-            {/* Depth 2 (Skull Frame Over Eyeballs): Real 3D Eyelashes Framing Pixel-Exact Eye Apertures */}
-            <img
-              src={withRigVersion(OTTER_RIG_HEAD_EYES_OPEN_SRC)}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              className="pointer-events-none relative z-[2] h-full w-full select-none object-contain object-bottom"
-            />
-
-            {/* Depth 2b (Physical Sliding Upper Eyelid Curtains Over Skull) */}
-            <svg
-              viewBox="0 0 318 420"
-              preserveAspectRatio="xMidYMax meet"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-[2] h-full w-full select-none"
-            >
-              <defs>
-                <clipPath id={blinkCurtainId}>
-                  <rect ref={blinkCurtainRectRef} x="92" y="60" width="142" height="0" />
-                </clipPath>
-                <clipPath id={winkCurtainId}>
-                  <rect ref={winkCurtainRectRef} x="168" y="62" width="66" height="0" />
-                </clipPath>
-              </defs>
-              <g clipPath={`url(#${blinkCurtainId})`}>
-                <image
-                  ref={blinkImgRef}
-                  data-testid="otter-rig-blink-layer"
-                  href={withRigVersion(OTTER_RIG_HEAD_BLINK_SRC)}
-                  x="0"
-                  y="0"
-                  width="318"
-                  height="420"
-                  preserveAspectRatio="none"
-                  style={{ opacity: 0 }}
-                />
-              </g>
-              <g clipPath={`url(#${winkCurtainId})`}>
-                <image
-                  ref={winkImgRef}
-                  data-testid="otter-rig-wink-right"
-                  href={withRigVersion(OTTER_RIG_WINK_RIGHT_SRC)}
-                  x="0"
-                  y="0"
-                  width="318"
-                  height="420"
-                  preserveAspectRatio="none"
-                  style={{ opacity: 0 }}
-                />
-              </g>
-            </svg>
 
             {/* Depth 3 (Near Foreground): 2.5D Volumetric Muzzle + 16-Viseme Mouth + Jaw + Tapered Whiskers */}
             <div
