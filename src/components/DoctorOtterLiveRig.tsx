@@ -32,7 +32,7 @@ export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_WINK_RIGHT_SRC = '/mascot/rig/otter-rig-wink-right.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
-export const OTTER_RIG_ASSET_VERSION = '20261212v8';
+export const OTTER_RIG_ASSET_VERSION = '20261214v9';
 
 export const OTTER_NOT_FOUND_PEEK_SRC = '/mascot/notfound/otter-notfound-peek.png';
 export const OTTER_NOT_FOUND_SEARCH_SRC = '/mascot/notfound/otter-notfound-search.png';
@@ -275,11 +275,11 @@ const GESTURE_TARGETS: Record<OtterChoreographyGesture, GestureTargetPose> = {
     headZBias: 5.0,
     headYBias: -6.5,
     headXBias: 1.0,
-    headNodAmp: 3.2,
+    headNodAmp: 2.5,
     earPerkBias: 7.5,
     earAsym: 1.5,
-    eyeGazeX: -1.8,
-    eyeGazeY: -0.9,
+    eyeGazeX: -1.45,
+    eyeGazeY: -0.65,
     browLiftY: -0.85,
     tailAmp: 12.8,
     tailFreqMul: 1.0,
@@ -301,12 +301,12 @@ const GESTURE_TARGETS: Record<OtterChoreographyGesture, GestureTargetPose> = {
     clipboardWristBias: -10.5,
     headZBias: -3.4,
     headYBias: 10.5,
-    headXBias: 5.5,
-    headNodAmp: 3.8,
+    headXBias: 4.8,
+    headNodAmp: 2.8,
     earPerkBias: 4.0,
     earAsym: -2.0,
-    eyeGazeX: 2.55,
-    eyeGazeY: 1.65,
+    eyeGazeX: 2.1,
+    eyeGazeY: 1.25,
     browLiftY: -0.35,
     tailAmp: 9.5,
     tailFreqMul: 0.85,
@@ -328,12 +328,12 @@ const GESTURE_TARGETS: Record<OtterChoreographyGesture, GestureTargetPose> = {
     clipboardWristBias: 3.0,
     headZBias: 0.5,
     headYBias: 0,
-    headXBias: 11.5,
-    headNodAmp: 1.8,
+    headXBias: 9.0,
+    headNodAmp: 1.5,
     earPerkBias: -7.5,
     earAsym: 0,
     eyeGazeX: 0.0,
-    eyeGazeY: 1.4,
+    eyeGazeY: 1.05,
     browLiftY: 0.35,
     tailAmp: 7.5,
     tailFreqMul: 0.72,
@@ -355,12 +355,12 @@ const GESTURE_TARGETS: Record<OtterChoreographyGesture, GestureTargetPose> = {
     clipboardWristBias: -6.0,
     headZBias: 2.5,
     headYBias: 5.0,
-    headXBias: -2.5,
-    headNodAmp: 4.5,
+    headXBias: -1.6,
+    headNodAmp: 3.2,
     earPerkBias: 11.0,
     earAsym: 2.5,
-    eyeGazeX: 0.3,
-    eyeGazeY: -1.45,
+    eyeGazeX: 0.25,
+    eyeGazeY: -1.05,
     browLiftY: -1.4,
     tailAmp: 16.5,
     tailFreqMul: 1.35,
@@ -380,14 +380,14 @@ const GESTURE_TARGETS: Record<OtterChoreographyGesture, GestureTargetPose> = {
     armLeftAmp: 2.8,
     armLeftLift: -1.0,
     clipboardWristBias: -3.0,
-    headZBias: -9.2,
-    headYBias: -11.0,
-    headXBias: 2.0,
-    headNodAmp: 2.4,
+    headZBias: -8.2,
+    headYBias: -10.5,
+    headXBias: 1.8,
+    headNodAmp: 2.0,
     earPerkBias: 4.5,
     earAsym: 7.5,
-    eyeGazeX: -2.15,
-    eyeGazeY: 0.25,
+    eyeGazeX: -1.75,
+    eyeGazeY: 0.2,
     browLiftY: -1.1,
     tailAmp: 13.5,
     tailFreqMul: 1.12,
@@ -409,12 +409,12 @@ const GESTURE_TARGETS: Record<OtterChoreographyGesture, GestureTargetPose> = {
     clipboardWristBias: -6.5,
     headZBias: 4.0,
     headYBias: 6.0,
-    headXBias: 3.5,
-    headNodAmp: 4.8,
+    headXBias: 2.8,
+    headNodAmp: 3.4,
     earPerkBias: 5.5,
     earAsym: -2.5,
-    eyeGazeX: 1.1,
-    eyeGazeY: -0.3,
+    eyeGazeX: 0.9,
+    eyeGazeY: -0.22,
     browLiftY: -0.6,
     tailAmp: 10.5,
     tailFreqMul: 0.95,
@@ -464,16 +464,21 @@ function sampleC2BlendedChoreography(
   const tWrap = ((Math.max(0, timeSec) % loopDur) + loopDur) % loopDur;
   const idx = Math.floor(tWrap / actDur) % n;
   const localT = tWrap - idx * actDur;
-  // Blend smoothly over 0.72s across neighboring acts using C2 quintic curve (never snaps)
+  // Blend smoothly over 0.72s across neighboring acts using C2 quintic curve (never snaps);
+  // give eye gaze an extra-silky 0.98s glide window so cross-screen glances feel buttery smooth!
   const blendWindow = 0.72;
+  const eyeBlendWindow = 0.98;
   const nextIdx = (idx + 1) % n;
   const blendAlpha =
     localT > actDur - blendWindow ? smootherstep(actDur - blendWindow, actDur, localT) : 0;
+  const eyeBlendAlpha =
+    localT > actDur - eyeBlendWindow ? smootherstep(actDur - eyeBlendWindow, actDur, localT) : 0;
 
   const curG = GESTURE_TARGETS[OTTER_CHOREOGRAPHY_GESTURES[idx]];
   const nxtG = GESTURE_TARGETS[OTTER_CHOREOGRAPHY_GESTURES[nextIdx]];
   const scaleE = energetic ? 1.12 : 0.86;
   const lerp = (a: number, b: number) => a + (b - a) * blendAlpha;
+  const lerpEye = (a: number, b: number) => a + (b - a) * eyeBlendAlpha;
 
   const pose: GestureTargetPose = {
     waistLeanBias: lerp(curG.waistLeanBias, nxtG.waistLeanBias) * scaleE,
@@ -492,9 +497,9 @@ function sampleC2BlendedChoreography(
     headNodAmp: lerp(curG.headNodAmp, nxtG.headNodAmp) * scaleE,
     earPerkBias: lerp(curG.earPerkBias, nxtG.earPerkBias) * scaleE,
     earAsym: lerp(curG.earAsym, nxtG.earAsym) * scaleE,
-    eyeGazeX: lerp(curG.eyeGazeX, nxtG.eyeGazeX),
-    eyeGazeY: lerp(curG.eyeGazeY, nxtG.eyeGazeY),
-    browLiftY: lerp(curG.browLiftY, nxtG.browLiftY),
+    eyeGazeX: lerpEye(curG.eyeGazeX, nxtG.eyeGazeX),
+    eyeGazeY: lerpEye(curG.eyeGazeY, nxtG.eyeGazeY),
+    browLiftY: lerpEye(curG.browLiftY, nxtG.browLiftY),
     tailAmp: lerp(curG.tailAmp, nxtG.tailAmp) * scaleE,
     tailFreqMul: lerp(curG.tailFreqMul, nxtG.tailFreqMul),
     rootCrouchY: lerp(curG.rootCrouchY, nxtG.rootCrouchY),
@@ -680,16 +685,21 @@ export function sampleOtterKinematics(
   const clipboardSheenProgress =
     gesture === 'present-clipboard' ? smootherstep(0.32, 1.88, localTimeSec) : 0;
 
-  // 7. Head expressive gaze, bow/tilt, 3D turn & speech accent bob
+  // 7. Head expressive gaze, bow/tilt, 3D turn & compact non-stretching speech accent bob
   const headRotateZ =
-    pose.headZBias * (0.9 + 0.16 * beat.holdWave) + Math.sin(t * tau * 0.42 - 0.35) * 2.6;
-  const headRotateY = pose.headYBias + Math.sin(t * tau * 0.35 + 0.8) * 3.8;
+    pose.headZBias * (0.9 + 0.14 * beat.holdWave) + Math.sin(t * tau * 0.42 - 0.35) * 2.2;
+  const headRotateY = pose.headYBias + Math.sin(t * tau * 0.35 + 0.8) * 3.4;
   const headRotateX =
-    pose.headXBias * (0.88 + 0.18 * beat.accent) +
-    beat.anticipation * (energetic ? 1.5 : 0.8) +
+    pose.headXBias * (0.88 + 0.16 * beat.accent) +
+    beat.anticipation * (energetic ? 1.1 : 0.6) +
     Math.sin(t * tau * 0.62 + 0.3) * pose.headNodAmp +
-    speechEnergy * 2.8;
-  const headY = Math.sin(t * tau * 0.42 - 0.45) * 1.4 + speechEnergy * 2.1;
+    speechEnergy * 2.0;
+  // Compact cozy head posture (`+0.2..+2.35`): gently nests chin onto the scrub collar, NEVER lifts/stretches the neck!
+  const headY = clampRange(
+    0.95 + Math.sin(t * tau * 0.42 - 0.45) * 0.55 + speechEnergy * 0.85,
+    0.2,
+    2.35,
+  );
 
   // 8. Live2D 2.5D Volumetric Head Depth Parallax (opposite ears, mid eyes, forward muzzle!)
   const muzzleParallaxX = clampRange(headRotateY * 0.28, -3.2, 3.2);
@@ -711,18 +721,35 @@ export function sampleOtterKinematics(
     18,
   );
 
-  // 10. Living 3D Eye Gaze saccades & focus micro-shifts
-  const microSaccadeX = Math.sin(t * tau * 0.75) * 0.75 + Math.cos(t * tau * 1.45) * 0.35;
-  const microSaccadeY = Math.sin(t * tau * 0.62 + 0.9) * 0.45;
-  const eyeGazeX = clampRange(pose.eyeGazeX + microSaccadeX, -3.2, 3.2);
-  const eyeGazeY = clampRange(pose.eyeGazeY + microSaccadeY, -2.1, 2.1);
+  // 10. Pixar Organic Fixation-Hold & Smooth C2 Gaze Glides (zero robotic sine buzz, C2-smooth across act seams!)
+  // Eyes gently hold warm viewer eye-contact, smoothly arc to lead head turns, then settle softly back to 0 at seam.
+  const glanceArc =
+    smootherstep(0.18, 0.78, localTimeSec) *
+    (1.0 - smootherstep(1.62, OTTER_CHOREOGRAPHY_ACT_DURATION_SEC - 0.08, localTimeSec));
+  const softBreathDriftX = Math.sin(t * tau * 0.24 + 0.35) * 0.22;
+  const softBreathDriftY = Math.sin(t * tau * 0.19 + 1.2) * 0.14;
+  const gazeLeadX = clampRange(headRotateY * 0.048, -0.48, 0.48);
+  const gazeLeadY = clampRange(headRotateX * 0.028, -0.28, 0.28);
+  const eyeGazeX = clampRange(
+    pose.eyeGazeX * (0.78 + 0.22 * glanceArc) + gazeLeadX + softBreathDriftX,
+    -2.55,
+    2.55,
+  );
+  const eyeGazeY = clampRange(
+    pose.eyeGazeY * (0.78 + 0.22 * glanceArc) + gazeLeadY + softBreathDriftY,
+    -1.65,
+    1.65,
+  );
 
-  // 11. Organic 130ms blinks + 100%-solid bow-smile eye close (zero ghostly 0.45 opacity!) + playful wink
+  // 11. Organic Asymmetric Pixar Blinks (crisp ~70ms close, soft cushioned ~120ms open) + solid bow-smile close + wink
   const bCycle = t % 3.8;
-  const blinkAt = (center: number, dur = 0.14): number => {
-    const dist = Math.abs(bCycle - center);
-    if (dist > dur) return 0;
-    return smootherstep(dur, 0.018, dist);
+  const blinkAt = (center: number, closeDur = 0.072, openDur = 0.125): number => {
+    const dtB = bCycle - center;
+    if (dtB < -closeDur || dtB > openDur) return 0;
+    if (dtB <= 0) {
+      return smootherstep(-closeDur, -0.012, dtB);
+    }
+    return smootherstep(openDur, 0.016, dtB);
   };
   let bowBlink = 0;
   if (gesture === 'thai-bow-greet') {
@@ -730,15 +757,15 @@ export function sampleOtterKinematics(
       bowBlink = smootherstep(0.42, 0.56, localTimeSec);
     } else if (localTimeSec >= 0.56 && localTimeSec <= 1.72) {
       bowBlink = 1.0;
-    } else if (localTimeSec > 1.72 && localTimeSec <= 1.88) {
-      bowBlink = smootherstep(1.88, 1.72, localTimeSec);
+    } else if (localTimeSec > 1.72 && localTimeSec <= 1.92) {
+      bowBlink = smootherstep(1.92, 1.72, localTimeSec);
     }
   }
   const blinkOpacity = clamp01(
     Math.max(
-      blinkAt(1.55, 0.14),
-      blinkAt(3.15, 0.13),
-      blinkAt(3.42, 0.12),
+      blinkAt(1.55, 0.075, 0.13),
+      blinkAt(3.15, 0.07, 0.12),
+      blinkAt(3.44, 0.065, 0.11),
       bowBlink,
       pose.blinkAdd,
     ),
@@ -1498,10 +1525,12 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       mouthOpacity: makeSpring(l0.mouthOpacity),
     };
 
-    // Dual-buffer viseme, tail frame, and 7-pose cinema cross-dissolve state
+    // Dual-buffer viseme, anti-chatter hold, tail frame, and 7-pose cinema cross-dissolve state
     let activeVisemeIdx = initialVisemeIdx;
     let outgoingVisemeIdx = initialVisemeIdx;
     let crossfadeT = 1.0;
+    let visemeHoldSec = 0.05;
+    let lastVisemeJawOpen = l0.jawOpen;
     let lastTailIdxA = -1;
     let lastTailIdxB = -1;
     let activeCinemaPose: OtterNotFoundPoseKey = k0Peek?.activeNotFoundPose ?? 'peek';
@@ -1600,9 +1629,10 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
 
       const earL = upd('earLeftDeg', rawKin.earLeftDeg, 178, 11.6);
       const earR = upd('earRightDeg', rawKin.earRightDeg, 178, 11.6);
-      const gazeX = upd('eyeGazeX', rawKin.eyeGazeX, 340, 28);
-      const gazeY = upd('eyeGazeY', rawKin.eyeGazeY, 340, 28);
-      const browY = upd('browLiftY', rawKin.browLiftY, 210, 18);
+      // Silky near-critically-damped Pixar eyeball glide (zero stiff mechanical twitch!)
+      const gazeX = upd('eyeGazeX', rawKin.eyeGazeX, 115, 20.8);
+      const gazeY = upd('eyeGazeY', rawKin.eyeGazeY, 115, 20.8);
+      const browY = upd('browLiftY', rawKin.browLiftY, 135, 19);
 
       const jawOpen = upd('jawOpen', rawLip.jawOpen, 320, 25);
       const mouthWidth = upd('mouthWidth', rawLip.mouthWidth, 300, 25);
@@ -1770,8 +1800,9 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         return;
       }
 
-      // Always advance dual-buffer viseme indices while speaking (shared by WebGL2 & DOM paths)
+      // Crisp anti-chatter viseme state machine (minimum 42ms hold + snappy 22ms transition = zero double-mouth blur!)
       if (effectiveSpeaking) {
+        visemeHoldSec += dtSec;
         const visemeIdx = selectOtterVisemeIndex({
           jawOpen,
           mouthWidth,
@@ -1783,14 +1814,19 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
           mouthOpacity,
           teethOpacity: rawLip.teethOpacity,
         });
-        if (visemeIdx !== activeVisemeIdx) {
+        const largeJawJump = Math.abs(jawOpen - lastVisemeJawOpen) > 0.16;
+        const canSwitch = visemeHoldSec >= 0.042 || largeJawJump || visemeIdx === 0;
+        if (visemeIdx !== activeVisemeIdx && canSwitch) {
           outgoingVisemeIdx = activeVisemeIdx;
           activeVisemeIdx = visemeIdx;
           crossfadeT = 0;
+          visemeHoldSec = 0;
+          lastVisemeJawOpen = jawOpen;
         }
-        crossfadeT = Math.min(1.0, crossfadeT + dtSec / 0.048);
+        crossfadeT = Math.min(1.0, crossfadeT + dtSec / 0.022);
       } else {
         crossfadeT = 1.0;
+        visemeHoldSec = 0.05;
       }
 
       if (renderer && webglReadyFlag && renderer.isReady()) {
@@ -1963,7 +1999,7 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       if (catchlightRef.current) {
         catchlightRef.current.setAttribute(
           'transform',
-          `translate(${(gazeX * 1.18).toFixed(2)}, ${(gazeY * 1.18).toFixed(2)})`,
+          `translate(${(gazeX * 0.22).toFixed(2)}, ${(gazeY * 0.22).toFixed(2)})`,
         );
       }
       if (lowerLidSmileRef.current) {
@@ -2012,25 +2048,26 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
       }
 
       if (effectiveSpeaking && mouthSvgRef.current) {
-        mouthSvgRef.current.style.opacity = clamp01(mouthOpacity).toFixed(3);
+        const mouthBlend = smootherstep(0, 1, crossfadeT);
+        mouthSvgRef.current.style.opacity = smootherstep(0.02, 0.1, mouthOpacity).toFixed(3);
         if (mouthImageBRef.current) {
           mouthImageBRef.current.setAttribute(
             'x',
             String(OTTER_RIG_VISEME_BOX.x - outgoingVisemeIdx * OTTER_RIG_VISEME_BOX.width),
           );
-          mouthImageBRef.current.style.opacity = (1.0 - crossfadeT).toFixed(3);
+          mouthImageBRef.current.style.opacity = mouthBlend >= 0.99 ? '0' : '1';
         }
         if (mouthImageARef.current) {
           mouthImageARef.current.setAttribute(
             'x',
             String(OTTER_RIG_VISEME_BOX.x - activeVisemeIdx * OTTER_RIG_VISEME_BOX.width),
           );
-          mouthImageARef.current.style.opacity = crossfadeT.toFixed(3);
+          mouthImageARef.current.style.opacity = mouthBlend.toFixed(3);
         }
 
         if (mouthFlexRef.current) {
-          const sx = 1 + (mouthWidth - 1) * 0.045;
-          const sy = 0.985 + Math.max(0, jawOpen) * 0.038;
+          const sx = 1 + (mouthWidth - 1) * 0.024;
+          const sy = 0.992 + Math.max(0, jawOpen) * 0.018;
           mouthFlexRef.current.setAttribute(
             'transform',
             `translate(154.5, 141) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) translate(-154.5, -141)`,

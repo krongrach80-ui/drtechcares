@@ -28,6 +28,7 @@ import {
   DoctorOtterLiveRig,
   OTTER_CHOREOGRAPHY_ACT_DURATION_SEC,
   OTTER_CHOREOGRAPHY_GESTURES,
+  OTTER_CHOREOGRAPHY_LOOP_SEC,
   OTTER_NOT_FOUND_CONFUSED_SRC,
   OTTER_NOT_FOUND_CROSS_X_SRC,
   OTTER_NOT_FOUND_EMPTY_CHART_SRC,
@@ -564,7 +565,44 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
     const [, tipBy] = deformTailMeshVertex(312, 357, tailB);
     expect(Math.abs(tipAy - tipBy)).toBeGreaterThan(20);
 
-    // 6. Strict source guards: zero preserve-3d and zero Unicode emojis in mascot engine/component
+    // 5b. Smooth Pixar eyeball motion, non-stretched anatomical neck pitch, and razor-sharp speaking mouth guards
+    let prevGazeX = sampleOtterKinematics(0, true, true).eyeGazeX;
+    let prevGazeY = sampleOtterKinematics(0, true, true).eyeGazeY;
+    let maxGazeStep = 0;
+    let maxNeckStretch = 0;
+    const restNeckSpan = 202 - 166;
+    for (let step = 0; step < Math.round(OTTER_CHOREOGRAPHY_LOOP_SEC * 60); step += 1) {
+      const ts = step / 60;
+      const k = sampleOtterKinematics(ts, true, true);
+      const l = sampleOtterLipSync(ts, true);
+      expect(Math.abs(k.eyeGazeX)).toBeLessThanOrEqual(2.6);
+      expect(Math.abs(k.eyeGazeY)).toBeLessThanOrEqual(1.7);
+      expect(k.headY).toBeGreaterThanOrEqual(0.15);
+      if (step > 0) {
+        maxGazeStep = Math.max(
+          maxGazeStep,
+          Math.hypot(k.eyeGazeX - prevGazeX, k.eyeGazeY - prevGazeY),
+        );
+      }
+      prevGazeX = k.eyeGazeX;
+      prevGazeY = k.eyeGazeY;
+
+      const [, neckTopY] = deformBodyNeckVertex(158, 166, k, l);
+      const [, collarY] = deformBodyNeckVertex(158, 202, k, l);
+      const neckStretch = collarY - neckTopY - restNeckSpan;
+      maxNeckStretch = Math.max(maxNeckStretch, neckStretch);
+    }
+    expect(maxGazeStep).toBeLessThan(0.16);
+    expect(maxNeckStretch).toBeLessThan(1.5);
+
+    // Positive headRotateX (+10 deg bow) pitches the nose DOWNWARD (+Y) while pinning the neck socket (158, 166)
+    const bowPitchKin = { ...neutralKin, headRotateX: 10 };
+    const [, noseBowY] = deformHeadMeshVertex(155, 122, bowPitchKin, silentLip, 4);
+    const [, neckSocketBowY] = deformHeadMeshVertex(158, 166, bowPitchKin, silentLip, 0);
+    expect(noseBowY).toBeGreaterThan(122.5);
+    expect(Math.abs(neckSocketBowY - 166)).toBeLessThan(1.5);
+
+    // 6. Strict source guards: zero preserve-3d, zero -pow(, 2x supersampling, mipmaps, and zero Unicode emojis
     const webglSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/utils/otterLive2DWebGL.ts'),
       'utf8',
@@ -574,6 +612,9 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       'utf8',
     );
     expect(webglSrc).toContain('withRigVersion');
+    expect(webglSrc).toContain('generateMipmap');
+    expect(webglSrc).toContain('gazeSoft');
+    expect(webglSrc).not.toContain('gazeRig * 1.18');
     expect(webglSrc).not.toContain('-pow(');
     expect(webglSrc).not.toContain('preserve-3d');
     expect(rigSrc).not.toContain('preserve-3d');

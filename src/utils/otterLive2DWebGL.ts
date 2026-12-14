@@ -209,11 +209,12 @@ export function deformHeadMeshVertex(
   const muzzleBump = Math.exp(-(((lx - 155) / 34) ** 2 + ((ly - 122) / 24) ** 2) * 1.8) * 14;
   const z = 48 * Math.sqrt(Math.max(0, 1 - r2)) + muzzleBump + layerDepthOffset;
 
-  // 3. Rotate (dx, dy, z) in real 3D space around head center (`yaw`, damped `pitch`) & project
+  // 3. Rotate (dx, dy, z) in real 3D space around head center (`yaw`, anatomical `pitch`) & project
+  // Screen space is +X right, +Y down, +Z toward viewer: +pitch (+headRotateX) nods the face DOWN (+Y)!
   const dx = lx - cx;
   const dy = ly - cy;
   const yaw = kin.headRotateY * 0.65 * DEG2RAD;
-  const pitch = kin.headRotateX * 0.55 * DEG2RAD;
+  const pitch = kin.headRotateX * 0.52 * DEG2RAD;
 
   const cyY = Math.cos(yaw);
   const syY = Math.sin(yaw);
@@ -222,8 +223,8 @@ export function deformHeadMeshVertex(
 
   const cp = Math.cos(pitch);
   const sp = Math.sin(pitch);
-  const y2 = dy * cp - z1 * sp;
-  const z2 = dy * sp + z1 * cp;
+  const y2 = dy * cp + z1 * sp;
+  const z2 = -dy * sp + z1 * cp;
 
   const focal = 480;
   const persp0 = focal / Math.max(180, focal - z);
@@ -232,9 +233,21 @@ export function deformHeadMeshVertex(
   let px = cx + x1 * relPersp;
   let py = cy + y2 * relPersp;
 
-  // 4. Head tilt around neck joint (`158, 172`) + vertical nod offset, then chain through waist/legs!
+  // Pin the occipital neck-skull socket (`158, 166`) vertically against pitch drift so nodding/looking up
+  // pivots right on top of the collar without ever stretching the neck fur cylinder!
+  const neckDy = 166 - cy;
+  const neckZ0 = 32.4;
+  const neckZ1 = neckZ0 * cyY;
+  const neckY2 = neckDy * cp + neckZ1 * sp;
+  const neckZ2 = -neckDy * sp + neckZ1 * cp;
+  const neckPersp0 = focal / Math.max(180, focal - neckZ0);
+  const neckPersp = focal / Math.max(180, focal - neckZ2);
+  const neckPinDy = cy + neckY2 * (neckPersp / neckPersp0) - 166;
+  py -= neckPinDy * 0.92;
+
+  // 4. Head tilt around neck joint (`158, 172`) + compact non-stretching vertical nod offset, then chain through waist/legs!
   [px, py] = rotate2D(px, py, 158, 172, kin.headRotateZ);
-  py += kin.headY;
+  py += clampRange(kin.headY, -0.55, 2.35);
 
   return applyWaistBoneTransform(px, py, kin);
 }
@@ -376,10 +389,21 @@ in vec2 vRigPos;
 uniform sampler2D uTex;
 uniform float uOpacity;
 uniform vec4 uClipRect;     // x0, y0, x1, y1 in source UV space (0..1)
-uniform vec4 uSheenParams;  // x = sheenX (rig space), y = sheenOpacity, z = active (>0.5), w = unused
+uniform vec4 uSheenParams;  // x = sheenX (rig space), y = sheenOpacity, z = sheenActive (>0.5), w = eyelidFeatherActive (>0.5)
 out vec4 outColor;
 void main() {
-  if (vUv.x < uClipRect.x || vUv.x > uClipRect.z || vUv.y < uClipRect.y || vUv.y > uClipRect.w) {
+  if (vUv.x < uClipRect.x || vUv.x > uClipRect.z || vUv.y < uClipRect.y) {
+    discard;
+  }
+  float lidEdgeAlpha = 1.0;
+  if (uSheenParams.w > 0.5) {
+    // Plush arched anatomical eyelid sweep (gentle ~2.6px feather instead of a harsh flat horizontal cut)
+    float eyeSpan = (vUv.x - 0.51) * 2.2;
+    float archOffset = 0.0055 * (1.0 - min(1.0, eyeSpan * eyeSpan));
+    float cutBottom = uClipRect.w + archOffset;
+    lidEdgeAlpha = smoothstep(cutBottom + 0.0075, cutBottom - 0.0055, vUv.y);
+    if (lidEdgeAlpha <= 0.004) discard;
+  } else if (vUv.y > uClipRect.w) {
     discard;
   }
   vec4 tex = texture(uTex, vUv);
@@ -396,7 +420,7 @@ void main() {
       tex.rgb = min(vec3(tex.a), tex.rgb + vec3(0.88, 0.95, 1.0) * shine);
     }
   }
-  outColor = tex * uOpacity;
+  outColor = tex * (uOpacity * lidEdgeAlpha);
 }`;
 
 const FRAG_EYES_SRC = `#version 300 es
@@ -410,37 +434,54 @@ uniform vec4 uRightEye;       // cx, cy, rx, ry (in rig coordinates)
 uniform vec4 uEyeSinCos;      // cosL, sinL, cosR, sinR
 out vec4 outColor;
 
-float ellipseDist(vec2 p, vec2 c, vec2 r, float cs, float sn) {
+vec2 eyeLocal(vec2 p, vec2 c, vec2 r, float cs, float sn) {
   vec2 d = p - c;
-  vec2 local = vec2(d.x * cs + d.y * sn, -d.x * sn + d.y * cs) / r;
-  return length(local);
+  return vec2(d.x * cs + d.y * sn, -d.x * sn + d.y * cs) / r;
 }
 
 void main() {
   vec2 pRig = vUv * vec2(318.0, 420.0);
-  float dl = ellipseDist(pRig, uLeftEye.xy, uLeftEye.zw, uEyeSinCos.x, uEyeSinCos.y);
-  float dr = ellipseDist(pRig, uRightEye.xy, uRightEye.zw, uEyeSinCos.z, uEyeSinCos.w);
-  float dMin = min(dl, dr);
-  float mask = smoothstep(1.02, 0.94, dMin);
+  vec2 locL = eyeLocal(pRig, uLeftEye.xy, uLeftEye.zw, uEyeSinCos.x, uEyeSinCos.y);
+  vec2 locR = eyeLocal(pRig, uRightEye.xy, uRightEye.zw, uEyeSinCos.z, uEyeSinCos.w);
+  float dl = length(locL);
+  float dr = length(locR);
+  bool isLeft = dl < dr;
+  float dMin = isLeft ? dl : dr;
+  vec2 loc = isLeft ? locL : locR;
+  vec2 eyeRadius = isLeft ? uLeftEye.zw : uRightEye.zw;
+
+  // Lush anti-aliased socket border so eyeballs sit naturally inside the furry eyelids
+  float mask = smoothstep(1.015, 0.885, dMin);
   if (mask <= 0.004) discard;
 
-  vec2 pupUv = vUv - uGazeOffset;
+  // Soft spherical eyeball roll-off + gentle 3D corneal dome curvature (prevents rigid flat sliding)
+  vec2 gazeRig = uGazeOffset * vec2(318.0, 420.0);
+  float gLen = length(gazeRig);
+  vec2 gazeSoft = gazeRig / (1.0 + 0.075 * gLen);
+  float domeCurve = 1.0 + 0.045 * min(1.0, dot(loc, loc));
+  vec2 curvedOffset = (gazeSoft * domeCurve) / vec2(318.0, 420.0);
+  vec2 pupUv = vUv - curvedOffset;
   vec4 tex = texture(uTex, pupUv);
 
-  // Upper eyelid soft AO shadow over top 24% of sclera sockets + subtle catchlight spark
-  float yLocalL = -(pRig.x - uLeftEye.x) * uEyeSinCos.y + (pRig.y - uLeftEye.y) * uEyeSinCos.x;
-  float yLocalR = -(pRig.x - uRightEye.x) * uEyeSinCos.w + (pRig.y - uRightEye.y) * uEyeSinCos.z;
-  float topFrac = dl < dr
-    ? clamp((-yLocalL / uLeftEye.w + 0.15) / 1.15, 0.0, 1.0)
-    : clamp((-yLocalR / uRightEye.w + 0.15) / 1.15, 0.0, 1.0);
-  float ao = 1.0 - 0.24 * pow(topFrac, 1.6);
+  // Dynamic gaze-coupled upper eyelid AO shadow (lowers smoothly when looking down, lifts when looking up)
+  float lidFollow = clamp(gazeSoft.y / max(eyeRadius.y, 1.0), -0.35, 0.45);
+  float topFrac = clamp((-loc.y + 0.16 + lidFollow * 0.42) / 1.18, 0.0, 1.0);
+  float topAo = 1.0 - 0.25 * (topFrac * topFrac);
+  // Subtle spherical scleral rim shading for 3D depth around socket perimeter
+  float rimAo = 1.0 - 0.11 * min(1.0, dMin * dMin);
+  float ao = topAo * rimAo;
 
-  vec2 gazeRig = uGazeOffset * vec2(318.0, 420.0);
-  float glL = smoothstep(1.25, 0.45, length(pRig - (vec2(131.2, 88.8) + gazeRig * 1.18)));
-  float glR = smoothstep(1.25, 0.45, length(pRig - (vec2(204.4, 101.0) + gazeRig * 1.18)));
-  float glint = max(glL, glR) * 0.48;
+  // Gentle world-anchored studio corneal key sheen (moves only ~0.22x with corneal curvature, never races ahead!)
+  vec2 glintShift = gazeSoft * 0.22;
+  float glL = smoothstep(2.3, 0.45, length(pRig - (vec2(129.6, 89.2) + glintShift)));
+  float glR = smoothstep(2.3, 0.45, length(pRig - (vec2(204.2, 101.6) + glintShift)));
+  float sheen = max(glL, glR) * 0.2;
 
-  vec3 rgb = tex.rgb * ao + vec3(glint) * tex.a;
+  // Subtle warm lower-iris amber bounce glow opposite the studio key light
+  float warmMask = clamp((loc.y + 0.15) * (1.0 - dMin * 0.65), 0.0, 1.0);
+  vec3 warmBounce = vec3(0.11, 0.06, 0.025) * warmMask * tex.a;
+
+  vec3 rgb = tex.rgb * ao + (vec3(sheen) * tex.a) + warmBounce;
   vec4 col = vec4(min(vec3(tex.a), rgb), tex.a) * mask * uOpacity;
   outColor = col;
 }`;
@@ -752,7 +793,11 @@ export function createOtterLive2DWebGLRenderer(
 
   const resize = () => {
     if (!gl || disposed) return;
-    const dpr = Math.min(2.5, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+    // Always supersample at >= 2x so 1080p (1x DPR) kiosk displays stay razor-sharp on eyes & speaking mouth!
+    const dpr = Math.max(
+      2,
+      Math.min(2.5, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1),
+    );
     const rect = canvas.clientWidth > 0 && canvas.clientHeight > 0 ? null : canvas.getBoundingClientRect();
     const cssW = Math.max(120, Math.round(canvas.clientWidth || rect?.width || OTTER_RIG_VIEWBOX_W));
     const cssH = Math.max(160, Math.round(canvas.clientHeight || rect?.height || OTTER_RIG_VIEWBOX_H));
@@ -781,11 +826,12 @@ export function createOtterLive2DWebGLRenderer(
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       textures[key] = tex;
       loadedCount += 1;
       if (loadedCount === totalCount) {
@@ -872,13 +918,14 @@ export function createOtterLive2DWebGLRenderer(
       gazeOffset: [kin.eyeGazeX / OTTER_RIG_VIEWBOX_W, kin.eyeGazeY / OTTER_RIG_VIEWBOX_H],
     });
 
-    // 8. Physical Sliding Upper Eyelid Curtains (100% Opaque Close & Wink locked to skull surface!)
+    // 8. Plush Curved Sliding Upper Eyelid Curtains (100% Opaque Close & Wink locked to skull surface!)
     if (kin.blinkOpacity > 0.015) {
       const sweep = quintic(0.02, 0.96, kin.blinkOpacity);
       const cutY = (62 + sweep * 76) / OTTER_RIG_VIEWBOX_H;
       updateAndDrawMesh(gl, meshProg, blinkMesh, defHeadBase, t.blink, {
         opacity: quintic(0, 0.08, kin.blinkOpacity),
         clipRect: [0, 0, 1, cutY],
+        sheenParams: [0, 0, 0, 1],
       });
     }
     if (kin.winkRightOpacity > 0.015) {
@@ -887,42 +934,54 @@ export function createOtterLive2DWebGLRenderer(
       updateAndDrawMesh(gl, meshProg, winkMesh, defHeadBase, t.wink, {
         opacity: quintic(0, 0.08, kin.winkRightOpacity),
         clipRect: [0, 0, 1, cutY],
+        sheenParams: [0, 0, 0, 1],
       });
     }
 
-    // 9. Protruding 3D Muzzle + Dual-Buffer 16-Viseme Mouth + Jaw Mapped Onto Same Ellipsoid
+    // 9. Protruding 3D Muzzle + Zero-Bleed Razor-Sharp 16-Viseme Mouth + Jaw Mapped Onto Same Ellipsoid
     const defMuzzle = (rx: number, ry: number) => deformHeadMeshVertex(rx, ry, kin, lip, 4);
     updateAndDrawMesh(gl, meshProg, muzzleMesh, defMuzzle, t.muzzle);
 
-    const speakingVis = mouthState.speaking && lip.mouthOpacity > 0.03;
+    const speakingVis = mouthState.speaking && lip.mouthOpacity > 0.02;
     if (speakingVis) {
       const cellW = 1 / OTTER_RIG_VISEME_COUNT;
-      const sx = 1 + (lip.mouthWidth - 1) * 0.045;
-      const sy = 0.985 + Math.max(0, lip.jawOpen) * 0.038;
+      const sx = 1 + (lip.mouthWidth - 1) * 0.024;
+      const sy = 0.992 + Math.max(0, lip.jawOpen) * 0.018;
       const defMouth = (rx: number, ry: number) => {
         const fx = 154.5 + (rx - 154.5) * sx;
         const fy = 141 + (ry - 141) * sy;
         return defMuzzle(fx, fy);
       };
-      const alphaA = clamp01(mouthState.crossfadeAlpha) * clamp01(lip.mouthOpacity);
-      const alphaB = (1 - clamp01(mouthState.crossfadeAlpha)) * clamp01(lip.mouthOpacity);
-      if (alphaB > 0.01) {
+      const baseOp = quintic(0.02, 0.1, lip.mouthOpacity);
+      const blendA = quintic(0.0, 1.0, clamp01(mouthState.crossfadeAlpha));
+      const sameViseme = mouthState.visemeIdxA === mouthState.visemeIdxB || blendA >= 0.99;
+
+      if (sameViseme) {
+        // Single crisp pass at full opacity — zero double-exposure blur!
         updateAndDrawMesh(gl, meshProg, mouthMesh, defMouth, t.talkSheet, {
-          opacity: alphaB,
-          uvScale: [cellW, 1],
-          uvOffset: [mouthState.visemeIdxB * cellW, 0],
-        });
-      }
-      if (alphaA > 0.01) {
-        updateAndDrawMesh(gl, meshProg, mouthMesh, defMouth, t.talkSheet, {
-          opacity: alphaA,
+          opacity: baseOp,
           uvScale: [cellW, 1],
           uvOffset: [mouthState.visemeIdxA * cellW, 0],
         });
+      } else {
+        // Solid base coverage for outgoing viseme B (prevents premultiplied background bleed!),
+        // then crisp rapid overlay of incoming viseme A over 22ms!
+        updateAndDrawMesh(gl, meshProg, mouthMesh, defMouth, t.talkSheet, {
+          opacity: baseOp,
+          uvScale: [cellW, 1],
+          uvOffset: [mouthState.visemeIdxB * cellW, 0],
+        });
+        if (blendA > 0.02) {
+          updateAndDrawMesh(gl, meshProg, mouthMesh, defMouth, t.talkSheet, {
+            opacity: baseOp * blendA,
+            uvScale: [cellW, 1],
+            uvOffset: [mouthState.visemeIdxA * cellW, 0],
+          });
+        }
       }
     }
 
-    const jawOp = mouthState.speaking ? 1 - quintic(0.03, 0.14, lip.mouthOpacity) : 1;
+    const jawOp = mouthState.speaking ? 1 - quintic(0.02, 0.1, lip.mouthOpacity) : 1;
     if (jawOp > 0.02) {
       updateAndDrawMesh(gl, meshProg, jawMesh, defMuzzle, t.jaw, { opacity: jawOp });
     }
