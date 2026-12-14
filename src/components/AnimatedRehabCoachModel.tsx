@@ -1,7 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Maximize2, X } from 'lucide-react';
 import type { ExerciseSideCode } from '@drtechcares/pose-engine';
 import type { ExercisePrescriptionOption } from '../hooks/useKioskSocket';
+import {
+  COACH_3D_RIG_ASSETS,
+  COACH_FLUID_RIG_VERSION,
+  COACH_FLUID_STAGE_H,
+  COACH_FLUID_STAGE_W,
+  COACH_FLUID_TARGET_FPS,
+  createRehabCoach3DWebGLRenderer,
+  type RehabCoach3DWebGLRenderer,
+} from '../utils/rehabCoach3DWebGL';
 
 export type CoachPhaseId = 'prepare' | 'move' | 'hold' | 'lower';
 
@@ -90,13 +99,27 @@ export function computeCoachTimelineFrame(
   };
 }
 
-// Shared 60FPS singleton RAF hub so Zone 2 PiP, Zone 4 Coach, Zone 4 Steps, and Expanded Modal
-// stay 100% synchronized while never re-rendering the parent MediaPipe container.
+// Shared native 60-120 FPS singleton RAF hub so Zone 2 PiP, Zone 4 Coach, and Expanded Modal
+// stay 100% synchronized at full display refresh rate while never re-rendering the MediaPipe parent.
 type CoachClockListener = (cycleElapsedSec: number) => void;
 const coachClockListeners = new Set<CoachClockListener>();
 let coachRafHandle = 0;
 let coachEpochMs = 0;
 let lastCoachEmitMs = 0;
+
+export function getLiveSharedCoachElapsedSec(nowMs?: number): number {
+  const t =
+    typeof nowMs === 'number'
+      ? nowMs
+      : typeof performance !== 'undefined'
+        ? performance.now()
+        : 0;
+  if (coachEpochMs === 0) {
+    coachEpochMs = t;
+  }
+  const deltaSec = Math.max(0, (t - coachEpochMs) / 1000);
+  return deltaSec % COACH_CYCLE_DURATION_SEC;
+}
 
 function runSharedCoachClock(nowMs: number) {
   if (coachClockListeners.size === 0) {
@@ -106,8 +129,8 @@ function runSharedCoachClock(nowMs: number) {
   if (coachEpochMs === 0) {
     coachEpochMs = nowMs;
   }
-  // Cap SVG coach updates to ~30FPS to prevent 60Hz React reconciliation from competing with pose tracking
-  if (lastCoachEmitMs === 0 || nowMs - lastCoachEmitMs >= 33) {
+  // Smooth 60FPS HUD/SVG clock while the GPU WebGL character runs unthrottled at 60-120FPS
+  if (lastCoachEmitMs === 0 || nowMs - lastCoachEmitMs >= 15) {
     lastCoachEmitMs = nowMs;
     const elapsedSec = ((nowMs - coachEpochMs) / 1000) % COACH_CYCLE_DURATION_SEC;
     coachClockListeners.forEach((listener) => listener(elapsedSec));
@@ -284,11 +307,13 @@ const OTTER_FUR_3D_DARK = '#7b5233';
 const OTTER_PAD_ROSE = '#f3a4b8';
 const OTTER_PAD_ROSE_HIGHLIGHT = '#ffd9e3';
 
-export const COACH_3D_ASSET_VERSION = '20261214v23';
+export const COACH_3D_ASSET_VERSION = COACH_FLUID_RIG_VERSION;
 const withCoach3dVersion = (assetPath: string): string => `${assetPath}?v=${COACH_3D_ASSET_VERSION}`;
 
 export const OTTER_COACH_3D_ASSETS = {
-  // Unified whole-body Pixar 3D studio poses (zero Lego joints, zero detached tail, 100% pixel-locked proportions!)
+  // 60-120 FPS GPU WebGL articulated Pixar 3D rig textures (body, arms, legs)
+  ...COACH_3D_RIG_ASSETS,
+  // Unified whole-body Pixar 3D studio poses (SSR & non-WebGL fallback + keyframe references)
   neutralSide: withCoach3dVersion('/mascot/coach3d/poses/neutral_side.webp'),
   shFlex90: withCoach3dVersion('/mascot/coach3d/poses/sh_flex_90.webp'),
   shFlex180: withCoach3dVersion('/mascot/coach3d/poses/sh_flex_180.webp'),
@@ -467,6 +492,8 @@ function WholeBody3DPoseStage({
   targetHoldSec,
   compact,
   holdBounds,
+  webglActive,
+  renderLayer = 'all',
 }: {
   spec: WholeBodyPoseSequenceSpec;
   progress: number;
@@ -477,6 +504,8 @@ function WholeBody3DPoseStage({
   targetHoldSec: number;
   compact?: boolean;
   holdBounds: { minX: number; maxX: number; minY: number };
+  webglActive?: boolean;
+  renderLayer?: 'all' | 'underlay' | 'overlay';
 }) {
   const clampedP = Math.max(0, Math.min(1, progress));
   const segCount = Math.max(1, spec.frames.length - 1);
@@ -484,12 +513,12 @@ function WholeBody3DPoseStage({
   const idx0 = Math.min(segCount - 1, Math.floor(scaled));
   const idx1 = Math.min(spec.frames.length - 1, idx0 + 1);
   const rawT = scaled - idx0;
-  // Crisp zero-ghost crossfade: at rest (0) or peak hold (1), ONLY a single 100% sharp Pixar 3D frame renders!
+  // Crisp zero-ghost crossfade fallback when WebGL is inactive or during SSR
   const blendT = idx0 === idx1 ? 0 : smoothstep01((rawT - 0.12) / 0.76);
   const showBase = idx0 === idx1 || blendT < 0.995;
   const baseOpacity = idx0 === idx1 ? 1 : blendT <= 0.45 ? 1 : Math.max(0, 1 - (blendT - 0.45) / 0.55);
 
-  // Subtle organic 60FPS studio breathing + natural posture lift
+  // Subtle organic studio breathing + natural posture lift for SVG fallback
   const breatheScaleY = 1 + Math.sin(elapsedSec * 2.4) * 0.006;
   const liftY = -(spec.liveLiftPx ?? 0) * clampedP;
 
@@ -502,72 +531,86 @@ function WholeBody3DPoseStage({
   const aBulge = spec.mirrorX ? -(spec.arrowBulge ?? -22) : (spec.arrowBulge ?? -22);
   const starP = spec.starPt ? mirrorPt(spec.starPt) : undefined;
 
-  return (
-    <g data-testid="mascot-coach-character">
-      {/* Studio radial floor shadow */}
-      <ellipse cx={110} cy={227} rx={58} ry={8} fill="url(#coachFloorGrad)" />
+  const drawUnderlay = renderLayer === 'all' || renderLayer === 'underlay';
+  const drawOverlay = renderLayer === 'all' || renderLayer === 'overlay';
 
-      {/* Sleek 3D Brushed Clinical Chair (behind seated 3D Doctor Otter) */}
-      {spec.showChair && (
-        <g transform={mirrorTransform} filter="url(#coachSoftDrop)">
-          <path
-            d="M 58 112 L 64 176 L 122 176 L 122 225 M 64 176 L 64 225"
-            fill="none"
-            stroke="url(#coachChairFrameGrad)"
-            strokeWidth={6}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <rect x={64} y={170} width={60} height={9} rx={4.5} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.4} />
-        </g>
+  return (
+    <g data-testid={drawUnderlay ? 'mascot-coach-character' : undefined}>
+      {drawUnderlay && (
+        <>
+          {/* Studio radial floor shadow */}
+          <ellipse cx={110} cy={227} rx={58} ry={8} fill="url(#coachFloorGrad)" />
+
+          {/* Sleek 3D Brushed Clinical Chair (behind seated 3D Doctor Otter) */}
+          {spec.showChair && (
+            <g transform={mirrorTransform} filter="url(#coachSoftDrop)">
+              <path
+                d="M 58 112 L 64 176 L 122 176 L 122 225 M 64 176 L 64 225"
+                fill="none"
+                stroke="url(#coachChairFrameGrad)"
+                strokeWidth={6}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <rect x={64} y={170} width={60} height={9} rx={4.5} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.4} />
+            </g>
+          )}
+
+          {/* Static SSR / pre-WebGL fallback Pixar 3D Otter (hides instantly once 60-120FPS GPU WebGL is live) */}
+          <g
+            style={{ opacity: webglActive ? 0 : 1 }}
+            transform={`translate(110, 226) scale(1, ${breatheScaleY.toFixed(4)}) translate(-110, ${(liftY - 226).toFixed(2)})`}
+          >
+            <g transform={mirrorTransform} filter="url(#coachSoftDrop)">
+              {showBase && (
+                <image
+                  href={spec.frames[idx0]}
+                  x="16"
+                  y="-4"
+                  width="188"
+                  height="250"
+                  preserveAspectRatio="xMidYMid meet"
+                  opacity={baseOpacity.toFixed(3)}
+                />
+              )}
+              {idx1 !== idx0 && blendT > 0.005 && (
+                <image
+                  href={spec.frames[idx1]}
+                  x="16"
+                  y="-4"
+                  width="188"
+                  height="250"
+                  preserveAspectRatio="xMidYMid meet"
+                  opacity={blendT.toFixed(3)}
+                />
+              )}
+            </g>
+          </g>
+        </>
       )}
 
-      {/* Unified Whole-Body Pixar 3D Doctor Otter (100% seamless continuous proportions, fur, sleeves & tail!) */}
-      <g transform={`translate(110, 226) scale(1, ${breatheScaleY.toFixed(4)}) translate(-110, ${(liftY - 226).toFixed(2)})`}>
-        <g transform={mirrorTransform} filter="url(#coachSoftDrop)">
-          {showBase && (
-            <image
-              href={spec.frames[idx0]}
-              x="16"
-              y="-4"
-              width="188"
-              height="250"
-              preserveAspectRatio="xMidYMid meet"
-              opacity={baseOpacity.toFixed(3)}
+      {drawOverlay && (
+        <>
+          {/* Optional Gold Target Star for forward-reach exercises */}
+          {starP && <TargetStarBadge x={starP.x} y={starP.y} />}
+
+          {/* Clean Curved Motion Direction Arrow during active movement phase */}
+          {isMoving && aFrom && aTo && <DirectionalArrow from={aFrom} to={aTo} bulge={aBulge} />}
+
+          {/* Clean Emerald Pulse Ring & Non-Overlapping Hold Countdown / +1 Rep Badge */}
+          {isHoldOrLower && (
+            <HoldPulseTarget
+              pt={hlPt}
+              badgeOverride={badgePt}
+              phase={frame.phase}
+              countdownSec={frame.countdownSec}
+              targetHoldSec={targetHoldSec}
+              phaseProgress={frame.phaseProgress}
+              compact={compact}
+              bounds={holdBounds}
             />
           )}
-          {idx1 !== idx0 && blendT > 0.005 && (
-            <image
-              href={spec.frames[idx1]}
-              x="16"
-              y="-4"
-              width="188"
-              height="250"
-              preserveAspectRatio="xMidYMid meet"
-              opacity={blendT.toFixed(3)}
-            />
-          )}
-        </g>
-      </g>
-
-      {/* Optional Gold Target Star for forward-reach exercises */}
-      {starP && <TargetStarBadge x={starP.x} y={starP.y} />}
-
-      {/* Clean Curved Motion Direction Arrow during active movement phase */}
-      {isMoving && aFrom && aTo && <DirectionalArrow from={aFrom} to={aTo} bulge={aBulge} />}
-
-      {/* Clean Emerald Pulse Ring & Non-Overlapping Hold Countdown / +1 Rep Badge */}
-      {isHoldOrLower && (
-        <HoldPulseTarget
-          pt={hlPt}
-          badgeOverride={badgePt}
-          phase={frame.phase}
-          countdownSec={frame.countdownSec}
-          targetHoldSec={targetHoldSec}
-          phaseProgress={frame.phaseProgress}
-          compact={compact}
-          bounds={holdBounds}
-        />
+        </>
       )}
     </g>
   );
@@ -978,8 +1021,9 @@ function AnimatedRehabCoachModelInner({
   className = 'w-full h-full',
 }: AnimatedRehabCoachModelProps) {
   const isManual = typeof manualProgress === 'number' && Number.isFinite(manualProgress);
-  const internalElapsed = useSyncedCoachClock(!isManual && cycleElapsedSec === undefined);
-  const effectiveElapsed = cycleElapsedSec ?? internalElapsed;
+  const isExplicitClock = typeof cycleElapsedSec === 'number' && Number.isFinite(cycleElapsedSec);
+  const internalElapsed = useSyncedCoachClock(!isManual && !isExplicitClock);
+  const effectiveElapsed = isExplicitClock ? cycleElapsedSec : internalElapsed;
   const targetHoldSec = Math.max(0.5, Number((exercise.hold_sec || 1.5).toFixed(1)));
   const targetRom = Math.max(20, Math.round(exercise.target_rom_deg || 110));
   const baseFrame = computeCoachTimelineFrame(effectiveElapsed, targetHoldSec);
@@ -1004,8 +1048,6 @@ function AnimatedRehabCoachModelInner({
     : baseFrame;
   const kind = resolveCoachMotionKind(exercise);
   const resolvedSide = resolveCoachSide(exercise, targetSide);
-  const activeLeft = resolvedSide === 'LEFT' || resolvedSide === 'BOTH';
-  const activeRight = resolvedSide === 'RIGHT' || resolvedSide === 'BOTH';
 
   const currentDeg = Math.round(targetRom * frame.motionProgress);
   const isMoving = !hideEmbeddedChrome && frame.phase === 'move';
@@ -1016,7 +1058,98 @@ function AnimatedRehabCoachModelInner({
   const isHandZoomKind =
     kind === 'wrist_finger' || kind === 'thumb_pinch' || kind === 'forearm_turn';
 
-  // Tight heroic studio framing so our unified Pixar 3D Doctor Otter fills ~95% of the stage large, centered, and complete!
+  // Native 60-120 FPS GPU WebGL articulated Pixar 3D character renderer (zero React re-renders per frame!)
+  const webglCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [webglActive, setWebglActive] = useState(false);
+  const liveRenderParamsRef = useRef({
+    kind,
+    resolvedSide,
+    viewMode,
+    isManual,
+    clampedManual,
+    isExplicitClock,
+    explicitElapsed: effectiveElapsed,
+    targetHoldSec,
+  });
+  liveRenderParamsRef.current = {
+    kind,
+    resolvedSide,
+    viewMode,
+    isManual,
+    clampedManual,
+    isExplicitClock,
+    explicitElapsed: effectiveElapsed,
+    targetHoldSec,
+  };
+
+  useEffect(() => {
+    if (isHandZoomKind || typeof window === 'undefined') {
+      setWebglActive(false);
+      return;
+    }
+    const canvas = webglCanvasRef.current;
+    if (!canvas) return;
+
+    let renderer: RehabCoach3DWebGLRenderer | null = null;
+    let rafId = 0;
+    let alive = true;
+    let paintedOnce = false;
+
+    renderer = createRehabCoach3DWebGLRenderer(canvas, {
+      onContextLost: () => {
+        if (alive) setWebglActive(false);
+      },
+    });
+    if (!renderer) {
+      setWebglActive(false);
+      return;
+    }
+
+    let resizeObs: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObs = new ResizeObserver(() => {
+        renderer?.resize();
+      });
+      resizeObs.observe(canvas);
+    }
+
+    const tick = (nowMs: number) => {
+      if (!alive || !renderer) return;
+      const p = liveRenderParamsRef.current;
+      const liveElapsedSec = p.isExplicitClock
+        ? p.explicitElapsed
+        : getLiveSharedCoachElapsedSec(nowMs);
+      const motionProgress = p.isManual
+        ? p.clampedManual
+        : computeCoachTimelineFrame(liveElapsedSec, p.targetHoldSec).motionProgress;
+      const livingTimeSec = p.isExplicitClock
+        ? p.explicitElapsed
+        : nowMs / 1000;
+      const ok = renderer.render(
+        p.kind,
+        p.resolvedSide,
+        p.viewMode,
+        motionProgress,
+        livingTimeSec,
+      );
+      if (ok && !paintedOnce) {
+        paintedOnce = true;
+        setWebglActive(true);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      alive = false;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      resizeObs?.disconnect();
+      renderer?.dispose();
+    };
+  }, [isHandZoomKind]);
+
+  // Tight heroic studio framing so our unified Pixar 3D Doctor Otter fills the stage cleanly with wing headroom!
   const stageFrame = isHandZoomKind
     ? {
         x: 20,
@@ -1035,140 +1168,55 @@ function AnimatedRehabCoachModelInner({
         h: 256,
         leftPillX: 56,
         rightPillX: 164,
-        pillY: -6,
+        pillY: -7,
         holdBounds: { minX: 60, maxX: 162, minY: 16 },
       };
 
-  const renderScene = () => {
+  const renderHandZoomScene = () => {
     // 1. ZOOMED 3D HAND / WRIST / FOREARM SCENES (#8, #9, #10)
-    if (isHandZoomKind) {
-      const cx = 130;
-      const wrist = { x: cx - 14, y: 124 };
-      const forearmStart = { x: 46, y: 152 };
+    const cx = 130;
+    const wrist = { x: cx - 14, y: 124 };
+    const forearmStart = { x: 46, y: 152 };
 
-      if (kind === 'forearm_turn') {
-        const turnCos = Math.cos(frame.motionProgress * Math.PI);
-        const flipScaleY = Math.max(0.18, Math.abs(turnCos));
-        const isPalmUp = frame.motionProgress > 0.5;
-        const palmLabel = isPalmUp ? 'หงายมือ (Up)' : 'คว่ำมือ (Down)';
-        return (
-          <g data-testid="mascot-coach-character">
-            <MascotOtterHeadFront cx={62} cy={70} scale={0.8} />
-            <ZoomedHandLimb p1={forearmStart} p2={wrist} width={16} kind="forearm" />
-            <g transform={`translate(${wrist.x + 29}, ${wrist.y - 5}) scale(1, ${flipScaleY.toFixed(3)})`}>
-              <ellipse cx={6} cy={0} rx={36} ry={26} fill={EMERALD_LIGHT} fillOpacity={0.22} stroke={EMERALD} strokeWidth={1.8} strokeOpacity={0.7} />
-              <g transform="rotate(84)">
-                <image
-                  href={isPalmUp ? OTTER_COACH_3D_ASSETS.pawFront : OTTER_COACH_3D_ASSETS.pawBack}
-                  x={-34}
-                  y={-40}
-                  width={68}
-                  height={76}
-                  preserveAspectRatio="xMidYMid meet"
-                  filter="url(#coachSoftDrop)"
-                />
-              </g>
-            </g>
-            <path
-              d="M 158 68 A 30 30 0 0 1 198 110"
-              fill="none"
-              stroke="#0284c7"
-              strokeWidth={3.5}
-              strokeDasharray="5 3"
-              strokeLinecap="round"
-            />
-            <polygon points="-5,-4 5,0 -5,4" fill="#0284c7" transform="translate(198, 110) rotate(82)" />
-            <text x={124} y={182} textAnchor="middle" fill="#0f172a" fontSize={11.5} fontWeight={800}>
-              {palmLabel} • {sideLabel}
-            </text>
-            {isHoldOrLower && (
-              <HoldPulseTarget
-                pt={{ x: wrist.x + 36, y: wrist.y - 16 }}
-                badgeOverride={{ x: 158, y: 66 }}
-                phase={frame.phase}
-                countdownSec={frame.countdownSec}
-                targetHoldSec={targetHoldSec}
-                phaseProgress={frame.phaseProgress}
-                compact={compact}
-                bounds={stageFrame.holdBounds}
-              />
-            )}
-          </g>
-        );
-      }
-
-      if (kind === 'thumb_pinch') {
-        const openGap = lerp(34, 4, frame.motionProgress);
-        const fingerBase = { x: wrist.x + 28, y: wrist.y - 8 };
-        const indexTip = { x: wrist.x + 68, y: wrist.y - 8 - openGap * 0.55 };
-        const thumbTip = { x: wrist.x + 66, y: wrist.y - 4 + openGap * 0.55 };
-        return (
-          <g data-testid="mascot-coach-character">
-            <MascotOtterHeadFront cx={60} cy={70} scale={0.78} />
-            <ZoomedHandLimb p1={forearmStart} p2={wrist} width={15} kind="forearm" />
-            <circle cx={fingerBase.x - 4} cy={fingerBase.y + 4} r={22} fill={EMERALD_LIGHT} fillOpacity={0.22} />
-            <circle cx={fingerBase.x - 4} cy={fingerBase.y + 4} r={19.5} fill="url(#coachFurLimbGrad)" stroke={OTTER_FUR_3D_DARK} strokeWidth={1.6} filter="url(#coachSoftDrop)" />
-            <ellipse cx={fingerBase.x - 3} cy={fingerBase.y + 5} rx={10.5} ry={8.5} fill={OTTER_PAD_ROSE} />
-            <ellipse cx={fingerBase.x - 6} cy={fingerBase.y + 2} rx={3.6} ry={2.2} fill={OTTER_PAD_ROSE_HIGHLIGHT} opacity={0.8} />
-            <ZoomedHandLimb p1={fingerBase} p2={{ x: wrist.x + 50, y: wrist.y - 18 }} p3={indexTip} width={9.5} kind="finger" />
-            <ZoomedHandLimb p1={{ x: wrist.x + 18, y: wrist.y + 10 }} p2={{ x: wrist.x + 48, y: wrist.y + 14 }} p3={thumbTip} width={9.5} kind="finger" />
-            {frame.motionProgress > 0.78 && (
-              <circle cx={(indexTip.x + thumbTip.x) / 2} cy={(indexTip.y + thumbTip.y) / 2} r={12} fill={EMERALD} fillOpacity={0.35} stroke={EMERALD_DARK} strokeWidth={2.5} />
-            )}
-            <text x={124} y={186} textAnchor="middle" fill="#0f172a" fontSize={11.5} fontWeight={800}>
-              {frame.motionProgress > 0.75 ? 'จีบนิ้วโป้ง-ชี้' : 'กางนิ้วออก'} • {sideLabel}
-            </text>
-            {isHoldOrLower && (
-              <HoldPulseTarget
-                pt={{ x: wrist.x + 68, y: wrist.y - 6 }}
-                badgeOverride={{ x: 162, y: 78 }}
-                phase={frame.phase}
-                countdownSec={frame.countdownSec}
-                targetHoldSec={targetHoldSec}
-                phaseProgress={frame.phaseProgress}
-                compact={compact}
-                bounds={stageFrame.holdBounds}
-              />
-            )}
-          </g>
-        );
-      }
-
-      const wristTiltDeg = lerp(-12, Math.min(72, targetRom), frame.motionProgress);
-      const spreadRatio = frame.motionProgress;
-      const targetWristTilt = Math.min(72, targetRom);
-      const wristJoint = { x: 100, y: 132 };
-      const palmOrigin = { x: wristJoint.x, y: wristJoint.y };
-      const spreadScaleX = lerp(0.84, 1.12, spreadRatio);
-      const spreadScaleY = lerp(0.92, 1.05, spreadRatio);
-
+    if (kind === 'forearm_turn') {
+      const turnCos = Math.cos(frame.motionProgress * Math.PI);
+      const flipScaleY = Math.max(0.18, Math.abs(turnCos));
+      const isPalmUp = frame.motionProgress > 0.5;
+      const palmLabel = isPalmUp ? 'หงายมือ (Up)' : 'คว่ำมือ (Down)';
       return (
         <g data-testid="mascot-coach-character">
-          <MascotOtterHeadFront cx={54} cy={66} scale={0.72} />
-          <ZoomedHandLimb p1={{ x: 36, y: 158 }} p2={wristJoint} width={16} kind="forearm" />
-          <g transform={`translate(${palmOrigin.x}, ${palmOrigin.y}) rotate(${-targetWristTilt})`} opacity={0.38}>
-            <rect x={4} y={-22} width={58} height={44} rx={20} fill="none" stroke={EMERALD_DARK} strokeWidth={2.5} strokeDasharray="5 3" />
+          <MascotOtterHeadFront cx={62} cy={70} scale={0.8} />
+          <ZoomedHandLimb p1={forearmStart} p2={wrist} width={16} kind="forearm" />
+          <g transform={`translate(${wrist.x + 29}, ${wrist.y - 5}) scale(1, ${flipScaleY.toFixed(3)})`}>
+            <ellipse cx={6} cy={0} rx={36} ry={26} fill={EMERALD_LIGHT} fillOpacity={0.22} stroke={EMERALD} strokeWidth={1.8} strokeOpacity={0.7} />
+            <g transform="rotate(84)">
+              <image
+                href={isPalmUp ? OTTER_COACH_3D_ASSETS.pawFront : OTTER_COACH_3D_ASSETS.pawBack}
+                x={-34}
+                y={-40}
+                width={68}
+                height={76}
+                preserveAspectRatio="xMidYMid meet"
+                filter="url(#coachSoftDrop)"
+              />
+            </g>
           </g>
-          <g transform={`translate(${palmOrigin.x}, ${palmOrigin.y}) rotate(${90 - wristTiltDeg}) scale(${spreadScaleX.toFixed(3)}, ${spreadScaleY.toFixed(3)})`}>
-            <ellipse cx={0} cy={-38} rx={30} ry={34} fill={EMERALD_LIGHT} fillOpacity={0.2} stroke={EMERALD} strokeWidth={1.6} strokeOpacity={0.68} />
-            <image
-              href={OTTER_COACH_3D_ASSETS.pawFront}
-              x={-37}
-              y={-76}
-              width={74}
-              height={82}
-              preserveAspectRatio="xMidYMid meet"
-              filter="url(#coachSoftDrop)"
-            />
-          </g>
-          {isMoving && <DirectionalArrow from={{ x: 164, y: 132 }} to={{ x: 152, y: 66 }} bulge={18} />}
-          <text x={124} y={186} textAnchor="middle" fill="#0f172a" fontSize={10.8} fontWeight={800}>
-            {spreadRatio > 0.5 ? 'กระดกข้อมือ + กาง 5 นิ้ว' : 'ผ่อนข้อมือ / กำหลวมๆ'} • {sideLabel}
+          <path
+            d="M 158 68 A 30 30 0 0 1 198 110"
+            fill="none"
+            stroke="#0284c7"
+            strokeWidth={3.5}
+            strokeDasharray="5 3"
+            strokeLinecap="round"
+          />
+          <polygon points="-5,-4 5,0 -5,4" fill="#0284c7" transform="translate(198, 110) rotate(82)" />
+          <text x={124} y={182} textAnchor="middle" fill="#0f172a" fontSize={11.5} fontWeight={800}>
+            {palmLabel} • {sideLabel}
           </text>
           {isHoldOrLower && (
             <HoldPulseTarget
-              pt={{ x: 146, y: 80 }}
-              badgeOverride={{ x: 174, y: 66 }}
+              pt={{ x: wrist.x + 36, y: wrist.y - 16 }}
+              badgeOverride={{ x: 158, y: 66 }}
               phase={frame.phase}
               countdownSec={frame.countdownSec}
               targetHoldSec={targetHoldSec}
@@ -1181,32 +1229,183 @@ function AnimatedRehabCoachModelInner({
       );
     }
 
-    // 2. ALL STANDING & SEATED EXERCISES: UNIFIED WHOLE-BODY PIXAR 3D DOCTOR OTTER (ZERO LEGO CUTOUTS!)
-    const poseSpec = resolveWholeBodyPoseSpec(kind, resolvedSide, viewMode);
+    if (kind === 'thumb_pinch') {
+      const openGap = lerp(34, 4, frame.motionProgress);
+      const fingerBase = { x: wrist.x + 28, y: wrist.y - 8 };
+      const indexTip = { x: wrist.x + 68, y: wrist.y - 8 - openGap * 0.55 };
+      const thumbTip = { x: wrist.x + 66, y: wrist.y - 4 + openGap * 0.55 };
+      return (
+        <g data-testid="mascot-coach-character">
+          <MascotOtterHeadFront cx={60} cy={70} scale={0.78} />
+          <ZoomedHandLimb p1={forearmStart} p2={wrist} width={15} kind="forearm" />
+          <circle cx={fingerBase.x - 4} cy={fingerBase.y + 4} r={22} fill={EMERALD_LIGHT} fillOpacity={0.22} />
+          <circle cx={fingerBase.x - 4} cy={fingerBase.y + 4} r={19.5} fill="url(#coachFurLimbGrad)" stroke={OTTER_FUR_3D_DARK} strokeWidth={1.6} filter="url(#coachSoftDrop)" />
+          <ellipse cx={fingerBase.x - 3} cy={fingerBase.y + 5} rx={10.5} ry={8.5} fill={OTTER_PAD_ROSE} />
+          <ellipse cx={fingerBase.x - 6} cy={fingerBase.y + 2} rx={3.6} ry={2.2} fill={OTTER_PAD_ROSE_HIGHLIGHT} opacity={0.8} />
+          <ZoomedHandLimb p1={fingerBase} p2={{ x: wrist.x + 50, y: wrist.y - 18 }} p3={indexTip} width={9.5} kind="finger" />
+          <ZoomedHandLimb p1={{ x: wrist.x + 18, y: wrist.y + 10 }} p2={{ x: wrist.x + 48, y: wrist.y + 14 }} p3={thumbTip} width={9.5} kind="finger" />
+          {frame.motionProgress > 0.78 && (
+            <circle cx={(indexTip.x + thumbTip.x) / 2} cy={(indexTip.y + thumbTip.y) / 2} r={12} fill={EMERALD} fillOpacity={0.35} stroke={EMERALD_DARK} strokeWidth={2.5} />
+          )}
+          <text x={124} y={186} textAnchor="middle" fill="#0f172a" fontSize={11.5} fontWeight={800}>
+            {frame.motionProgress > 0.75 ? 'จีบนิ้วโป้ง-ชี้' : 'กางนิ้วออก'} • {sideLabel}
+          </text>
+          {isHoldOrLower && (
+            <HoldPulseTarget
+              pt={{ x: wrist.x + 68, y: wrist.y - 6 }}
+              badgeOverride={{ x: 162, y: 78 }}
+              phase={frame.phase}
+              countdownSec={frame.countdownSec}
+              targetHoldSec={targetHoldSec}
+              phaseProgress={frame.phaseProgress}
+              compact={compact}
+              bounds={stageFrame.holdBounds}
+            />
+          )}
+        </g>
+      );
+    }
+
+    const wristTiltDeg = lerp(-12, Math.min(72, targetRom), frame.motionProgress);
+    const spreadRatio = frame.motionProgress;
+    const targetWristTilt = Math.min(72, targetRom);
+    const wristJoint = { x: 100, y: 132 };
+    const palmOrigin = { x: wristJoint.x, y: wristJoint.y };
+    const spreadScaleX = lerp(0.84, 1.12, spreadRatio);
+    const spreadScaleY = lerp(0.92, 1.05, spreadRatio);
+
     return (
-      <WholeBody3DPoseStage
-        spec={poseSpec}
-        progress={frame.motionProgress}
-        elapsedSec={effectiveElapsed}
-        isMoving={isMoving}
-        isHoldOrLower={isHoldOrLower}
-        frame={frame}
-        targetHoldSec={targetHoldSec}
-        compact={compact}
-        holdBounds={stageFrame.holdBounds}
-      />
+      <g data-testid="mascot-coach-character">
+        <MascotOtterHeadFront cx={54} cy={66} scale={0.72} />
+        <ZoomedHandLimb p1={{ x: 36, y: 158 }} p2={wristJoint} width={16} kind="forearm" />
+        <g transform={`translate(${palmOrigin.x}, ${palmOrigin.y}) rotate(${-targetWristTilt})`} opacity={0.38}>
+          <rect x={4} y={-22} width={58} height={44} rx={20} fill="none" stroke={EMERALD_DARK} strokeWidth={2.5} strokeDasharray="5 3" />
+        </g>
+        <g transform={`translate(${palmOrigin.x}, ${palmOrigin.y}) rotate(${90 - wristTiltDeg}) scale(${spreadScaleX.toFixed(3)}, ${spreadScaleY.toFixed(3)})`}>
+          <ellipse cx={0} cy={-38} rx={30} ry={34} fill={EMERALD_LIGHT} fillOpacity={0.2} stroke={EMERALD} strokeWidth={1.6} strokeOpacity={0.68} />
+          <image
+            href={OTTER_COACH_3D_ASSETS.pawFront}
+            x={-37}
+            y={-76}
+            width={74}
+            height={82}
+            preserveAspectRatio="xMidYMid meet"
+            filter="url(#coachSoftDrop)"
+          />
+        </g>
+        {isMoving && <DirectionalArrow from={{ x: 164, y: 132 }} to={{ x: 152, y: 66 }} bulge={18} />}
+        <text x={124} y={186} textAnchor="middle" fill="#0f172a" fontSize={10.8} fontWeight={800}>
+          {spreadRatio > 0.5 ? 'กระดกข้อมือ + กาง 5 นิ้ว' : 'ผ่อนข้อมือ / กำหลวมๆ'} • {sideLabel}
+        </text>
+        {isHoldOrLower && (
+          <HoldPulseTarget
+            pt={{ x: 146, y: 80 }}
+            badgeOverride={{ x: 174, y: 66 }}
+            phase={frame.phase}
+            countdownSec={frame.countdownSec}
+            targetHoldSec={targetHoldSec}
+            phaseProgress={frame.phaseProgress}
+            compact={compact}
+            bounds={stageFrame.holdBounds}
+          />
+        )}
+      </g>
     );
   };
+
+  if (isHandZoomKind) {
+    return (
+      <div
+        data-testid="animated-rehab-coach-model"
+        data-coach-phase={frame.phase}
+        data-render-style="3d"
+        data-motion-engine="svg-60fps"
+        className={`relative flex flex-col items-center justify-center overflow-hidden ${!hideEmbeddedChrome ? 'rounded-2xl bg-gradient-to-b from-sky-50 to-emerald-50/90' : ''} ${className}`}
+      >
+        <svg
+          viewBox={`${stageFrame.x} ${stageFrame.y} ${stageFrame.w} ${stageFrame.h}`}
+          preserveAspectRatio="xMidYMid meet"
+          className="w-full h-full max-h-full select-none"
+          role="img"
+          aria-label={`น้องหมอเทคมาสคอต 3D สาธิต ${exercise.name_th} (${sideLabel})`}
+        >
+          <defs>
+            <linearGradient id="coachBgGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f0f9ff" />
+              <stop offset="100%" stopColor="#ecfdf5" />
+            </linearGradient>
+            <linearGradient id="coachFurLimbGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#d9b086" />
+              <stop offset="55%" stopColor="#b88b62" />
+              <stop offset="100%" stopColor="#855a39" />
+            </linearGradient>
+            <filter id="coachSoftDrop" x="-18%" y="-18%" width="136%" height="136%">
+              <feDropShadow dx="0" dy="1.8" stdDeviation="1.5" floodColor="#0f172a" floodOpacity="0.16" />
+            </filter>
+            <filter id="coachActiveGlow" x="-30%" y="-30%" width="160%" height="160%">
+              <feDropShadow dx="0" dy="0" stdDeviation="2.6" floodColor="#10b981" floodOpacity="0.82" />
+              <feDropShadow dx="0" dy="1.6" stdDeviation="1.3" floodColor="#047857" floodOpacity="0.28" />
+            </filter>
+          </defs>
+          {!hideEmbeddedChrome && (
+            <rect
+              x={stageFrame.x}
+              y={stageFrame.y}
+              width={stageFrame.w}
+              height={stageFrame.h}
+              rx={12}
+              fill="url(#coachBgGrad)"
+            />
+          )}
+          {renderHandZoomScene()}
+          {!hideEmbeddedChrome && (
+            <>
+              <g transform={`translate(${stageFrame.leftPillX}, ${stageFrame.pillY})`}>
+                <rect x={-35} y={-9} width={70} height={18} rx={9} fill="#10b981" />
+                <circle cx={-26} cy={0} r={2.6} fill="#ffffff" />
+                <text x={4} y={3.2} textAnchor="middle" fill="#ffffff" fontSize={9.5} fontWeight={900}>
+                  {sideLabel}
+                </text>
+              </g>
+              <g transform={`translate(${stageFrame.rightPillX}, ${stageFrame.pillY})`}>
+                <rect
+                  x={-37}
+                  y={-9}
+                  width={74}
+                  height={18}
+                  rx={9}
+                  fill="#ffffff"
+                  fillOpacity={0.94}
+                  stroke="#0284c7"
+                  strokeWidth={1.6}
+                />
+                <text x={0} y={3.2} textAnchor="middle" fill="#0f172a" fontSize={9.5} fontWeight={900}>
+                  {currentDeg}° → {targetRom}°
+                </text>
+              </g>
+            </>
+          )}
+        </svg>
+      </div>
+    );
+  }
+
+  // 2. ALL STANDING & SEATED EXERCISES: 60-120 FPS GPU WEBGL ARTICULATED PIXAR 3D DOCTOR OTTER!
+  // Unified 520x620 stage matches WebGL gl.viewport (xMidYMid meet) to 0.0px so floor shadow, chair, arrows & badges align seamlessly.
+  const poseSpec = resolveWholeBodyPoseSpec(kind, resolvedSide, viewMode);
+  const stageTransform = 'translate(44, 36) scale(2.29787, 2.304) translate(-16, 4)';
 
   return (
     <div
       data-testid="animated-rehab-coach-model"
       data-coach-phase={frame.phase}
       data-render-style="3d"
+      data-motion-engine="webgl-60-120fps"
       className={`relative flex flex-col items-center justify-center overflow-hidden ${!hideEmbeddedChrome ? 'rounded-2xl bg-gradient-to-b from-sky-50 to-emerald-50/90' : ''} ${className}`}
     >
+      {/* Layer 1: Studio Background, Floor Shadow, Clinical Chair & SSR/Fallback Pixar 3D Otter */}
       <svg
-        viewBox={`${stageFrame.x} ${stageFrame.y} ${stageFrame.w} ${stageFrame.h}`}
+        viewBox={`0 0 ${COACH_FLUID_STAGE_W} ${COACH_FLUID_STAGE_H}`}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full max-h-full select-none"
         role="img"
@@ -1221,11 +1420,6 @@ function AnimatedRehabCoachModelInner({
             <stop offset="0%" stopColor="#0f4c81" stopOpacity="0.22" />
             <stop offset="100%" stopColor="#0f4c81" stopOpacity="0" />
           </radialGradient>
-          <linearGradient id="coachFurLimbGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#d9b086" />
-            <stop offset="55%" stopColor="#b88b62" />
-            <stop offset="100%" stopColor="#855a39" />
-          </linearGradient>
           <linearGradient id="coachChairFrameGrad" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#94a3b8" />
             <stop offset="100%" stopColor="#475569" />
@@ -1233,54 +1427,97 @@ function AnimatedRehabCoachModelInner({
           <filter id="coachSoftDrop" x="-18%" y="-18%" width="136%" height="136%">
             <feDropShadow dx="0" dy="1.8" stdDeviation="1.5" floodColor="#0f172a" floodOpacity="0.16" />
           </filter>
-          <filter id="coachActiveGlow" x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow dx="0" dy="0" stdDeviation="2.6" floodColor="#10b981" floodOpacity="0.82" />
-            <feDropShadow dx="0" dy="1.6" stdDeviation="1.3" floodColor="#047857" floodOpacity="0.28" />
-          </filter>
         </defs>
         {!hideEmbeddedChrome && (
           <rect
-            x={stageFrame.x}
-            y={stageFrame.y}
-            width={stageFrame.w}
-            height={stageFrame.h}
-            rx={12}
+            x={0}
+            y={0}
+            width={COACH_FLUID_STAGE_W}
+            height={COACH_FLUID_STAGE_H}
+            rx={24}
             fill="url(#coachBgGrad)"
           />
         )}
+        <g transform={stageTransform}>
+          <WholeBody3DPoseStage
+            spec={poseSpec}
+            progress={frame.motionProgress}
+            elapsedSec={effectiveElapsed}
+            isMoving={isMoving}
+            isHoldOrLower={isHoldOrLower}
+            frame={frame}
+            targetHoldSec={targetHoldSec}
+            compact={compact}
+            holdBounds={stageFrame.holdBounds}
+            webglActive={webglActive}
+            renderLayer="underlay"
+          />
+        </g>
+      </svg>
 
-        {renderScene()}
+      {/* Layer 2: Unthrottled Native 60-120 FPS GPU WebGL Articulated 3D Doctor Otter */}
+      <canvas
+        ref={webglCanvasRef}
+        data-testid="rehab-coach-webgl-canvas"
+        data-target-fps={String(COACH_FLUID_TARGET_FPS)}
+        data-webgl-active={webglActive ? 'true' : 'false'}
+        aria-hidden="true"
+        className={`absolute inset-0 w-full h-full pointer-events-none select-none transition-opacity duration-150 ${webglActive ? 'opacity-100' : 'opacity-0'}`}
+      />
 
-        {!hideEmbeddedChrome && (
-          <>
-            {/* Compact Active Side Pill Top-Left (clear of otter head) */}
-            <g transform={`translate(${stageFrame.leftPillX}, ${stageFrame.pillY})`}>
-              <rect x={-35} y={-9} width={70} height={18} rx={9} fill="#10b981" />
-              <circle cx={-26} cy={0} r={2.6} fill="#ffffff" />
-              <text x={4} y={3.2} textAnchor="middle" fill="#ffffff" fontSize={9.5} fontWeight={900}>
-                {sideLabel}
-              </text>
-            </g>
+      {/* Layer 3: Crisp Vector Overlay (Directional Arc Arrow, Target Star, Hold Pulse Ring & Top Pills) */}
+      <svg
+        viewBox={`0 0 ${COACH_FLUID_STAGE_W} ${COACH_FLUID_STAGE_H}`}
+        preserveAspectRatio="xMidYMid meet"
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full pointer-events-none select-none"
+      >
+        <g transform={stageTransform}>
+          <WholeBody3DPoseStage
+            spec={poseSpec}
+            progress={frame.motionProgress}
+            elapsedSec={effectiveElapsed}
+            isMoving={isMoving}
+            isHoldOrLower={isHoldOrLower}
+            frame={frame}
+            targetHoldSec={targetHoldSec}
+            compact={compact}
+            holdBounds={stageFrame.holdBounds}
+            webglActive={webglActive}
+            renderLayer="overlay"
+          />
 
-            {/* Compact Live Angle Pill Top-Right (clear of otter head) */}
-            <g transform={`translate(${stageFrame.rightPillX}, ${stageFrame.pillY})`}>
-              <rect
-                x={-37}
-                y={-9}
-                width={74}
-                height={18}
-                rx={9}
-                fill="#ffffff"
-                fillOpacity={0.94}
-                stroke="#0284c7"
-                strokeWidth={1.6}
-              />
-              <text x={0} y={3.2} textAnchor="middle" fill="#0f172a" fontSize={9.5} fontWeight={900}>
-                {currentDeg}° → {targetRom}°
-              </text>
-            </g>
-          </>
-        )}
+          {!hideEmbeddedChrome && (
+            <>
+              {/* Compact Active Side Pill Top-Left (clear of otter head) */}
+              <g transform={`translate(${stageFrame.leftPillX}, ${stageFrame.pillY})`}>
+                <rect x={-35} y={-9} width={70} height={18} rx={9} fill="#10b981" />
+                <circle cx={-26} cy={0} r={2.6} fill="#ffffff" />
+                <text x={4} y={3.2} textAnchor="middle" fill="#ffffff" fontSize={9.5} fontWeight={900}>
+                  {sideLabel}
+                </text>
+              </g>
+
+              {/* Compact Live Angle Pill Top-Right (clear of otter head) */}
+              <g transform={`translate(${stageFrame.rightPillX}, ${stageFrame.pillY})`}>
+                <rect
+                  x={-37}
+                  y={-9}
+                  width={74}
+                  height={18}
+                  rx={9}
+                  fill="#ffffff"
+                  fillOpacity={0.94}
+                  stroke="#0284c7"
+                  strokeWidth={1.6}
+                />
+                <text x={0} y={3.2} textAnchor="middle" fill="#0f172a" fontSize={9.5} fontWeight={900}>
+                  {currentDeg}° → {targetRom}°
+                </text>
+              </g>
+            </>
+          )}
+        </g>
       </svg>
     </div>
   );
@@ -1354,7 +1591,6 @@ export function Zone2PipCoachOverlay({
       <AnimatedRehabCoachModel
         exercise={exercise}
         targetSide={targetSide}
-        cycleElapsedSec={elapsedSec}
         className="w-full flex-1 min-h-0"
       />
 
@@ -1414,7 +1650,6 @@ export function Zone4CoachStageAndSteps({
         <AnimatedRehabCoachModel
           exercise={exercise}
           targetSide={targetSide}
-          cycleElapsedSec={elapsedSec}
           className="w-full h-full min-h-0 flex-1"
         />
       </div>
@@ -1510,7 +1745,7 @@ export function ExpandedCoachModal({
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="min-w-0">
             <p className="text-sm font-extrabold text-emerald-700">
-              น้องหมอเทคสาธิต 60FPS ({cleanPhaseLabel})
+              น้องหมอเทคสาธิต 60–120FPS ({cleanPhaseLabel})
             </p>
             <h3 className="text-xl md:text-2xl font-black text-blue-950 truncate">
               {exercise.name_th} — {targetSideLabel}
@@ -1530,7 +1765,6 @@ export function ExpandedCoachModal({
           <AnimatedRehabCoachModel
             exercise={exercise}
             targetSide={targetSide}
-            cycleElapsedSec={elapsedSec}
             className="w-full h-full"
           />
         </div>
