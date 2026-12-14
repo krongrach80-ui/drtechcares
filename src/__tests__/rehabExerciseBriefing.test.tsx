@@ -101,7 +101,7 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
     expect(html).toContain('data-testid="rehab-briefing-skip-two-hands-bar"');
     expect(html).toContain('data-testid="rehab-briefing-skip-btn"');
     expect(html).toContain('data-testid="rehab-briefing-skip-progress-fill"');
-    expect(html).toContain('ยกมือทั้งสองข้างค้างไว้ เพื่อข้ามเสียงพูด AI');
+    expect(html).toContain('ยกมือ 1 ข้าง หรือ 2 ข้างค้างไว้ เพื่อข้ามเสียงพูด AI');
     expect(html).toContain('ยกแขนไปด้านหน้า');
     expect(EMOJI_RE.test(html)).toBe(false);
 

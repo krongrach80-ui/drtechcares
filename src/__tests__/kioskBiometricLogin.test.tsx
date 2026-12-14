@@ -482,7 +482,7 @@ describe('Kiosk Fast 60FPS Biometric Login, Multi-Angle 2-Frame Lock & 2.0s Two-
     expect(waitingHtml).toContain('รอมือขวา');
     expect(waitingHtml).toContain('bg-slate-800/80 text-white');
     expect(waitingHtml).toContain('0.0 / 2.0 วิ (0%)');
-    expect(waitingHtml).toContain('ยกมือทั้ง 2 ข้างค้าง 2 วิ หรือ กดเพื่อเริ่มฝึกทันที');
+    expect(waitingHtml).toContain('ยกมือ 1 ข้าง หรือ 2 ข้าง ค้าง 2 วิ หรือ กดเพื่อเริ่มฝึกทันที');
     expect(EMOJI_RE.test(waitingHtml)).toBe(false);
 
     const raisedCopy = getKioskVerifiedModalCopy('th', {

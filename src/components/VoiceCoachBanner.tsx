@@ -531,12 +531,41 @@ export function pickSpeechVoice(
 
   if (!candidates.length) return null;
 
-  // Prefer natural neural/cloud or Microsoft/Google voices when available
-  const preferred = candidates.find((v) => {
-    const name = v.name.toLowerCase();
-    return name.includes('natural') || name.includes('google') || name.includes('microsoft');
-  });
-  return preferred ?? candidates[0];
+  // Score voices so Neural / Online Natural voices (e.g. Premwadee/Niwat Online Natural, Google, Kanya)
+  // always win over robotic legacy SAPI voices.
+  const scoreVoice = (v: SpeechSynthesisVoice): number => {
+    const n = v.name.toLowerCase();
+    let score = 0;
+    if (n.includes('natural')) score += 90;
+    if (n.includes('neural')) score += 85;
+    if (n.includes('online')) score += 45;
+    if (langPrefix === 'th') {
+      if (n.includes('premwadee') || n.includes('achara')) score += 75;
+      else if (n.includes('niwat')) score += 68;
+      else if (n.includes('kanya') || n.includes('narisa')) score += 62;
+      else if (n.includes('google')) score += 60;
+    } else if (langPrefix === 'en') {
+      if (n.includes('aria') || n.includes('jenny') || n.includes('guy')) score += 70;
+      else if (n.includes('samantha') || n.includes('siri') || n.includes('google')) score += 60;
+    } else if (langPrefix === 'zh') {
+      if (n.includes('xiaoxiao') || n.includes('xiaoyi') || n.includes('yunxi')) score += 72;
+      else if (n.includes('ting-ting') || n.includes('google')) score += 60;
+    }
+    if (v.localService === false) score += 18;
+    if (n.includes('microsoft')) score += 12;
+    return score;
+  };
+
+  let best = candidates[0];
+  let bestScore = scoreVoice(best);
+  for (let i = 1; i < candidates.length; i += 1) {
+    const s = scoreVoice(candidates[i]);
+    if (s > bestScore) {
+      bestScore = s;
+      best = candidates[i];
+    }
+  }
+  return best;
 }
 
 function readStoredVoiceLang(): VoiceCoachLanguage {
@@ -1019,7 +1048,13 @@ export function VoiceCoachBanner({
             setIsSpeaking(false);
             speakWithWebSpeech(clean, targetLang, seq);
           };
-          audio.playbackRate = targetLang === 'th' ? 1.0 : targetLang === 'zh' ? 0.98 : 1.0;
+          audio.playbackRate = targetLang === 'th' ? 0.93 : targetLang === 'zh' ? 0.95 : 0.96;
+          const pitchAudio = audio as HTMLAudioElement & {
+            preservesPitch?: boolean;
+            webkitPreservesPitch?: boolean;
+          };
+          if ('preservesPitch' in pitchAudio) pitchAudio.preservesPitch = true;
+          if ('webkitPreservesPitch' in pitchAudio) pitchAudio.webkitPreservesPitch = true;
 
           audio.onplay = () => {
             if (speakSeqRef.current !== seq) return;

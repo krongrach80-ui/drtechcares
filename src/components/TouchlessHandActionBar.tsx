@@ -110,6 +110,12 @@ export interface UseTouchlessHandActionSessionOptions {
   onTriggerGesture: (gesture: TouchlessHandGesture) => void;
   holdMs?: number;
   ownerBiometrics?: OwnerBiometricTemplate | null;
+  /**
+   * When true and there is a single allowed gesture on the screen, raising EITHER
+   * left hand, right hand, or both hands smoothly advances & triggers that action
+   * (still strictly gated by Account Owner 1:1 Face + Intruder-Hand Lock).
+   */
+  acceptAnyHandForSingleAction?: boolean;
 }
 
 /**
@@ -129,6 +135,7 @@ export function useTouchlessHandActionSession({
   onTriggerGesture,
   holdMs = TOUCHLESS_ACTION_HOLD_MS,
   ownerBiometrics,
+  acceptAnyHandForSingleAction = false,
 }: UseTouchlessHandActionSessionOptions): TouchlessHandActionSessionHandle {
   const contextOwnerBiometrics = useTouchlessOwnerBiometrics();
   const effectiveOwnerBiometrics =
@@ -152,6 +159,7 @@ export function useTouchlessHandActionSession({
 
   const activeLayerKeyRef = useRef(activeLayerKey);
   const allowedGesturesRef = useRef<readonly TouchlessHandGesture[]>(allowedGestures);
+  const acceptAnyHandRef = useRef<boolean>(acceptAnyHandForSingleAction);
   const onTriggerRef = useRef(onTriggerGesture);
   const ownerBiometricsRef = useRef<OwnerBiometricTemplate | null>(effectiveOwnerBiometrics);
   const trackerRef = useRef<TouchlessHandActionTracker | null>(null);
@@ -159,6 +167,7 @@ export function useTouchlessHandActionSession({
 
   activeLayerKeyRef.current = activeLayerKey;
   allowedGesturesRef.current = allowedGestures;
+  acceptAnyHandRef.current = acceptAnyHandForSingleAction;
   onTriggerRef.current = onTriggerGesture;
   ownerBiometricsRef.current = effectiveOwnerBiometrics;
 
@@ -818,9 +827,18 @@ export function useTouchlessHandActionSession({
               waitingForHandLower: false,
             };
           } else {
+            // Single-hand elderly support: when a screen has 1 action and opts into single-hand mode,
+            // raising ANY owner-bound hand (left, right, or both) smoothly fills that single button.
+            const effectiveDetected: DetectedHandGestureState =
+              acceptAnyHandRef.current &&
+              allowedGesturesRef.current.length === 1 &&
+              latestDetected !== 'none'
+                ? allowedGesturesRef.current[0]
+                : latestDetected;
+
             // Advance 60FPS pure state machine & paint DOM progress bars with zero React re-renders
             stepRes = tracker.step({
-              detectedGesture: latestDetected,
+              detectedGesture: effectiveDetected,
               allowedGestures: allowedGesturesRef.current,
               nowMs: frameNow,
               dtMs,
@@ -1087,10 +1105,10 @@ export function TouchlessHandStatusBanner({
       return getTouchlessGestureCopy(session.detectedGesture, lang).detectedPrompt;
     }
     return lang === 'en'
-      ? 'Touchless mode: raise the assigned hand shown on any button (0.9s)'
+      ? 'Touchless mode: raise 1 hand (or follow button badge) for ~1s, or tap directly'
       : lang === 'cn'
-        ? '免触控模式：举起按钮上显示的对应手势保持 0.9 秒'
-        : 'ควบคุมแบบไร้สัมผัส: ยกมือตามป้ายบนปุ่มค้างไว้ ~1 วินาทีเพื่อเลือกอัตโนมัติ';
+        ? '免触控模式：举起单手（或按按钮提示手势）保持约 1 秒，也可直接点击'
+        : 'ควบคุมไร้สัมผัส: ยกมือ 1 ข้างตามป้ายบนปุ่มค้างไว้ ~1 วินาที หรือแตะปุ่มได้เลยครับ';
   })();
 
   const bannerTone = isHardOwnerDanger
@@ -1156,25 +1174,25 @@ export function TouchlessHandStatusBanner({
           />
         </div>
         <div className="min-w-0 flex-1 text-left">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm font-black tracking-tight">
+          <div className="flex flex-wrap items-center gap-2 text-base sm:text-lg font-black tracking-tight">
             {!session.ownerGuardBlocked && session.detectedGesture !== 'none' && (
-              <HandGestureIcon gesture={session.detectedGesture} className="h-4 w-4 shrink-0" />
+              <HandGestureIcon gesture={session.detectedGesture} className="h-5 w-5 shrink-0" />
             )}
-            <span className={session.ownerGuardBlocked ? 'leading-snug' : 'truncate'}>
+            <span className={session.ownerGuardBlocked ? 'leading-snug' : 'leading-snug'}>
               {statusText}
             </span>
             {verifiedBadgeLabel && (
               <span
                 data-testid="touchless-owner-verified-badge"
-                className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-100/90 px-2 py-0.5 text-[10px] sm:text-xs font-extrabold text-emerald-900 whitespace-nowrap"
+                className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-100/90 px-3 py-0.5 text-xs sm:text-sm font-extrabold text-emerald-900 whitespace-nowrap"
               >
                 {verifiedBadgeLabel}
               </span>
             )}
           </div>
           {!compact && session.detectorReady && !session.ownerGuardBlocked && (
-            <p className="text-[11px] sm:text-xs font-semibold text-slate-600 truncate">
-              ระบบสุ่มท่ายกมือใหม่ให้ทุกปุ่มโดยอัตโนมัติ (ซ้าย / ขวา / สองมือ)
+            <p className="text-sm sm:text-base font-bold text-slate-600 leading-snug mt-0.5">
+              รองรับการใช้มือเดียว (ซ้ายหรือขวา) หรือแตะปุ่มบนหน้าจอได้ทันทีครับ
             </p>
           )}
         </div>
@@ -1185,9 +1203,9 @@ export function TouchlessHandStatusBanner({
           type="button"
           onClick={onReshuffle}
           title="สุ่มท่ายกมือใหม่"
-          className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-slate-300/80 bg-white/85 hover:bg-white px-2.5 py-1.5 text-xs font-extrabold text-slate-700 cursor-pointer transition-colors"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-300/80 bg-white/90 hover:bg-white px-3.5 py-2 text-sm sm:text-base font-extrabold text-slate-700 cursor-pointer transition-colors"
         >
-          <RefreshCw className="h-3.5 w-3.5 text-teal-600" />
+          <RefreshCw className="h-4 w-4 text-teal-600" />
           <span className="hidden sm:inline">สุ่มท่ามือ</span>
         </button>
       )}
@@ -1232,8 +1250,8 @@ export function TouchlessGestureBadge({
     <span
       data-testid={`hand-gesture-badge-${gesture}`}
       data-gesture={gesture}
-      className={`inline-flex items-center gap-1.5 rounded-xl border font-black shrink-0 transition-transform ${
-        compact ? 'px-2.5 py-1 text-xs sm:text-sm' : 'px-3 py-1.5 text-sm sm:text-base'
+      className={`inline-flex items-center gap-1.5 rounded-xl border-2 font-black shrink-0 transition-transform ${
+        compact ? 'px-3 py-1.5 text-sm sm:text-base' : 'px-3.5 py-1.5 text-base sm:text-lg'
       } ${onDark ? copy.badgeOnDarkClass : copy.badgeClass} ${
         isActive ? 'scale-105 shadow-sm' : ''
       }`}

@@ -14,6 +14,10 @@ import { MorTechMascot } from './MorTechMascot';
 import { DoctorOtterLiveRig } from './DoctorOtterLiveRig';
 import { DrTechCareLogo } from './DrTechCareLogo';
 import {
+  getKioskStepVoiceScript,
+  speakNaturalKioskStep,
+} from '../utils/kioskNaturalVoice';
+import {
   INITIAL_STANDBY_HAND_HOLD_STATE,
   STANDBY_HAND_WAKE_HOLD_MS,
   STANDBY_INTRO_EXIT_MS,
@@ -226,45 +230,45 @@ const STANDBY_COPY: Record<
   }
 > = {
   th: {
-    ctaLabel: 'ยกมือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น',
-    ctaHoldingPrefix: 'ค้างไว้ทั้ง 2 มือ อีก',
+    ctaLabel: 'ยกมือ 1 ข้าง หรือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น',
+    ctaHoldingPrefix: 'ค้างไว้สักครู่ อีก',
     ctaHoldingSuffix: 'วินาที',
     tagline: 'ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ',
-    ariaWake: 'ยกมือทั้ง 2 ข้างค้างไว้ 3 วินาทีเพื่อเริ่มต้นใช้งานระบบ Dr.Tech.Care',
+    ariaWake: 'ยกมือ 1 ข้าง หรือ 2 ข้างค้างไว้ 3 วินาทีเพื่อเริ่มต้นใช้งานระบบ Dr.Tech.Care',
     leftHandLabel: 'มือซ้าย',
     rightHandLabel: 'มือขวา',
     sensorConnecting: 'กำลังเปิดกล้อง AI ตรวจจับการยกมือ...',
-    sensorReady: 'ยืนหน้าตู้แล้วยกมือทั้ง 2 ข้างขึ้นพร้อมกัน',
-    sensorOneHand: 'พบมือ 1 ข้าง — กรุณายกอีกข้างขึ้นพร้อมกัน',
-    sensorHolding: 'ตรวจพบทั้ง 2 มือแล้ว กำลังเริ่มต้นอย่างนุ่มนวล',
-    sensorFallback: 'ไม่พบกล้อง — สามารถแตะหน้าจอเพื่อเริ่มต้นได้',
+    sensorReady: 'ยืนหน้าตู้แล้วยกมือข้างที่ถนัด 1 ข้าง หรือยกทั้ง 2 ข้างได้เลยครับ',
+    sensorOneHand: 'ตรวจพบการยกมือแล้ว ค้างไว้สักครู่กำลังเริ่มต้นครับ',
+    sensorHolding: 'ตรวจพบการยกมือแล้ว กำลังเริ่มต้นอย่างนุ่มนวล',
+    sensorFallback: 'ไม่พบกล้อง — สามารถแตะหน้าจอเพื่อเริ่มต้นได้ทันที',
   },
   en: {
-    ctaLabel: 'Raise Both Hands for 3 Seconds to Start',
-    ctaHoldingPrefix: 'Hold both hands up for',
+    ctaLabel: 'Raise 1 Hand or Both Hands for 3 Seconds to Start',
+    ctaHoldingPrefix: 'Hold steady for',
     ctaHoldingSuffix: 'sec',
     tagline: 'Intelligent Elderly Physical Rehabilitation System',
-    ariaWake: 'Raise both hands for 3 seconds to start Dr.Tech.Care',
+    ariaWake: 'Raise 1 hand or both hands for 3 seconds to start Dr.Tech.Care',
     leftHandLabel: 'Left Hand',
     rightHandLabel: 'Right Hand',
     sensorConnecting: 'Starting AI gesture camera...',
-    sensorReady: 'Stand in view and raise both hands together',
-    sensorOneHand: 'One hand detected — raise your other hand too',
-    sensorHolding: 'Both hands detected — waking smoothly',
+    sensorReady: 'Stand in view and raise either 1 hand or both hands',
+    sensorOneHand: 'Hand detected — keep holding smoothly to start',
+    sensorHolding: 'Hand detected — waking smoothly',
     sensorFallback: 'Camera unavailable — tap screen to begin',
   },
   cn: {
-    ctaLabel: '举起双手保持3秒开始使用',
-    ctaHoldingPrefix: '请保持双手举起',
+    ctaLabel: '举起单手或双手保持 3 秒即可开始',
+    ctaHoldingPrefix: '请保持举手',
     ctaHoldingSuffix: '秒',
     tagline: '智能老年物理康复治疗系统',
-    ariaWake: '举起双手保持3秒开始使用 Dr.Tech.Care',
+    ariaWake: '举起单手或双手保持 3 秒开始使用 Dr.Tech.Care',
     leftHandLabel: '左手',
     rightHandLabel: '右手',
     sensorConnecting: '正在启动 AI 手势识别摄像头...',
-    sensorReady: '请站在屏幕前同时举起双手',
-    sensorOneHand: '已检测到一只手 — 请同时举起另一只手',
-    sensorHolding: '已检测到双手，正在平滑启动',
+    sensorReady: '请站在屏幕前举起任意一只手或双手即可启动',
+    sensorOneHand: '已检测到举手 — 请继续保持片刻即可开始',
+    sensorHolding: '已检测到举手，正在平滑启动',
     sensorFallback: '未检测到摄像头 — 可点击屏幕开始',
   },
 };
@@ -530,7 +534,7 @@ export function KioskBrandIntroOverlay({
         onClick={() => {
           if (canSkip) onSkip?.();
         }}
-        className={`standby-intro-overlay fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden px-4 sm:px-6 pt-2 pb-12 text-center text-white select-none transition-all duration-400 ease-out ${
+        className={`standby-intro-overlay fixed inset-0 z-50 flex flex-col items-center justify-start pt-6 sm:pt-10 lg:justify-center lg:pt-4 overflow-hidden px-4 sm:px-6 pb-16 text-center text-white select-none transition-all duration-400 ease-out ${
           isExiting ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
         }`}
         style={{
@@ -811,9 +815,9 @@ export function KioskBrandIntroOverlay({
               </h1>
             </div>
 
-            <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-cyan-200/35 bg-white/14 px-4 py-1 backdrop-blur-md">
-              <span className="h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7]" />
-              <span className="text-[11px] sm:text-xs font-extrabold tracking-[0.22em] text-cyan-50 uppercase">
+            <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-cyan-200/35 bg-white/14 px-5 py-1.5 backdrop-blur-md">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7]" />
+              <span className="text-sm sm:text-base font-extrabold tracking-[0.18em] text-cyan-50 uppercase">
                 {welcome.badgeLabel}
               </span>
             </div>
@@ -825,17 +829,17 @@ export function KioskBrandIntroOverlay({
           </div>
 
           {/* Welcome Message + Live Voice Equalizer Bars */}
-          <div className="standby-intro-caption mt-3.5 space-y-1.5 px-4">
+          <div className="standby-intro-caption mt-4 space-y-2 px-4">
             <p
               data-testid="kiosk-intro-welcome-headline"
-              className="text-xl sm:text-3xl font-extrabold text-white drop-shadow-[0_2px_12px_rgba(4,34,74,0.45)]"
+              className="text-2xl sm:text-4xl md:text-5xl font-extrabold text-white drop-shadow-[0_2px_12px_rgba(4,34,74,0.45)]"
               style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
             >
               {welcome.headline}
             </p>
             <p
               data-testid="kiosk-intro-welcome-subline"
-              className="text-sm sm:text-lg font-semibold text-cyan-100/95"
+              className="text-lg sm:text-2xl md:text-3xl font-bold text-cyan-100/95"
               style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
             >
               {welcome.subline}
@@ -868,7 +872,7 @@ export function KioskBrandIntroOverlay({
               e.stopPropagation();
               onSkip();
             }}
-            className="absolute bottom-5 sm:bottom-7 z-20 rounded-full border border-white/25 bg-white/10 px-5 py-2 text-xs sm:text-sm font-bold text-cyan-50/90 backdrop-blur-md transition hover:bg-white/20 cursor-pointer"
+            className="absolute bottom-5 sm:bottom-7 z-20 rounded-full border-2 border-white/35 bg-white/15 px-7 py-3 text-base sm:text-xl font-black text-white backdrop-blur-md transition hover:bg-white/25 cursor-pointer shadow-lg"
           >
             {welcome.skipLabel}
           </button>
@@ -924,7 +928,7 @@ export function KioskStandbyView({
       data-no-lift="true"
       onClick={(e) => onWake(e)}
       aria-label={copy.ariaWake}
-      className={`animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-between px-4 sm:px-6 py-4 sm:py-6 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
+      className={`animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-start gap-2 sm:gap-4 px-4 sm:px-6 pt-3 sm:pt-5 pb-4 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
         isWaking ? 'opacity-0 scale-[1.035]' : 'opacity-100 scale-100'
       }`}
       style={{
@@ -1115,14 +1119,14 @@ export function KioskStandbyView({
       )}
 
       {/* Foreground Vertical Composition */}
-      {/* 0. Top-Most Raise-Both-Hands Guidance Banner */}
+      {/* 0. Top-Most Raise-1-or-2-Hands Guidance Banner */}
       <div
         data-testid="standby-top-raise-prompt"
-        className="relative z-10 w-full max-w-4xl text-center pt-1 sm:pt-2 px-2"
+        className="relative z-10 w-full max-w-5xl text-center pt-0.5 sm:pt-1 px-2"
       >
         <p
           data-testid="standby-top-raise-headline"
-          className={`text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-wide leading-snug transition-colors duration-200 ${
+          className={`text-3xl sm:text-4xl md:text-5xl font-black tracking-wide leading-snug transition-colors duration-200 ${
             activeGesture.isHolding
               ? 'text-emerald-200 drop-shadow-[0_0_16px_rgba(110,231,183,0.75)]'
               : 'text-white drop-shadow-[0_3px_14px_rgba(3,28,66,0.5)]'
@@ -1133,7 +1137,7 @@ export function KioskStandbyView({
         </p>
         <p
           data-testid="standby-top-raise-subline"
-          className="mt-1 text-sm sm:text-base md:text-lg font-semibold text-cyan-100/90 drop-shadow-[0_1px_8px_rgba(3,28,66,0.4)]"
+          className="mt-1.5 text-lg sm:text-2xl md:text-3xl font-bold text-cyan-100/95 drop-shadow-[0_1px_8px_rgba(3,28,66,0.4)]"
           style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
         >
           {topSubline}
@@ -1143,7 +1147,7 @@ export function KioskStandbyView({
       {/* 1. Brand Lockup */}
       <header
         ref={motionRefs?.brandLockupRef}
-        className="standby-gpu-layer relative z-10 mt-1.5 sm:mt-2 flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
+        className="standby-gpu-layer relative z-10 mt-1 flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
       >
         <div
           ref={motionRefs?.emblemRef}
@@ -1161,17 +1165,17 @@ export function KioskStandbyView({
           />
         </div>
 
-        <h1 className="text-[26px] sm:text-4xl md:text-[46px] font-extrabold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(3,28,66,0.3)] leading-none whitespace-nowrap">
+        <h1 className="text-3xl sm:text-5xl md:text-[52px] font-extrabold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(3,28,66,0.3)] leading-none whitespace-nowrap">
           Dr.Tech.Care
         </h1>
 
-        <span className="px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-white/18 border border-white/30 backdrop-blur-md text-xs sm:text-base md:text-lg font-semibold text-white/95 whitespace-nowrap">
+        <span className="px-4 py-1.5 rounded-full bg-white/18 border border-white/30 backdrop-blur-md text-base sm:text-xl font-bold text-white/95 whitespace-nowrap">
           AI Kiosk
         </span>
       </header>
 
       {/* 2. Middle Stack: Large Holographic Palms with Internal 60FPS Liquid Fill + 7-Segment Clock */}
-      <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-7xl my-auto py-1 sm:py-2">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center w-full max-w-7xl py-1">
         <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative w-full max-w-6xl">
           <button
             type="button"
@@ -1200,13 +1204,13 @@ export function KioskStandbyView({
                   className="w-[min(42vw,40vh,430px)] aspect-[484/640]"
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 text-base sm:text-lg md:text-xl font-bold tracking-wide transition-colors duration-200 ${
+                  className={`inline-flex items-center gap-1.5 text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wide transition-colors duration-200 ${
                     activeGesture.leftRaised
                       ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
-                      : 'text-cyan-100/85'
+                      : 'text-cyan-100/90'
                   }`}
                 >
-                  {activeGesture.leftRaised && <Check className="h-4 w-4 text-emerald-300 stroke-[3]" />}
+                  {activeGesture.leftRaised && <Check className="h-5 w-5 text-emerald-300 stroke-[3]" />}
                   <span>{copy.leftHandLabel}</span>
                 </span>
               </div>
@@ -1224,13 +1228,13 @@ export function KioskStandbyView({
                   className="w-[min(42vw,40vh,430px)] aspect-[484/640]"
                 />
                 <span
-                  className={`inline-flex items-center gap-1.5 text-base sm:text-lg md:text-xl font-bold tracking-wide transition-colors duration-200 ${
+                  className={`inline-flex items-center gap-1.5 text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wide transition-colors duration-200 ${
                     activeGesture.rightRaised
                       ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
-                      : 'text-cyan-100/85'
+                      : 'text-cyan-100/90'
                   }`}
                 >
-                  {activeGesture.rightRaised && <Check className="h-4 w-4 text-emerald-300 stroke-[3]" />}
+                  {activeGesture.rightRaised && <Check className="h-5 w-5 text-emerald-300 stroke-[3]" />}
                   <span>{copy.rightHandLabel}</span>
                 </span>
               </div>
@@ -1247,7 +1251,7 @@ export function KioskStandbyView({
       <footer className="relative z-10 mb-1 sm:mb-2">
         <p
           data-testid="kiosk-standby-tagline"
-          className="text-lg sm:text-2xl md:text-[26px] font-bold tracking-wide text-white text-center drop-shadow-[0_2px_10px_rgba(4,34,74,0.45)]"
+          className="text-xl sm:text-3xl md:text-[32px] font-extrabold tracking-wide text-white text-center drop-shadow-[0_2px_10px_rgba(4,34,74,0.45)]"
           style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
         >
           {copy.tagline}
@@ -1292,8 +1296,11 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     leftRaised: false,
     rightRaised: false,
     bothRaised: false,
+    anyRaised: false,
     raisedCount: 0,
   });
+  const standbyGuideStopRef = useRef<(() => void) | null>(null);
+  const lastStandbyPresenceVoiceAtRef = useRef<number>(0);
   const holdStateRef = useRef<StandbyHandHoldState>({ ...INITIAL_STANDBY_HAND_HOLD_STATE });
   const visualProgressRef = useRef(0);
   const lastAnnouncedSecRef = useRef<number | null>(null);
@@ -1360,6 +1367,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     (e?: { clientX?: number; clientY?: number }) => {
       if (introStartedRef.current) return;
       introStartedRef.current = true;
+      standbyGuideStopRef.current?.();
+      standbyGuideStopRef.current = null;
       stopStandbyCamera();
 
       if (
@@ -1612,6 +1621,19 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
                 const nextSample = evaluateTwoHandsRaised(landmarks, prevSample);
                 handSampleRef.current = nextSample;
 
+                // Natural voice guidance for seniors who cannot read: gently greet when a person walks up to the standby screen
+                if (nextSample.personDetected && !prevSample.personDetected && !introStartedRef.current) {
+                  const wallNow = Date.now();
+                  if (wallNow - lastStandbyPresenceVoiceAtRef.current >= 28_000) {
+                    lastStandbyPresenceVoiceAtRef.current = wallNow;
+                    standbyGuideStopRef.current?.();
+                    standbyGuideStopRef.current = speakNaturalKioskStep({
+                      text: getKioskStepVoiceScript('standby_welcome', langRef.current),
+                      lang: langRef.current,
+                    });
+                  }
+                }
+
                 if (
                   nextSample.leftRaised !== prevSample.leftRaised ||
                   nextSample.rightRaised !== prevSample.rightRaised ||
@@ -1650,6 +1672,8 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       if (pollTimerId !== null) {
         window.clearTimeout(pollTimerId);
       }
+      standbyGuideStopRef.current?.();
+      standbyGuideStopRef.current = null;
       stopStandbyCamera();
     };
   }, [phase, stopStandbyCamera]);
@@ -1805,11 +1829,13 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       prevFrameMs = nowMs;
       const t = (nowMs - startMs) / 1000;
 
-      // 0. Advance 3-Second Two-Hand Hold Timer & 60FPS Silky Progress Visuals
+      // 0. Advance 3-Second Single-Hand or Two-Hand Hold Timer & 60FPS Silky Progress Visuals
       if (!introStartedRef.current) {
         const prevHold = holdStateRef.current;
+        const sampleNow = handSampleRef.current;
         const nextHold = advanceStandbyHandHold(prevHold, {
-          bothRaised: handSampleRef.current.bothRaised,
+          bothRaised: sampleNow.bothRaised,
+          anyHandRaised: sampleNow.anyRaised,
           dtMs,
           targetHoldMs: STANDBY_HAND_WAKE_HOLD_MS,
         });
@@ -1830,11 +1856,13 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           ctaProgressFillRef.current.style.transform = `scaleX(${visualProg.toFixed(4)})`;
         }
         const fillScaleY = Math.max(0, Math.min(1, visualProg)).toFixed(4);
+        const fillLeft = sampleNow.leftRaised || sampleNow.bothRaised || (!sampleNow.leftRaised && !sampleNow.rightRaised);
+        const fillRight = sampleNow.rightRaised || sampleNow.bothRaised || (!sampleNow.leftRaised && !sampleNow.rightRaised);
         if (leftHandFillRef.current) {
-          leftHandFillRef.current.style.transform = `scaleY(${fillScaleY})`;
+          leftHandFillRef.current.style.transform = `scaleY(${fillLeft ? fillScaleY : '0'})`;
         }
         if (rightHandFillRef.current) {
-          rightHandFillRef.current.style.transform = `scaleY(${fillScaleY})`;
+          rightHandFillRef.current.style.transform = `scaleY(${fillRight ? fillScaleY : '0'})`;
         }
         if (progressPctRef.current) {
           const pctStr = `${Math.round(visualProg * 100)}%`;

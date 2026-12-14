@@ -16,7 +16,7 @@ import {
   useTouchlessHandActionSession,
 } from './TouchlessHandActionBar';
 import {
-  assignRandomHandGestures,
+  assignSingleHandPriorityGestures,
   getTouchlessGestureCopy,
   type TouchlessHandGesture,
 } from '../lib/touchlessHandActionController';
@@ -106,24 +106,24 @@ export function KioskCompletedTodayScreen({
     [hasSummaryReport],
   );
   const summaryActionIds = useMemo<SummaryModalHandActionId[]>(
-    () => ['read_aloud', 'print_summary', 'close_modal'],
+    () => ['close_modal', 'read_aloud', 'print_summary'],
     [],
   );
 
   const [completedGestures, setCompletedGestures] = useState<
     Partial<Record<CompletedScreenHandActionId, TouchlessHandGesture>>
-  >(() => initialCompletedGestures ?? assignRandomHandGestures(completedActionIds));
+  >(() => initialCompletedGestures ?? assignSingleHandPriorityGestures(completedActionIds));
 
   const [summaryGestures, setSummaryGestures] = useState<
     Partial<Record<SummaryModalHandActionId, TouchlessHandGesture>>
-  >(() => initialSummaryGestures ?? assignRandomHandGestures(summaryActionIds));
+  >(() => initialSummaryGestures ?? assignSingleHandPriorityGestures(summaryActionIds));
 
-  // Ensure every available button on Screen 1 always has a unique gesture if summary report arrives dynamically
+  // Ensure every available button on Screen 1 always has a unique single-hand priority gesture
   useEffect(() => {
     if (initialCompletedGestures) return;
     setCompletedGestures((prev) => {
       const allPresent = completedActionIds.every((id) => Boolean(prev[id]));
-      return allPresent ? prev : assignRandomHandGestures(completedActionIds);
+      return allPresent ? prev : assignSingleHandPriorityGestures(completedActionIds);
     });
   }, [completedActionIds, initialCompletedGestures]);
 
@@ -131,7 +131,7 @@ export function KioskCompletedTodayScreen({
   const prevSummaryOpenRef = useRef(showPatientSummaryModal);
   useEffect(() => {
     if (showPatientSummaryModal && !prevSummaryOpenRef.current && !initialSummaryGestures) {
-      setSummaryGestures(assignRandomHandGestures(summaryActionIds));
+      setSummaryGestures(assignSingleHandPriorityGestures(summaryActionIds));
     }
     prevSummaryOpenRef.current = showPatientSummaryModal;
   }, [showPatientSummaryModal, summaryActionIds, initialSummaryGestures]);
@@ -208,11 +208,11 @@ export function KioskCompletedTodayScreen({
   });
 
   const handleReshuffleCompleted = useCallback(() => {
-    setCompletedGestures(assignRandomHandGestures(completedActionIds));
+    setCompletedGestures(assignSingleHandPriorityGestures(completedActionIds));
   }, [completedActionIds]);
 
   const handleReshuffleSummary = useCallback(() => {
-    setSummaryGestures(assignRandomHandGestures(summaryActionIds));
+    setSummaryGestures(assignSingleHandPriorityGestures(summaryActionIds));
   }, [summaryActionIds]);
 
   const startNextGesture = completedGestures.start_next_round;
@@ -254,8 +254,8 @@ export function KioskCompletedTodayScreen({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 md:p-8 overflow-hidden">
-        <div className="relative w-[95vw] max-w-5xl max-h-full overflow-y-auto rounded-[40px] bg-white border-[4px] border-emerald-400 shadow-2xl p-6 sm:p-10 md:p-12 text-center animate-popup-spring">
+      <div className="flex-1 min-h-0 flex items-start sm:items-center justify-center p-3 sm:p-5 md:p-6 overflow-hidden">
+        <div className="relative w-[96vw] max-w-5xl max-h-full overflow-y-auto rounded-[36px] bg-white border-[4px] border-emerald-400 shadow-2xl p-5 sm:p-8 md:p-10 text-center animate-popup-spring">
           <GameCelebrationBurst triggerKey={`done-${todayIso}`} variant="victory" />
           <div className="flex flex-col items-center justify-center gap-3 mb-4">
             <DrTechCareMascot pose="celebrating" size="lg" className="scale-110 sm:scale-125" />

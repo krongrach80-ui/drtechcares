@@ -27,6 +27,8 @@ export interface BriefingSkipLandmarkLike {
 
 export interface BriefingTwoHandsEvaluation {
   bothHandsRaised: boolean;
+  /** True when EITHER hand (left or right) OR both hands are clearly raised — supports single-hand elderly users. */
+  anyHandRaised: boolean;
   leftRaised: boolean;
   rightRaised: boolean;
 }
@@ -46,7 +48,7 @@ export function evaluateBothHandsRaisedForBriefingSkip(
   landmarks: readonly BriefingSkipLandmarkLike[] | null | undefined,
 ): BriefingTwoHandsEvaluation {
   if (!landmarks || landmarks.length <= POSE_INDEX.RIGHT_WRIST) {
-    return { bothHandsRaised: false, leftRaised: false, rightRaised: false };
+    return { bothHandsRaised: false, anyHandRaised: false, leftRaised: false, rightRaised: false };
   }
   const lSh = landmarks[POSE_INDEX.LEFT_SHOULDER];
   const rSh = landmarks[POSE_INDEX.RIGHT_SHOULDER];
@@ -68,7 +70,7 @@ export function evaluateBothHandsRaisedForBriefingSkip(
     );
 
   if (!isVisible(lSh) || !isVisible(rSh)) {
-    return { bothHandsRaised: false, leftRaised: false, rightRaised: false };
+    return { bothHandsRaised: false, anyHandRaised: false, leftRaised: false, rightRaised: false };
   }
 
   const shoulderSpan = Math.max(0.08, Math.hypot(rSh.x - lSh.x, rSh.y - lSh.y));
@@ -87,13 +89,14 @@ export function evaluateBothHandsRaisedForBriefingSkip(
 
   return {
     bothHandsRaised: leftRaised && rightRaised,
+    anyHandRaised: leftRaised || rightRaised,
     leftRaised,
     rightRaised,
   };
 }
 
 /**
- * Pure hold accumulator for touchlessly skipping the AI voice briefing by raising both hands.
+ * Pure hold accumulator for touchlessly skipping the AI voice briefing by raising 1 hand or both hands.
  * Strictly blocked when Account Owner Face Guard locks or multiple people are present,
  * and applies an initial grace window so hands still lowering from the previous exercise never false-skip.
  */
@@ -102,6 +105,8 @@ export function stepBriefingSkipHoldState(input: {
   dtMs: number;
   elapsedSinceBriefingStartMs: number;
   bothHandsRaised: boolean;
+  /** Optional single-hand friendly signal (true when either 1 hand OR both hands are raised). */
+  anyHandRaised?: boolean;
   ownerBlocked: boolean;
   holdTargetMs?: number;
   minElapsedMs?: number;
@@ -118,7 +123,8 @@ export function stepBriefingSkipHoldState(input: {
     return { nextHoldMs: 0, progressPct: 0, triggered: false, blockedByOwner: false };
   }
 
-  const nextHoldMs = input.bothHandsRaised
+  const handsRaisedNow = input.anyHandRaised ?? input.bothHandsRaised;
+  const nextHoldMs = handsRaisedNow
     ? Math.min(targetMs, curHold + safeDt)
     : Math.max(0, curHold - safeDt * 2.2);
   const progressPct = Math.min(100, Math.max(0, Math.round((nextHoldMs / targetMs) * 100)));
@@ -126,7 +132,7 @@ export function stepBriefingSkipHoldState(input: {
   return {
     nextHoldMs,
     progressPct,
-    triggered: input.bothHandsRaised && nextHoldMs >= targetMs,
+    triggered: handsRaisedNow && nextHoldMs >= targetMs,
     blockedByOwner: false,
   };
 }
@@ -537,11 +543,11 @@ export function playRehabBriefingSpeech(
         synth.resume();
       }
       const utter = new SpeechSynthesisUtterance(clean);
-      const matched = pickPreferredFemaleSpeechVoice(synth.getVoices(), bcp47);
+      const matched = pickSpeechVoice(synth.getVoices(), bcp47) ?? pickPreferredFemaleSpeechVoice(synth.getVoices(), bcp47);
       utter.lang = matched?.lang || bcp47;
       if (matched) utter.voice = matched;
-      utter.rate = lang === 'th' ? 0.96 : 0.96;
-      utter.pitch = 1.03;
+      utter.rate = lang === 'th' ? 0.90 : 0.94;
+      utter.pitch = 1.0;
       utter.volume = 1.0;
       activeUtterance = utter;
       const startedAtMs = Date.now();
@@ -577,7 +583,13 @@ export function playRehabBriefingSpeech(
         audio.preload = 'auto';
         audio.muted = false;
         audio.volume = 1.0;
-        audio.playbackRate = lang === 'zh' ? 0.98 : 1.0;
+        audio.playbackRate = lang === 'th' ? 0.93 : lang === 'zh' ? 0.95 : 0.96;
+        const pitchAudio = audio as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+        };
+        if ('preservesPitch' in pitchAudio) pitchAudio.preservesPitch = true;
+        if ('webkitPreservesPitch' in pitchAudio) pitchAudio.webkitPreservesPitch = true;
         audioEl = audio;
         let fallbackStarted = false;
         const triggerFallbackOnce = () => {

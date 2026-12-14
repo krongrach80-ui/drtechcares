@@ -32,6 +32,10 @@ import {
 } from '../lib/faceMatcher';
 import { GameCelebrationBurst } from './GameJuiceEffects';
 import { MorTechMascot } from './MorTechMascot';
+import {
+  getKioskStepVoiceScript,
+  speakNaturalKioskStep,
+} from '../utils/kioskNaturalVoice';
 import { playGameSfx } from '../lib/gameUiSfx';
 import { normalizePatientRecord, normalizePatientRecordList } from '../lib/patientHydration';
 import { upsertPatientStaffUserInSupabase } from '../utils/unifyPatientDirectory';
@@ -1537,62 +1541,62 @@ export function getKioskVerifiedModalCopy(
     return {
       confidenceBadge: `Biometric Confidence ${params.confidencePercent}% (Verified)`,
       hnAndNextAppointment: `HN: ${params.hn} • Next Appointment: ${nextAppt}`,
-      openingCamera: 'Opening camera for 2-hand detection...',
+      openingCamera: 'Opening camera for hand-raise detection...',
       speechCornerBadge: 'Speaking guide...',
-      speechListenBanner: 'Please listen until the guide finishes before raising both hands...',
-      speechEarlyRaiseBanner: 'Please wait for the voice guide to finish before holding hands up',
+      speechListenBanner: 'Please listen until the guide finishes before raising your hand...',
+      speechEarlyRaiseBanner: 'Please wait for the voice guide to finish before holding your hand up',
       speechBarHeader: 'Waiting for voice guide to finish before starting...',
-      gestureDetectedPill: `Both hands detected! Hold steady ${heldSec}/${totalSec.toFixed(0)}.0s (${params.twoHandProgressPct}%)`,
-      gestureSingleHandPill: '1 hand only does not count — raise BOTH hands together',
-      gestureLoadingPill: 'Preparing AI 2-hand detector...',
-      gestureReadyPill: `Guide finished! Raise BOTH hands & hold ${totalSec.toFixed(0)}s to start`,
-      startBtnHolding: `Holding BOTH hands... ${heldSec}/${totalSec.toFixed(0)}.0s (${remainSec}s left)`,
-      startBtnIdle: `Raise BOTH Hands ${totalSec.toFixed(0)}s or Tap to Start Immediately →`,
+      gestureDetectedPill: `Hand detected! Hold steady ${heldSec}/${totalSec.toFixed(0)}.0s (${params.twoHandProgressPct}%)`,
+      gestureSingleHandPill: `1 hand detected! Keep holding ${heldSec}/${totalSec.toFixed(0)}.0s (${params.twoHandProgressPct}%)`,
+      gestureLoadingPill: 'Preparing AI hand detector...',
+      gestureReadyPill: `Guide finished! Raise 1 hand or both hands & hold ${totalSec.toFixed(0)}s to start`,
+      startBtnHolding: `Holding hand to start... ${heldSec}/${totalSec.toFixed(0)}.0s (${remainSec}s left)`,
+      startBtnIdle: `Raise 1 Hand or Both Hands ${totalSec.toFixed(0)}s or Tap to Start Immediately →`,
       backBtn: 'Go Back',
       telemetryBtn: 'Open Biomechanics Telemetry (Smart Rehab Telemetry)',
       notMeBtn: 'Not me (Scan again)',
-      voiceGreeting: `Identity verified. Welcome, ${params.fullName}. Please raise both hands together and hold for ${totalSec.toFixed(0)} seconds, or tap the button to start.`,
+      voiceGreeting: `Identity verified. Welcome, ${params.fullName}. Please raise one comfortable hand or both hands for ${totalSec.toFixed(0)} seconds, or tap the green button to start.`,
     };
   }
   if (lang === 'cn') {
     return {
       confidenceBadge: `生物识别准确度 ${params.confidencePercent}%（验证通过）`,
       hnAndNextAppointment: `病历号 HN: ${params.hn} • 下次预约: ${nextAppt}`,
-      openingCamera: '正在开启双手举起识别摄像头...',
+      openingCamera: '正在开启举手识别摄像头...',
       speechCornerBadge: '语音引导中...',
-      speechListenBanner: '请先听完语音引导后再举起双手...',
+      speechListenBanner: '请先听完语音引导后再举手...',
       speechEarlyRaiseBanner: '请等语音引导结束后再举手保持',
-      speechBarHeader: '等待语音引导结束后开始双手检测...',
-      gestureDetectedPill: `已检测到双手举起！请保持 ${heldSec}/${totalSec.toFixed(0)}.0 秒 (${params.twoHandProgressPct}%)`,
-      gestureSingleHandPill: '单手不计入 — 请同时举起双手',
-      gestureLoadingPill: '正在准备 AI 双手识别模块...',
-      gestureReadyPill: `语音引导已结束！请双手举起保持 ${totalSec.toFixed(0)} 秒开始训练`,
+      speechBarHeader: '等待语音引导结束后开始举手检测...',
+      gestureDetectedPill: `已检测到举手！请保持 ${heldSec}/${totalSec.toFixed(0)}.0 秒 (${params.twoHandProgressPct}%)`,
+      gestureSingleHandPill: `已检测到单手举起！请保持 ${heldSec}/${totalSec.toFixed(0)}.0 秒 (${params.twoHandProgressPct}%)`,
+      gestureLoadingPill: '正在准备 AI 举手识别模块...',
+      gestureReadyPill: `语音引导已结束！举起单手或双手保持 ${totalSec.toFixed(0)} 秒即可开始训练`,
       startBtnHolding: `正在加载确认... ${heldSec}/${totalSec.toFixed(0)}.0 秒（剩余 ${remainSec} 秒）`,
-      startBtnIdle: `同时举起双手保持 ${totalSec.toFixed(0)} 秒 或 点击立即开始训练 →`,
+      startBtnIdle: `举起单手或双手保持 ${totalSec.toFixed(0)} 秒 或 点击立即开始训练 →`,
       backBtn: '返回',
       telemetryBtn: '打开生物力学分析界面 (Smart Rehab Telemetry)',
       notMeBtn: '不是我本人（重新扫描）',
-      voiceGreeting: `身份验证成功，欢迎您，${params.fullName}。请同时举起双手保持 ${totalSec.toFixed(0)} 秒，或点击按钮开始训练。`,
+      voiceGreeting: `身份验证成功，欢迎您，${params.fullName}。请举起任意一只手或双手保持 ${totalSec.toFixed(0)} 秒，或点击绿色按钮开始训练。`,
     };
   }
   return {
     confidenceBadge: `ความแม่นยำชีวมาตร ${params.confidencePercent}% (ผ่านเกณฑ์)`,
     hnAndNextAppointment: `HN: ${params.hn} • นัดถัดไป: ${nextAppt}`,
-    openingCamera: 'กำลังเปิดกล้องตรวจจับการยกมือทั้ง 2 ข้าง...',
+    openingCamera: 'กำลังเปิดกล้องตรวจจับการยกมือ...',
     speechCornerBadge: 'กำลังพูดแนะนำ...',
-    speechListenBanner: 'กรุณาฟังเสียงแนะนำให้จบก่อนยกมือทั้ง 2 ข้าง...',
+    speechListenBanner: 'กรุณาฟังเสียงแนะนำให้จบก่อนยกมือนะครับ...',
     speechEarlyRaiseBanner: 'รอให้เสียงพูดจบก่อนนะครับ แล้วค่อยยกมือค้างไว้',
     speechBarHeader: 'กำลังรอเสียงแนะนำพูดจบก่อนเริ่มตรวจจับ (ล็อก 0%)',
-    gestureDetectedPill: `ตรวจพบยกครบ 2 ข้าง! ค้างไว้ ${heldSec}/${totalSec.toFixed(0)}.0 วิ (${params.twoHandProgressPct}%)`,
-    gestureSingleHandPill: 'ยกมือเดียวไม่นับ • กรุณายกขึ้นทั้ง 2 ข้างพร้อมกัน',
-    gestureLoadingPill: 'กำลังเตรียม AI ตรวจจับการยกมือ 2 ข้าง...',
-    gestureReadyPill: `เสียงพูดจบแล้ว! ยกมือทั้ง 2 ข้างค้างไว้ ${totalSec.toFixed(0)} วิ เพื่อเริ่มฝึก`,
-    startBtnHolding: `กำลังโหลด 2 ข้าง... ${heldSec}/${totalSec.toFixed(0)}.0 วิ (เหลือ ${remainSec} วิ)`,
-    startBtnIdle: `ยกมือทั้ง 2 ข้างค้าง ${totalSec.toFixed(0)} วิ หรือ กดเพื่อเริ่มฝึกทันที →`,
+    gestureDetectedPill: `ตรวจพบการยกมือแล้ว! ค้างไว้ ${heldSec}/${totalSec.toFixed(0)}.0 วิ (${params.twoHandProgressPct}%)`,
+    gestureSingleHandPill: `ตรวจพบยกมือ 1 ข้าง! ค้างไว้ ${heldSec}/${totalSec.toFixed(0)}.0 วิ (${params.twoHandProgressPct}%)`,
+    gestureLoadingPill: 'กำลังเตรียม AI ตรวจจับการยกมือ...',
+    gestureReadyPill: `เสียงพูดจบแล้ว! ยกมือ 1 ข้าง หรือ 2 ข้าง ค้างไว้ ${totalSec.toFixed(0)} วิ เพื่อเริ่มฝึก`,
+    startBtnHolding: `กำลังโหลดยืนยัน... ${heldSec}/${totalSec.toFixed(0)}.0 วิ (เหลือ ${remainSec} วิ)`,
+    startBtnIdle: `ยกมือ 1 ข้าง หรือ 2 ข้าง ค้าง ${totalSec.toFixed(0)} วิ หรือ กดเพื่อเริ่มฝึกทันที →`,
     backBtn: 'กลับไป',
     telemetryBtn: 'เปิดหน้าจอวิเคราะห์ชีวกลศาสตร์ (Smart Rehab Telemetry)',
     notMeBtn: 'ไม่ใช่ฉัน (สแกนใหม่)',
-    voiceGreeting: `ยืนยันตัวตนสำเร็จ ยินดีต้อนรับคุณ ${params.fullName} กรุณายกมือทั้งสองข้างพร้อมกันค้างไว้ ${totalSec.toFixed(0)} วินาที หรือกดปุ่มเพื่อเริ่มฝึกครับ`,
+    voiceGreeting: `ยืนยันตัวตนสำเร็จแล้วครับ ยินดีต้อนรับคุณ ${params.fullName} สามารถยกมือข้างใดข้างหนึ่ง หรือยกทั้งสองข้างค้างไว้ ${totalSec.toFixed(0)} วินาที หรือกดปุ่มสีเขียวเพื่อเริ่มฝึกได้เลยครับ`,
   };
 }
 
@@ -2240,9 +2244,9 @@ export function KioskVerifiedConfirmationCard({
             ) : (
               <span
                 key="pill-ready"
-                className={`px-5 sm:px-6 py-2 sm:py-2.5 rounded-full text-sm sm:text-xl font-black border-2 shadow-xl ${
-                  leftHandUpState !== rightHandUpState
-                    ? 'bg-amber-500/95 text-white border-amber-200'
+                className={`px-5 sm:px-6 py-2 sm:py-2.5 rounded-full text-base sm:text-xl font-black border-2 shadow-xl ${
+                  leftHandUpState || rightHandUpState
+                    ? 'bg-emerald-600/95 text-white border-emerald-200'
                     : !twoHandDetectorReady
                       ? 'bg-white/95 text-[#0F4C81] border-emerald-300'
                       : 'bg-emerald-600/95 text-white border-emerald-200'
@@ -2295,10 +2299,10 @@ export function KioskVerifiedConfirmationCard({
                     ? modalCopy.speechEarlyRaiseBanner
                     : modalCopy.speechBarHeader
                   : twoHandDetected
-                    ? `กำลังโหลดยืนยัน 2 มือค้าง ${totalSec.toFixed(0)} วินาที...`
-                    : leftHandUpState !== rightHandUpState
-                      ? 'ยกมือเดียวไม่นับ กรุณายกขึ้นทั้ง 2 ข้าง'
-                      : `หลอดโหลดเริ่มฝึก (ยก 2 ข้างค้าง ${totalSec.toFixed(0)} วิ)`}
+                    ? `กำลังโหลดยืนยันเริ่มฝึก ค้างไว้ ${totalSec.toFixed(0)} วินาที...`
+                    : leftHandUpState || rightHandUpState
+                      ? `ตรวจพบยกมือแล้ว ค้างไว้ ${totalSec.toFixed(0)} วินาที...`
+                      : `หลอดโหลดเริ่มฝึก (ยกมือ 1 ข้าง หรือ 2 ข้าง ค้าง ${totalSec.toFixed(0)} วิ)`}
             </span>
             <span
               key={isWelcomeSpeechDone ? lang : 'locked'}
@@ -2327,11 +2331,9 @@ export function KioskVerifiedConfirmationCard({
                   ? 'bg-rose-500'
                   : !isWelcomeSpeechDone
                     ? 'bg-slate-400'
-                    : twoHandDetected
+                    : twoHandDetected || leftHandUpState || rightHandUpState
                       ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-500'
-                      : leftHandUpState !== rightHandUpState
-                        ? 'bg-amber-400'
-                        : 'bg-emerald-500'
+                      : 'bg-emerald-500'
               }`}
               style={{ transform: `scaleX(${clampedProgress.toFixed(4)})`, willChange: 'transform' }}
             />
@@ -2891,9 +2893,15 @@ export function KioskBiometricLoginView({
           markSpeechDone();
         };
         audio.onerror = () => speakWebFallback();
-        audio.defaultPlaybackRate = VERIFIED_MODAL_SPEECH_RATE;
+        audio.defaultPlaybackRate = 0.93;
+        const pitchAudio = audio as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+        };
+        if ('preservesPitch' in pitchAudio) pitchAudio.preservesPitch = true;
+        if ('webkitPreservesPitch' in pitchAudio) pitchAudio.webkitPreservesPitch = true;
         audio.src = buildTtsProxyUrl(greeting, langOpt.ttsLang);
-        audio.playbackRate = VERIFIED_MODAL_SPEECH_RATE;
+        audio.playbackRate = 0.93;
         const p = audio.play();
         if (p && typeof p.catch === 'function') {
           p.catch((err: unknown) => {
@@ -6386,7 +6394,8 @@ export function KioskBiometricLoginView({
                     }
                     latestLeftUp = handEval.leftUp;
                     latestRightUp = handEval.rightUp;
-                    latestAnyHandUp = handEval.bothUp;
+                    // Elderly single-hand support: ANY owner-bound hand (left OR right OR both) confirms Start Training
+                    latestAnyHandUp = handEval.leftUp || handEval.rightUp;
                     persistedBackLeftUp = handEval.leftUp;
                     persistedBackRightUp = handEval.rightUp;
                   }
@@ -6431,19 +6440,19 @@ export function KioskBiometricLoginView({
                   const activeLangNow = langRef.current;
                   confirmPillLabelRef.current.textContent =
                     activeLangNow === 'en'
-                      ? `Both hands detected! Hold ${heldSecStr}/${totalSecStr}s (${pctInt}%)`
+                      ? `Hand detected! Hold ${heldSecStr}/${totalSecStr}s (${pctInt}%)`
                       : activeLangNow === 'cn'
-                        ? `已检测到双手举起！保持 ${heldSecStr}/${totalSecStr} 秒 (${pctInt}%)`
-                        : `ยกครบ 2 ข้าง! ค้างไว้ ${heldSecStr}/${totalSecStr} วิ (${pctInt}%)`;
+                        ? `已检测到举手！保持 ${heldSecStr}/${totalSecStr} 秒 (${pctInt}%)`
+                        : `ตรวจพบการยกมือแล้ว! ค้างไว้ ${heldSecStr}/${totalSecStr} วิ (${pctInt}%)`;
                 }
                 if (nextProgress > 0 && confirmBtnLabelRef.current) {
                   const activeLangNow = langRef.current;
                   confirmBtnLabelRef.current.textContent =
                     activeLangNow === 'en'
-                      ? `Holding BOTH hands... ${heldSecStr}/${totalSecStr}s (${remainSecStr}s left)`
+                      ? `Confirming start... ${heldSecStr}/${totalSecStr}s (${remainSecStr}s left)`
                       : activeLangNow === 'cn'
                         ? `正在加载确认... ${heldSecStr}/${totalSecStr} 秒（剩余 ${remainSecStr} 秒）`
-                        : `กำลังโหลด 2 ข้าง... ${heldSecStr}/${totalSecStr} วิ (เหลือ ${remainSecStr} วิ)`;
+                        : `กำลังโหลดยืนยัน... ${heldSecStr}/${totalSecStr} วิ (เหลือ ${remainSecStr} วิ)`;
                 }
 
                 if (holdStep.detected !== lastReportedDetected) {
@@ -6465,11 +6474,13 @@ export function KioskBiometricLoginView({
                   return;
                 }
 
+                // Keep single-hand Start conflict-free: do not trigger auto-Back while single-hand Start is active
+                // (users can always tap the large Back button cleanly without getting kicked back when lifting their only working arm).
                 const backStep = stepVerifiedBackHandHold({
                   leftUp: persistedBackLeftUp && !isLockedByOwnerSecurity,
                   rightUp: persistedBackRightUp && !isLockedByOwnerSecurity,
                   targetSide: verifiedBackHandSideRef.current,
-                  blocked: speechBlocked || isLockedByOwnerSecurity || gestureTriggered,
+                  blocked: true,
                   dtMs: dt,
                   holdMs: backGestureHoldMs,
                 });
@@ -7396,6 +7407,13 @@ export function KioskBiometricLoginView({
     try {
       await apiClient.createStaffCall(kioskId, 'ผู้ป่วยกดเรียกเจ้าหน้าที่จากหน้าตู้ Kiosk');
       showToast(c.staffCalledToast);
+      if (!voiceMutedRef.current) {
+        speakNaturalKioskStep({
+          text: getKioskStepVoiceScript('face_login_staff_called', langRef.current),
+          lang: langRef.current,
+          audioRef: modalAudioRef,
+        });
+      }
     } catch {
       showToast('ไม่สามารถส่งคำขอเรียกเจ้าหน้าที่ได้ กรุณาลองใหม่อีกครั้ง');
     }
@@ -7570,28 +7588,103 @@ export function KioskBiometricLoginView({
       ? c.verifying
       : c.alignFace;
 
+  // Natural step-by-step voice guidance across Face Login, No-Face prompt, Spoof warning, PIN Modal & System Error
+  const stepVoiceStopRef = useRef<(() => void) | null>(null);
+  const lastStepVoiceKeyRef = useRef<string>('');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    // Let Verified Modal & Not-Found Modal own their dedicated narrations without overlap
+    if (
+      voiceMuted ||
+      staffModalOpen ||
+      Boolean(verifiedModalPayload) ||
+      scanStage === 'not_found'
+    ) {
+      stepVoiceStopRef.current?.();
+      stepVoiceStopRef.current = null;
+      return;
+    }
+
+    let stepId:
+      | 'face_login_pin_modal'
+      | 'face_login_system_error'
+      | 'face_login_spoof'
+      | 'face_login_no_face'
+      | 'face_login_ready'
+      | null = null;
+
+    if (showPinModal) {
+      stepId = 'face_login_pin_modal';
+    } else if (scanStage === 'system_error') {
+      stepId = 'face_login_system_error';
+    } else if (isSpoof) {
+      stepId = 'face_login_spoof';
+    } else if (showNoFaceGuidance && !isFaceDetected) {
+      stepId = 'face_login_no_face';
+    } else if (!cameraPaused) {
+      stepId = 'face_login_ready';
+    }
+
+    if (!stepId) return;
+    const key = `${lang}:${stepId}`;
+    if (lastStepVoiceKeyRef.current === key) return;
+    lastStepVoiceKeyRef.current = key;
+
+    const timer = window.setTimeout(() => {
+      if (voiceMutedRef.current || verifiedModalPayloadRef.current) return;
+      stepVoiceStopRef.current?.();
+      stepVoiceStopRef.current = speakNaturalKioskStep({
+        text: getKioskStepVoiceScript(stepId, lang),
+        lang,
+      });
+    }, stepId === 'face_login_ready' ? 350 : 120);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    cameraPaused,
+    isFaceDetected,
+    isSpoof,
+    lang,
+    scanStage,
+    showNoFaceGuidance,
+    showPinModal,
+    staffModalOpen,
+    verifiedModalPayload,
+    voiceMuted,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      stepVoiceStopRef.current?.();
+      stepVoiceStopRef.current = null;
+    };
+  }, []);
+
   return (
     <div className="animate-view-enter min-h-screen flex flex-col bg-gradient-to-br from-[#EAF8F5] via-[#EFF6FF] to-white text-[#0F4C81] font-sans select-none overflow-x-hidden">
-      {/* Top Clinical Blue-Teal Header Bar — Balanced, High-Visibility 2-Tier Header */}
-      <header className="w-full px-4 sm:px-6 py-3.5 bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] border-b-2 border-sky-200/35 shadow-md text-white z-40">
-        <div className="w-full flex flex-col gap-3">
-          {/* Row 1: Brand Identity (Left) + Cloud/Clock & Language Switcher (Right) */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 w-full">
+      {/* Top Clinical Blue-Teal Header Bar — Compact, Non-Duplicate High-Visibility Header */}
+      <header className="w-full px-3 sm:px-5 py-2.5 bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] border-b-2 border-sky-200/35 shadow-md text-white z-40">
+        <div className="w-full flex flex-col gap-2">
+          {/* Row 1: Brand Identity (Left) + Voice/Standby/Clock & Language Switcher (Right) */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 w-full">
             {/* Left Brand Identity — Never crushed or overlapped */}
-            <div className="flex items-center gap-3.5 shrink-0 min-w-0 max-w-full">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 p-0.5 flex items-center justify-center ring-2 ring-white/45 shadow-md shrink-0 overflow-hidden">
+            <div className="flex items-center gap-3 shrink-0 min-w-0 max-w-full">
+              <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white/15 p-0.5 flex items-center justify-center ring-2 ring-white/45 shadow-md shrink-0 overflow-hidden">
                 <DrTechCareLogo variant="icon" className="w-full h-full" />
               </div>
               <div className="leading-snug min-w-0">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-xl sm:text-3xl font-black tracking-tight text-white whitespace-nowrap">
+                  <span className="text-2xl sm:text-3xl font-black tracking-tight text-white whitespace-nowrap">
                     Dr.Tech.Care
                   </span>
-                  <span className="text-xs sm:text-base font-black px-3 py-0.5 rounded-full bg-white/20 border border-white/35 text-white whitespace-nowrap shrink-0">
+                  <span className="text-sm sm:text-base font-black px-3 py-0.5 rounded-full bg-white/20 border border-white/35 text-white whitespace-nowrap shrink-0">
                     AI Kiosk
                   </span>
                 </div>
-                <p className="text-xs sm:text-base font-bold text-sky-100 whitespace-nowrap truncate max-w-[320px] sm:max-w-[520px]">
+                <p className="text-sm sm:text-lg font-bold text-sky-100 whitespace-nowrap truncate max-w-[320px] sm:max-w-[540px]">
                   {c.subtitle} • {kioskId}
                 </p>
               </div>
@@ -7604,7 +7697,7 @@ export function KioskBiometricLoginView({
                 onClick={handleToggleVoiceMute}
                 aria-pressed={voiceMuted}
                 data-testid="kiosk-login-voice-mute-toggle"
-                className={`h-11 sm:h-13 inline-flex items-center gap-2 rounded-2xl border-2 px-4 sm:px-5 text-sm sm:text-lg font-black shadow-sm transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
+                className={`h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl border-2 px-4 sm:px-5 text-base sm:text-lg font-black shadow-sm transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
                   voiceMuted
                     ? 'border-amber-300 bg-amber-100 text-amber-950 hover:bg-amber-200'
                     : 'border-emerald-300 bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
@@ -7623,10 +7716,11 @@ export function KioskBiometricLoginView({
                   type="button"
                   data-testid="kiosk-enter-standby-btn"
                   onClick={() => {
+                    stepVoiceStopRef.current?.();
                     cancelAllKioskVoiceSpeech(modalAudioRef.current);
                     onReturnToStandby();
                   }}
-                  className="h-11 sm:h-13 inline-flex items-center gap-2 rounded-2xl border-2 border-white/35 bg-white/15 hover:bg-white/25 px-4 sm:px-5 text-sm sm:text-lg font-extrabold text-white shadow-xs transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                  className="h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl border-2 border-white/35 bg-white/15 hover:bg-white/25 px-4 sm:px-5 text-base sm:text-lg font-extrabold text-white shadow-xs transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                 >
                   <Moon className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-cyan-200" />
                   <span>{lang === 'en' ? 'Standby' : lang === 'cn' ? '待机' : 'พักหน้าจอ'}</span>
@@ -7634,7 +7728,7 @@ export function KioskBiometricLoginView({
               )}
 
               {/* Cloud Online + Clock Pill */}
-              <div className="hidden sm:inline-flex h-11 sm:h-13 px-4 items-center gap-2 rounded-2xl bg-white/15 border border-white/30 text-sm sm:text-base font-bold text-white whitespace-nowrap">
+              <div className="hidden sm:inline-flex h-11 sm:h-12 px-4 items-center gap-2 rounded-2xl bg-white/15 border border-white/30 text-base font-bold text-white whitespace-nowrap">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-300 animate-status-halo shrink-0 shadow-[0_0_8px_#34d399]" />
                 <span>{edgeConnected ? 'Cloud + Edge 3D' : 'Cloud Online'}</span>
                 <span className="text-white/60">•</span>
@@ -7653,7 +7747,7 @@ export function KioskBiometricLoginView({
                       key={opt.code}
                       type="button"
                       onClick={() => handleSelectLang(opt.code)}
-                      className={`h-9 sm:h-10 px-3 sm:px-3.5 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xl text-xs sm:text-base font-black transition-all cursor-pointer ${
+                      className={`h-9 sm:h-10 px-3 sm:px-3.5 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xl text-sm sm:text-base font-black transition-all cursor-pointer ${
                         active
                           ? 'bg-white text-[#0F4C81] shadow-sm'
                           : 'text-white/90 hover:bg-white/20 hover:text-white'
@@ -7668,15 +7762,15 @@ export function KioskBiometricLoginView({
             </div>
           </div>
 
-          {/* Row 2: 3 Equal-Width High-Visibility Action Buttons */}
-          <div className="grid grid-cols-3 gap-3 w-full pt-3 border-t border-white/25">
-            {/* Button 1: Register New Patient */}
+          {/* Row 2: 3 Distinct Non-Duplicate Action Buttons */}
+          <div className="grid grid-cols-3 gap-2.5 w-full pt-2 border-t border-white/25">
+            {/* Button 1: Register New Patient (Single Instance on Screen) */}
             <button
               type="button"
               id="header-open-new-patient-btn"
               data-testid="header-open-new-patient-btn"
               onClick={onOpenStaffRegister}
-              className="btn-primary-sheen h-14 sm:h-16 w-full inline-flex items-center justify-center gap-2.5 px-3 sm:px-5 rounded-2xl bg-white hover:bg-emerald-50 text-[#0F4C81] text-sm sm:text-xl md:text-2xl font-black whitespace-nowrap active:scale-[0.99] transition shadow-md cursor-pointer min-w-0"
+              className="btn-primary-sheen h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl bg-white hover:bg-emerald-50 text-[#0F4C81] text-base sm:text-xl md:text-2xl font-black whitespace-nowrap active:scale-[0.99] transition shadow-md cursor-pointer min-w-0"
             >
               <UserPlus className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-emerald-600" />
               <span className="truncate">{c.registerNewPatient}</span>
@@ -7688,19 +7782,19 @@ export function KioskBiometricLoginView({
               id="header-call-staff-btn"
               data-testid="header-call-staff-btn"
               onClick={handleCallStaff}
-              className="h-14 sm:h-16 w-full inline-flex items-center justify-center gap-2.5 px-3 sm:px-5 rounded-2xl bg-white/15 hover:bg-white/25 border-2 border-white/35 text-white text-sm sm:text-xl md:text-2xl font-extrabold whitespace-nowrap active:scale-[0.99] transition cursor-pointer min-w-0"
+              className="h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl bg-white/15 hover:bg-white/25 border-2 border-white/35 text-white text-base sm:text-xl md:text-2xl font-extrabold whitespace-nowrap active:scale-[0.99] transition cursor-pointer min-w-0"
             >
               <Bell className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-amber-200" />
               <span className="truncate">{c.callStaff}</span>
             </button>
 
-            {/* Button 3: Staff Login */}
+            {/* Button 3: Staff Login (Single Instance on Screen) */}
             <button
               type="button"
               id="header-open-staff-login-btn"
               data-testid="open-staff-login-btn"
               onClick={onOpenStaffLogin}
-              className="h-14 sm:h-16 w-full inline-flex items-center justify-center gap-2.5 px-3 sm:px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 border-2 border-emerald-300/70 text-white text-sm sm:text-xl md:text-2xl font-black whitespace-nowrap active:scale-[0.99] transition cursor-pointer shadow-md min-w-0"
+              className="h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 border-2 border-emerald-300/70 text-white text-base sm:text-xl md:text-2xl font-black whitespace-nowrap active:scale-[0.99] transition cursor-pointer shadow-md min-w-0"
             >
               <KeyRound className="w-5 h-5 sm:w-7 sm:h-7 text-white shrink-0" />
               <span className="truncate">{c.staffLogin}</span>
@@ -7710,7 +7804,7 @@ export function KioskBiometricLoginView({
       </header>
 
       {/* Main Content Stage — Full-Width Edge-to-Edge Camera Frame */}
-      <main className="flex-1 w-full mx-auto my-2 px-2 sm:px-3 flex flex-col relative min-h-0">
+      <main className="flex-1 w-full mx-auto my-1.5 px-2 sm:px-3 flex flex-col relative min-h-0">
         {/* Subtle outer cyan corner brackets */}
         <div className="pointer-events-none absolute top-1 left-1 w-5 h-5 border-t-2 border-l-2 border-cyan-400/45 rounded-tl-md" />
         <div className="pointer-events-none absolute top-1 right-1 w-5 h-5 border-t-2 border-r-2 border-cyan-400/45 rounded-tr-md" />
@@ -8178,8 +8272,8 @@ export function KioskBiometricLoginView({
                 {/* Single Idle Alignment Pill (shown only when no face box is present yet) */}
                 {!isFaceDetected && (
                   <div className="pointer-events-none absolute bottom-5 inset-x-0 flex justify-center z-20 px-4">
-                    <div className="px-6 py-3.5 rounded-full bg-white/95 border-2 border-sky-300 text-[#0F4C81] text-base sm:text-xl font-black flex items-center gap-3 shadow-xl max-w-full truncate">
-                      <span className="w-3.5 h-3.5 rounded-full bg-[#0284C7] shrink-0" />
+                    <div className="px-7 py-4 rounded-full bg-white/95 border-[3px] border-sky-300 text-[#0F4C81] text-xl sm:text-2xl md:text-3xl font-black flex items-center gap-3 shadow-xl max-w-full truncate">
+                      <span className="w-4 h-4 rounded-full bg-[#0284C7] shrink-0" />
                       <span className="truncate">{bottomPillText}</span>
                     </div>
                   </div>
@@ -8222,7 +8316,7 @@ export function KioskBiometricLoginView({
           {/* Patient-Safe Biometric Status Bar (never exposes candidate scores or raw internal error codes) */}
           <div
             data-testid="kiosk-biometric-debug-hud"
-            className="mt-3 rounded-2xl border-2 border-sky-200/90 bg-slate-900/95 px-5 py-3 text-sm sm:text-base md:text-lg font-mono text-slate-100 shadow-md flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
+            className="mt-2.5 rounded-2xl border-2 border-sky-200/90 bg-slate-900/95 px-5 py-3 text-base sm:text-lg font-mono text-slate-100 shadow-md flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
           >
             <div className="flex items-center gap-2.5">
               <span
@@ -8284,48 +8378,39 @@ export function KioskBiometricLoginView({
             </div>
           </div>
 
-          {/* Primary Gradient Scan Button */}
-          <button
-            type="button"
-            id="kiosk-scan-face-btn"
-            data-testid="kiosk-scan-face-btn"
-            onClick={handleRestartScan}
-            className="btn-primary-sheen btn-game-3d-emerald mt-3 w-full py-5 sm:py-6 px-6 rounded-3xl bg-gradient-to-r from-[#059669] via-[#0D9488] to-[#2563EB] hover:brightness-105 text-white font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center gap-3 cursor-pointer transition shrink-0 shadow-lg"
-          >
-            <RefreshCw className={`w-6 h-6 sm:w-7 sm:h-7 ${scanStage === 'verifying' ? 'animate-spin' : ''}`} />
-            <span>{scanStage === 'verifying' ? c.verifying : c.rescanBtn}</span>
-          </button>
+          {/* Single Non-Duplicate Bottom Action Row (hidden when paused fallback already displays Resume + PIN) */}
+          {!cameraPaused && (
+            <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+              <button
+                type="button"
+                id="kiosk-scan-face-btn"
+                data-testid="kiosk-scan-face-btn"
+                onClick={handleRestartScan}
+                className="btn-primary-sheen btn-game-3d-emerald w-full py-5 px-6 rounded-3xl bg-gradient-to-r from-[#059669] via-[#0D9488] to-[#2563EB] hover:brightness-105 text-white font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center gap-3 cursor-pointer transition shadow-lg"
+              >
+                <RefreshCw className={`w-6 h-6 sm:w-7 sm:h-7 ${scanStage === 'verifying' ? 'animate-spin' : ''}`} />
+                <span>{scanStage === 'verifying' ? c.verifying : c.rescanBtn}</span>
+              </button>
 
-          {/* Secondary Action Buttons */}
-          <div className="mt-3 grid grid-cols-2 gap-3.5 shrink-0">
-            <button
-              type="button"
-              id="kiosk-pin-login-btn"
-              data-testid="kiosk-pin-login-btn"
-              onClick={() => {
-                setPinDigits('');
-                setPinError(null);
-                setShowPinModal(true);
-              }}
-              className="btn-game-3d-white py-4 sm:py-5 px-5 rounded-2xl bg-white border-2 border-slate-200 hover:bg-slate-50 text-slate-800 text-lg sm:text-2xl font-black flex items-center justify-center gap-3 cursor-pointer transition"
-            >
-              <KeyRound className="w-6 h-6 sm:w-7 sm:h-7 text-amber-500 shrink-0" />
-              <span>{c.pinBtn}</span>
-            </button>
-            <button
-              type="button"
-              id="kiosk-enroll-new-btn"
-              data-testid="kiosk-enroll-new-btn"
-              onClick={onOpenStaffRegister}
-              className="btn-game-3d-white py-4 sm:py-5 px-5 rounded-2xl bg-white border-2 border-blue-200 hover:bg-blue-50/70 text-blue-700 text-lg sm:text-2xl font-black flex items-center justify-center gap-3 cursor-pointer transition"
-            >
-              <UserPlus className="w-6 h-6 sm:w-7 sm:h-7 text-blue-600 shrink-0" />
-              <span>{c.enrollSelfBtn}</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                id="kiosk-pin-login-btn"
+                data-testid="kiosk-pin-login-btn"
+                onClick={() => {
+                  setPinDigits('');
+                  setPinError(null);
+                  setShowPinModal(true);
+                }}
+                className="btn-game-3d-white w-full py-5 px-6 rounded-3xl bg-white border-[3px] border-slate-300 hover:bg-slate-50 text-slate-900 text-xl sm:text-2xl md:text-3xl font-black flex items-center justify-center gap-3 cursor-pointer transition shadow-sm"
+              >
+                <KeyRound className="w-6 h-6 sm:w-7 sm:h-7 text-amber-500 shrink-0" />
+                <span>{c.pinBtn}</span>
+              </button>
+            </div>
+          )}
 
           {/* Card Footer */}
-          <div className="mt-3 pt-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base text-slate-600 shrink-0">
+          <div className="mt-2.5 pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-base sm:text-lg text-slate-700 shrink-0">
             <div className="flex items-center gap-2 font-bold">
               <ShieldCheck className="w-5 h-5 text-rose-500" />
               <span>{c.footerBio}</span>
@@ -8333,9 +8418,9 @@ export function KioskBiometricLoginView({
             <button
               type="button"
               onClick={() => setShowAboutModal(true)}
-              className="px-4 py-1.5 rounded-full bg-white border-2 border-slate-200 hover:bg-slate-50 text-slate-700 text-sm sm:text-base font-bold flex items-center gap-1.5 cursor-pointer transition"
+              className="px-4 py-2 rounded-full bg-white border-2 border-slate-200 hover:bg-slate-50 text-slate-800 text-base sm:text-lg font-extrabold flex items-center gap-1.5 cursor-pointer transition"
             >
-              <Info className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500" />
+              <Info className="w-5 h-5 text-slate-500" />
               <span>{c.aboutSystem}</span>
             </button>
           </div>

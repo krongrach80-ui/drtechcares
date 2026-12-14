@@ -5456,7 +5456,7 @@ export function SmartRehabKioskUI({
 
             const prepGateLockedNow = exercisePrepLockedRef.current;
 
-            // Touchless AI voice briefing skip: allow owner raising BOTH hands during SPEAKING_BRIEFING to skip immediately
+            // Touchless AI voice briefing skip: allow owner raising 1 hand (left or right) OR both hands during SPEAKING_BRIEFING to skip immediately
             if (rehabBriefingPhaseRef.current === 'SPEAKING_BRIEFING') {
               const twoHandsSkip = evaluateBothHandsRaisedForBriefingSkip(activeLms);
               const skipStep = stepBriefingSkipHoldState({
@@ -5464,6 +5464,7 @@ export function SmartRehabKioskUI({
                 dtMs: wallDtMs,
                 elapsedSinceBriefingStartMs: Math.max(0, Date.now() - briefingStartedAtMsRef.current),
                 bothHandsRaised: twoHandsSkip.bothHandsRaised,
+                anyHandRaised: twoHandsSkip.anyHandRaised,
                 ownerBlocked: ownerGuardLockedNow || multiPersonConfirmed,
               });
               briefingSkipHoldMsRef.current = skipStep.nextHoldMs;
@@ -7658,10 +7659,10 @@ export function SmartRehabKioskUI({
                                 ? `正在跳过 AI 语音讲解... ${briefingSkipProgressPct}%`
                                 : `กำลังข้ามเสียงพูด AI... ${briefingSkipProgressPct}%`
                             : zone5VoiceLang === 'en'
-                              ? 'Raise both hands to skip AI voice'
+                              ? 'Raise 1 hand or both hands to skip AI voice'
                               : zone5VoiceLang === 'zh'
-                                ? '举起双手保持片刻，跳过 AI 语音讲解'
-                                : 'ยกมือทั้งสองข้างค้างไว้ เพื่อข้ามเสียงพูด AI'}
+                                ? '举起单手或双手保持片刻，跳过 AI 语音讲解'
+                                : 'ยกมือ 1 ข้าง หรือ 2 ข้างค้างไว้ เพื่อข้ามเสียงพูด AI'}
                         </span>
                         <SkipForward className="h-6 w-6 text-[#0284C7] shrink-0" />
                       </div>

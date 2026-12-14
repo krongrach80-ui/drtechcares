@@ -83,6 +83,28 @@ export function assignRandomHandGestures<T extends string>(
   return map;
 }
 
+/**
+ * Single-hand priority gesture assignment for elderly accessibility:
+ * - For 1 or 2 buttons: strictly assigns single-hand gestures (`'left'` / `'right'`), NEVER forcing `'both'`.
+ * - For 3 buttons: guarantees the first two (primary) buttons always receive `'left'` and `'right'` (randomly swapped),
+ *   so elderly users who can only lift 1 hand can always trigger primary actions touchlessly.
+ */
+export function assignSingleHandPriorityGestures<T extends string>(
+  actionIds: readonly T[],
+  rng: () => number = getCryptoRandomUnit,
+): Record<T, TouchlessHandGesture> {
+  const raw = rng();
+  const swap = (Number.isFinite(raw) ? raw : 0.5) >= 0.5;
+  const singlePool: TouchlessHandGesture[] = swap ? ['right', 'left'] : ['left', 'right'];
+  const fullPool: TouchlessHandGesture[] = [...singlePool, 'both'];
+
+  const map = {} as Record<T, TouchlessHandGesture>;
+  for (let i = 0; i < actionIds.length; i += 1) {
+    map[actionIds[i]] = fullPool[i % fullPool.length];
+  }
+  return map;
+}
+
 function isDeliberatelyRaisedHand(hand: readonly HandLandmarkPoint[]): boolean {
   if (hand.length < 21) return false;
   const wrist = hand[0];

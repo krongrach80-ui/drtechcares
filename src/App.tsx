@@ -153,33 +153,33 @@ export function getKioskOverviewVoiceNarration(
   const name = params.fullName.trim();
   if (params.status === 'completed_today') {
     if (lang === 'en') {
-      return `You have already completed today's physical therapy, ${name}. Your results are saved, and you can start another session today anytime.`;
+      return `You have already completed today's physical therapy, ${name}. Raise 1 hand or tap below to practice more or view your summary.`;
     }
     if (lang === 'cn') {
-      return `您今天已完成物理康复训练，${name}。今日记录已保存，您今天随时可以追加课程并再次训练。`;
+      return `您今天已完成物理康复训练，${name}。记录已保存，可举起单手或点击下方继续训练、查看报告或返回。`;
     }
-    return `คุณได้ทำการกายภาพของวันนี้ไปแล้ว คุณ ${name} บันทึกผลรอบนี้เรียบร้อยแล้ว และสามารถเพิ่มคอร์สหรือฝึกรอบถัดไปในวันนี้ได้ทันทีครับ`;
+    return `คุณได้ทำการกายภาพของวันนี้ไปแล้ว คุณ ${name} บันทึกผลให้แล้ว สามารถยกมือข้างเดียวหรือกดปุ่มด้านล่างเพื่อฝึกเพิ่มหรือดูสรุปผลครับ`;
   }
   if (params.status === 'rest_day') {
     if (lang === 'en') {
-      return `Today is your rest day, ${name}. There are no physical therapy sessions scheduled for today. Please return on your next appointment.`;
+      return `Today is your rest day, ${name}. No therapy is scheduled today. Return on your next appointment, or tap below to practice anytime.`;
     }
     if (lang === 'cn') {
-      return `今天是您的休息日，${name}。今日暂无物理康复训练安排，请于下次预约日再来训练。`;
+      return `今天是您的休息日，${name}。今日暂无康复安排，请于下次预约日再来，也可点击下方自由练习。`;
     }
-    return `วันนี้คือวันพักผ่อนของคุณ ${name} ไม่มีรายการนัดทำกายภาพบำบัดวันนี้ กรุณากลับมาฝึกในวันนัดถัดไปครับ`;
+    return `วันนี้คือวันพักผ่อนของคุณ ${name} ไม่มีรายการนัดกายภาพวันนี้ กรุณากลับมาวันนัดถัดไป หรือกดปุ่มด้านล่างเพื่อฝึกเพิ่มครับ`;
   }
   if (params.handSide) {
     const handTh = params.handSide === 'left' ? 'มือซ้าย' : 'มือขวา';
     const handEn = params.handSide === 'left' ? 'left hand' : 'right hand';
     const handZh = params.handSide === 'left' ? '左手' : '右手';
     if (lang === 'en') {
-      return `Your physical therapy program today, ${name}. Please hold your ${handEn} up in front of the camera to start automatically.`;
+      return `Your physical therapy program today, ${name}. Raise your ${handEn} or any comfortable single hand, or tap below to start.`;
     }
     if (lang === 'cn') {
-      return `您今日的物理康复训练计划，${name}。请在镜头前举起${handZh}并保持，以自动开始康复训练。`;
+      return `您今日的物理康复训练计划，${name}。请举起${handZh}或任意一只手保持，或点击下方开始训练。`;
     }
-    return `รายการกายภาพบำบัดวันนี้ของคุณ ${name} กรุณาชู${handTh}ค้างไว้หน้ากล้องเพื่อเริ่มฝึกอัตโนมัติครับ`;
+    return `รายการกายภาพบำบัดวันนี้ของคุณ ${name} ยก${handTh}หรือมือข้างที่ถนัดข้างเดียวค้างไว้ หรือกดปุ่มด้านล่างเพื่อเริ่มฝึกครับ`;
   }
   if (lang === 'en') {
     return `Your physical therapy program today, ${name}. Tap the Start Physical Therapy button below when you are ready.`;
@@ -1441,8 +1441,8 @@ export function App() {
                 </button>
               </div>
             </div>
-            <div className="flex-1 flex items-center justify-center p-4 sm:p-8 md:p-10">
-              <div className="w-[95vw] max-w-5xl rounded-[40px] bg-white border-[4px] border-amber-300 shadow-2xl p-8 sm:p-12 md:p-16 text-center animate-popup-spring">
+            <div className="flex-1 flex items-start sm:items-center justify-center p-3 sm:p-6 md:p-8 overflow-y-auto">
+              <div className="w-[96vw] max-w-5xl rounded-[36px] bg-white border-[4px] border-amber-300 shadow-2xl p-6 sm:p-10 md:p-12 text-center animate-popup-spring">
                 <div className="flex flex-col items-center justify-center mb-8">
                   <DrTechCareMascot pose="encouraging" size="lg" className="scale-125 sm:scale-150 my-4" />
                 </div>
@@ -1518,28 +1518,28 @@ export function App() {
                 </button>
               </div>
             </div>
-            <div className="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-6 overflow-hidden">
+            <div className="flex-1 min-h-0 flex items-start justify-center p-2.5 sm:p-4 overflow-hidden">
               <div
                 data-testid="kiosk-overview-program-card"
-                className="w-[96vw] max-w-5xl h-full max-h-full rounded-[32px] bg-white border-[3px] border-emerald-400 shadow-2xl p-5 sm:p-8 animate-popup-spring flex flex-col gap-5 overflow-hidden text-left"
+                className="w-[96vw] max-w-5xl h-full max-h-full rounded-[32px] bg-white border-[3px] border-emerald-400 shadow-2xl p-4 sm:p-7 animate-popup-spring flex flex-col gap-4 overflow-hidden text-left"
               >
                 {/* Patient Greeting & Daily Quest Header */}
                 <div className="shrink-0 flex flex-col sm:flex-row sm:items-center gap-4">
                   <DrTechCareMascot pose="greeting" size="lg" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <span className="game-badge-shimmer relative overflow-hidden inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-50 to-sky-50 border-2 border-emerald-300 text-emerald-800 text-sm sm:text-base font-black">
-                        <Calendar className="w-4 h-4 text-emerald-600" />
+                      <span className="game-badge-shimmer relative overflow-hidden inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-50 to-sky-50 border-2 border-emerald-300 text-emerald-800 text-base sm:text-lg font-black">
+                        <Calendar className="w-5 h-5 text-emerald-600" />
                         <span>{kc.scheduledCountBadge(todaySchedule.todayIso, todayExercises.length)}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-black">
+                      <span className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-sm sm:text-base font-black">
                         DAILY REHAB QUEST
                       </span>
                     </div>
-                    <h1 className="text-2xl sm:text-4xl font-black text-[#0F4C81] leading-snug">
+                    <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-[#0F4C81] leading-snug">
                       {kc.scheduledHeading(authenticatedPatient.patient.fullName)}
                     </h1>
-                    <p className="text-base sm:text-lg text-slate-500 font-mono font-bold mt-1">
+                    <p className="text-lg sm:text-xl text-slate-600 font-mono font-bold mt-1">
                       {kc.scheduledSub(authenticatedPatient.patient.hn, todaySchedule.todayIso)}
                     </p>
                   </div>

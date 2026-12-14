@@ -87,12 +87,12 @@ export const MOR_TECH_MASCOT_MESSAGES: Record<MorTechMascotMode, readonly MorTec
   standby: [
     {
       id: 'standby-wake-1',
-      text: 'สวัสดีครับ ยินดีต้อนรับสู่ หมอเทค ชูมือ 2 ข้างค้างไว้ 3 วินาที เพื่อเริ่มใช้งานได้เลยครับ',
+      text: 'สวัสดีครับ ยินดีต้อนรับสู่ หมอเทค ยกมือ 1 ข้าง หรือ 2 ข้างค้างไว้ 3 วินาที เพื่อเริ่มใช้งานได้เลยครับ',
       icon: 'hand',
     },
     {
       id: 'standby-wake-2',
-      text: 'พร้อมฟื้นฟูร่างกายวันนี้หรือยังครับ ยกมือทั้ง 2 ข้างหน้ากล้องเพื่อปลุกตู้ได้เลยครับ',
+      text: 'พร้อมฟื้นฟูร่างกายวันนี้หรือยังครับ ยกมือข้างที่ถนัด 1 ข้าง หรือ 2 ข้างหน้ากล้องเพื่อปลุกตู้ได้เลยครับ',
       icon: 'sparkles',
     },
   ],
@@ -142,12 +142,12 @@ const LOCALIZED_MASCOT_MESSAGES: Record<
     standby: [
       {
         id: 'standby-en-1',
-        text: 'Hello! Welcome to MorTech. Raise both hands for 3 seconds to start touch-free.',
+        text: 'Hello! Welcome to MorTech. Raise 1 hand or both hands for 3 seconds to start touch-free.',
         icon: 'hand',
       },
       {
         id: 'standby-en-2',
-        text: 'Ready for today? Hold both hands up in front of the camera to wake the kiosk.',
+        text: 'Ready for today? Hold either hand or both hands up in front of the camera to wake the kiosk.',
         icon: 'sparkles',
       },
     ],
@@ -192,12 +192,12 @@ const LOCALIZED_MASCOT_MESSAGES: Record<
     standby: [
       {
         id: 'standby-cn-1',
-        text: '您好，欢迎来到 MorTech。请举起双手保持 3 秒即可免接触启动。',
+        text: '您好，欢迎来到 MorTech。举起单手或双手保持 3 秒即可免接触启动。',
         icon: 'hand',
       },
       {
         id: 'standby-cn-2',
-        text: '准备好今天的康复训练了吗？面向镜头举起双手即可唤醒设备。',
+        text: '准备好今天的康复训练了吗？面向镜头举起任意一只手或双手即可唤醒设备。',
         icon: 'sparkles',
       },
     ],
@@ -248,6 +248,24 @@ export function getMorTechMascotMessages(
     return LOCALIZED_MASCOT_MESSAGES[lang][mode];
   }
   return MOR_TECH_MASCOT_MESSAGES[mode];
+}
+
+/**
+ * Returns the vertical bottom clearance (in px) for each screen mode so Nong MorTech
+ * and its speech bubble ALWAYS float clear of bottom interactive buttons and bars.
+ */
+export function getMascotSafeBottomPx(mode: MorTechMascotMode): number {
+  switch (mode) {
+    case 'face-login':
+      return 184;
+    case 'rehab':
+      return 92;
+    case 'patient-portal':
+      return 16;
+    case 'standby':
+    default:
+      return 12;
+  }
 }
 
 /**
@@ -775,6 +793,21 @@ export const MorTechMascot = memo(function MorTechMascot({
     };
   }, [bounds.canPatrol, bounds.maxX, bounds.midX, bounds.minX, bounds.travelDistance, hidden]);
 
+  // Gently auto-hide the speech bubble after 8 seconds on screens with interactive controls
+  // so it never lingers over content, while keeping the otter avatar tappable to re-open anytime.
+  useEffect(() => {
+    if (hidden || !speechVisible || customMessage || typeof window === 'undefined') {
+      return;
+    }
+    const autoCollapseMs = mode === 'face-login' ? 6500 : 9500;
+    const id = window.setTimeout(() => {
+      setSpeechVisible(false);
+    }, autoCollapseMs);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [customMessage, hidden, messageIdx, mode, speechVisible]);
+
   // Gently rotate helpful tips every 12 seconds when speech bubble is visible
   useEffect(() => {
     if (hidden || !speechVisible || customMessage || messages.length <= 1 || typeof window === 'undefined') {
@@ -814,6 +847,7 @@ export const MorTechMascot = memo(function MorTechMascot({
   const displayText = customMessage && customMessage.trim().length > 0 ? customMessage.trim() : activeMessage.text;
   const bubbleLayout = computeSpeechBubbleLayout(targetX, viewportWidth, MOR_TECH_MASCOT_WIDTH_PX);
   const legDuration = moveDurationSec;
+  const safeBottomPx = getMascotSafeBottomPx(mode);
 
   return (
     <MotionConfig reducedMotion="never">
@@ -822,6 +856,7 @@ export const MorTechMascot = memo(function MorTechMascot({
         data-mode={mode}
         data-phase={phase}
         data-facing={facing === 1 ? 'right' : 'left'}
+        data-non-blocking="true"
         initial={false}
         animate={{ x: targetX }}
         transition={{
@@ -830,11 +865,14 @@ export const MorTechMascot = memo(function MorTechMascot({
             ease: [0.35, 0.05, 0.65, 0.95],
           },
         }}
-        style={{ width: MOR_TECH_MASCOT_WIDTH_PX, willChange: 'transform' }}
-        onClick={(e) => e.stopPropagation()}
-        className={`fixed bottom-3 left-0 z-40 pointer-events-auto select-none ${className}`}
+        style={{
+          width: MOR_TECH_MASCOT_WIDTH_PX,
+          bottom: safeBottomPx,
+          willChange: 'transform',
+        }}
+        className={`fixed bottom-3 left-0 z-40 pointer-events-none select-none ${className}`}
       >
-        {/* Context-Aware High-Contrast Speech Bubble (Always Upright, Convex-Clamped Inside Viewport) */}
+        {/* Context-Aware High-Contrast Speech Bubble (Pointer-Events-None body so buttons behind NEVER get blocked) */}
         <AnimatePresence initial={false}>
           {speechVisible && (
             <motion.div
@@ -850,7 +888,7 @@ export const MorTechMascot = memo(function MorTechMascot({
                 x: { duration: legDuration, ease: [0.35, 0.05, 0.65, 0.95] },
               }}
               style={{ width: bubbleLayout.bubbleWidthPx, willChange: 'transform' }}
-              className="absolute bottom-full left-0 mb-2 rounded-2xl border-2 border-emerald-400 bg-white/98 px-4 py-3 text-slate-900 shadow-[0_12px_28px_rgba(15,76,129,0.2)] backdrop-blur-md origin-bottom"
+              className="pointer-events-none absolute bottom-full left-0 mb-2 rounded-2xl border-2 border-emerald-400 bg-white/95 px-4 py-3 text-slate-900 shadow-[0_12px_28px_rgba(15,76,129,0.2)] backdrop-blur-md origin-bottom"
             >
               <div className="flex items-start gap-2.5">
                 <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50">
@@ -875,7 +913,7 @@ export const MorTechMascot = memo(function MorTechMascot({
                   onClick={handleCloseSpeech}
                   aria-label="ซ่อนข้อความน้องหมอเทค"
                   title="ซ่อนข้อความ"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-950 transition-colors cursor-pointer"
+                  className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-950 transition-colors cursor-pointer"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -887,13 +925,13 @@ export const MorTechMascot = memo(function MorTechMascot({
                 initial={false}
                 animate={{ x: bubbleLayout.tailLeftPx - 7 }}
                 transition={{ x: { duration: legDuration, ease: [0.35, 0.05, 0.65, 0.95] } }}
-                className="absolute -bottom-2 left-0 h-3.5 w-3.5 rotate-45 border-b-2 border-r-2 border-emerald-400 bg-white"
+                className="pointer-events-none absolute -bottom-2 left-0 h-3.5 w-3.5 rotate-45 border-b-2 border-r-2 border-emerald-400 bg-white"
               />
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Interactive Sea Otter Button (Flips smoothly via scaleX on facing change) */}
+        {/* Interactive Sea Otter Button (Only the avatar itself captures taps, never empty area) */}
         <button
           type="button"
           data-testid="mortech-mascot-avatar-btn"
@@ -904,7 +942,7 @@ export const MorTechMascot = memo(function MorTechMascot({
               : 'น้องหมอเทค กดเพื่อเปิดกล่องข้อความคำแนะนำ'
           }
           title={speechVisible ? 'แตะเพื่อดูคำแนะนำถัดไป' : 'แตะเพื่อเปิดข้อความจากน้องหมอเทค'}
-          className="group relative flex items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 cursor-pointer"
+          className="pointer-events-auto group relative flex items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 cursor-pointer"
         >
           {/* Subtle restore indicator pill when speech bubble is minimized */}
           {!speechVisible && (

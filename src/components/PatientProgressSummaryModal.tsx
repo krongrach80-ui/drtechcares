@@ -27,10 +27,11 @@ import {
   type TouchlessHandActionSessionHandle,
 } from './TouchlessHandActionBar';
 import {
-  assignRandomHandGestures,
+  assignSingleHandPriorityGestures,
   getTouchlessGestureCopy,
   type TouchlessHandGesture,
 } from '../lib/touchlessHandActionController';
+import { readStoredKioskVoiceMuted } from '@drtechcares/kiosk-input';
 import type {
   PatientProgressSummaryReport,
   ProgressVerdictTone,
@@ -173,18 +174,18 @@ export function PatientProgressSummaryModal({
   const playbackTokenRef = useRef(0);
 
   const availableActionIds = useMemo<SummaryModalHandActionId[]>(
-    () => (onClose ? ['read_aloud', 'print_summary', 'close_modal'] : ['read_aloud', 'print_summary']),
+    () => (onClose ? ['close_modal', 'read_aloud', 'print_summary'] : ['read_aloud', 'print_summary']),
     [onClose],
   );
   const [internalGestures, setInternalGestures] = useState<
     Partial<Record<SummaryModalHandActionId, TouchlessHandGesture>>
-  >(() => assignRandomHandGestures(availableActionIds));
+  >(() => assignSingleHandPriorityGestures(availableActionIds));
 
-  // Freshly randomize button gestures every time the modal opens in standalone touchless mode
+  // Freshly randomize single-hand priority button gestures every time the modal opens
   const prevOpenRef = useRef(open);
   useEffect(() => {
     if (open && !prevOpenRef.current && enableHandGestures && !handGestureAssignments) {
-      setInternalGestures(assignRandomHandGestures(availableActionIds));
+      setInternalGestures(assignSingleHandPriorityGestures(availableActionIds));
     }
     prevOpenRef.current = open;
   }, [open, enableHandGestures, handGestureAssignments, availableActionIds]);
@@ -256,7 +257,8 @@ export function PatientProgressSummaryModal({
         utter.lang = 'th-TH';
         const matched = pickSpeechVoice(synth.getVoices(), 'th-TH');
         if (matched) utter.voice = matched;
-        utter.rate = 0.96;
+        utter.rate = 0.90;
+        utter.pitch = 1.0;
         utter.onend = () => {
           if (playbackTokenRef.current === token) setIsSpeaking(false);
         };
@@ -272,6 +274,13 @@ export function PatientProgressSummaryModal({
     if (typeof Audio !== 'undefined') {
       try {
         const audio = new Audio(buildTtsProxyUrl(cleanText, 'th'));
+        audio.playbackRate = 0.93;
+        const pitchAudio = audio as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+        };
+        if ('preservesPitch' in pitchAudio) pitchAudio.preservesPitch = true;
+        if ('webkitPreservesPitch' in pitchAudio) pitchAudio.webkitPreservesPitch = true;
         audioRef.current = audio;
         audio.onended = () => {
           if (playbackTokenRef.current === token) setIsSpeaking(false);
@@ -353,11 +362,32 @@ export function PatientProgressSummaryModal({
     ? (externalHandSession ?? internalHandSession)
     : null;
 
+  // Automatically read progress summary aloud gently when opened on the Kiosk (for seniors who cannot read)
+  const autoReadFiredRef = useRef(false);
+  useEffect(() => {
+    if (!open || variant !== 'modal') {
+      autoReadFiredRef.current = false;
+      return;
+    }
+    if (!enableHandGestures || autoReadFiredRef.current || readStoredKioskVoiceMuted()) {
+      return;
+    }
+    autoReadFiredRef.current = true;
+    const timer = window.setTimeout(() => {
+      if (!readStoredKioskVoiceMuted()) {
+        handleToggleReadAloud();
+      }
+    }, 320);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [enableHandGestures, handleToggleReadAloud, open, variant]);
+
   const handleReshuffleModalGestures = useCallback(() => {
     if (onReshuffleHandGestures) {
       onReshuffleHandGestures();
     } else {
-      setInternalGestures(assignRandomHandGestures(availableActionIds));
+      setInternalGestures(assignSingleHandPriorityGestures(availableActionIds));
     }
   }, [availableActionIds, onReshuffleHandGestures]);
 

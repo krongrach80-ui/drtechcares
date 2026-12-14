@@ -20,6 +20,8 @@ export interface TwoHandsRaiseSample {
   leftRaised: boolean;
   rightRaised: boolean;
   bothRaised: boolean;
+  /** True when EITHER 1 hand (left or right) OR both hands are raised — enables effortless single-hand wake. */
+  anyRaised: boolean;
   raisedCount: 0 | 1 | 2;
 }
 
@@ -132,6 +134,7 @@ export function evaluateTwoHandsRaised(
       leftRaised: false,
       rightRaised: false,
       bothRaised: false,
+      anyRaised: false,
       raisedCount: 0,
     };
   }
@@ -151,6 +154,7 @@ export function evaluateTwoHandsRaised(
       leftRaised: false,
       rightRaised: false,
       bothRaised: false,
+      anyRaised: false,
       raisedCount: 0,
     };
   }
@@ -163,13 +167,15 @@ export function evaluateTwoHandsRaised(
   const leftRaised = isArmRaised(ls, le, lw, shoulderSpan, Boolean(prev?.leftRaised));
   const rightRaised = isArmRaised(rs, re, rw, shoulderSpan, Boolean(prev?.rightRaised));
   const bothRaised = leftRaised && rightRaised;
-  const raisedCount: 0 | 1 | 2 = bothRaised ? 2 : leftRaised || rightRaised ? 1 : 0;
+  const anyRaised = leftRaised || rightRaised;
+  const raisedCount: 0 | 1 | 2 = bothRaised ? 2 : anyRaised ? 1 : 0;
 
   return {
     personDetected: true,
     leftRaised,
     rightRaised,
     bothRaised,
+    anyRaised,
     raisedCount,
   };
 }
@@ -184,6 +190,8 @@ export function advanceStandbyHandHold(
   prev: StandbyHandHoldState,
   input: {
     bothRaised: boolean;
+    /** Optional single-hand friendly signal (true when either 1 hand OR both hands are raised). */
+    anyHandRaised?: boolean;
     dtMs: number;
     targetHoldMs?: number;
     graceMs?: number;
@@ -205,8 +213,9 @@ export function advanceStandbyHandHold(
 
   let nextHoldMs = prev.holdMs;
   let nextMissingMs = prev.missingMs;
+  const handActiveNow = input.anyHandRaised ?? input.bothRaised;
 
-  if (input.bothRaised) {
+  if (handActiveNow) {
     nextMissingMs = 0;
     nextHoldMs = Math.min(targetMs, prev.holdMs + dt);
   } else if (prev.holdMs > 0) {
@@ -313,11 +322,11 @@ export function playStandbyWelcomeVoice(
       synth.cancel();
       if (synth.paused) synth.resume();
       const utter = new SpeechSynthesisUtterance(welcome.spokenText);
-      const voice = pickPreferredFemaleVoice(synth.getVoices(), bcp47);
+      const voice = pickSpeechVoice(synth.getVoices(), bcp47) ?? pickPreferredFemaleVoice(synth.getVoices(), bcp47);
       utter.lang = voice?.lang || bcp47;
       if (voice) utter.voice = voice;
-      utter.rate = voiceLang === 'th' ? 0.94 : 0.98;
-      utter.pitch = 1.04;
+      utter.rate = voiceLang === 'th' ? 0.90 : 0.94;
+      utter.pitch = 1.0;
       utter.volume = 1.0;
       utter.onend = notifyEndOnce;
       utter.onerror = notifyEndOnce;
@@ -331,7 +340,13 @@ export function playStandbyWelcomeVoice(
     try {
       audioEl = new Audio();
       audioEl.preload = 'auto';
-      audioEl.playbackRate = voiceLang === 'th' ? 0.98 : 1.0;
+      audioEl.playbackRate = voiceLang === 'th' ? 0.93 : voiceLang === 'zh' ? 0.95 : 0.96;
+      const pitchAudio = audioEl as HTMLAudioElement & {
+        preservesPitch?: boolean;
+        webkitPreservesPitch?: boolean;
+      };
+      if ('preservesPitch' in pitchAudio) pitchAudio.preservesPitch = true;
+      if ('webkitPreservesPitch' in pitchAudio) pitchAudio.webkitPreservesPitch = true;
       let fellBack = false;
       const fallbackOnce = () => {
         if (fellBack || stopped) return;

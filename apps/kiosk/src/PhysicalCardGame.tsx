@@ -253,11 +253,38 @@ function pickMinigameSpeechVoice(
         : prefixMatches;
 
   if (!candidates.length) return null;
-  const preferred = candidates.find((v) => {
-    const name = v.name.toLowerCase();
-    return name.includes('natural') || name.includes('google') || name.includes('microsoft');
-  });
-  return preferred ?? candidates[0];
+  const scoreVoice = (v: SpeechSynthesisVoice): number => {
+    const n = v.name.toLowerCase();
+    let score = 0;
+    if (n.includes('natural')) score += 90;
+    if (n.includes('neural')) score += 85;
+    if (n.includes('online')) score += 45;
+    if (langPrefix === 'th') {
+      if (n.includes('premwadee') || n.includes('achara')) score += 75;
+      else if (n.includes('niwat')) score += 68;
+      else if (n.includes('kanya') || n.includes('narisa')) score += 62;
+      else if (n.includes('google')) score += 60;
+    } else if (langPrefix === 'en') {
+      if (n.includes('aria') || n.includes('jenny') || n.includes('guy')) score += 70;
+      else if (n.includes('samantha') || n.includes('siri') || n.includes('google')) score += 60;
+    } else if (langPrefix === 'zh') {
+      if (n.includes('xiaoxiao') || n.includes('xiaoyi') || n.includes('yunxi')) score += 72;
+      else if (n.includes('ting-ting') || n.includes('google')) score += 60;
+    }
+    if (v.localService === false) score += 18;
+    if (n.includes('microsoft')) score += 12;
+    return score;
+  };
+  let best = candidates[0];
+  let bestScore = scoreVoice(best);
+  for (let i = 1; i < candidates.length; i += 1) {
+    const s = scoreVoice(candidates[i]);
+    if (s > bestScore) {
+      bestScore = s;
+      best = candidates[i];
+    }
+  }
+  return best;
 }
 
 const HOLD_DURATION_SEC = 0.8;
@@ -1104,6 +1131,8 @@ function MinigameSummaryTouchlessClose({
     activeLayerKey: 'minigame_summary_close',
     allowedGestures,
     onTriggerGesture: handleTriggerGesture,
+    // Elderly single-hand support: allow raising EITHER arm (left or right) or both to close summary cleanly
+    acceptAnyHandForSingleAction: true,
   });
 
   const handleReshuffle = useCallback(() => {
@@ -1111,13 +1140,8 @@ function MinigameSummaryTouchlessClose({
   }, []);
 
   const copy = React.useMemo(() => getMinigameSummaryCloseCopy(targetSide, lang), [targetSide, lang]);
-  const oppositeSide: MinigameSummaryCloseSide = targetSide === 'left' ? 'right' : 'left';
-  const wrongSideDetected = Boolean(
-    !session.waitingForHandLower && session.detectedGesture === oppositeSide,
-  );
-  const bothHandsDetected = Boolean(
-    !session.waitingForHandLower && session.detectedGesture === 'both',
-  );
+  const wrongSideDetected = false;
+  const bothHandsDetected = false;
 
   return (
     <div
@@ -2750,15 +2774,15 @@ export function PhysicalCardGame({
 
   return (
     <div className="w-full flex-1 flex flex-col justify-between rounded-2xl bg-white p-2.5 sm:p-4 shadow-xl border border-slate-200 gap-2.5 sm:gap-3">
-      {/* Ultra-Compact Single-Row Control Strip */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-1.5">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 shrink-0">
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+      {/* Ultra-Compact Single-Row Control Strip — Large Elderly-Readable Labels */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3.5 py-1 text-sm sm:text-base font-extrabold text-indigo-700 shrink-0">
+            <Sparkles className="h-4 w-4 shrink-0" />
             <span>{t('startCognitiveGameBtn')} • {patientName}</span>
           </span>
-          <span className="text-xs font-medium text-slate-600">
-            ยกมือค้าง 0.8 วินาทีเพื่อตอบ (ซ้าย = ไม่ใช่ / ขวา = ใช่) หรือคลิกปุ่มคำตอบได้ทันที
+          <span className="text-sm sm:text-base font-bold text-slate-700">
+            ยกมือ 1 ข้างค้าง 0.8 วินาทีเพื่อตอบ (ซ้าย = ไม่ใช่ / ขวา = ใช่) หรือกดปุ่มด้านล่างด้วยมือเดียวได้ทันที
           </span>
         </div>
 
@@ -2766,7 +2790,7 @@ export function PhysicalCardGame({
           <GameComboBadge count={streak} />
           <span
             key={score}
-            className={`rounded-lg bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#10B981] px-3 py-1 text-xs md:text-sm font-bold text-white shadow-xs whitespace-nowrap ${
+            className={`rounded-xl bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#10B981] px-4 py-1.5 text-sm sm:text-base font-black text-white shadow-xs whitespace-nowrap ${
               score > 0 ? 'animate-rep-pop' : ''
             }`}
           >

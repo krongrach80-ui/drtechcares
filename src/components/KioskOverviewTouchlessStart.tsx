@@ -134,19 +134,16 @@ export function KioskOverviewTouchlessStart({
     activeLayerKey: OVERVIEW_START_LAYER_KEY,
     allowedGestures,
     onTriggerGesture: handleTriggerGesture,
+    // Elderly single-hand support: allow raising EITHER left hand, right hand, or both hands to start cleanly
+    acceptAnyHandForSingleAction: true,
   });
 
   const copy = useMemo(() => getOverviewHandStartCopy(targetSide, lang), [targetSide, lang]);
-  const oppositeSide: HandChallengeSide = targetSide === 'left' ? 'right' : 'left';
   const highlighted = Boolean(
-    !paused && !session.waitingForHandLower && session.detectedGesture === targetSide,
+    !paused && !session.waitingForHandLower && session.detectedGesture !== 'none',
   );
-  const wrongSideDetected = Boolean(
-    !paused && !session.waitingForHandLower && session.detectedGesture === oppositeSide,
-  );
-  const bothHandsDetected = Boolean(
-    !paused && !session.waitingForHandLower && session.detectedGesture === 'both',
-  );
+  const wrongSideDetected = false;
+  const bothHandsDetected = false;
 
   return (
     <div data-testid="kiosk-overview-touchless-start-zone" className="space-y-2.5">

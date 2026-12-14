@@ -541,7 +541,7 @@ describe('synthesizeDemoPayload (Smart Rehabilitation Kiosk Simulator)', () => {
     expect(th.hnAndNextAppointment).toContain('นัดถัดไป: 2026-11-20');
     expect(th.startBtnIdle).toContain('2 วิ');
     expect(th.startBtnIdle).toContain('เริ่มฝึกทันที');
-    expect(th.gestureSingleHandPill).toContain('ยกมือเดียวไม่นับ');
+    expect(th.gestureSingleHandPill).toContain('ยกมือ 1 ข้าง');
     expect(th.gestureDetectedPill).toContain('50%');
     expect(th.gestureDetectedPill).toContain('1.0/2.0');
     expect(th.notMeBtn).toContain('ไม่ใช่ฉัน');
@@ -550,7 +550,7 @@ describe('synthesizeDemoPayload (Smart Rehabilitation Kiosk Simulator)', () => {
     const en = getKioskVerifiedModalCopy('en', sampleParams);
     expect(en.confidenceBadge).toContain('Biometric Confidence 77%');
     expect(en.hnAndNextAppointment).toContain('Next Appointment: 2026-11-20');
-    expect(en.startBtnIdle).toContain('Raise BOTH Hands 2s');
+    expect(en.startBtnIdle).toContain('Raise 1 Hand or Both Hands 2s');
     expect(en.gestureDetectedPill).toContain('50%');
     expect(en.notMeBtn).toContain('Not me');
     expect(en.voiceGreeting).toContain('Welcome, Pdasdwa');
