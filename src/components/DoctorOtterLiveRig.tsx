@@ -32,7 +32,7 @@ export const OTTER_RIG_HEAD_BLINK_SRC = '/mascot/rig/otter-rig-head-blink.png';
 export const OTTER_RIG_WINK_RIGHT_SRC = '/mascot/rig/otter-rig-wink-right.png';
 export const OTTER_RIG_JAW_SRC = '/mascot/rig/otter-rig-jaw.png';
 
-export const OTTER_RIG_ASSET_VERSION = '20261214v12';
+export const OTTER_RIG_ASSET_VERSION = '20261214v13';
 
 export const OTTER_NOT_FOUND_PEEK_SRC = '/mascot/notfound/otter-notfound-peek.png';
 export const OTTER_NOT_FOUND_SEARCH_SRC = '/mascot/notfound/otter-notfound-search.png';
@@ -58,23 +58,23 @@ export function withRigVersion(src: string): string {
 export const OTTER_RIG_TARGET_FPS = 60;
 export const OTTER_RIG_LAYERS_COUNT = 15;
 export const OTTER_RIG_VISEME_COUNT = 16;
-export const OTTER_RIG_VISEME_BOX = { x: 105, y: 74, width: 120, height: 62 } as const;
+export const OTTER_RIG_VISEME_BOX = { x: 108, y: 84, width: 120, height: 62 } as const;
 export const OTTER_RIG_TAIL_FRAME_COUNT = 24;
 export const OTTER_RIG_TAIL_BOX = { x: 194, y: 300, width: 124, height: 118 } as const;
 
 export const OTTER_EYE_CLIP_LEFT = {
-  cx: 141.75,
-  cy: 55.5,
-  rx: 8.8,
-  ry: 7.1,
+  cx: 139.44,
+  cy: 65.41,
+  rx: 10.69,
+  ry: 9.46,
   rotDeg: 0.0,
 } as const;
 
 export const OTTER_EYE_CLIP_RIGHT = {
-  cx: 191.25,
-  cy: 55.25,
-  rx: 8.8,
-  ry: 7.2,
+  cx: 199.03,
+  cy: 65.41,
+  rx: 10.69,
+  ry: 9.46,
   rotDeg: 0.0,
 } as const;
 
@@ -135,12 +135,12 @@ export const OTTER_RIG_PIVOTS = {
   pawRight: '21.4% 36.2%',
   armLeft: '65.4% 34.8%',
   clipboardHand: '63.5% 57.1%',
-  head: '52.2% 24.3%',
-  eyesGroup: '52.2% 12.8%',
-  muzzle: '51.0% 16.8%',
-  earLeft: '39.62% 10.95%',
-  earRight: '67.92% 10.95%',
-  jaw: '51.8% 21.5%',
+  head: '53.1% 28.1%',
+  eyesGroup: '53.1% 15.6%',
+  muzzle: '52.8% 19.2%',
+  earLeft: '34.28% 10.95%',
+  earRight: '72.01% 10.95%',
+  jaw: '52.8% 23.1%',
 } as const;
 
 export interface SpringState {
@@ -2736,21 +2736,21 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
                     />
                   </g>
                   <g ref={catchlightRef} style={{ opacity: 0.2 }}>
-                    <circle cx="143.5" cy="52.0" r="1.2" fill="#FFFFFF" />
-                    <circle cx="190.5" cy="52.0" r="1.2" fill="#FFFFFF" />
+                    <circle cx="141.2" cy="63.5" r="1.4" fill="#FFFFFF" />
+                    <circle cx="197.3" cy="63.5" r="1.4" fill="#FFFFFF" />
                   </g>
-                  <rect x="124" y="42" width="32" height="22" fill={`url(#${eyeLidGradId})`} />
-                  <rect x="176" y="42" width="32" height="22" fill={`url(#${eyeLidGradId})`} />
+                  <rect x="122" y="52" width="34" height="24" fill={`url(#${eyeLidGradId})`} />
+                  <rect x="182" y="52" width="34" height="24" fill={`url(#${eyeLidGradId})`} />
                 </g>
 
                 <g ref={lowerLidSmileRef} fill="none" strokeLinecap="round" style={{ opacity: 0.16 }}>
-                  <path d="M 128 64 Q 140 61 152 64" stroke="#E5C9A8" strokeWidth="1.2" />
-                  <path d="M 180 64 Q 191 61 203 64" stroke="#E5C9A8" strokeWidth="1.2" />
+                  <path d="M 126 75 Q 139 72 152 75" stroke="#E5C9A8" strokeWidth="1.2" />
+                  <path d="M 186 75 Q 199 72 212 75" stroke="#E5C9A8" strokeWidth="1.2" />
                 </g>
 
                 <g ref={browGroupRef} fill="none" strokeLinecap="round">
-                  <path d="M 129 38 Q 140 34 151 38" stroke="#5E3D28" strokeOpacity="0.20" strokeWidth="1.2" />
-                  <path d="M 180 38 Q 191 34 202 38" stroke="#5E3D28" strokeOpacity="0.20" strokeWidth="1.2" />
+                  <path d="M 126 48 Q 139 44 152 48" stroke="#5E3D28" strokeOpacity="0.20" strokeWidth="1.2" />
+                  <path d="M 186 48 Q 199 44 212 48" stroke="#5E3D28" strokeOpacity="0.20" strokeWidth="1.2" />
                 </g>
               </svg>
             </div>
@@ -2773,10 +2773,10 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
             >
               <defs>
                 <clipPath id={blinkCurtainId}>
-                  <rect ref={blinkCurtainRectRef} x="114" y="34" width="106" height="0" />
+                  <rect ref={blinkCurtainRectRef} x="110" y="44" width="118" height="0" />
                 </clipPath>
                 <clipPath id={winkCurtainId}>
-                  <rect ref={winkCurtainRectRef} x="168" y="36" width="52" height="0" />
+                  <rect ref={winkCurtainRectRef} x="172" y="46" width="56" height="0" />
                 </clipPath>
               </defs>
               <g clipPath={`url(#${blinkCurtainId})`}>
