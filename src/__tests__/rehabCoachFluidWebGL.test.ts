@@ -211,4 +211,145 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
       expect(itemHtml).not.toContain('otter-coach-head-front.png');
     }
   });
+
+  it('enforces exact clinical biomechanics for all 15 master exercises (forward flexion vs abduction, clasped centerline, rotation vs curl, neutral neck starts)', () => {
+    // #1 Shoulder Forward Flexion (RIGHT, side view): sweeps FORWARD in front of chest (+X, NEVER behind back!) then straight overhead
+    const flexSideMid = buildFluidPoseRenderPlan('shoulder_flexion', 'RIGHT', 'auto', 0.5, 1.0);
+    const flexSidePeak = buildFluidPoseRenderPlan('shoulder_flexion', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(flexSideMid.isSideView).toBe(true);
+    expect(flexSideMid.arms[0].dst.W.x).toBeGreaterThan(flexSideMid.arms[0].dst.S.x + 80);
+    expect(flexSidePeak.arms[0].dst.W.y).toBeLessThan(65);
+
+    // #1 Shoulder Forward Flexion (BOTH, front view) vs #2 Shoulder Abduction (BOTH, front view):
+    // Flexion foreshortens forward cleanly at mid-raise (without collapsing!) & finishes STRAIGHT VERTICAL overhead (| |);
+    // Abduction spreads MUCH WIDER laterally both at mid-raise T-pose and peak!
+    const flexBothMid = buildFluidPoseRenderPlan('shoulder_flexion', 'BOTH', 'auto', 0.5, 1.0);
+    const flexBothPeak = buildFluidPoseRenderPlan('shoulder_flexion', 'BOTH', 'auto', 1.0, 2.0);
+    const abdBothMid = buildFluidPoseRenderPlan('shoulder_abduction', 'BOTH', 'auto', 0.5, 1.0);
+    const abdBothPeak = buildFluidPoseRenderPlan('shoulder_abduction', 'BOTH', 'auto', 1.0, 2.0);
+    expect(flexBothMid.arms).toHaveLength(2);
+    expect(flexBothPeak.arms[0].dst.W.x).toBeLessThan(290);
+    expect(flexBothPeak.arms[0].dst.W.y).toBeLessThan(50);
+    expect(abdBothMid.arms[0].dst.W.x).toBeGreaterThan(420);
+    expect(abdBothMid.arms[0].dst.W.x - flexBothMid.arms[0].dst.W.x).toBeGreaterThan(70);
+    expect(abdBothPeak.arms[0].dst.W.x - flexBothPeak.arms[0].dst.W.x).toBeGreaterThan(45);
+
+    // #3 Cross-Body Reach (RIGHT): sweeps across chest right onto opposite shoulder (x ~ 154, y ~ 198)
+    const crossPeak = buildFluidPoseRenderPlan('cross_body_reach', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(crossPeak.arms[0].dst.W.x).toBeLessThan(170);
+    expect(crossPeak.arms[0].dst.W.y).toBeLessThan(215);
+
+    // #4 Shoulder External Rotation (RIGHT): elbow pinned at waist, forearm sweeps HORIZONTALLY belly -> wide right
+    const rotStart = buildFluidPoseRenderPlan('shoulder_rotation', 'RIGHT', 'auto', 0.0, 0.0);
+    const rotPeak = buildFluidPoseRenderPlan('shoulder_rotation', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(Math.hypot(rotPeak.arms[0].dst.E.x - rotStart.arms[0].dst.E.x, rotPeak.arms[0].dst.E.y - rotStart.arms[0].dst.E.y)).toBeLessThan(4);
+    expect(rotStart.arms[0].dst.W.x).toBeLessThan(235);
+    expect(rotPeak.arms[0].dst.W.x).toBeGreaterThan(360);
+    expect(Math.abs(rotPeak.arms[0].dst.W.y - rotStart.arms[0].dst.W.y)).toBeLessThan(25);
+
+    // #5 Scapular Protraction (RIGHT): shoulder socket glides forward >= 20px horizontally at chest level
+    const scapStart = buildFluidPoseRenderPlan('scap_protract', 'RIGHT', 'auto', 0.0, 0.0);
+    const scapPeak = buildFluidPoseRenderPlan('scap_protract', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(scapPeak.arms[0].dst.S.x - scapStart.arms[0].dst.S.x).toBeGreaterThanOrEqual(20);
+    expect(Math.abs(scapPeak.arms[0].dst.W.y - scapPeak.arms[0].dst.S.y)).toBeLessThan(20);
+
+    // #6 Elbow Flexion (RIGHT): wrist curls tightly UP to front of shoulder (not flared out wide!)
+    const elbPeak = buildFluidPoseRenderPlan('elbow_flexion', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(Math.abs(elbPeak.arms[0].dst.W.x - elbPeak.arms[0].dst.S.x)).toBeLessThan(22);
+    expect(elbPeak.arms[0].dst.W.y).toBeLessThan(215);
+
+    // #7 Hand to Head (RIGHT): reaches up to crown of head while keeping head upright
+    const headPeak = buildFluidPoseRenderPlan('hand_to_head', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(headPeak.arms[0].dst.W.y).toBeLessThan(110);
+    expect(headPeak.arms[0].dst.W.x).toBeLessThan(285);
+    expect(Math.abs(headPeak.headGlanceDeg)).toBeLessThan(2);
+
+    // #8 Forearm Turn, #9 Wrist & Finger, #10 Thumb Pinch
+    const turnStart = buildFluidPoseRenderPlan('forearm_turn', 'RIGHT', 'auto', 0.0, 0.0);
+    const turnMid = buildFluidPoseRenderPlan('forearm_turn', 'RIGHT', 'auto', 0.5, 1.0);
+    const turnPeak = buildFluidPoseRenderPlan('forearm_turn', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(turnStart.paws?.[0].tex).toBe('pawBack3d');
+    expect(turnPeak.paws?.[0].tex).toBe('pawFront3d');
+    expect(turnMid.paws?.[0].rollScaleX).toBeLessThan(0.25);
+
+    const wristStart = buildFluidPoseRenderPlan('wrist_finger', 'RIGHT', 'auto', 0.0, 0.0);
+    const wristPeak = buildFluidPoseRenderPlan('wrist_finger', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(wristStart.paws?.[0].wristBendDeg).toBeGreaterThan(20);
+    expect(wristPeak.paws?.[0].wristBendDeg).toBeLessThan(-60);
+
+    const pinchStart = buildFluidPoseRenderPlan('thumb_pinch', 'RIGHT', 'auto', 0.0, 0.0);
+    const pinchPeak = buildFluidPoseRenderPlan('thumb_pinch', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(pinchStart.paws?.[0].fingerMode).toBe('thumb_pinch');
+    const [ix0, iy0] = deformFluidPawVertex(140, 68, pinchStart.paws![0]);
+    const [th0, ty0] = deformFluidPawVertex(196, 126, pinchStart.paws![0]);
+    const [ix1, iy1] = deformFluidPawVertex(140, 68, pinchPeak.paws![0]);
+    const [th1, ty1] = deformFluidPawVertex(196, 126, pinchPeak.paws![0]);
+    expect(Math.hypot(ix1 - th1, iy1 - ty1)).toBeLessThan(Math.hypot(ix0 - th0, iy0 - ty0) * 0.72);
+
+    // #11 Clasped Arm Raise (BOTH): wrists stay CLASPED AT CENTERLINE (x ~ 216) across start, mid, and overhead peak!
+    for (const [prog, minY, maxY] of [
+      [0.0, 280, 320],
+      [0.5, 150, 195],
+      [1.0, 25, 60],
+    ] as const) {
+      const p = buildFluidPoseRenderPlan('clasped_arm_raise', 'BOTH', 'auto', prog, prog * 2);
+      expect(p.arms).toHaveLength(2);
+      expect(Math.abs(p.arms[0].dst.W.x - 216)).toBeLessThanOrEqual(12);
+      expect(p.arms[0].dst.W.y).toBeGreaterThanOrEqual(minY);
+      expect(p.arms[0].dst.W.y).toBeLessThanOrEqual(maxY);
+    }
+
+    // #12 Clasped Forward Push: extends straight forward horizontally by > 85px from bent chest position
+    const pushStart = buildFluidPoseRenderPlan('clasped_forward_push', 'BOTH', 'auto', 0.0, 0.0);
+    const pushPeak = buildFluidPoseRenderPlan('clasped_forward_push', 'BOTH', 'auto', 1.0, 2.0);
+    expect(pushPeak.arms[0].dst.W.x - pushStart.arms[0].dst.W.x).toBeGreaterThan(85);
+    expect(Math.abs(pushPeak.arms[0].dst.W.y - pushPeak.arms[0].dst.S.y)).toBeLessThan(20);
+
+    // #13 Neck Tilt & #14 Neck Turn (BOTH): start STRICTLY UPRIGHT/CENTER (0) at t=0 and alternate cleanly across cycles!
+    const tiltC0Start = buildFluidPoseRenderPlan('neck_tilt', 'BOTH', 'auto', 0.0, 0.0);
+    const tiltC0Peak = buildFluidPoseRenderPlan('neck_tilt', 'BOTH', 'auto', 1.0, 2.0);
+    const tiltC1Peak = buildFluidPoseRenderPlan('neck_tilt', 'BOTH', 'auto', 1.0, 8.0);
+    expect(tiltC0Start.bodyParam).toBe(0);
+    expect(Math.abs(tiltC0Peak.bodyParam)).toBeGreaterThanOrEqual(20);
+    expect(Math.sign(tiltC1Peak.bodyParam)).toBe(-Math.sign(tiltC0Peak.bodyParam));
+
+    const turnC0Start = buildFluidPoseRenderPlan('neck_turn', 'BOTH', 'auto', 0.0, 0.0);
+    const turnC0Peak = buildFluidPoseRenderPlan('neck_turn', 'BOTH', 'auto', 1.0, 2.0);
+    const turnC1Peak = buildFluidPoseRenderPlan('neck_turn', 'BOTH', 'auto', 1.0, 8.0);
+    expect(turnC0Start.bodyParam).toBe(0);
+    expect(Math.abs(turnC0Peak.bodyParam)).toBeGreaterThanOrEqual(24);
+    expect(Math.sign(turnC1Peak.bodyParam)).toBe(-Math.sign(turnC0Peak.bodyParam));
+
+    // #15 Shoulder Shrug & Roll: lifts shoulders >= 30px cleanly
+    const shrugPeak = buildFluidPoseRenderPlan('shoulder_shrug_roll', 'BOTH', 'auto', 1.0, 2.0);
+    expect(shrugPeak.bodyParam).toBeGreaterThanOrEqual(30);
+
+    // Zero-collapse & safe-elbow-wrap biomechanical integrity across ALL arm exercises at t = 0, 0.25, 0.5, 0.75, 1.0
+    const armKinds = [
+      ['shoulder_flexion', 'BOTH'],
+      ['shoulder_flexion', 'RIGHT'],
+      ['shoulder_abduction', 'BOTH'],
+      ['cross_body_reach', 'RIGHT'],
+      ['shoulder_rotation', 'RIGHT'],
+      ['scap_protract', 'RIGHT'],
+      ['elbow_flexion', 'RIGHT'],
+      ['hand_to_head', 'RIGHT'],
+      ['forearm_turn', 'RIGHT'],
+      ['wrist_finger', 'RIGHT'],
+      ['thumb_pinch', 'RIGHT'],
+      ['clasped_arm_raise', 'BOTH'],
+      ['clasped_forward_push', 'BOTH'],
+    ] as const;
+    for (const [kind, side] of armKinds) {
+      for (const prog of [0, 0.25, 0.5, 0.75, 1.0]) {
+        const plan = buildFluidPoseRenderPlan(kind, side, 'auto', prog, prog * 2);
+        for (const arm of plan.arms) {
+          const L1 = Math.hypot(arm.dst.E.x - arm.dst.S.x, arm.dst.E.y - arm.dst.S.y);
+          const L2 = Math.hypot(arm.dst.W.x - arm.dst.E.x, arm.dst.W.y - arm.dst.E.y);
+          expect(L1, `${kind}@${prog} upper arm collapsed`).toBeGreaterThanOrEqual(34);
+          expect(L2, `${kind}@${prog} forearm collapsed`).toBeGreaterThanOrEqual(38);
+        }
+      }
+    }
+  });
 });

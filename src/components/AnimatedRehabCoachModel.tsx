@@ -107,7 +107,7 @@ let coachRafHandle = 0;
 let coachEpochMs = 0;
 let lastCoachEmitMs = 0;
 
-export function getLiveSharedCoachElapsedSec(nowMs?: number): number {
+export function getLiveSharedCoachTotalSec(nowMs?: number): number {
   const t =
     typeof nowMs === 'number'
       ? nowMs
@@ -117,8 +117,11 @@ export function getLiveSharedCoachElapsedSec(nowMs?: number): number {
   if (coachEpochMs === 0) {
     coachEpochMs = t;
   }
-  const deltaSec = Math.max(0, (t - coachEpochMs) / 1000);
-  return deltaSec % COACH_CYCLE_DURATION_SEC;
+  return Math.max(0, (t - coachEpochMs) / 1000);
+}
+
+export function getLiveSharedCoachElapsedSec(nowMs?: number): number {
+  return getLiveSharedCoachTotalSec(nowMs) % COACH_CYCLE_DURATION_SEC;
 }
 
 function runSharedCoachClock(nowMs: number) {
@@ -354,6 +357,10 @@ interface WholeBodyPoseSequenceSpec {
   arrowFrom?: Pt;
   arrowTo?: Pt;
   arrowBulge?: number;
+  /** Optional second symmetric arrow for bilateral (BOTH) exercises */
+  arrow2From?: Pt;
+  arrow2To?: Pt;
+  arrow2Bulge?: number;
   starPt?: Pt;
   /** Subtle live breathing/body elevation on 60FPS progress (px) */
   liveLiftPx?: number;
@@ -408,6 +415,9 @@ function WholeBody3DPoseStage({
   const aFrom = spec.arrowFrom ? mirrorPt(spec.arrowFrom) : undefined;
   const aTo = spec.arrowTo ? mirrorPt(spec.arrowTo) : undefined;
   const aBulge = spec.mirrorX ? -(spec.arrowBulge ?? -22) : (spec.arrowBulge ?? -22);
+  const a2From = spec.arrow2From ? mirrorPt(spec.arrow2From) : undefined;
+  const a2To = spec.arrow2To ? mirrorPt(spec.arrow2To) : undefined;
+  const a2Bulge = spec.mirrorX ? -(spec.arrow2Bulge ?? 22) : (spec.arrow2Bulge ?? 22);
   const starP = spec.starPt ? mirrorPt(spec.starPt) : undefined;
 
   const drawUnderlay = renderLayer === 'all' || renderLayer === 'underlay';
@@ -473,8 +483,9 @@ function WholeBody3DPoseStage({
           {/* Optional Gold Target Star for forward-reach exercises */}
           {starP && <TargetStarBadge x={starP.x} y={starP.y} />}
 
-          {/* Clean Curved Motion Direction Arrow during active movement phase */}
+          {/* Clean Curved Motion Direction Arrow(s) during active movement phase */}
           {isMoving && aFrom && aTo && <DirectionalArrow from={aFrom} to={aTo} bulge={aBulge} />}
+          {isMoving && a2From && a2To && <DirectionalArrow from={a2From} to={a2To} bulge={a2Bulge} />}
 
           {/* Clean Emerald Pulse Ring & Non-Overlapping Hold Countdown / +1 Rep Badge */}
           {isHoldOrLower && (
@@ -600,36 +611,40 @@ function resolveWholeBodyPoseSpec(
 
   if (kind === 'shoulder_flexion') {
     if (isBoth) {
+      // Straight vertical forward-flexion arrows along BOTH shoulder columns (distinct from wide lateral abduction!)
       return {
-        frames: [A.neutralFront, A.shAbdBoth],
-        highlightPt: { x: 168, y: 54 },
-        badgeAnchor: { x: 162, y: 30 },
-        arrowFrom: { x: 168, y: 152 },
-        arrowTo: { x: 170, y: 58 },
-        arrowBulge: 18,
+        frames: [A.neutralFront, A.shFlex180],
+        highlightPt: { x: 138, y: 24 },
+        badgeAnchor: { x: 158, y: 30 },
+        arrowFrom: { x: 142, y: 150 },
+        arrowTo: { x: 140, y: 26 },
+        arrowBulge: -6,
+        arrow2From: { x: 78, y: 150 },
+        arrow2To: { x: 80, y: 26 },
+        arrow2Bulge: 6,
         liveLiftPx: 3,
       };
     }
     if (viewMode === 'front') {
       return {
-        frames: [A.neutralFront, isLeft ? A.shAbdLeft : A.shAbdRight],
-        highlightPt: isLeft ? { x: 52, y: 56 } : { x: 168, y: 56 },
+        frames: [A.neutralFront, A.shFlex180],
+        highlightPt: isLeft ? { x: 80, y: 24 } : { x: 140, y: 24 },
         badgeAnchor: isLeft ? { x: 64, y: 28 } : { x: 156, y: 28 },
-        arrowFrom: isLeft ? { x: 56, y: 152 } : { x: 164, y: 152 },
-        arrowTo: isLeft ? { x: 52, y: 60 } : { x: 168, y: 60 },
-        arrowBulge: isLeft ? -18 : 18,
+        arrowFrom: isLeft ? { x: 78, y: 150 } : { x: 142, y: 150 },
+        arrowTo: isLeft ? { x: 80, y: 26 } : { x: 140, y: 26 },
+        arrowBulge: isLeft ? 6 : -6,
         liveLiftPx: 2.5,
       };
     }
-    // Default 3/4 view: 3-stage Pixar sequence (0 deg -> 90 deg -> 180 deg overhead!)
+    // Default 3/4 side view (otter faces +X right): arrow sweeps FORWARD in front of chest (+bulge) and UP to 180 deg overhead!
     return {
       frames: [A.neutralSide, A.shFlex90, A.shFlex180],
       mirrorX: isLeft,
-      highlightPt: { x: 66, y: 26 },
-      badgeAnchor: { x: 162, y: 20 },
-      arrowFrom: { x: 68, y: 148 },
-      arrowTo: { x: 66, y: 34 },
-      arrowBulge: -22,
+      highlightPt: { x: 84, y: 24 },
+      badgeAnchor: { x: 158, y: 20 },
+      arrowFrom: { x: 78, y: 152 },
+      arrowTo: { x: 84, y: 26 },
+      arrowBulge: 36,
       liveLiftPx: 2.5,
     };
   }
@@ -639,20 +654,23 @@ function resolveWholeBodyPoseSpec(
     if (isBoth) {
       return {
         frames: [A.neutralFront, peak],
-        highlightPt: { x: 110, y: 92 },
+        highlightPt: { x: 110, y: 88 },
         badgeAnchor: { x: 158, y: 118 },
-        arrowFrom: { x: 164, y: 146 },
-        arrowTo: { x: 96, y: 90 },
+        arrowFrom: { x: 156, y: 148 },
+        arrowTo: { x: 88, y: 88 },
         arrowBulge: 16,
+        arrow2From: { x: 64, y: 148 },
+        arrow2To: { x: 132, y: 88 },
+        arrow2Bulge: -16,
       };
     }
     return {
       frames: [A.neutralFront, peak],
-      highlightPt: isLeft ? { x: 136, y: 84 } : { x: 84, y: 84 },
-      badgeAnchor: isLeft ? { x: 156, y: 112 } : { x: 64, y: 112 },
-      arrowFrom: isLeft ? { x: 56, y: 144 } : { x: 164, y: 144 },
-      arrowTo: isLeft ? { x: 134, y: 86 } : { x: 86, y: 86 },
-      arrowBulge: isLeft ? 20 : -20,
+      highlightPt: isLeft ? { x: 136, y: 86 } : { x: 84, y: 86 },
+      badgeAnchor: isLeft ? { x: 156, y: 114 } : { x: 64, y: 114 },
+      arrowFrom: isLeft ? { x: 64, y: 148 } : { x: 156, y: 148 },
+      arrowTo: isLeft ? { x: 136, y: 86 } : { x: 84, y: 86 },
+      arrowBulge: isLeft ? 18 : -18,
     };
   }
 
@@ -660,12 +678,12 @@ function resolveWholeBodyPoseSpec(
     return {
       frames: [A.neutralSide, A.shFlex90],
       mirrorX: isLeft,
-      highlightPt: { x: 150, y: 82 },
-      badgeAnchor: { x: 156, y: 112 },
-      arrowFrom: kind === 'clasped_forward_push' ? { x: 108, y: 96 } : { x: 84, y: 138 },
-      arrowTo: { x: 154, y: 84 },
-      arrowBulge: kind === 'clasped_forward_push' ? -8 : 18,
-      starPt: { x: 170, y: 82 },
+      highlightPt: { x: 154, y: 88 },
+      badgeAnchor: { x: 156, y: 116 },
+      arrowFrom: kind === 'clasped_forward_push' ? { x: 108, y: 94 } : { x: 116, y: 88 },
+      arrowTo: { x: 162, y: 88 },
+      arrowBulge: 0,
+      starPt: { x: 174, y: 88 },
     };
   }
 
@@ -678,80 +696,107 @@ function resolveWholeBodyPoseSpec(
     const badge = isLeft
       ? { x: 62, y: isThumb ? 68 : 84 }
       : { x: 158, y: isThumb ? 68 : 84 };
+    const hasArrow = kind === 'wrist_finger' || kind === 'forearm_turn';
+    const rFrom = kind === 'wrist_finger' ? { x: 194, y: 134 } : { x: 190, y: 134 };
+    const rTo = kind === 'wrist_finger' ? { x: 188, y: 92 } : { x: 178, y: 98 };
+    const lFrom = kind === 'wrist_finger' ? { x: 26, y: 134 } : { x: 30, y: 134 };
+    const lTo = kind === 'wrist_finger' ? { x: 32, y: 92 } : { x: 42, y: 98 };
     return {
       frames: [A.neutralFront, peak],
       highlightPt: pt,
       badgeAnchor: badge,
-      arrowFrom:
-        kind === 'wrist_finger'
-          ? isLeft
-            ? { x: 26, y: 134 }
-            : { x: 194, y: 134 }
-          : kind === 'forearm_turn'
-            ? isLeft
-              ? { x: 30, y: 134 }
-              : { x: 190, y: 134 }
-            : undefined,
-      arrowTo:
-        kind === 'wrist_finger'
-          ? isLeft
-            ? { x: 32, y: 92 }
-            : { x: 188, y: 92 }
-          : kind === 'forearm_turn'
-            ? isLeft
-              ? { x: 42, y: 98 }
-              : { x: 178, y: 98 }
-            : undefined,
+      arrowFrom: hasArrow ? (isLeft ? lFrom : rFrom) : undefined,
+      arrowTo: hasArrow ? (isLeft ? lTo : rTo) : undefined,
       arrowBulge: isLeft ? -16 : 16,
+      arrow2From: hasArrow && isBoth ? lFrom : undefined,
+      arrow2To: hasArrow && isBoth ? lTo : undefined,
+      arrow2Bulge: -16,
     };
   }
 
   if (kind === 'shoulder_abduction') {
+    // Wide lateral angel-wing abduction arcs sweeping outward through 90 deg T-pose to overhead!
     if (isBoth) {
       return {
         frames: [A.neutralFront, A.shAbdBoth],
-        highlightPt: { x: 168, y: 56 },
+        highlightPt: { x: 164, y: 38 },
         badgeAnchor: { x: 158, y: 28 },
-        arrowFrom: { x: 168, y: 152 },
-        arrowTo: { x: 168, y: 60 },
-        arrowBulge: 18,
+        arrowFrom: { x: 158, y: 152 },
+        arrowTo: { x: 164, y: 40 },
+        arrowBulge: 32,
+        arrow2From: { x: 62, y: 152 },
+        arrow2To: { x: 56, y: 40 },
+        arrow2Bulge: -32,
         liveLiftPx: 2.5,
       };
     }
     return {
       frames: [A.neutralFront, isLeft ? A.shAbdLeft : A.shAbdRight],
-      highlightPt: isLeft ? { x: 52, y: 56 } : { x: 168, y: 56 },
+      highlightPt: isLeft ? { x: 56, y: 38 } : { x: 164, y: 38 },
       badgeAnchor: isLeft ? { x: 64, y: 28 } : { x: 156, y: 28 },
-      arrowFrom: isLeft ? { x: 56, y: 152 } : { x: 164, y: 152 },
-      arrowTo: isLeft ? { x: 52, y: 60 } : { x: 168, y: 60 },
-      arrowBulge: isLeft ? -18 : 18,
+      arrowFrom: isLeft ? { x: 62, y: 152 } : { x: 158, y: 152 },
+      arrowTo: isLeft ? { x: 56, y: 40 } : { x: 164, y: 40 },
+      arrowBulge: isLeft ? -32 : 32,
       liveLiftPx: 2,
     };
   }
 
-  if (kind === 'elbow_flexion' || kind === 'shoulder_rotation') {
+  if (kind === 'shoulder_rotation') {
+    // Dedicated HORIZONTAL outward external-rotation arrow at waist height (distinct from elbow bicep curl!)
     const peak = isBoth ? A.elbowBoth : isLeft ? A.elbowLeft : A.elbowRight;
-    const pt = isLeft ? { x: 56, y: 84 } : { x: 164, y: 84 };
+    if (isBoth) {
+      return {
+        frames: [A.neutralFront, peak],
+        highlightPt: { x: 178, y: 114 },
+        badgeAnchor: { x: 158, y: 84 },
+        arrowFrom: { x: 114, y: 120 },
+        arrowTo: { x: 180, y: 114 },
+        arrowBulge: 14,
+        arrow2From: { x: 106, y: 120 },
+        arrow2To: { x: 40, y: 114 },
+        arrow2Bulge: -14,
+      };
+    }
+    return {
+      frames: [A.neutralFront, peak],
+      highlightPt: isLeft ? { x: 42, y: 114 } : { x: 178, y: 114 },
+      badgeAnchor: isLeft ? { x: 62, y: 84 } : { x: 158, y: 84 },
+      arrowFrom: isLeft ? { x: 106, y: 120 } : { x: 114, y: 120 },
+      arrowTo: isLeft ? { x: 40, y: 114 } : { x: 180, y: 114 },
+      arrowBulge: isLeft ? -14 : 14,
+    };
+  }
+
+  if (kind === 'elbow_flexion') {
+    // Tight upward bicep-curl arc right into front of shoulder
+    const peak = isBoth ? A.elbowBoth : isLeft ? A.elbowLeft : A.elbowRight;
+    const pt = isLeft ? { x: 80, y: 88 } : { x: 140, y: 88 };
     return {
       frames: [A.neutralFront, peak],
       highlightPt: pt,
-      badgeAnchor: isLeft ? { x: 64, y: 112 } : { x: 156, y: 112 },
-      arrowFrom: isLeft ? { x: 56, y: 150 } : { x: 164, y: 150 },
+      badgeAnchor: isLeft ? { x: 64, y: 116 } : { x: 156, y: 116 },
+      arrowFrom: isLeft ? { x: 66, y: 156 } : { x: 154, y: 156 },
       arrowTo: pt,
-      arrowBulge: isLeft ? -16 : 16,
+      arrowBulge: isLeft ? -18 : 18,
+      arrow2From: isBoth ? { x: 66, y: 156 } : undefined,
+      arrow2To: isBoth ? { x: 80, y: 88 } : undefined,
+      arrow2Bulge: -18,
     };
   }
 
   if (kind === 'hand_to_head') {
     const peak = isBoth ? A.handHeadBoth : isLeft ? A.handHeadLeft : A.handHeadRight;
-    const pt = isLeft ? { x: 74, y: 36 } : { x: 146, y: 36 };
+    const pt = isLeft ? { x: 92, y: 34 } : { x: 128, y: 34 };
     return {
       frames: [A.neutralFront, peak],
       highlightPt: pt,
       badgeAnchor: isLeft ? { x: 64, y: 18 } : { x: 156, y: 18 },
-      arrowFrom: isLeft ? { x: 54, y: 146 } : { x: 166, y: 146 },
+      arrowFrom: isLeft ? { x: 56, y: 148 } : { x: 164, y: 148 },
       arrowTo: pt,
-      arrowBulge: isLeft ? -22 : 22,
+      arrowBulge: isLeft ? -26 : 26,
+      arrow2From: isBoth ? { x: 56, y: 148 } : undefined,
+      arrow2To: isBoth ? { x: 92, y: 34 } : undefined,
+      arrow2Bulge: -26,
     };
   }
 
@@ -760,9 +805,9 @@ function resolveWholeBodyPoseSpec(
       frames: [A.neutralFront, A.claspedRaise],
       highlightPt: { x: 110, y: 18 },
       badgeAnchor: { x: 158, y: 30 },
-      arrowFrom: { x: 110, y: 138 },
-      arrowTo: { x: 110, y: 24 },
-      arrowBulge: -24,
+      arrowFrom: { x: 110, y: 134 },
+      arrowTo: { x: 110, y: 20 },
+      arrowBulge: 0,
       liveLiftPx: 3,
     };
   }
@@ -770,20 +815,32 @@ function resolveWholeBodyPoseSpec(
   if (kind === 'neck_tilt') {
     return {
       frames: isBoth
-        ? [A.neckTiltLeft, A.neutralFront, A.neckTiltRight]
+        ? [A.neutralFront, A.neckTiltLeft, A.neckTiltRight]
         : [A.neutralFront, isLeft ? A.neckTiltLeft : A.neckTiltRight],
       highlightPt: { x: 110, y: 42 },
       badgeAnchor: { x: 158, y: 30 },
+      arrowFrom: isLeft ? { x: 110, y: 16 } : { x: 110, y: 16 },
+      arrowTo: isLeft ? { x: 74, y: 34 } : { x: 146, y: 34 },
+      arrowBulge: isLeft ? 10 : -10,
+      arrow2From: isBoth ? { x: 110, y: 16 } : undefined,
+      arrow2To: isBoth ? { x: 74, y: 34 } : undefined,
+      arrow2Bulge: 10,
     };
   }
 
   if (kind === 'neck_turn') {
     return {
       frames: isBoth
-        ? [A.neckTurnLeft, A.neutralFront, A.neckTurnRight]
+        ? [A.neutralFront, A.neckTurnLeft, A.neckTurnRight]
         : [A.neutralFront, isLeft ? A.neckTurnLeft : A.neckTurnRight],
       highlightPt: { x: 110, y: 46 },
       badgeAnchor: { x: 158, y: 30 },
+      arrowFrom: { x: 110, y: 66 },
+      arrowTo: isLeft ? { x: 70, y: 62 } : { x: 150, y: 62 },
+      arrowBulge: isLeft ? -10 : 10,
+      arrow2From: isBoth ? { x: 110, y: 66 } : undefined,
+      arrow2To: isBoth ? { x: 70, y: 62 } : undefined,
+      arrow2Bulge: -10,
     };
   }
 
@@ -791,10 +848,13 @@ function resolveWholeBodyPoseSpec(
     return {
       frames: [A.neutralFront, A.shrugPeak],
       highlightPt: { x: 148, y: 84 },
-      badgeAnchor: { x: 158, y: 110 },
-      arrowFrom: { x: 156, y: 108 },
-      arrowTo: { x: 156, y: 74 },
-      arrowBulge: 10,
+      badgeAnchor: { x: 158, y: 112 },
+      arrowFrom: { x: 154, y: 108 },
+      arrowTo: { x: 154, y: 74 },
+      arrowBulge: 12,
+      arrow2From: { x: 66, y: 108 },
+      arrow2To: { x: 66, y: 74 },
+      arrow2Bulge: -12,
       liveLiftPx: 3,
     };
   }
@@ -1040,22 +1100,24 @@ function AnimatedRehabCoachModelInner({
 
     const tick = (nowMs: number) => {
       if (!alive || !renderer) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
       const p = liveRenderParamsRef.current;
-      const liveElapsedSec = p.isExplicitClock
+      const totalSec = p.isExplicitClock
         ? p.explicitElapsed
-        : getLiveSharedCoachElapsedSec(nowMs);
+        : getLiveSharedCoachTotalSec(nowMs);
+      const liveElapsedSec = totalSec % COACH_CYCLE_DURATION_SEC;
       const motionProgress = p.isManual
         ? p.clampedManual
         : computeCoachTimelineFrame(liveElapsedSec, p.targetHoldSec).motionProgress;
-      const livingTimeSec = p.isExplicitClock
-        ? p.explicitElapsed
-        : nowMs / 1000;
       const ok = renderer.render(
         p.kind,
         p.resolvedSide,
         p.viewMode,
         motionProgress,
-        livingTimeSec,
+        totalSec,
       );
       if (ok && !paintedOnce) {
         paintedOnce = true;

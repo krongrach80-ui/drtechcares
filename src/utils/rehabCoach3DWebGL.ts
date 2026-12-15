@@ -12,7 +12,7 @@ export const COACH_RIG_TEX_H = 576;
 export const COACH_RIG_OFF_X = 44;
 export const COACH_RIG_OFF_Y = 36;
 export const COACH_FLUID_TARGET_FPS = 120;
-export const COACH_FLUID_RIG_VERSION = '20261214v25';
+export const COACH_FLUID_RIG_VERSION = '20261215v26';
 
 export type FluidCoachMotionKind =
   | 'shoulder_flexion'
@@ -201,17 +201,28 @@ function fk2Bone(S: Vec2, ang1Deg: number, L1: number, ang2Deg: number, L2: numb
   return { S, E, W };
 }
 
+function quadBezierPt(p0: Vec2, p1: Vec2, p2: Vec2, t: number): Vec2 {
+  const u = 1 - t;
+  return {
+    x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+    y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
+  };
+}
+
 /**
  * Forward 2-Bone Volume-Preserving Spherical-Blend Skinning (DQS-inspired) on straight Pixar 3D arm meshes.
  * Guarantees zero elbow pinching at tight 135-deg curls, zero shoulder gaps, and crisp paw proportions.
+ * Zero-GC inner writer (`deformFluidArmVertexInto`) writes directly into caller scratch buffer for 120FPS.
  */
-export function deformFluidArmVertex(
+export function deformFluidArmVertexInto(
   vx: number,
   vy: number,
   src: ArmBoneChain,
   dst: ArmBoneChain,
-  mirrorRigX?: number,
-): [number, number] {
+  mirrorRigX: number | undefined,
+  out: Float32Array,
+  outIdx: number,
+): void {
   const sv1x = src.E.x - src.S.x;
   const sv1y = src.E.y - src.S.y;
   const sv2x = src.W.x - src.E.x;
@@ -303,7 +314,21 @@ export function deformFluidArmVertex(
   if (typeof mirrorRigX === 'number') {
     ox = 2 * mirrorRigX - ox;
   }
-  return [ox, oy];
+  out[outIdx] = ox;
+  out[outIdx + 1] = oy;
+}
+
+const SCRATCH_PT = new Float32Array(2);
+
+export function deformFluidArmVertex(
+  vx: number,
+  vy: number,
+  src: ArmBoneChain,
+  dst: ArmBoneChain,
+  mirrorRigX?: number,
+): [number, number] {
+  deformFluidArmVertexInto(vx, vy, src, dst, mirrorRigX, SCRATCH_PT, 0);
+  return [SCRATCH_PT[0], SCRATCH_PT[1]];
 }
 
 /**
@@ -442,25 +467,25 @@ export function deformFluidPawVertex(
 
   if (paw.fingerMode === 'wrist_spread') {
     // Smooth 5-finger loose-fist curl (t=0) -> wide 5-finger fan spread (t=1)
-    const wFing = quintic01(158, 76, py);
-    const fanX = lerp(0.76, 1.18, t);
-    const curlDownY = lerp(38, -6, t);
+    const wFing = quintic01(162, 74, py);
+    const fanX = lerp(0.68, 1.24, t);
+    const curlDownY = lerp(52, -10, t);
     vx = 128 + (vx - 128) * (1 + (fanX - 1) * wFing);
     vy = vy + curlDownY * wFing;
   } else if (paw.fingerMode === 'thumb_pinch') {
-    // Organic opposing pinch between index finger (x~140, y~68) and thumb (x~200, y~126) -> meeting at (168, 96)!
+    // Organic opposing pinch between index finger (x~140, y~68) and thumb (x~196, y~126) -> meeting cleanly at (168, 96)!
     const wIdx =
-      quintic01(108, 132, px) *
+      quintic01(106, 130, px) *
       (1 - quintic01(158, 178, px)) *
-      (1 - quintic01(98, 136, py));
+      (1 - quintic01(98, 138, py));
     const wThumb =
-      quintic01(162, 188, px) *
-      quintic01(82, 112, py) *
+      quintic01(160, 186, px) *
+      quintic01(82, 110, py) *
       (1 - quintic01(158, 186, py));
-    // Open wide slightly at t=0, pinch tightly together at t=1
-    const pinchAmt = lerp(-0.18, 1.0, t);
-    vx += (26 * wIdx - 30 * wThumb) * pinchAmt;
-    vy += (28 * wIdx - 28 * wThumb) * pinchAmt;
+    // Open clearly at t=0, pinch tightly fingertip-to-thumbtip at t=1
+    const pinchAmt = lerp(-0.24, 1.08, t);
+    vx += (28 * wIdx - 32 * wThumb) * pinchAmt;
+    vy += (30 * wIdx - 30 * wThumb) * pinchAmt;
   }
 
   // Local paw coords anchored at wrist root (128, 208): -Y points along fingers!
@@ -541,30 +566,35 @@ export function buildFluidPoseRenderPlan(
     return [frontArmHelper(dstR, morphT, isLeft)];
   };
 
-  // 1. SHOULDER FLEXION (0 -> 180 deg overhead in 3/4 view, or front/bilateral overhead)
+  // 1. SHOULDER FLEXION (#1 ยกแขนไปด้านหน้า: 0 -> 90 deg straight FORWARD -> 180 deg straight OVERHEAD!)
   if (kind === 'shoulder_flexion') {
     if (isBoth || viewMode === 'front') {
-      const a1 = lerp(73.3, -52.0, t);
-      const a2 = lerp(76.3, -76.0, t);
-      const L1 = lerp(83.5, 68.0, t);
-      const L2 = lerp(92.6, 70.0, t);
+      // True 3D sagittal forward flexion viewed from front:
+      // Smoothly foreshortens sleeve length at t=0.5 (arms pointing forward toward viewer while paws stay plump & large!)
+      // and extends STRAIGHT VERTICALLY UPWARD parallel | | beside the ears at t=1.0 (180 deg) — NEVER flaring wide sideways like abduction!
+      const a1 = lerp(82.0, -86.0, t);
+      const a2 = lerp(84.0, -90.0, t);
+      const forwardForeshorten1 = 1 - 0.54 * Math.sin(t * Math.PI);
+      const forwardForeshorten2 = 1 - 0.51 * Math.sin(t * Math.PI);
+      const L1 = lerp(80.0, 76.0, t) * forwardForeshorten1;
+      const L2 = lerp(88.0, 84.0, t) * forwardForeshorten2;
       const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
       return {
         bodyTex: frontBodyForSide(),
         mirrorStageX: false,
-        arms: makeFrontSideArms(dst, t),
+        arms: makeFrontSideArms(dst, quintic01(0.45, 0.92, t)),
         bodyMode: 'idle',
         bodyParam: 0,
-        headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.8 * t : 2.8 * t),
+        headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.2 * t : 2.2 * t),
         isSideView: false,
       };
     }
-    // 3/4 side profile sweeping 0 -> 180 deg overhead cleanly along the blue arc
-    const a1 = lerp(105.6, 248.5, t);
-    const a2 = lerp(92.3, 254.5, t);
-    const midForeshorten = 1 - 0.14 * Math.sin(t * Math.PI);
-    const L1 = lerp(89.3, 70.9, t) * midForeshorten;
-    const L2 = lerp(98.1, 74.7, t) * midForeshorten;
+    // 3/4 side profile (otter faces RIGHT +X): arm sweeps FORWARD through 0 deg (chest height in front!) up to -88 deg (180 deg overhead!)
+    const a1 = lerp(100.0, -88.0, t);
+    const a2 = lerp(92.0, -92.0, t);
+    const midForwardForeshorten = 1 - 0.1 * Math.sin(t * Math.PI);
+    const L1 = lerp(86.0, 74.0, t) * midForwardForeshorten;
+    const L2 = lerp(94.0, 78.0, t) * midForwardForeshorten;
     const dst = fk2Bone(SRC_ARM_SIDE_REST.S, a1, L1, a2, L2);
     return {
       bodyTex: 'bodySideClean',
@@ -576,27 +606,28 @@ export function buildFluidPoseRenderPlan(
           texB: 'armSideFlex180',
           srcB: SRC_ARM_SIDE_FLEX180,
           dst,
-          morphT: t,
+          morphT: quintic01(0.45, 0.88, t),
         },
       ],
       bodyMode: 'idle',
       bodyParam: 0,
-      headGlanceDeg: idleNod - 2.6 * t,
+      headGlanceDeg: idleNod - 2.4 * t,
       isSideView: true,
     };
   }
 
-  // 2. SHOULDER ABDUCTION (0 -> 145 deg smooth outward circular arc!)
+  // 2. SHOULDER ABDUCTION (#2 กางแขนด้านข้าง: wide lateral circular arc 0 -> 90 deg T-pose -> 160 deg overhead!)
   if (kind === 'shoulder_abduction') {
-    const a1 = lerp(73.3, -27.6, t);
-    const a2 = lerp(76.3, -50.4, t);
-    const L1 = lerp(83.5, 56.0, t);
-    const L2 = lerp(92.6, 62.0, t);
+    const a1 = lerp(74.0, -64.0, t);
+    const a2 = lerp(76.0, -68.0, t);
+    // Keep arm cleanly extended outward laterally (wide wing span at t=0.5 horizontal T-pose!)
+    const L1 = lerp(82.0, 70.0, t);
+    const L2 = lerp(90.0, 74.0, t);
     const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, t),
+      arms: makeFrontSideArms(dst, quintic01(0.28, 0.85, t)),
       bodyMode: 'idle',
       bodyParam: 0,
       headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -3.0 * t : 3.0 * t),
@@ -604,17 +635,17 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 3. ELBOW FLEXION (True 2-bone bicep curl: upper arm steady at ribs, forearm curls 0 -> 135 deg up!)
+  // 3. ELBOW FLEXION (#6 งอ-เหยียดข้อศอก: upper arm stays pinned at ribs, forearm curls tightly INWARD to front of shoulder!)
   if (kind === 'elbow_flexion') {
-    const a1 = lerp(73.3, 58.0, t);
-    const a2 = lerp(76.3, -64.0, t);
-    const L1 = lerp(83.5, 76.0, t);
-    const L2 = lerp(92.6, 70.0, t);
+    const a1 = lerp(76.0, 78.0, t);
+    const a2 = lerp(78.0, -88.0, t);
+    const L1 = lerp(82.0, 78.0, t);
+    const L2 = lerp(92.0, 76.0, t);
     const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, t),
+      arms: makeFrontSideArms(dst, quintic01(0.4, 0.92, t)),
       bodyMode: 'idle',
       bodyParam: 0,
       headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.2 * t : 2.2 * t),
@@ -622,93 +653,116 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 4. SHOULDER ROTATION (Smooth external rotation: elbow bends to 90 deg and forearm sweeps cleanly outward!)
+  // 4. SHOULDER EXTERNAL ROTATION (#4 หมุนข้อไหล่เข้า-ออก: elbow glued at waist bent 90 deg, forearm sweeps HORIZONTALLY in 3D perspective from belly -> forward -> wide outward!)
   if (kind === 'shoulder_rotation') {
-    const tBend = clamp01(t / 0.36);
-    const tRot = clamp01((t - 0.25) / 0.75);
-    const a1 = lerp(73.3, 66.0, tBend) - 10.0 * tRot;
-    const a2 = lerp(76.3, 8.0, tBend) - 36.0 * tRot;
-    const L1 = lerp(83.5, 74.0, tBend);
-    const L2 = lerp(92.6, 74.0, tBend) + 10.0 * tRot;
-    const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
+    const S = SRC_ARM_FRONT_REST_R.S;
+    const E: Vec2 = { x: S.x + 12, y: S.y + 76 }; // Elbow stays strictly tucked against waist!
+    // 3D perspective horizontal arc: internal across belly (220, 278) -> forward below horizon (298, 314, L2=40px plump paw!) -> external wide right (378, 264)!
+    const W = quadBezierPt(
+      { x: 220, y: 278 },
+      { x: 296, y: 356 },
+      { x: 378, y: 264 },
+      t,
+    );
+    const dst: ArmBoneChain = { S, E, W };
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, clamp01(t * 1.15)),
+      arms: makeFrontSideArms(dst, quintic01(0.42, 0.95, t)),
       bodyMode: 'idle',
       bodyParam: 0,
-      headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.5 * t : 2.5 * t),
+      headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.4 * t : 2.4 * t),
       isSideView: false,
     };
   }
 
-  // 5. HAND TO HEAD (Pixar overlapping-action 2-bone arc onto crown/ear!)
+  // 5. HAND TO HEAD (#7 ยกมือแตะศีรษะ: elbow lifts cleanly out-up and paw reaches RIGHT ONTO the crown of the head while head stays upright!)
   if (kind === 'hand_to_head') {
-    const tSh = Math.pow(t, 0.84);
-    const tEl = Math.pow(t, 1.14);
-    const a1 = lerp(73.3, -10.0, tSh);
-    const a2 = lerp(76.3, -128.0, tEl);
-    const L1 = lerp(83.5, 66.0, t);
-    const L2 = lerp(92.6, 74.0, t);
+    const tSh = Math.pow(t, 0.85);
+    const tEl = Math.pow(t, 1.08);
+    const a1 = lerp(74.0, -38.0, tSh);
+    const a2 = lerp(76.0, -142.0, tEl);
+    const L1 = lerp(82.0, 76.0, t);
+    const L2 = lerp(92.0, 88.0, t);
     const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, t),
+      arms: makeFrontSideArms(dst, quintic01(0.32, 0.88, t)),
       bodyMode: 'idle',
       bodyParam: 0,
-      headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? 3.2 * t : -3.2 * t),
+      // Clinical cue: keep head upright ("โดยไม่ก้มคอหาแขน")!
+      headGlanceDeg: idleNod * 0.35,
       isSideView: false,
     };
   }
 
-  // 6. CLASPED ARM RAISE (Both arms sweep smoothly outward & high overhead into clasped arch clearly above full-size head!)
+  // 6. CLASPED ARM RAISE (#11 ประสานมือชูขึ้นเหนือศีรษะ: BOTH paws stay CLASPED TOGETHER along centerline from belly -> chest -> high overhead arch!)
   if (kind === 'clasped_arm_raise') {
-    const a1 = lerp(73.3, -74.0, t);
-    const a2 = lerp(76.3, -142.0, t);
-    const L1 = lerp(83.5, 102.0, t);
-    const L2 = lerp(92.6, 82.0, t);
-    const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
+    const S = SRC_ARM_FRONT_REST_R.S;
+    const E = quadBezierPt(
+      { x: 306, y: 266 },
+      { x: 336, y: 188 },
+      { x: 314, y: 118 },
+      t,
+    );
+    // Keep right wrist locked at x=224 (and mirrored left wrist at x=208 -> paws clasped together at centerline 216 across 100% of lift!)
+    const W = quadBezierPt(
+      { x: 224, y: 302 },
+      { x: 224, y: 170 },
+      { x: 224, y: 40 },
+      t,
+    );
+    const dst: ArmBoneChain = { S, E, W };
     return {
       bodyTex: 'bodyFrontClean',
       mirrorStageX: false,
-      arms: [frontArmHelper(dst, t, true), frontArmHelper(dst, t, false)],
+      arms: [frontArmHelper(dst, quintic01(0.38, 0.9, t), true), frontArmHelper(dst, quintic01(0.38, 0.9, t), false)],
       bodyMode: 'idle',
       bodyParam: 0,
-      headGlanceDeg: idleNod,
+      headGlanceDeg: idleNod * 0.4,
       isSideView: false,
     };
   }
 
-  // 7A. CROSS BODY REACH (#3: Hand sweeps directly INWARD across chest right onto opposite shoulder!)
+  // 7A. CROSS BODY REACH (#3 เอื้อมมือแตะไหล่ฝั่งตรงข้าม: arm sweeps cleanly across chest so paw touches exact opposite shoulder!)
   if (kind === 'cross_body_reach') {
-    const a1 = lerp(73.3, isBoth ? 66.0 : 62.0, t);
-    // Sweep clockwise inward (+76 deg -> +206 deg = -154 deg) across belly/chest directly to opposite shoulder!
-    const a2 = lerp(76.3, isBoth ? 224.0 : 206.0, t);
-    const L1 = lerp(83.5, isBoth ? 66.0 : 62.0, t);
-    const L2 = lerp(92.6, isBoth ? 88.0 : 122.0, t);
-    const dst = fk2Bone(SRC_ARM_FRONT_REST_R.S, a1, L1, a2, L2);
+    const S = SRC_ARM_FRONT_REST_R.S;
+    const E = quadBezierPt(
+      { x: 302, y: 278 },
+      { x: 282, y: 272 },
+      { x: isBoth ? 252 : 242, y: 256 },
+      t,
+    );
+    // Target exact opposite shoulder socket at (154, 198) for single-side, or crossed opposite chest (168, 206) for bilateral hug!
+    const W = quadBezierPt(
+      { x: 325, y: 374 },
+      { x: 224, y: 304 },
+      { x: isBoth ? 168 : 154, y: isBoth ? 206 : 198 },
+      t,
+    );
+    const dst: ArmBoneChain = { S, E, W };
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, t * 0.78),
+      arms: makeFrontSideArms(dst, quintic01(0.4, 0.95, t) * 0.72),
       bodyMode: 'idle',
       bodyParam: 0,
-      headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? 3.0 * t : -3.0 * t),
+      headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? 2.8 * t : -2.8 * t),
       isSideView: false,
     };
   }
 
-  // 7B. SCAP PROTRACT (#5) & CLASPED FORWARD PUSH (#12)
+  // 7B. SCAP PROTRACT (#5 เหยียดแขนดันไปด้านหน้าระดับอก) & CLASPED FORWARD PUSH (#12 ประสานมือดันเหยียดแขนไปด้านหน้า)
   if (kind === 'scap_protract' || kind === 'clasped_forward_push') {
     const isForwardPush = kind === 'clasped_forward_push';
-    const protractX = (isForwardPush ? 14 : 13) * quintic01(0.35, 1, t);
-    const SPro: Vec2 = { x: SRC_ARM_SIDE_REST.S.x + protractX, y: SRC_ARM_SIDE_REST.S.y - 4 * t };
-    // Forward push starts bent at chest level and extends straight forward; scap protract raises from side and reaches out
-    const a1 = isForwardPush ? lerp(58.0, 4.0, t) : lerp(105.6, 5.0, t);
-    const a2 = isForwardPush ? lerp(-42.0, -2.0, t) : lerp(92.3, -3.0, t);
-    const L1 = isForwardPush ? lerp(52.0, 66.0, t) : lerp(89.3, 60.0, t);
-    const L2 = isForwardPush ? lerp(50.0, 84.0, t) : lerp(98.1, 78.0, t);
+    // Scapular protraction glides shoulder straight forward (+26px) with elbow straight; forward push extends bent chest elbows straight forward!
+    const protractX = isForwardPush ? 16 * quintic01(0.3, 1, t) : 26 * quintic01(0.2, 1, t);
+    const SPro: Vec2 = { x: SRC_ARM_SIDE_REST.S.x + protractX, y: SRC_ARM_SIDE_REST.S.y - 3 * t };
+    const a1 = isForwardPush ? lerp(64.0, 2.0, t) : lerp(18.0, 0.0, t);
+    const a2 = isForwardPush ? lerp(-48.0, -1.0, t) : lerp(12.0, 0.0, t);
+    const L1 = isForwardPush ? lerp(50.0, 74.0, t) : lerp(68.0, 74.0, t);
+    const L2 = isForwardPush ? lerp(54.0, 86.0, t) : lerp(76.0, 84.0, t);
     const dst = fk2Bone(SPro, a1, L1, a2, L2);
     return {
       bodyTex: 'bodySideClean',
@@ -725,7 +779,7 @@ export function buildFluidPoseRenderPlan(
       ],
       bodyMode: 'idle',
       bodyParam: 0,
-      headGlanceDeg: idleNod + 2.5 * t,
+      headGlanceDeg: idleNod + 2.2 * t,
       isSideView: true,
     };
   }
@@ -771,15 +825,15 @@ export function buildFluidPoseRenderPlan(
     };
 
     if (kind === 'forearm_turn') {
-      // Elbow tucked cleanly beside waist, forearm held outward; 3D paw flips 180 deg pronation -> supination!
-      const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 68.0, 74.0, 6.0 - 4.0 * Math.sin(t * Math.PI), 76.0);
+      // Elbow tucked cleanly beside waist, forearm held outward; enlarged 3D paw flips 180 deg pronation (back) -> supination (pink palm)!
+      const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 72.0, 74.0, 4.0 - 10.0 * t, 76.0);
       const flipCos = Math.cos(t * Math.PI);
       const isPalmUp = t > 0.5;
       const { arms, paws } = makeSleeveAndPaw(dstR, {
         tex: isPalmUp ? 'pawFront3d' : 'pawBack3d',
-        wristBendDeg: -6.0 * Math.sin(t * Math.PI),
-        scale: 0.36,
-        rollScaleX: Math.max(0.22, Math.abs(flipCos)),
+        wristBendDeg: lerp(8.0, -14.0, t),
+        scale: 0.48,
+        rollScaleX: Math.max(0.18, Math.abs(flipCos)),
         fingerMode: 'none',
         fingerProgress: t,
       });
@@ -796,12 +850,12 @@ export function buildFluidPoseRenderPlan(
     }
 
     if (kind === 'wrist_finger') {
-      // Elbow tucked comfortably, forearm horizontal; wrist cocks UP -62 deg while 5 fingers fan wide open!
-      const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 68.0, 74.0, 10.0, 74.0);
+      // Elbow tucked comfortably, forearm horizontal; wrist cocks UP -72 deg while 5 fingers fan wide open from a loose fist!
+      const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 72.0, 74.0, 8.0, 74.0);
       const { arms, paws } = makeSleeveAndPaw(dstR, {
         tex: 'pawFront3d',
-        wristBendDeg: lerp(28.0, -64.0, t),
-        scale: 0.37,
+        wristBendDeg: lerp(38.0, -72.0, t),
+        scale: 0.48,
         rollScaleX: 1.0,
         fingerMode: 'wrist_spread',
         fingerProgress: t,
@@ -818,12 +872,12 @@ export function buildFluidPoseRenderPlan(
       };
     }
 
-    // thumb_pinch (#10): Forearm raised gently at chest height so otter clearly demonstrates thumb-index fine pinch!
-    const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 62.0, 70.0, -24.0, 74.0);
+    // thumb_pinch (#10): Forearm raised gently at chest height so otter clearly demonstrates crisp thumb-to-index fine pinch!
+    const dstR = fk2Bone(SRC_ARM_FRONT_REST_R.S, 62.0, 70.0, -30.0, 74.0);
     const { arms, paws } = makeSleeveAndPaw(dstR, {
       tex: 'pawFront3d',
-      wristBendDeg: lerp(-8.0, 6.0, t),
-      scale: 0.39,
+      wristBendDeg: lerp(-10.0, 6.0, t),
+      scale: 0.50,
       rollScaleX: 1.0,
       fingerMode: 'thumb_pinch',
       fingerProgress: t,
@@ -840,9 +894,11 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 8. NECK TILT (Continuous 60-120 FPS C2 head tilt)
+  // 8. NECK TILT (#13 เอียงคอช้าๆ: ALWAYS starts straight upright 0 deg at t=0, tilts cleanly to side & holds; BOTH alternates sides cycle-by-cycle!)
   if (kind === 'neck_tilt') {
-    const angle = isBoth ? lerp(-19, 19, t) : (isLeft ? -20 : 20) * t;
+    const cycleParity = Math.floor(Math.max(0, elapsedSec) / 6.2) % 2 === 0 ? -1 : 1;
+    const dir = isBoth ? cycleParity : isLeft ? -1 : 1;
+    const angle = dir * 24.0 * t || 0;
     return {
       bodyTex: 'neutralFront',
       mirrorStageX: false,
@@ -854,9 +910,11 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 9. NECK TURN (Continuous 60-120 FPS 3D spherical head yaw)
+  // 9. NECK TURN (#14 หันศีรษะมองซ้าย-ขวาช้าๆ: ALWAYS starts facing forward 0px at t=0, turns smoothly sideways & holds; BOTH alternates sides cycle-by-cycle!)
   if (kind === 'neck_turn') {
-    const shiftPx = isBoth ? lerp(-22, 22, t) : (isLeft ? -22 : 22) * t;
+    const cycleParity = Math.floor(Math.max(0, elapsedSec) / 6.2) % 2 === 0 ? -1 : 1;
+    const dir = isBoth ? cycleParity : isLeft ? -1 : 1;
+    const shiftPx = dir * 28.0 * t || 0;
     return {
       bodyTex: 'neutralFront',
       mirrorStageX: false,
@@ -920,7 +978,7 @@ export function buildFluidPoseRenderPlan(
         softFadeTopStageY: [COACH_RIG_OFF_Y + 382, COACH_RIG_OFF_Y + 412],
       },
       bodyMode: 'balance_sway',
-      bodyParam: (activeLegSide === 'left' ? 2.4 : -2.4) * legProg,
+      bodyParam: (activeLegSide === 'left' ? 2.4 : -2.4) * legProg || 0,
       headGlanceDeg: idleNod,
       isSideView: false,
     };
@@ -951,7 +1009,7 @@ export function buildFluidPoseRenderPlan(
         softFadeTopStageY: [COACH_RIG_OFF_Y + 428, COACH_RIG_OFF_Y + 452],
       },
       bodyMode: 'balance_sway',
-      bodyParam: (activeLegSide === 'left' ? 3.2 : -3.2) * legProg,
+      bodyParam: (activeLegSide === 'left' ? 3.2 : -3.2) * legProg || 0,
       headGlanceDeg: idleNod,
       isSideView: false,
     };
@@ -1347,9 +1405,11 @@ export function createRehabCoach3DWebGLRenderer(
     ensureTexture(key);
   }
 
+  let needsResize = true;
   const resize = () => {
     if (!gl || disposed) return;
-    const dpr = Math.min(2.5, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+    needsResize = false;
+    const dpr = Math.min(2.0, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
     const rect =
       canvas.clientWidth > 0 && canvas.clientHeight > 0 ? null : canvas.getBoundingClientRect();
     const cssW = Math.max(80, Math.round(canvas.clientWidth || rect?.width || 240));
@@ -1360,7 +1420,7 @@ export function createRehabCoach3DWebGLRenderer(
       canvas.width = targetW;
       canvas.height = targetH;
     }
-    // Exact xMidYMid meet viewport matching <svg viewBox="0 0 520 600" preserveAspectRatio="xMidYMid meet">
+    // Exact xMidYMid meet viewport matching <svg viewBox="0 0 520 620" preserveAspectRatio="xMidYMid meet">
     const scale = Math.min(targetW / COACH_FLUID_STAGE_W, targetH / COACH_FLUID_STAGE_H);
     const drawW = Math.max(1, Math.round(COACH_FLUID_STAGE_W * scale));
     const drawH = Math.max(1, Math.round(COACH_FLUID_STAGE_H * scale));
@@ -1382,6 +1442,35 @@ export function createRehabCoach3DWebGLRenderer(
   const uSoftFadeTopY = gl.getUniformLocation(prog, 'uSoftFadeTopY');
   const uTex = gl.getUniformLocation(prog, 'uTex');
 
+  const scratchPt = new Float32Array(2);
+
+  const drawMeshWithWriter = (
+    mesh: GridMesh,
+    tex: WebGLTexture,
+    writeStagePositions: (baseRig: Float32Array, positions: Float32Array, mirrorStageX: boolean) => void,
+    mirrorStageX: boolean,
+    opacity = 1,
+    softFadeTopY: [number, number] = [0, 0],
+  ) => {
+    if (!gl || opacity <= 0.004) return;
+    writeStagePositions(mesh.baseRig, mesh.positions, mirrorStageX);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.positions);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.uvBuffer);
+    gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
+
+    gl.uniform1f(uOpacity, opacity);
+    gl.uniform2f(uSoftFadeTopY, softFadeTopY[0], softFadeTopY[1]);
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+  };
+
   const drawMesh = (
     mesh: GridMesh,
     tex: WebGLTexture,
@@ -1390,40 +1479,23 @@ export function createRehabCoach3DWebGLRenderer(
     opacity = 1,
     softFadeTopY: [number, number] = [0, 0],
   ) => {
-    if (!gl || opacity <= 0.004) return;
-    const n = mesh.baseRig.length;
-    for (let i = 0; i < n; i += 2) {
-      const [dx, dy] = deformRigFn(mesh.baseRig[i], mesh.baseRig[i + 1]);
-      let sx = dx + COACH_RIG_OFF_X;
-      const sy = dy + COACH_RIG_OFF_Y;
-      if (mirrorStageX) {
-        sx = COACH_FLUID_STAGE_W - sx;
-      }
-      mesh.positions[i] = sx;
-      mesh.positions[i + 1] = sy;
-    }
-
-    gl.useProgram(prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.positions);
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.uvBuffer);
-    gl.enableVertexAttribArray(aUv);
-    gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
-
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indexBuffer);
-
-    gl.uniform2f(uStageSize, COACH_FLUID_STAGE_W, COACH_FLUID_STAGE_H);
-    gl.uniform1f(uOpacity, opacity);
-    gl.uniform2f(uSoftFadeTopY, softFadeTopY[0], softFadeTopY[1]);
-
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.uniform1i(uTex, 0);
-
-    gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+    drawMeshWithWriter(
+      mesh,
+      tex,
+      (baseRig, positions, mirror) => {
+        const n = baseRig.length;
+        for (let i = 0; i < n; i += 2) {
+          const [dx, dy] = deformRigFn(baseRig[i], baseRig[i + 1]);
+          let sx = dx + COACH_RIG_OFF_X;
+          if (mirror) sx = COACH_FLUID_STAGE_W - sx;
+          positions[i] = sx;
+          positions[i + 1] = dy + COACH_RIG_OFF_Y;
+        }
+      },
+      mirrorStageX,
+      opacity,
+      softFadeTopY,
+    );
   };
 
   const render: RehabCoach3DWebGLRenderer['render'] = (
@@ -1453,11 +1525,21 @@ export function createRehabCoach3DWebGLRenderer(
       }
     }
 
-    resize();
+    if (needsResize || canvas.width <= 1 || canvas.height <= 1) {
+      resize();
+    }
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    // Bind shader program & shared uniforms ONCE per frame (zero redundant GL state thrashing!)
+    gl.useProgram(prog);
+    gl.enableVertexAttribArray(aPos);
+    gl.enableVertexAttribArray(aUv);
+    gl.uniform2f(uStageSize, COACH_FLUID_STAGE_W, COACH_FLUID_STAGE_H);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(uTex, 0);
 
     // 1. Draw continuous skinned Pixar 3D body base
     drawMesh(
@@ -1499,7 +1581,7 @@ export function createRehabCoach3DWebGLRenderer(
       }
     }
 
-    // 4. Draw co-skinned 2-bone articulated Pixar 3D arm(s) / white coat sleeve(s) (solid 96-100% opaque morph, ZERO ghosting!)
+    // 4. Draw co-skinned 2-bone articulated Pixar 3D arm(s) using zero-GC direct Float32Array writer!
     for (const arm of plan.arms) {
       const bt = arm.texA === arm.texB ? 0 : quintic01(0.16, 0.84, arm.morphT);
       const texA = textures[arm.texA];
@@ -1508,10 +1590,27 @@ export function createRehabCoach3DWebGLRenderer(
       const opA = bt >= 0.996 ? 0 : Math.min(1, (1 - bt) * 2.15);
       const opB = bt <= 0.004 ? 0 : bt >= 0.996 ? 1 : Math.min(1, bt + bt * (1 - bt) * 0.55);
       if (texA && meshA && opA > 0.004) {
-        drawMesh(
+        drawMeshWithWriter(
           meshA,
           texA,
-          (rx, ry) => deformFluidArmVertex(rx, ry, arm.srcA, arm.dst, arm.mirrorRigX),
+          (baseRig, positions, mirror) => {
+            const n = baseRig.length;
+            for (let i = 0; i < n; i += 2) {
+              deformFluidArmVertexInto(
+                baseRig[i],
+                baseRig[i + 1],
+                arm.srcA,
+                arm.dst,
+                arm.mirrorRigX,
+                scratchPt,
+                0,
+              );
+              let sx = scratchPt[0] + COACH_RIG_OFF_X;
+              if (mirror) sx = COACH_FLUID_STAGE_W - sx;
+              positions[i] = sx;
+              positions[i + 1] = scratchPt[1] + COACH_RIG_OFF_Y;
+            }
+          },
           plan.mirrorStageX,
           opA,
           [0, 0],
@@ -1521,10 +1620,27 @@ export function createRehabCoach3DWebGLRenderer(
         const texB = textures[arm.texB];
         const meshB = armMeshByKey[arm.texB];
         if (texB && meshB) {
-          drawMesh(
+          drawMeshWithWriter(
             meshB,
             texB,
-            (rx, ry) => deformFluidArmVertex(rx, ry, arm.srcB, arm.dst, arm.mirrorRigX),
+            (baseRig, positions, mirror) => {
+              const n = baseRig.length;
+              for (let i = 0; i < n; i += 2) {
+                deformFluidArmVertexInto(
+                  baseRig[i],
+                  baseRig[i + 1],
+                  arm.srcB,
+                  arm.dst,
+                  arm.mirrorRigX,
+                  scratchPt,
+                  0,
+                );
+                let sx = scratchPt[0] + COACH_RIG_OFF_X;
+                if (mirror) sx = COACH_FLUID_STAGE_W - sx;
+                positions[i] = sx;
+                positions[i + 1] = scratchPt[1] + COACH_RIG_OFF_Y;
+              }
+            },
             plan.mirrorStageX,
             opB,
             [0, 0],
