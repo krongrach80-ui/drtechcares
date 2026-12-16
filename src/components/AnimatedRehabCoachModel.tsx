@@ -22,6 +22,8 @@ export interface CoachTimelineFrame {
   /** 0.0 -> 1.0 kinematic interpolation progress from neutral to peak ROM */
   motionProgress: number;
   phaseProgress: number;
+  /** Smooth signed motion velocity (-1..+1: + on lift, - on lower, 0 at prepare/hold) */
+  velocity: number;
   phaseLabelTh: string;
   countdownSec: number;
 }
@@ -31,11 +33,10 @@ export const COACH_MOVE_END_SEC = 3.0;
 export const COACH_HOLD_END_SEC = 5.0;
 export const COACH_CYCLE_DURATION_SEC = 6.2;
 
-function easeInOutCubic(t: number): number {
-  const clamped = Math.max(0, Math.min(1, t));
-  return clamped < 0.5
-    ? 4 * clamped * clamped * clamped
-    : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
+/** C2 Quintic smootherstep: zero velocity AND zero acceleration at both endpoints for silky Pixar easing! */
+function easeInOutQuinticC2(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * c * (c * (c * 6 - 15) + 10);
 }
 
 export function computeCoachTimelineFrame(
@@ -55,6 +56,7 @@ export function computeCoachTimelineFrame(
       activeStepNumber: 1,
       motionProgress: 0,
       phaseProgress: p,
+      velocity: 0,
       phaseLabelTh: '1. เตรียมท่า',
       countdownSec: safeDisplayHold,
     };
@@ -66,8 +68,9 @@ export function computeCoachTimelineFrame(
       cycleElapsedSec: safeMod,
       phase: 'move',
       activeStepNumber: 2,
-      motionProgress: easeInOutCubic(p),
+      motionProgress: easeInOutQuinticC2(p),
       phaseProgress: p,
+      velocity: Math.sin(p * Math.PI),
       phaseLabelTh: '2. ขยับขึ้น',
       countdownSec: safeDisplayHold,
     };
@@ -82,6 +85,7 @@ export function computeCoachTimelineFrame(
       activeStepNumber: 3,
       motionProgress: 1,
       phaseProgress: p,
+      velocity: 0,
       phaseLabelTh: '3. ค้างท่า',
       countdownSec: visualCountdown,
     };
@@ -92,8 +96,9 @@ export function computeCoachTimelineFrame(
     cycleElapsedSec: safeMod,
     phase: 'lower',
     activeStepNumber: 3,
-    motionProgress: 1 - easeInOutCubic(p),
+    motionProgress: 1 - easeInOutQuinticC2(p),
     phaseProgress: p,
+    velocity: -Math.sin(p * Math.PI),
     phaseLabelTh: '4. เอาลงช้าๆ',
     countdownSec: 0,
   };
@@ -282,7 +287,11 @@ interface Pt {
   y: number;
 }
 
-function makeCurvedArrow(from: Pt, to: Pt, bulge = 20): { d: string; tipAngleDeg: number } {
+function makeCurvedArrow(
+  from: Pt,
+  to: Pt,
+  bulge = 20,
+): { d: string; tipAngleDeg: number; ctrl: Pt } {
   const mx = (from.x + to.x) / 2;
   const my = (from.y + to.y) / 2;
   const dx = to.x - from.x;
@@ -296,6 +305,7 @@ function makeCurvedArrow(from: Pt, to: Pt, bulge = 20): { d: string; tipAngleDeg
   return {
     d: `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${to.x.toFixed(1)} ${to.y.toFixed(1)}`,
     tipAngleDeg,
+    ctrl: { x: cx, y: cy },
   };
 }
 
@@ -427,8 +437,15 @@ function WholeBody3DPoseStage({
     <g data-testid={drawUnderlay ? 'mascot-coach-character' : undefined}>
       {drawUnderlay && (
         <>
-          {/* Studio radial floor shadow */}
-          <ellipse cx={110} cy={227} rx={58} ry={8} fill="url(#coachFloorGrad)" />
+          {/* Studio radial floor shadow dynamically responding to vertical body lift & poise */}
+          <ellipse
+            cx={110}
+            cy={227}
+            rx={Number((58 - Math.min(8, (spec.liveLiftPx ?? 0) * clampedP * 0.9)).toFixed(2))}
+            ry={Number((8 - Math.min(1.8, (spec.liveLiftPx ?? 0) * clampedP * 0.16)).toFixed(2))}
+            opacity={Number((1 - Math.min(0.28, (spec.liveLiftPx ?? 0) * clampedP * 0.032)).toFixed(3))}
+            fill="url(#coachFloorGrad)"
+          />
 
           {/* Sleek 3D Brushed Clinical Chair (behind seated 3D Doctor Otter) */}
           {spec.showChair && (
@@ -483,9 +500,27 @@ function WholeBody3DPoseStage({
           {/* Optional Gold Target Star for forward-reach exercises */}
           {starP && <TargetStarBadge x={starP.x} y={starP.y} />}
 
-          {/* Clean Curved Motion Direction Arrow(s) during active movement phase */}
-          {isMoving && aFrom && aTo && <DirectionalArrow from={aFrom} to={aTo} bulge={aBulge} />}
-          {isMoving && a2From && a2To && <DirectionalArrow from={a2From} to={a2To} bulge={a2Bulge} />}
+          {/* Living Flowing Motion Direction Arrow(s) with smooth glowing guide bead */}
+          {isMoving && aFrom && aTo && (
+            <DirectionalArrow
+              from={aFrom}
+              to={aTo}
+              bulge={aBulge}
+              progress={clampedP}
+              elapsedSec={elapsedSec}
+              phaseProgress={frame.phaseProgress}
+            />
+          )}
+          {isMoving && a2From && a2To && (
+            <DirectionalArrow
+              from={a2From}
+              to={a2To}
+              bulge={a2Bulge}
+              progress={clampedP}
+              elapsedSec={elapsedSec}
+              phaseProgress={frame.phaseProgress}
+            />
+          )}
 
           {/* Clean Emerald Pulse Ring & Non-Overlapping Hold Countdown / +1 Rep Badge */}
           {isHoldOrLower && (
@@ -585,12 +620,49 @@ function TargetStarBadge({ x, y }: { x: number; y: number }) {
   );
 }
 
-function DirectionalArrow({ from, to, bulge = -20 }: { from: Pt; to: Pt; bulge?: number }) {
+function DirectionalArrow({
+  from,
+  to,
+  bulge = -20,
+  progress = 0.5,
+  elapsedSec = 0,
+  phaseProgress = 0.5,
+}: {
+  from: Pt;
+  to: Pt;
+  bulge?: number;
+  progress?: number;
+  elapsedSec?: number;
+  phaseProgress?: number;
+}) {
   if (Math.hypot(to.x - from.x, to.y - from.y) < 10) return null;
-  const { d, tipAngleDeg } = makeCurvedArrow(from, to, bulge);
+  const { d, tipAngleDeg, ctrl } = makeCurvedArrow(from, to, bulge);
+  const clampedP = Math.max(0, Math.min(1, progress));
+  const u = 1 - clampedP;
+  const beadX = u * u * from.x + 2 * u * clampedP * ctrl.x + clampedP * clampedP * to.x;
+  const beadY = u * u * from.y + 2 * u * clampedP * ctrl.y + clampedP * clampedP * to.y;
+  const dashOffset = -((elapsedSec * 28) % 24);
+  const fadeAlpha = Math.max(0.2, Math.min(1, Math.sin(Math.max(0.04, Math.min(0.96, phaseProgress)) * Math.PI) * 1.45));
   return (
-    <g>
-      <path d={d} fill="none" stroke="#0284c7" strokeWidth={3} strokeDasharray="5 3" strokeLinecap="round" />
+    <g opacity={fadeAlpha.toFixed(3)}>
+      <path
+        d={d}
+        fill="none"
+        stroke="#0284c7"
+        strokeWidth={3.1}
+        strokeDasharray="6 4"
+        strokeDashoffset={dashOffset.toFixed(2)}
+        strokeLinecap="round"
+      />
+      <circle cx={beadX.toFixed(1)} cy={beadY.toFixed(1)} r={5.2} fill="#38bdf8" fillOpacity={0.34} />
+      <circle
+        cx={beadX.toFixed(1)}
+        cy={beadY.toFixed(1)}
+        r={2.9}
+        fill="#0284c7"
+        stroke="#ffffff"
+        strokeWidth={1.2}
+      />
       <polygon
         points="-5,-4 5,0 -5,4"
         fill="#0284c7"
@@ -1109,15 +1181,22 @@ function AnimatedRehabCoachModelInner({
         ? p.explicitElapsed
         : getLiveSharedCoachTotalSec(nowMs);
       const liveElapsedSec = totalSec % COACH_CYCLE_DURATION_SEC;
-      const motionProgress = p.isManual
-        ? p.clampedManual
-        : computeCoachTimelineFrame(liveElapsedSec, p.targetHoldSec).motionProgress;
+      const liveFrame = computeCoachTimelineFrame(liveElapsedSec, p.targetHoldSec);
+      const motionProgress = p.isManual ? p.clampedManual : liveFrame.motionProgress;
+      const motionCtx = p.isManual
+        ? undefined
+        : {
+            phase: liveFrame.phase,
+            phaseProgress: liveFrame.phaseProgress,
+            velocity: liveFrame.velocity,
+          };
       const ok = renderer.render(
         p.kind,
         p.resolvedSide,
         p.viewMode,
         motionProgress,
         totalSec,
+        motionCtx,
       );
       if (ok && !paintedOnce) {
         paintedOnce = true;

@@ -11,10 +11,15 @@ import {
   SRC_ARM_FRONT_REST_R,
   SRC_ARM_SIDE_REST,
   buildFluidPoseRenderPlan,
+  computeBiomechanicalEnvelope,
+  computeNaturalBlink,
   deformFluidArmVertex,
   deformFluidBodyVertex,
+  deformFluidBodyVertexInto,
   deformFluidLegVertex,
+  deformFluidLegVertexInto,
   deformFluidPawVertex,
+  deformFluidPawVertexInto,
   type FluidCoachMotionKind,
 } from '../utils/rehabCoach3DWebGL';
 import {
@@ -351,5 +356,89 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
         }
       }
     }
+  });
+
+  it('drives 12-Principles Pixar overlapping follow-through, scapulohumeral clavicle sync, biological blink, eye-lead, and Zero-GC writers', () => {
+    // 1. Biological blink: smooth 0..1 envelope, blinks cleanly near pulse peak (elapsedSec ~ 2.57 -> (2.57+1.35)%3.85 = 0.07)
+    expect(computeNaturalBlink(0.5)).toBe(0);
+    expect(computeNaturalBlink(2.57)).toBeGreaterThan(0.95);
+    for (let s = 0; s < 15; s += 0.03) {
+      const b = computeNaturalBlink(s);
+      expect(b).toBeGreaterThanOrEqual(0);
+      expect(b).toBeLessThanOrEqual(1);
+    }
+
+    // 2. Anticipation dip on late 'prepare', shoulder-lead & forearm-lag on 'move', and warm hold smile + ear perk
+    const prepLate = computeBiomechanicalEnvelope(0, 1.0, {
+      phase: 'prepare',
+      phaseProgress: 0.82,
+      velocity: 0,
+    });
+    expect(prepLate.anticipation).toBeGreaterThan(0.8);
+
+    const midLift = computeBiomechanicalEnvelope(0.5, 2.1, {
+      phase: 'move',
+      phaseProgress: 0.5,
+      velocity: 1.0,
+    });
+    expect(midLift.tLead).toBeGreaterThan(midLift.tUpper);
+    expect(midLift.tForearm).toBeLessThan(midLift.tUpper);
+
+    const midLower = computeBiomechanicalEnvelope(0.5, 5.6, {
+      phase: 'lower',
+      phaseProgress: 0.5,
+      velocity: -1.0,
+    });
+    expect(midLower.tForearm).toBeGreaterThan(midLower.tUpper);
+
+    const peakHold = computeBiomechanicalEnvelope(1.0, 4.0, {
+      phase: 'hold',
+      phaseProgress: 0.5,
+      velocity: 0,
+    });
+    expect(peakHold.smile).toBeGreaterThan(0.7);
+    expect(peakHold.earPerk).toBeGreaterThan(0.6);
+
+    // 3. Scapulohumeral rhythm sync: shoulder girdle stays anchored <=90 deg, then elevates smoothly with arm socket >90 deg
+    const flexMid = buildFluidPoseRenderPlan('shoulder_flexion', 'BOTH', 'auto', 0.45, 1.8);
+    const flexPeak = buildFluidPoseRenderPlan('shoulder_flexion', 'BOTH', 'auto', 1.0, 3.8, {
+      phase: 'hold',
+      phaseProgress: 0.4,
+      velocity: 0,
+    });
+    expect(flexMid.coupling.clavicleLiftR).toBe(0);
+    expect(flexPeak.coupling.clavicleLiftR).toBeGreaterThan(6);
+    expect(flexPeak.coupling.clavicleLiftL).toBeGreaterThan(6);
+    expect(flexPeak.arms[0].dst.S.y).toBeLessThan(SRC_ARM_FRONT_REST_R.S.y - 5);
+    // Forward-reaching depth key-light boosts at mid-raise
+    const flexMidFwd = buildFluidPoseRenderPlan('shoulder_flexion', 'BOTH', 'auto', 0.5, 2.1);
+    expect(flexMidFwd.arms[0].lightMul ?? 1).toBeGreaterThan(1.04);
+
+    // 4. Neck turn eye-lead: eyes glance ahead of head turn
+    const turnLead = buildFluidPoseRenderPlan('neck_turn', 'RIGHT', 'auto', 0.3, 1.7, {
+      phase: 'move',
+      phaseProgress: 0.35,
+      velocity: 0.88,
+    });
+    expect(turnLead.coupling.eyeLookX).toBeGreaterThan(0.35);
+
+    // 5. Zero-GC direct Float32Array writers match tuple helpers identically
+    const scratch = new Float32Array(2);
+    const [bx, by] = deformFluidBodyVertex(268, 198, flexPeak, 3.8);
+    deformFluidBodyVertexInto(268, 198, flexPeak, 3.8, scratch, 0);
+    expect(scratch[0]).toBeCloseTo(bx, 5);
+    expect(scratch[1]).toBeCloseTo(by, 5);
+
+    const wristPlan = buildFluidPoseRenderPlan('wrist_finger', 'RIGHT', 'auto', 0.65, 2.4);
+    const [px, py] = deformFluidPawVertex(140, 82, wristPlan.paws![0]);
+    deformFluidPawVertexInto(140, 82, wristPlan.paws![0], scratch, 0);
+    expect(scratch[0]).toBeCloseTo(px, 5);
+    expect(scratch[1]).toBeCloseTo(py, 5);
+
+    const kneePlan = buildFluidPoseRenderPlan('knee_lift', 'RIGHT', 'auto', 0.7, 2.4);
+    const [lx, ly] = deformFluidLegVertex(250, 510, kneePlan.leg!);
+    deformFluidLegVertexInto(250, 510, kneePlan.leg!, scratch, 0);
+    expect(scratch[0]).toBeCloseTo(lx, 5);
+    expect(scratch[1]).toBeCloseTo(ly, 5);
   });
 });
