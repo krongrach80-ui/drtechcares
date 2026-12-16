@@ -196,7 +196,8 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
 
   const maxRom = spec.maxRomDeg;
   const clampedAngle = Math.max(0, Math.min(maxRom, Math.round(angleDeg)));
-  const manualProgress = maxRom > 0 ? clampedAngle / maxRom : 0;
+  // Keep sub-degree float precision for silky 60-120FPS WebGL interpolation (never quantized to integer steps!)
+  const manualProgress = maxRom > 0 ? Math.max(0, Math.min(1, angleDeg / maxRom)) : 0;
 
   const stageInfo = (() => {
     if (clampedAngle <= spec.startRestMaxDeg) {
@@ -262,23 +263,25 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
     }
     setIsSimulatingRep(true);
     const startTs = performance.now();
-    const upMs = 520;
-    const holdMs = 360;
-    const downMs = 420;
+    const upMs = 1150;
+    const holdMs = 1050;
+    const downMs = 1000;
     const totalMs = upMs + holdMs + downMs;
+    const quintic = (u: number) => {
+      const c = Math.max(0, Math.min(1, u));
+      return c * c * c * (c * (c * 6 - 15) + 10);
+    };
 
     const tick = (now: number) => {
       const elapsed = now - startTs;
       if (elapsed < upMs) {
-        const t = elapsed / upMs;
-        const eased = 1 - Math.pow(1 - t, 3);
-        setAngleDeg(Math.round(eased * maxRom));
+        const eased = quintic(elapsed / upMs);
+        setAngleDeg(eased * maxRom);
       } else if (elapsed < upMs + holdMs) {
         setAngleDeg(maxRom);
       } else if (elapsed < totalMs) {
-        const t = (elapsed - upMs - holdMs) / downMs;
-        const eased = t * t * (3 - 2 * t);
-        setAngleDeg(Math.round((1 - eased) * maxRom));
+        const eased = quintic((elapsed - upMs - holdMs) / downMs);
+        setAngleDeg((1 - eased) * maxRom);
       } else {
         setAngleDeg(0);
         setIsSimulatingRep(false);

@@ -134,11 +134,16 @@ function runSharedCoachClock(nowMs: number) {
     coachRafHandle = 0;
     return;
   }
+  if (typeof document !== 'undefined' && document.hidden) {
+    coachRafHandle = window.requestAnimationFrame(runSharedCoachClock);
+    return;
+  }
   if (coachEpochMs === 0) {
     coachEpochMs = nowMs;
   }
-  // Smooth 60FPS HUD/SVG clock while the GPU WebGL character runs unthrottled at 60-120FPS
-  if (lastCoachEmitMs === 0 || nowMs - lastCoachEmitMs >= 15) {
+  // 21FPS React HUD/SVG text & overlay cadence cuts main-thread React diffing by ~70%
+  // while the GPU WebGL 3D character stays 100% unthrottled at native 60-120FPS!
+  if (lastCoachEmitMs === 0 || nowMs - lastCoachEmitMs >= 46) {
     lastCoachEmitMs = nowMs;
     const elapsedSec = ((nowMs - coachEpochMs) / 1000) % COACH_CYCLE_DURATION_SEC;
     coachClockListeners.forEach((listener) => listener(elapsedSec));

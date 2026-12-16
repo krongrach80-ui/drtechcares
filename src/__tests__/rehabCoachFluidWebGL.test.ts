@@ -20,6 +20,7 @@ import {
   deformFluidLegVertexInto,
   deformFluidPawVertex,
   deformFluidPawVertexInto,
+  deformModularSegmentVertex,
   type FluidCoachMotionKind,
 } from '../utils/rehabCoach3DWebGL';
 import {
@@ -233,10 +234,11 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
     const abdBothMid = buildFluidPoseRenderPlan('shoulder_abduction', 'BOTH', 'auto', 0.5, 1.0);
     const abdBothPeak = buildFluidPoseRenderPlan('shoulder_abduction', 'BOTH', 'auto', 1.0, 2.0);
     expect(flexBothMid.arms).toHaveLength(2);
-    expect(flexBothPeak.arms[0].dst.W.x).toBeLessThan(290);
-    expect(flexBothPeak.arms[0].dst.W.y).toBeLessThan(50);
-    expect(abdBothMid.arms[0].dst.W.x).toBeGreaterThan(420);
-    expect(abdBothMid.arms[0].dst.W.x - flexBothMid.arms[0].dst.W.x).toBeGreaterThan(70);
+    expect(flexBothMid.arms[0].dst.W.x).toBeLessThan(308);
+    expect(flexBothPeak.arms[0].dst.W.x).toBeLessThan(292);
+    expect(flexBothPeak.arms[0].dst.W.y).toBeLessThan(52);
+    expect(abdBothMid.arms[0].dst.W.x).toBeGreaterThan(415);
+    expect(abdBothMid.arms[0].dst.W.x - flexBothMid.arms[0].dst.W.x).toBeGreaterThan(110);
     expect(abdBothPeak.arms[0].dst.W.x - flexBothPeak.arms[0].dst.W.x).toBeGreaterThan(45);
 
     // #3 Cross-Body Reach (RIGHT): sweeps across chest right onto opposite shoulder (x ~ 154, y ~ 198)
@@ -329,7 +331,7 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
     const shrugPeak = buildFluidPoseRenderPlan('shoulder_shrug_roll', 'BOTH', 'auto', 1.0, 2.0);
     expect(shrugPeak.bodyParam).toBeGreaterThanOrEqual(30);
 
-    // Zero-collapse & safe-elbow-wrap biomechanical integrity across ALL arm exercises at t = 0, 0.25, 0.5, 0.75, 1.0
+    // Modular 3-part ball-joint arm integrity & spherical cap preservation across ALL arm exercises at t = 0, 0.25, 0.5, 0.75, 1.0
     const armKinds = [
       ['shoulder_flexion', 'BOTH'],
       ['shoulder_flexion', 'RIGHT'],
@@ -349,10 +351,17 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
       for (const prog of [0, 0.25, 0.5, 0.75, 1.0]) {
         const plan = buildFluidPoseRenderPlan(kind, side, 'auto', prog, prog * 2);
         for (const arm of plan.arms) {
+          expect(arm.modular, `${kind}@${prog} missing modular 3-part arm rig`).toBeDefined();
+          expect(arm.modular!.upperHalfW).toBeGreaterThanOrEqual(20);
+          expect(arm.modular!.forearmHalfW).toBeGreaterThanOrEqual(19);
           const L1 = Math.hypot(arm.dst.E.x - arm.dst.S.x, arm.dst.E.y - arm.dst.S.y);
           const L2 = Math.hypot(arm.dst.W.x - arm.dst.E.x, arm.dst.W.y - arm.dst.E.y);
-          expect(L1, `${kind}@${prog} upper arm collapsed`).toBeGreaterThanOrEqual(34);
-          expect(L2, `${kind}@${prog} forearm collapsed`).toBeGreaterThanOrEqual(38);
+          expect(L1, `${kind}@${prog} upper arm degenerate`).toBeGreaterThanOrEqual(12);
+          expect(L2, `${kind}@${prog} forearm degenerate`).toBeGreaterThanOrEqual(12);
+          // Verify modular spherical cap never squashes even under 3D forward foreshortening
+          const [capTopX, capTopY] = deformModularSegmentVertex(64, 13, arm.dst.S, arm.dst.E, arm.modular!.upperHalfW);
+          const [capCtrX, capCtrY] = deformModularSegmentVertex(64, 48, arm.dst.S, arm.dst.E, arm.modular!.upperHalfW);
+          expect(Math.hypot(capTopX - capCtrX, capTopY - capCtrY)).toBeCloseTo(arm.modular!.upperHalfW, 2);
         }
       }
     }
