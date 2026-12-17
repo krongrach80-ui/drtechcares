@@ -32,22 +32,94 @@
   --azure-midnight: #071c3a;
 }
 
-.clinical-mist-bg {
+.clinical-mist-bg,
+.azure-luxury-canvas {
   background:
-    radial-gradient(circle at 12% 10%, rgba(186, 230, 253, 0.56) 0%, transparent 42%),
-    radial-gradient(circle at 88% 12%, rgba(125, 211, 252, 0.34) 0%, transparent 40%),
-    radial-gradient(circle at 50% 96%, rgba(15, 76, 129, 0.08) 0%, transparent 48%),
-    linear-gradient(155deg, #ffffff 0%, #f4f9ff 48%, #e4f2fe 100%);
+    radial-gradient(ellipse 68% 52% at 10% 4%, rgba(186, 230, 253, 0.72) 0%, rgba(224, 242, 254, 0.24) 46%, transparent 74%),
+    radial-gradient(ellipse 58% 48% at 92% 10%, rgba(56, 189, 248, 0.28) 0%, rgba(186, 230, 253, 0.16) 44%, transparent 74%),
+    radial-gradient(ellipse 74% 52% at 50% 100%, rgba(15, 76, 129, 0.1) 0%, rgba(14, 165, 233, 0.06) 42%, transparent 76%),
+    linear-gradient(160deg, #ffffff 0%, #f5faff 46%, #eaf5ff 100%);
 }
 
-.glass-card {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+.azure-dot-grid {
+  background-image: radial-gradient(rgba(14, 165, 233, 0.17) 1.15px, transparent 1.15px);
+  background-size: 24px 24px;
+}
+
+.glass-card,
+.azure-glass-panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 252, 255, 0.84) 100%);
+  backdrop-filter: blur(26px) saturate(1.4);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
   border: 1.5px solid rgba(186, 230, 253, 0.85);
   box-shadow:
-    0 14px 36px -12px rgba(11, 37, 69, 0.14),
+    0 24px 56px -22px rgba(7, 30, 68, 0.16),
+    0 8px 22px -12px rgba(2, 132, 199, 0.14),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+}
+
+.azure-glass-nav {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(244, 250, 255, 0.86) 100%);
+  backdrop-filter: blur(24px) saturate(1.45);
+  -webkit-backdrop-filter: blur(24px) saturate(1.45);
+  border: 1.5px solid rgba(186, 230, 253, 0.88);
+  box-shadow:
+    0 14px 36px -18px rgba(7, 30, 68, 0.18),
+    0 4px 14px -8px rgba(14, 165, 233, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1);
+}
+
+.azure-bento-tile {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(242, 249, 255, 0.88) 100%);
+  border: 1.5px solid rgba(186, 230, 253, 0.82);
+  box-shadow:
+    0 10px 24px -14px rgba(11, 37, 69, 0.14),
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 240ms ease,
+    border-color 200ms ease;
+}
+
+@media (hover: hover) {
+  .azure-bento-tile:hover {
+    transform: translate3d(0, -3px, 0);
+    border-color: rgba(56, 189, 248, 0.85);
+    box-shadow:
+      0 18px 34px -16px rgba(2, 132, 199, 0.28),
+      0 0 0 2px rgba(186, 230, 253, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 1);
+  }
+}
+
+.azure-navy-capsule {
+  background: linear-gradient(108deg, #061838 0%, #0b2b5b 52%, #0f4c81 100%);
+  border: 1.5px solid rgba(125, 211, 252, 0.34);
+  box-shadow:
+    0 14px 32px -14px rgba(6, 24, 56, 0.56),
+    inset 0 1px 0 rgba(224, 242, 254, 0.24);
+}
+
+.azure-icon-medallion-sky {
+  background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 52%, #0284c7 100%);
+  box-shadow:
+    0 8px 18px -6px rgba(14, 165, 233, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.58);
+}
+
+.azure-icon-medallion-navy {
+  background: linear-gradient(135deg, #0b2545 0%, #0f4c81 58%, #0284c7 100%);
+  box-shadow:
+    0 8px 18px -6px rgba(7, 30, 68, 0.46),
+    inset 0 1px 0 rgba(186, 230, 253, 0.42);
+}
+
+.azure-icon-medallion-glass {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(224, 242, 254, 0.45);
+  box-shadow:
+    0 6px 14px -6px rgba(4, 24, 58, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
 }
 
 .tabular-mono {
@@ -529,6 +601,124 @@
   }
 }
 
+@keyframes azureScanSweepVertical {
+  0% {
+    transform: translate3d(0, -110%, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.72;
+  }
+  85% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(0, 110%, 0);
+    opacity: 0;
+  }
+}
+
+.azure-scan-beam {
+  animation: azureScanSweepVertical 4.6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.btn-azure-card-white,
+.btn-azure-card-sky {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  will-change: transform;
+  transition:
+    transform 210ms cubic-bezier(0.22, 1.38, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    background 220ms ease !important;
+}
+
+.btn-azure-card-white {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(246, 251, 255, 0.92) 100%);
+  color: #071e44;
+  border: 1.5px solid rgba(186, 230, 253, 0.92);
+  box-shadow:
+    0 2px 0 rgba(186, 230, 253, 0.85),
+    0 12px 28px -16px rgba(11, 37, 69, 0.18),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1);
+}
+
+.btn-azure-card-sky {
+  background: linear-gradient(135deg, rgba(240, 249, 255, 0.95) 0%, rgba(224, 242, 254, 0.9) 55%, rgba(219, 234, 254, 0.86) 100%);
+  color: #071e44;
+  border: 1.5px solid rgba(125, 211, 252, 0.9);
+  box-shadow:
+    0 2px 0 rgba(125, 211, 252, 0.82),
+    0 12px 28px -16px rgba(14, 165, 233, 0.24),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+}
+
+.btn-azure-card-white::before,
+.btn-azure-card-sky::before {
+  content: '';
+  position: absolute;
+  inset: -4px auto -4px 0;
+  width: 30%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.22), rgba(255, 255, 255, 0.55), transparent);
+  animation: azureBtnAutoSheen 5.6s cubic-bezier(0.22, 1, 0.36, 1) var(--sheen-delay, 0s) infinite;
+  will-change: transform, opacity;
+  z-index: 1;
+}
+
+.btn-azure-card-white::after,
+.btn-azure-card-sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    180px circle at var(--btn-mx, 50%) var(--btn-my, 50%),
+    rgba(56, 189, 248, 0.22) 0%,
+    rgba(186, 230, 253, 0.1) 48%,
+    transparent 76%
+  );
+  transform: none !important;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+  z-index: 1;
+}
+
+.btn-azure-card-white > *,
+.btn-azure-card-sky > * {
+  position: relative;
+  z-index: 2;
+}
+
+@media (hover: hover) {
+  .btn-azure-card-white:not(:disabled):hover,
+  .btn-azure-card-sky:not(:disabled):hover {
+    border-color: #0ea5e9;
+    transform: translate3d(var(--btn-tx, 0px), calc(-3.5px + var(--btn-ty, 0px)), 0) scale(1.016) !important;
+    box-shadow:
+      0 5px 0 rgba(56, 189, 248, 0.55),
+      0 20px 38px -16px rgba(2, 132, 199, 0.34),
+      0 0 0 3px rgba(186, 230, 253, 0.52),
+      inset 0 1.5px 0 rgba(255, 255, 255, 1);
+  }
+
+  .btn-azure-card-white:not(:disabled):hover::after,
+  .btn-azure-card-sky:not(:disabled):hover::after,
+  .btn-azure-card-white:not(:disabled)[data-btn-hovered="true"]::after,
+  .btn-azure-card-sky:not(:disabled)[data-btn-hovered="true"]::after {
+    opacity: 1;
+  }
+}
+
+.btn-azure-card-white:not(:disabled):active,
+.btn-azure-card-sky:not(:disabled):active {
+  transition-duration: 85ms !important;
+  transform: translate3d(0, 1.5px, 0) scale(0.98) !important;
+}
+
 .btn-azure-primary,
 .btn-azure-sky,
 .btn-azure-white,
@@ -667,59 +857,59 @@
 }
 
 .btn-azure-primary {
-  background-image: linear-gradient(112deg, #08244d 0%, #0f4c81 34%, #0284c7 68%, #38bdf8 100%);
+  background-image: linear-gradient(112deg, #071e44 0%, #0f4c81 36%, #0284c7 72%, #38bdf8 100%);
   background-size: 210% 100%;
   background-position: 0% 50%;
   color: #ffffff;
-  border: 1.5px solid rgba(186, 230, 253, 0.48);
+  border: 1.5px solid rgba(186, 230, 253, 0.45);
   box-shadow:
-    0 4px 0 #072247,
-    0 12px 26px -10px rgba(2, 132, 199, 0.54),
-    inset 0 1px 0 rgba(255, 255, 255, 0.44);
+    0 2px 0 rgba(6, 24, 56, 0.72),
+    0 14px 32px -12px rgba(2, 132, 199, 0.56),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.48);
 }
 
 .btn-azure-sky {
-  background-image: linear-gradient(116deg, #0284c7 0%, #0ea5e9 48%, #38bdf8 100%);
+  background-image: linear-gradient(116deg, #0284c7 0%, #0ea5e9 50%, #38bdf8 100%);
   background-size: 200% 100%;
   background-position: 0% 50%;
   color: #ffffff;
-  border: 1.5px solid rgba(224, 242, 254, 0.64);
+  border: 1.5px solid rgba(224, 242, 254, 0.6);
   box-shadow:
-    0 4px 0 #035a8c,
-    0 12px 24px -10px rgba(14, 165, 233, 0.56),
-    inset 0 1px 0 rgba(255, 255, 255, 0.52);
+    0 2px 0 rgba(3, 90, 140, 0.65),
+    0 14px 30px -12px rgba(14, 165, 233, 0.58),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.58);
 }
 
 .btn-azure-navy {
-  background-image: linear-gradient(120deg, #071d3e 0%, #0b3568 52%, #0f4c81 100%);
+  background-image: linear-gradient(120deg, #061838 0%, #0b2f60 52%, #0f4c81 100%);
   background-size: 200% 100%;
   background-position: 0% 50%;
   color: #ffffff;
-  border: 1.5px solid rgba(125, 211, 252, 0.48);
+  border: 1.5px solid rgba(125, 211, 252, 0.42);
   box-shadow:
-    0 4px 0 #041229,
-    0 12px 24px -10px rgba(7, 29, 62, 0.55),
-    inset 0 1px 0 rgba(186, 230, 253, 0.34);
+    0 2px 0 rgba(4, 18, 41, 0.78),
+    0 14px 28px -12px rgba(6, 24, 56, 0.58),
+    inset 0 1.5px 0 rgba(186, 230, 253, 0.36);
 }
 
 .btn-azure-white {
   background: linear-gradient(180deg, #ffffff 0%, #f5faff 100%);
-  color: #0b2545;
-  border: 2px solid #bae6fd;
+  color: #071e44;
+  border: 1.5px solid rgba(186, 230, 253, 0.95);
   box-shadow:
-    0 3px 0 #bae6fd,
-    0 8px 18px -10px rgba(11, 37, 69, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+    0 2px 0 rgba(186, 230, 253, 0.8),
+    0 10px 24px -12px rgba(11, 37, 69, 0.16),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1);
 }
 
 .btn-azure-soft {
-  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  background: linear-gradient(135deg, #f2faff 0%, #e0f2fe 100%);
   color: #0b3a66;
-  border: 2px solid #7dd3fc;
+  border: 1.5px solid rgba(125, 211, 252, 0.85);
   box-shadow:
-    0 3px 0 #7dd3fc,
-    0 8px 18px -10px rgba(14, 165, 233, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    0 2px 0 rgba(125, 211, 252, 0.72),
+    0 10px 22px -12px rgba(14, 165, 233, 0.24),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
 }
 
 .btn-azure-glass {
@@ -1906,350 +2096,6 @@ a[href]:not([data-no-lift="true"]):active {
   will-change: transform;
 }
 
-/* ============================================================================
- * White - Sky Blue - Deep Navy 8-Bit Pixel UX/UI Mode (Original Crisp Fonts Preserved)
- * Activated via html[data-ui-style="8bit"] (default), toggleable live to "modern"
- * Pure 60FPS GPU animations with crisp pixel bevel geometry & arcade press feel
- * ============================================================================ */
-@keyframes pixelBlockFloat {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -6px, 0);
-  }
-}
-
-@keyframes pixelLedBlink {
-  0%,
-  45%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50%,
-  90% {
-    opacity: 0.45;
-    transform: scale(0.86);
-  }
-}
-
-html[data-ui-style="8bit"] body.clinical-mist-bg {
-  background-color: #f0f9ff;
-  background-image:
-    linear-gradient(to right, rgba(56, 189, 248, 0.16) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 189, 248, 0.16) 1px, transparent 1px),
-    linear-gradient(160deg, #ffffff 0%, #f0f9ff 52%, #dff2fe 100%);
-  background-size: 24px 24px, 24px 24px, 100% 100%;
-}
-
-/* Pixel-blueprint stage surface for Kiosk camera-paused / center areas */
-html[data-ui-style="8bit"] .pixel-stage-surface {
-  background-color: #f5fbff !important;
-  background-image:
-    linear-gradient(to right, rgba(14, 165, 233, 0.13) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(14, 165, 233, 0.13) 1px, transparent 1px),
-    radial-gradient(circle at 50% 42%, rgba(186, 230, 253, 0.34) 0%, transparent 62%),
-    linear-gradient(180deg, #f8fcff 0%, #eaf6ff 100%) !important;
-  background-size: 20px 20px, 20px 20px, 100% 100%, 100% 100% !important;
-}
-
-/* Crisp 8-Bit stepped pixel corners across cards, modals, buttons, inputs & pills */
-html[data-ui-style="8bit"] .rounded-xl,
-html[data-ui-style="8bit"] .rounded-2xl,
-html[data-ui-style="8bit"] .rounded-3xl,
-html[data-ui-style="8bit"] [class*="rounded-["],
-html[data-ui-style="8bit"] button,
-html[data-ui-style="8bit"] [role="button"],
-html[data-ui-style="8bit"] input,
-html[data-ui-style="8bit"] select,
-html[data-ui-style="8bit"] textarea {
-  border-radius: 2px !important;
-}
-
-/* Keep small status beacons & pills crisp pixel squares/pills */
-html[data-ui-style="8bit"] .azure-beacon-ping,
-html[data-ui-style="8bit"] .azure-voice-eq-bar {
-  border-radius: 0 !important;
-}
-
-/* Crisp 8-Bit square radar scanner & emblem frame on center stage */
-html[data-ui-style="8bit"] .azure-radar-ring,
-html[data-ui-style="8bit"] .azure-radar-ring-delay-1,
-html[data-ui-style="8bit"] .azure-radar-ring-delay-2,
-html[data-ui-style="8bit"] .azure-orbit-spin {
-  border-radius: 4px !important;
-}
-
-html[data-ui-style="8bit"] .azure-orb-float {
-  border-radius: 4px !important;
-  border: 3px solid #0f4c81 !important;
-  background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;
-  box-shadow:
-    inset 3px 3px 0 #ffffff,
-    inset -3px -3px 0 #7dd3fc,
-    6px 6px 0 rgba(11, 37, 69, 0.22) !important;
-}
-
-/* Crisp 8-Bit Pixel Sparkle Blocks & Pixel Shockwave on Every Click */
-html[data-ui-style="8bit"] .drtech-click-spark,
-html[data-ui-style="8bit"] .drtech-click-spark-diamond {
-  border-radius: 0 !important;
-  width: 8px;
-  height: 8px;
-  box-shadow:
-    1px 1px 0 rgba(7, 30, 68, 0.45),
-    inset 1px 1px 0 rgba(255, 255, 255, 0.65);
-}
-
-html[data-ui-style="8bit"] .drtech-click-ripple {
-  border-radius: 2px !important;
-}
-
-/* 8-Bit Retro Clinical HUD Header Bar (White-Sky-Navy + Crisp Scanlines & Double Pixel Rim) */
-html[data-ui-style="8bit"] .azure-header-shimmer {
-  background-image:
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.05) 0px,
-      rgba(255, 255, 255, 0.05) 2px,
-      transparent 2px,
-      transparent 4px
-    ),
-    linear-gradient(90deg, #071e44 0%, #0f4c81 52%, #0284c7 100%) !important;
-  border-bottom: 4px solid #7dd3fc !important;
-  box-shadow:
-    inset 0 2px 0 rgba(224, 242, 254, 0.32),
-    0 4px 0 #071e44 !important;
-}
-
-/* 8-Bit Retro RPG / Arcade Bottom Telemetry Status Bar */
-html[data-ui-style="8bit"] .azure-status-scan {
-  background-image:
-    repeating-linear-gradient(
-      0deg,
-      rgba(56, 189, 248, 0.06) 0px,
-      rgba(56, 189, 248, 0.06) 2px,
-      transparent 2px,
-      transparent 4px
-    ),
-    linear-gradient(90deg, #061838 0%, #0b2d5c 50%, #0f4c81 100%) !important;
-  border: 3px solid #38bdf8 !important;
-  box-shadow:
-    inset 0 0 0 2px #071e44,
-    inset 2px 2px 0 2px rgba(186, 230, 253, 0.25),
-    4px 4px 0 rgba(7, 30, 68, 0.26) !important;
-}
-
-/* 8-Bit Pixel Window Cards & Surfaces */
-html[data-ui-style="8bit"] .glass-card,
-html[data-ui-style="8bit"] .game-card-surface,
-html[data-ui-style="8bit"] .pixel-window-card {
-  background: #ffffff !important;
-  border: 3px solid #0f4c81 !important;
-  box-shadow:
-    inset 3px 3px 0 #ffffff,
-    inset -3px -3px 0 #dbeafe,
-    6px 6px 0 rgba(11, 37, 69, 0.18) !important;
-}
-
-html[data-ui-style="8bit"] .card-hover-lift:hover,
-html[data-ui-style="8bit"] .game-card-surface:hover {
-  box-shadow:
-    inset 3px 3px 0 #ffffff,
-    inset -3px -3px 0 #bae6fd,
-    8px 8px 0 rgba(14, 165, 233, 0.28) !important;
-}
-
-/* 8-Bit Crisp Inputs & Selects */
-html[data-ui-style="8bit"] input:not([type="checkbox"]):not([type="radio"]),
-html[data-ui-style="8bit"] select,
-html[data-ui-style="8bit"] textarea {
-  border-width: 2.5px !important;
-  border-color: #0f4c81 !important;
-  box-shadow: inset 2px 2px 0 rgba(15, 76, 129, 0.14) !important;
-}
-
-html[data-ui-style="8bit"] input:not([type="checkbox"]):not([type="radio"]):focus,
-html[data-ui-style="8bit"] select:focus,
-html[data-ui-style="8bit"] textarea:focus {
-  border-color: #0284c7 !important;
-  box-shadow:
-    inset 2px 2px 0 rgba(2, 132, 199, 0.16),
-    0 0 0 3px rgba(56, 189, 248, 0.35) !important;
-}
-
-/* 8-Bit Pixel Bevel Signature Buttons (60FPS GPU Magnetic + Arcade Push Feel) */
-html[data-ui-style="8bit"] .btn-azure-primary {
-  border: 3px solid #061836 !important;
-  box-shadow:
-    inset 3px 3px 0 rgba(186, 230, 253, 0.56),
-    inset -3px -3px 0 rgba(4, 18, 41, 0.55),
-    0 5px 0 #061836,
-    5px 5px 0 rgba(7, 30, 68, 0.24) !important;
-}
-
-html[data-ui-style="8bit"] .btn-azure-sky {
-  border: 3px solid #072957 !important;
-  box-shadow:
-    inset 3px 3px 0 rgba(255, 255, 255, 0.65),
-    inset -3px -3px 0 rgba(3, 90, 140, 0.52),
-    0 5px 0 #072957,
-    5px 5px 0 rgba(7, 30, 68, 0.22) !important;
-}
-
-html[data-ui-style="8bit"] .btn-azure-navy {
-  border: 3px solid #38bdf8 !important;
-  box-shadow:
-    inset 3px 3px 0 rgba(125, 211, 252, 0.35),
-    inset -3px -3px 0 rgba(3, 12, 28, 0.68),
-    0 5px 0 #031026,
-    5px 5px 0 rgba(3, 16, 38, 0.3) !important;
-}
-
-html[data-ui-style="8bit"] .btn-azure-white {
-  background: linear-gradient(180deg, #ffffff 0%, #f3f9ff 100%) !important;
-  border: 3px solid #0f4c81 !important;
-  box-shadow:
-    inset 3px 3px 0 #ffffff,
-    inset -3px -3px 0 #bae6fd,
-    0 4px 0 #0f4c81,
-    4px 4px 0 rgba(15, 76, 129, 0.18) !important;
-}
-
-html[data-ui-style="8bit"] .btn-azure-soft {
-  background: linear-gradient(180deg, #f0f9ff 0%, #dbeafe 100%) !important;
-  border: 3px solid #0284c7 !important;
-  box-shadow:
-    inset 3px 3px 0 #ffffff,
-    inset -3px -3px 0 #7dd3fc,
-    0 4px 0 #0369a1,
-    4px 4px 0 rgba(2, 132, 199, 0.2) !important;
-}
-
-html[data-ui-style="8bit"] .btn-azure-glass {
-  background: rgba(11, 45, 92, 0.52) !important;
-  border: 3px solid #bae6fd !important;
-  box-shadow:
-    inset 2px 2px 0 rgba(255, 255, 255, 0.45),
-    inset -2px -2px 0 rgba(4, 18, 41, 0.45),
-    0 4px 0 #061836,
-    4px 4px 0 rgba(4, 18, 41, 0.32) !important;
-}
-
-@media (hover: hover) {
-  html[data-ui-style="8bit"] .btn-azure-primary:not(:disabled):hover {
-    box-shadow:
-      inset 3px 3px 0 rgba(224, 242, 254, 0.72),
-      inset -3px -3px 0 rgba(4, 18, 41, 0.52),
-      0 7px 0 #061836,
-      7px 7px 0 rgba(14, 165, 233, 0.38) !important;
-  }
-
-  html[data-ui-style="8bit"] .btn-azure-sky:not(:disabled):hover {
-    box-shadow:
-      inset 3px 3px 0 rgba(255, 255, 255, 0.78),
-      inset -3px -3px 0 rgba(3, 90, 140, 0.48),
-      0 7px 0 #072957,
-      7px 7px 0 rgba(56, 189, 248, 0.42) !important;
-  }
-
-  html[data-ui-style="8bit"] .btn-azure-navy:not(:disabled):hover {
-    box-shadow:
-      inset 3px 3px 0 rgba(186, 230, 253, 0.5),
-      inset -3px -3px 0 rgba(3, 12, 28, 0.68),
-      0 7px 0 #031026,
-      7px 7px 0 rgba(56, 189, 248, 0.36) !important;
-  }
-
-  html[data-ui-style="8bit"] .btn-azure-white:not(:disabled):hover {
-    background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;
-    border-color: #0284c7 !important;
-    box-shadow:
-      inset 3px 3px 0 #ffffff,
-      inset -3px -3px 0 #7dd3fc,
-      0 6px 0 #0284c7,
-      6px 6px 0 rgba(14, 165, 233, 0.28) !important;
-  }
-
-  html[data-ui-style="8bit"] .btn-azure-soft:not(:disabled):hover {
-    background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%) !important;
-    border-color: #0f4c81 !important;
-    box-shadow:
-      inset 3px 3px 0 #ffffff,
-      inset -3px -3px 0 #38bdf8,
-      0 6px 0 #0f4c81,
-      6px 6px 0 rgba(15, 76, 129, 0.26) !important;
-  }
-
-  html[data-ui-style="8bit"] .btn-azure-glass:not(:disabled):hover {
-    background: rgba(14, 165, 233, 0.36) !important;
-    border-color: #ffffff !important;
-    box-shadow:
-      inset 2px 2px 0 rgba(255, 255, 255, 0.65),
-      inset -2px -2px 0 rgba(4, 18, 41, 0.45),
-      0 6px 0 #061836,
-      6px 6px 0 rgba(56, 189, 248, 0.4) !important;
-  }
-}
-
-html[data-ui-style="8bit"] .btn-azure-primary:not(:disabled):active,
-html[data-ui-style="8bit"] .btn-azure-sky:not(:disabled):active,
-html[data-ui-style="8bit"] .btn-azure-navy:not(:disabled):active {
-  transform: translate3d(0, 4px, 0) scale(0.99) !important;
-  box-shadow:
-    inset 3px 3px 0 rgba(4, 18, 41, 0.48),
-    0 1px 0 #061836 !important;
-}
-
-html[data-ui-style="8bit"] .btn-azure-white:not(:disabled):active,
-html[data-ui-style="8bit"] .btn-azure-soft:not(:disabled):active {
-  transform: translate3d(0, 3px, 0) scale(0.99) !important;
-  box-shadow:
-    inset 3px 3px 0 rgba(15, 76, 129, 0.2),
-    0 1px 0 #0f4c81 !important;
-}
-
-html[data-ui-style="8bit"] .btn-azure-glass:not(:disabled):active {
-  transform: translate3d(0, 3px, 0) scale(0.99) !important;
-  box-shadow:
-    inset 2px 2px 0 rgba(4, 18, 41, 0.45),
-    0 1px 0 #061836 !important;
-}
-
-/* 8-Bit Segmented HP/XP Progress Blocks */
-html[data-ui-style="8bit"] .game-progress-stripes {
-  background-image:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.28) 0px,
-      rgba(255, 255, 255, 0.28) 10px,
-      rgba(7, 30, 68, 0.24) 10px,
-      rgba(7, 30, 68, 0.24) 14px
-    );
-  background-size: 28px 100%;
-}
-
-/* Decorative 8-Bit Floating Pixel Crosses (visible only in 8-Bit mode) */
-.pixel-only-decor {
-  display: none;
-}
-
-html[data-ui-style="8bit"] .pixel-only-decor {
-  display: block;
-}
-
-.pixel-block-float {
-  animation: pixelBlockFloat 3.4s ease-in-out infinite;
-  will-change: transform;
-}
-
-.pixel-led-blink {
-  animation: pixelLedBlink 1.8s steps(2, end) infinite;
-  will-change: transform, opacity;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .animate-float-gentle,
   .animate-status-halo,
@@ -2744,6 +2590,9 @@ html[data-ui-style="8bit"] .pixel-only-decor {
   .btn-azure-glass::before,
   .btn-azure-white::before,
   .btn-azure-soft::before,
+  .btn-azure-card-white::before,
+  .btn-azure-card-sky::before,
+  .azure-scan-beam,
   .azure-header-shimmer::before,
   .azure-status-scan::before,
   .azure-voice-eq-bar,
@@ -2755,8 +2604,6 @@ html[data-ui-style="8bit"] .pixel-only-decor {
   .azure-orb-float,
   .azure-orbit-spin,
   .azure-beacon-ping,
-  .pixel-block-float,
-  .pixel-led-blink,
   .game-mascot-float,
   .game-eye-blink,
   .game-star-twinkle,

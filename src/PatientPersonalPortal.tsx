@@ -13,7 +13,6 @@ import {
 import { Activity, Brain, Calendar, KeyRound, LogOut, Sparkles, User } from 'lucide-react';
 import { MorTechMascot } from './components/MorTechMascot';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
-import { UiStyleModeToggle } from './components/UiStyleModeToggle';
 import { convertRehabSessionToAssessment } from './lib/clinicalAssessmentStore';
 import { computeLongitudinalProgressSummary, type PatientClinicalAssessmentRecord } from './types/clinicalAssessment';
 import {
@@ -199,15 +198,12 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <UiStyleModeToggle lang="th" variant="glass" size="sm" />
-          <button
-            onClick={onLogout}
-            className="btn-azure-glass inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
-          >
-            <LogOut className="h-4 w-4" /> ออกจากระบบ
-          </button>
-        </div>
+        <button
+          onClick={onLogout}
+          className="btn-azure-glass inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+        >
+          <LogOut className="h-4 w-4" /> ออกจากระบบ
+        </button>
       </div>
 
       {notice && (
@@ -223,7 +219,7 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 animate-stagger-children">
         {/* ข้อมูลส่วนตัว & เปลี่ยนรหัสผ่าน */}
-        <div className="rounded-3xl bg-white p-6 shadow-md border-2 border-sky-100 space-y-4 card-hover-lift animate-card-enter">
+        <div className="azure-glass-panel rounded-3xl p-6 space-y-4 card-hover-lift animate-card-enter">
           <h2 className="text-base font-bold text-[#0B2545] flex items-center gap-2">
             <User className="h-5 w-5 text-[#0284C7]" />
             ข้อมูลส่วนตัว (แก้ไขเบอร์โทร / เปลี่ยนรหัสผ่าน)
@@ -319,7 +315,7 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
         {/* แผนการรักษา & ฝึกผ่านกล้อง */}
         <div
           style={{ animationDelay: '60ms' }}
-          className="rounded-3xl bg-white p-6 shadow-md border-2 border-sky-100 space-y-4 card-hover-lift animate-card-enter"
+          className="azure-glass-panel rounded-3xl p-6 space-y-4 card-hover-lift animate-card-enter"
         >
           <h2 className="text-base font-bold text-[#0B2545] flex items-center gap-2">
             <Calendar className="h-5 w-5 text-[#0284C7]" />
@@ -337,7 +333,7 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
       </div>
 
       {/* ผลการรักษา & ผลวิเคราะห์จาก AI (ซิงก์กายภาพ + มินิเกม) */}
-      <div className="rounded-3xl bg-white p-6 shadow-md border-2 border-sky-100 space-y-4">
+      <div className="azure-glass-panel rounded-3xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[#0B2545] flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#0284C7]" />

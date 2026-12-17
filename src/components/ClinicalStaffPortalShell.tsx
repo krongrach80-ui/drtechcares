@@ -79,7 +79,6 @@ import {
 } from 'lucide-react';
 import { POSE_TEST_PATIENT, buildAll15ClinicalExercisePrescriptions } from '../hooks/useKioskSocket';
 import { DrTechCareLogo } from './DrTechCareLogo';
-import { UiStyleModeToggle } from './UiStyleModeToggle';
 import { PatientClinicalRecordPanel } from './PatientClinicalRecordPanel';
 import { ExercisesAndModpacksWorkspace } from './ExercisesAndModpacksWorkspace';
 import { RustTurboBadge } from './RustTurboBadge';
@@ -2861,7 +2860,7 @@ export function ClinicalStaffPortalShell({
       : totalScheduledAppointmentDays;
 
   return (
-    <div className="h-screen w-full max-w-full overflow-hidden flex bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] text-[#0B2545]">
+    <div className="azure-luxury-canvas h-screen w-full max-w-full overflow-hidden flex text-[#071E44]">
       {/* Clinical Deep Navy - Sky Blue Left Sidebar */}
       <aside
         className={`${sidebarCollapsed ? 'w-16 shrink-0' : 'w-52 shrink-0'
@@ -3061,7 +3060,7 @@ export function ClinicalStaffPortalShell({
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {/* Top White Header — Refined Clinical Minimal Style for Exercises & Modpacks Tab */}
         {activeTab === 'exercises' ? (
-          <header className="shrink-0 bg-white/95 backdrop-blur-xs border-b border-sky-200/90 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <header className="azure-glass-nav shrink-0 border-x-0 border-t-0 rounded-none px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <DrTechCareLogo variant="icon" className="w-10 h-10 drop-shadow-xs" />
               <div className="min-w-0">
@@ -3088,7 +3087,6 @@ export function ClinicalStaffPortalShell({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <UiStyleModeToggle lang={lang} variant="light" size="sm" />
               {/* Group 1: Rust Auto + Cloud Online */}
               <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50/80 px-2.5 h-8 shrink-0">
                 <RustTurboBadge compact className="hidden md:inline-flex !border-0 !bg-transparent !px-0 !py-0 !shadow-none" />
@@ -3173,13 +3171,12 @@ export function ClinicalStaffPortalShell({
             </div>
           </header>
         ) : (
-          <header className="shrink-0 bg-white/95 backdrop-blur-xs border-b border-sky-200/90 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+          <header className="azure-glass-nav shrink-0 border-x-0 border-t-0 rounded-none px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-sm sm:text-base font-black text-[#0B2545] leading-tight truncate">
               {currentHeader.title}
             </h1>
 
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <UiStyleModeToggle lang={lang} variant="light" size="sm" className="!h-7 !px-2.5 !text-[11px]" />
               <RustTurboBadge compact className="hidden md:inline-flex" />
               {/* Compact Language Toggle */}
               <div className="flex items-center rounded-full border border-sky-200 bg-sky-50/80 p-0.5 font-bold shrink-0">

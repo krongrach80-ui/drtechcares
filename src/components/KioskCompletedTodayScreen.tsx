@@ -230,7 +230,7 @@ export function KioskCompletedTodayScreen({
   return (
     <div
       key="kiosk-completed-today"
-      className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] flex flex-col"
+      className="animate-view-enter azure-luxury-canvas azure-dot-grid h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col"
     >
       <div className="azure-header-shimmer shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
         <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
@@ -255,7 +255,7 @@ export function KioskCompletedTodayScreen({
       </div>
 
       <div className="flex-1 min-h-0 flex items-start sm:items-center justify-center p-3 sm:p-5 md:p-6 overflow-hidden">
-        <div className="relative w-[96vw] max-w-5xl max-h-full overflow-y-auto rounded-[36px] bg-white border-[4px] border-sky-300 shadow-[0_24px_60px_-18px_rgba(11,37,69,0.22)] p-5 sm:p-8 md:p-10 text-center animate-popup-spring">
+        <div className="azure-glass-panel relative w-[96vw] max-w-5xl max-h-full overflow-y-auto rounded-[36px] p-5 sm:p-8 md:p-10 text-center animate-popup-spring">
           <GameCelebrationBurst triggerKey={`done-${todayIso}`} variant="victory" />
           <div className="flex flex-col items-center justify-center gap-3 mb-4">
             <DrTechCareMascot pose="celebrating" size="lg" className="scale-110 sm:scale-125" />

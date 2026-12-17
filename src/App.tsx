@@ -1413,7 +1413,7 @@ export function App() {
         return (
           <div
             key="kiosk-rest-day"
-            className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] flex flex-col"
+            className="animate-view-enter azure-luxury-canvas azure-dot-grid h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col"
           >
             <div className="azure-header-shimmer shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
               <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
@@ -1442,7 +1442,7 @@ export function App() {
               </div>
             </div>
             <div className="flex-1 flex items-start sm:items-center justify-center p-3 sm:p-6 md:p-8 overflow-y-auto">
-              <div className="w-[96vw] max-w-5xl rounded-[36px] bg-white border-[4px] border-sky-300 shadow-[0_24px_60px_-18px_rgba(11,37,69,0.2)] p-6 sm:p-10 md:p-12 text-center animate-popup-spring">
+              <div className="azure-glass-panel w-[96vw] max-w-5xl rounded-[36px] p-6 sm:p-10 md:p-12 text-center relative overflow-hidden animate-popup-spring">
                 <div className="flex flex-col items-center justify-center mb-8">
                   <DrTechCareMascot pose="encouraging" size="lg" className="scale-125 sm:scale-150 my-4" />
                 </div>
@@ -1489,7 +1489,7 @@ export function App() {
         return withOwnerLock(
           <div
             key="kiosk-overview"
-            className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] flex flex-col"
+            className="animate-view-enter azure-luxury-canvas azure-dot-grid h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col"
           >
             <div className="azure-header-shimmer shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
               <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
@@ -1521,7 +1521,7 @@ export function App() {
             <div className="flex-1 min-h-0 flex items-start justify-center p-2.5 sm:p-4 overflow-hidden">
               <div
                 data-testid="kiosk-overview-program-card"
-                className="w-[96vw] max-w-5xl h-full max-h-full rounded-[32px] bg-white border-[3px] border-sky-300 shadow-[0_24px_60px_-18px_rgba(11,37,69,0.2)] p-4 sm:p-7 animate-popup-spring flex flex-col gap-4 overflow-hidden text-left"
+                className="azure-glass-panel w-[96vw] max-w-5xl h-full max-h-full rounded-[32px] p-4 sm:p-7 animate-popup-spring flex flex-col gap-4 overflow-hidden text-left"
               >
                 {/* Patient Greeting & Daily Quest Header */}
                 <div className="shrink-0 flex flex-col sm:flex-row sm:items-center gap-4">

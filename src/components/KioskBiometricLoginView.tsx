@@ -172,7 +172,6 @@ import {
   type LivenessAndPoseReport,
 } from '@drtechcares/face-client';
 import { FacePresenceTracker } from '@drtechcares/kiosk-input';
-import { UiStyleModeToggle } from './UiStyleModeToggle';
 import { POSE_INDEX } from '@drtechcares/pose-engine';
 import {
   STRICT_LOGIN_MAX_PITCH_DEG,
@@ -199,17 +198,21 @@ import { DrTechCareMascot } from './DrTechCareMascot';
 import { DoctorOtterLiveRig } from './DoctorOtterLiveRig';
 import { DrTechCareLogo } from './DrTechCareLogo';
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   Bell,
   Camera,
   CameraOff,
+  ChevronRight,
   FlipHorizontal2,
+  Hand,
   Info,
   KeyRound,
   Moon,
   RefreshCw,
   RotateCw,
+  ScanFace,
   ShieldCheck,
   Sparkles,
   UserPlus,
@@ -7663,54 +7666,69 @@ export function KioskBiometricLoginView({
   }, []);
 
   return (
-    <div className="animate-view-enter min-h-screen flex flex-col bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] text-[#0B2545] font-sans select-none overflow-x-hidden">
-      {/* Top Clinical Deep Navy - Sky Blue Header Bar */}
-      <header className="azure-header-shimmer w-full px-3 sm:px-5 py-2.5 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] border-b-2 border-sky-200/45 shadow-lg text-white z-40">
-        <div className="w-full flex flex-col gap-2">
-          {/* Row 1: Brand Identity (Left) + Voice/Standby/Clock & Language Switcher (Right) */}
+    <div className="animate-view-enter azure-luxury-canvas relative min-h-screen flex flex-col text-[#071E44] font-sans select-none overflow-x-hidden">
+      {/* Subtle 60FPS ambient sky light clouds behind the whole workspace */}
+      <div
+        aria-hidden="true"
+        className="azure-aurora-orb-1 pointer-events-none fixed -top-32 -left-24 h-[420px] w-[420px] rounded-full bg-gradient-to-br from-sky-300/35 via-cyan-200/20 to-transparent blur-3xl z-0"
+      />
+      <div
+        aria-hidden="true"
+        className="azure-aurora-orb-2 pointer-events-none fixed -bottom-36 -right-24 h-[460px] w-[460px] rounded-full bg-gradient-to-tl from-[#0284C7]/18 via-sky-300/28 to-transparent blur-3xl z-0"
+      />
+
+      {/* Top Floating Porcelain-Glass Navigation Bar */}
+      <header className="relative z-40 w-full px-2.5 sm:px-4 pt-2.5">
+        <div className="azure-glass-nav relative overflow-hidden rounded-[26px] px-3.5 sm:px-5 py-2.5">
+          {/* Signature Deep Navy -> Sky luminous top hairline accent */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#38BDF8]"
+          />
+
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 w-full">
-            {/* Left Brand Identity — Never crushed or overlapped */}
+            {/* Left Brand Lockup */}
             <div className="flex items-center gap-3 shrink-0 min-w-0 max-w-full">
-              <div className="animate-float-gentle w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white/16 p-0.5 flex items-center justify-center ring-2 ring-sky-200/60 shadow-md shrink-0 overflow-hidden">
+              <div className="animate-float-gentle w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-[#071E44] via-[#0F4C81] to-[#0EA5E9] p-1 flex items-center justify-center ring-2 ring-sky-200/80 shadow-[0_10px_24px_-8px_rgba(2,132,199,0.52)] shrink-0 overflow-hidden">
                 <DrTechCareLogo variant="icon" className="w-full h-full" />
               </div>
-              <div className="leading-snug min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-2xl sm:text-3xl font-black tracking-tight text-white whitespace-nowrap">
+              <div className="leading-tight min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl sm:text-2xl font-black tracking-tight text-[#071E44] whitespace-nowrap">
                     Dr.Tech.Care
                   </span>
-                  <span className="text-sm sm:text-base font-black px-3 py-0.5 rounded-full bg-white/20 border border-sky-200/50 text-white whitespace-nowrap shrink-0">
+                  <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#071E44] to-[#0284C7] text-white shadow-xs whitespace-nowrap shrink-0">
                     AI Kiosk
                   </span>
                 </div>
-                <p className="text-sm sm:text-lg font-bold text-sky-100 whitespace-nowrap truncate max-w-[320px] sm:max-w-[540px]">
-                  {c.subtitle} • {kioskId}
+                <p className="mt-0.5 text-xs sm:text-sm font-semibold text-[#0F4C81]/80 whitespace-nowrap truncate max-w-[280px] sm:max-w-[460px]">
+                  {c.subtitle} • <span className="font-mono font-bold text-[#0284C7]">{kioskId}</span>
                 </p>
               </div>
             </div>
 
-            {/* Right Controls: AI Voice Mute Toggle + Standby + Cloud Online/Clock & Language Switcher */}
-            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-2.5 min-w-0">
+            {/* Right Utility Controls */}
+            <div className="flex flex-wrap items-center justify-end gap-2 min-w-0">
               <button
                 type="button"
                 onClick={handleToggleVoiceMute}
                 aria-pressed={voiceMuted}
                 data-testid="kiosk-login-voice-mute-toggle"
-                className={`azure-btn-stagger-1 h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-black cursor-pointer whitespace-nowrap ${
+                className={`azure-btn-stagger-1 h-10 sm:h-11 inline-flex items-center gap-2 rounded-2xl px-3.5 sm:px-4 text-sm sm:text-base font-extrabold cursor-pointer whitespace-nowrap ${
                   voiceMuted
                     ? 'btn-azure-white border-amber-300 bg-amber-50 text-amber-950'
-                    : 'btn-azure-white text-[#0B2545]'
+                    : 'btn-azure-soft text-[#071E44]'
                 }`}
               >
                 {voiceMuted ? (
-                  <VolumeX className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-amber-700" />
+                  <VolumeX className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-amber-700" />
                 ) : (
                   <span className="inline-flex items-center gap-1.5 shrink-0">
-                    <Volume2 className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-[#0284C7]" />
-                    <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-4">
-                      <span className="azure-voice-eq-bar h-2.5 bg-[#0284C7]" style={{ animationDelay: '0ms' }} />
-                      <span className="azure-voice-eq-bar h-4 bg-[#0EA5E9]" style={{ animationDelay: '180ms' }} />
-                      <span className="azure-voice-eq-bar h-3 bg-[#38BDF8]" style={{ animationDelay: '340ms' }} />
+                    <Volume2 className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-[#0284C7]" />
+                    <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-3.5">
+                      <span className="azure-voice-eq-bar h-2 bg-[#0284C7]" style={{ animationDelay: '0ms' }} />
+                      <span className="azure-voice-eq-bar h-3.5 bg-[#0EA5E9]" style={{ animationDelay: '180ms' }} />
+                      <span className="azure-voice-eq-bar h-2.5 bg-[#38BDF8]" style={{ animationDelay: '340ms' }} />
                     </span>
                   </span>
                 )}
@@ -7726,30 +7744,27 @@ export function KioskBiometricLoginView({
                     cancelAllKioskVoiceSpeech(modalAudioRef.current);
                     onReturnToStandby();
                   }}
-                  className="btn-azure-glass azure-btn-stagger-2 h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-extrabold text-white cursor-pointer whitespace-nowrap"
+                  className="btn-azure-white azure-btn-stagger-2 h-10 sm:h-11 inline-flex items-center gap-1.5 rounded-2xl px-3.5 sm:px-4 text-sm sm:text-base font-extrabold text-[#071E44] cursor-pointer whitespace-nowrap"
                 >
-                  <Moon className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-sky-200 icon-bounce-hover" />
+                  <Moon className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-[#0284C7] icon-bounce-hover" />
                   <span>{lang === 'en' ? 'Standby' : lang === 'cn' ? '待机' : 'พักหน้าจอ'}</span>
                 </button>
               )}
 
-              {/* 8-Bit <-> Modern UI Mode Toggle */}
-              <UiStyleModeToggle lang={lang} variant="glass" size="md" />
-
-              {/* Cloud Online + Clock Pill */}
-              <div className="hidden sm:inline-flex h-11 sm:h-12 px-4 items-center gap-2 rounded-2xl bg-white/15 border border-sky-200/40 text-base font-bold text-white whitespace-nowrap backdrop-blur-xs">
-                <span className="relative inline-flex h-3 w-3 shrink-0 items-center justify-center">
+              {/* Jewel Deep Navy Cloud Online + Clock Capsule */}
+              <div className="azure-navy-capsule hidden sm:inline-flex h-10 sm:h-11 px-3.5 items-center gap-2 rounded-2xl text-sm font-bold text-white whitespace-nowrap">
+                <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center">
                   <span className="azure-beacon-ping absolute inset-0 rounded-full bg-sky-300" />
-                  <span className="relative h-2.5 w-2.5 rounded-full bg-sky-300 shadow-[0_0_8px_#7dd3fc]" />
+                  <span className="relative h-2 w-2 rounded-full bg-sky-300 shadow-[0_0_8px_#7dd3fc]" />
                 </span>
-                <span>{edgeConnected ? 'Cloud + Edge 3D' : 'Cloud Online'}</span>
-                <span className="text-sky-200/70">•</span>
+                <span className="text-sky-100">{edgeConnected ? 'Cloud + Edge 3D' : 'Cloud Online'}</span>
+                <span className="text-sky-300/60">•</span>
                 <span className="font-mono tabular-nums font-black text-white">{clockText}</span>
               </div>
 
-              {/* Language Switcher */}
+              {/* Apple-Style Segmented Language Control */}
               <div
-                className="flex items-center gap-1 rounded-2xl bg-white/15 border border-sky-200/40 p-1 shrink-0 backdrop-blur-xs"
+                className="flex items-center gap-1 rounded-2xl bg-sky-100/75 border border-sky-200/90 p-1 shrink-0"
                 data-testid="language-switcher"
               >
                 {LANG_OPTIONS.map((opt) => {
@@ -7759,13 +7774,13 @@ export function KioskBiometricLoginView({
                       key={opt.code}
                       type="button"
                       onClick={() => handleSelectLang(opt.code)}
-                      className={`h-9 sm:h-10 px-3 sm:px-3.5 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xl text-sm sm:text-base font-black transition-all cursor-pointer ${
+                      className={`h-8 sm:h-9 px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
                         active
-                          ? 'bg-white text-[#0B2545] shadow-md'
-                          : 'text-white/90 hover:bg-white/20 hover:text-white'
+                          ? 'bg-gradient-to-r from-[#071E44] to-[#0284C7] text-white shadow-md shadow-sky-900/20'
+                          : 'text-[#0F4C81] hover:bg-white hover:text-[#071E44]'
                       }`}
                     >
-                      <span className="opacity-85">{opt.prefix}</span>
+                      <span className="opacity-80">{opt.prefix}</span>
                       <span>{opt.label}</span>
                     </button>
                   );
@@ -7773,69 +7788,116 @@ export function KioskBiometricLoginView({
               </div>
             </div>
           </div>
-
-          {/* Row 2: 3 Distinct Non-Duplicate Animated Action Buttons (White - Glass - Sky) */}
-          <div className="grid grid-cols-3 gap-2.5 w-full pt-2 border-t border-sky-200/30">
-            {/* Button 1: Register New Patient (Pure White + Navy Text + Sky Shimmer) */}
-            <button
-              type="button"
-              id="header-open-new-patient-btn"
-              data-testid="header-open-new-patient-btn"
-              onClick={onOpenStaffRegister}
-              className="btn-azure-white azure-btn-stagger-1 h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
-            >
-              <UserPlus className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-[#0284C7] icon-bounce-hover" />
-              <span className="truncate">{c.registerNewPatient}</span>
-            </button>
-
-            {/* Button 2: Call Staff (Frosted Sky Glass) */}
-            <button
-              type="button"
-              id="header-call-staff-btn"
-              data-testid="header-call-staff-btn"
-              onClick={handleCallStaff}
-              className="btn-azure-glass azure-btn-stagger-2 h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-white text-base sm:text-xl md:text-2xl font-extrabold whitespace-nowrap cursor-pointer min-w-0"
-            >
-              <Bell className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-sky-200 icon-bell-hover" />
-              <span className="truncate">{c.callStaff}</span>
-            </button>
-
-            {/* Button 3: Staff Login (Luminous Sky Blue + Auto Glow Sheen) */}
-            <button
-              type="button"
-              id="header-open-staff-login-btn"
-              data-testid="open-staff-login-btn"
-              onClick={onOpenStaffLogin}
-              className="btn-azure-sky btn-azure-glow azure-btn-stagger-3 h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-white text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
-            >
-              <KeyRound className="w-5 h-5 sm:w-7 sm:h-7 text-white shrink-0 icon-arrow-hover" />
-              <span className="truncate">{c.staffLogin}</span>
-            </button>
-          </div>
         </div>
       </header>
 
-      {/* Main Content Stage — Full-Width Edge-to-Edge Camera Frame */}
-      <main className="flex-1 w-full mx-auto my-1.5 px-2 sm:px-3 flex flex-col relative min-h-0">
-        {/* Subtle outer sky-blue corner brackets */}
-        <div className="pointer-events-none absolute top-1 left-1 w-5 h-5 border-t-2 border-l-2 border-sky-400/60 rounded-tl-md" />
-        <div className="pointer-events-none absolute top-1 right-1 w-5 h-5 border-t-2 border-r-2 border-sky-400/60 rounded-tr-md" />
-        <div className="pointer-events-none absolute bottom-1 left-1 w-5 h-5 border-b-2 border-l-2 border-sky-400/60 rounded-bl-md" />
-        <div className="pointer-events-none absolute bottom-1 right-1 w-5 h-5 border-b-2 border-r-2 border-sky-400/60 rounded-br-md" />
+      {/* Floating Sculpted Bento Quick-Action Dock (3 Distinct Luminous Action Cards) */}
+      <div className="relative z-30 w-full px-2.5 sm:px-4 pt-2.5">
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3 w-full">
+          {/* Card 1: Register New Patient (Porcelain White + Sky Medallion) */}
+          <button
+            type="button"
+            id="header-open-new-patient-btn"
+            data-testid="header-open-new-patient-btn"
+            onClick={onOpenStaffRegister}
+            className="btn-azure-card-white azure-btn-stagger-1 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
+          >
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <span className="azure-icon-medallion-sky flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-white">
+                <UserPlus className="w-5 h-5 sm:w-6 sm:h-6 icon-bounce-hover" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm sm:text-lg lg:text-xl font-black text-[#071E44] truncate leading-tight">
+                  {c.registerNewPatient}
+                </div>
+                <div className="hidden lg:block text-xs font-semibold text-[#0F4C81]/75 truncate mt-0.5">
+                  {lang === 'en'
+                    ? 'Create patient profile & Face ID'
+                    : lang === 'cn'
+                      ? '创建患者档案与 3D 人脸录入'
+                      : 'สร้างประวัติและบันทึกใบหน้า 3D'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="hidden sm:block w-5 h-5 text-[#0284C7] shrink-0 icon-arrow-hover" />
+          </button>
 
+          {/* Card 2: Call Staff (Glacier Sky Card + Deep Navy Medallion) */}
+          <button
+            type="button"
+            id="header-call-staff-btn"
+            data-testid="header-call-staff-btn"
+            onClick={handleCallStaff}
+            className="btn-azure-card-sky azure-btn-stagger-2 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
+          >
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <span className="azure-icon-medallion-navy flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-sky-200">
+                <Bell className="w-5 h-5 sm:w-6 sm:h-6 icon-bell-hover" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm sm:text-lg lg:text-xl font-black text-[#071E44] truncate leading-tight">
+                  {c.callStaff}
+                </div>
+                <div className="hidden lg:block text-xs font-semibold text-[#0F4C81]/80 truncate mt-0.5">
+                  {lang === 'en'
+                    ? 'Instant nurse & PT alert'
+                    : lang === 'cn'
+                      ? '即时通知现场医护协助'
+                      : 'ส่งสัญญาณแจ้งเตือนพยาบาลทันที'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="hidden sm:block w-5 h-5 text-[#0F4C81] shrink-0 icon-arrow-hover" />
+          </button>
+
+          {/* Card 3: Staff Login (Signature Deep Navy -> Cerulean Gradient + Glass Medallion) */}
+          <button
+            type="button"
+            id="header-open-staff-login-btn"
+            data-testid="open-staff-login-btn"
+            onClick={onOpenStaffLogin}
+            className="btn-azure-primary btn-azure-glow azure-btn-stagger-3 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left text-white cursor-pointer min-w-0"
+          >
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <span className="azure-icon-medallion-glass flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-white">
+                <KeyRound className="w-5 h-5 sm:w-6 sm:h-6 icon-arrow-hover" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm sm:text-lg lg:text-xl font-black text-white truncate leading-tight">
+                  {c.staffLogin}
+                </div>
+                <div className="hidden lg:block text-xs font-semibold text-sky-100/90 truncate mt-0.5">
+                  {lang === 'en'
+                    ? 'Doctor & PT clinical workspace'
+                    : lang === 'cn'
+                      ? '医生与物理理疗师工作台'
+                      : 'ระบบจัดการแพทย์และนักกายภาพ'}
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="hidden sm:block w-5 h-5 text-sky-200 shrink-0 icon-arrow-hover" />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content Stage — Sculpted Frosted Glass Biometric Frame */}
+      <main className="flex-1 w-full mx-auto py-2.5 px-2.5 sm:px-4 flex flex-col relative z-10 min-h-0">
         {toastMsg && (
-          <div className="mb-2.5 w-full rounded-2xl border-2 border-sky-300 bg-sky-50 px-5 py-3.5 text-base sm:text-xl font-black text-[#0B2545] shadow-md flex items-center justify-between animate-toast-in">
-            <span>{toastMsg}</span>
-            <button type="button" onClick={() => setToastMsg(null)} className="text-[#0F4C81] hover:text-[#0B2545]">
+          <div className="mb-2.5 w-full rounded-2xl border border-sky-300 bg-white/92 backdrop-blur-xl px-5 py-3 text-base sm:text-lg font-extrabold text-[#071E44] shadow-lg shadow-sky-900/10 flex items-center justify-between animate-toast-in">
+            <div className="flex items-center gap-2.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#0EA5E9] shrink-0" />
+              <span>{toastMsg}</span>
+            </div>
+            <button type="button" onClick={() => setToastMsg(null)} className="rounded-xl p-1 text-[#0F4C81] hover:bg-sky-50 hover:text-[#071E44] cursor-pointer">
               <X className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* White Center Kiosk Card (Full Available Space) */}
-        <div className="pixel-window-card w-full flex-1 flex flex-col justify-between bg-white rounded-2xl border-2 border-sky-200/85 shadow-xl shadow-[#0B2545]/10 p-1.5 sm:p-2 relative z-10 min-h-0">
-          {/* Crisp White-Sky Camera Viewport */}
-          <div className="relative flex-1 w-full h-full min-h-[460px] sm:min-h-[600px] rounded-xl bg-gradient-to-br from-sky-100 via-[#F0F9FF] to-white overflow-hidden border border-sky-200">
+        {/* Frosted Porcelain Center Kiosk Frame */}
+        <div className="azure-glass-panel w-full flex-1 flex flex-col justify-between rounded-[30px] p-2 sm:p-2.5 relative z-10 min-h-0">
+          {/* Luminous Biometric Viewport */}
+          <div className="relative flex-1 w-full h-full min-h-[430px] sm:min-h-[520px] rounded-[24px] bg-gradient-to-br from-[#EDF7FF] via-white to-[#E2F2FE] overflow-hidden border border-sky-200/85">
             {!cameraPaused && !staffModalOpen ? (
               <>
                 {/* GPU-Composited Rust WASM v8.0 Auto-Zoom Stage (keeps video + 3D TrueDepth mesh 100% locked) */}
@@ -8292,151 +8354,188 @@ export function KioskBiometricLoginView({
                 )}
               </>
             ) : (
-              /* Camera Paused / Fallback Overlay inside Viewport (60FPS GPU Aurora & 8-Bit Radar Stage) */
-              <div className="pixel-stage-surface absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-8 text-center text-[#0B2545] bg-gradient-to-br from-[#E0F2FE]/80 via-white to-[#DBEAFE]/75">
-                {/* Floating 8-Bit Pixel Medical Plus Accents (Visible in 8-Bit Mode Only) */}
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 16 16"
-                  className="pixel-only-decor pixel-block-float pointer-events-none absolute top-12 left-10 w-6 h-6 text-[#38BDF8]/75"
-                >
-                  <rect x="6" y="1" width="4" height="14" fill="currentColor" />
-                  <rect x="1" y="6" width="14" height="4" fill="currentColor" />
-                </svg>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 16 16"
-                  style={{ animationDelay: '0.9s' }}
-                  className="pixel-only-decor pixel-block-float pointer-events-none absolute top-16 right-14 w-5 h-5 text-[#0284C7]/65"
-                >
-                  <rect x="6" y="1" width="4" height="14" fill="currentColor" />
-                  <rect x="1" y="6" width="14" height="4" fill="currentColor" />
-                </svg>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 16 16"
-                  style={{ animationDelay: '1.6s' }}
-                  className="pixel-only-decor pixel-block-float pointer-events-none absolute bottom-14 left-16 w-4 h-4 text-[#0F4C81]/50"
-                >
-                  <rect x="6" y="1" width="4" height="14" fill="currentColor" />
-                  <rect x="1" y="6" width="14" height="4" fill="currentColor" />
-                </svg>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 16 16"
-                  style={{ animationDelay: '2.2s' }}
-                  className="pixel-only-decor pixel-block-float pointer-events-none absolute bottom-16 right-12 w-6 h-6 text-[#38BDF8]/70"
-                >
-                  <rect x="6" y="1" width="4" height="14" fill="currentColor" />
-                  <rect x="1" y="6" width="14" height="4" fill="currentColor" />
-                </svg>
-                {/* 60FPS GPU Drifting Sky-Blue Ambient Aurora Orbs */}
+              /* Camera Paused / Fallback Stage — Luxury Frosted Glass Biometric Hero Card */
+              <div className="azure-dot-grid absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-4 sm:p-8 text-center text-[#071E44] bg-gradient-to-br from-[#E6F4FF]/85 via-white/95 to-[#DDF0FE]/85">
+                {/* 60FPS GPU Drifting Sky-Blue Ambient Aurora Blooms */}
                 <div
                   aria-hidden="true"
-                  className="azure-aurora-orb-1 pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-gradient-to-br from-sky-300/45 via-cyan-200/30 to-transparent blur-3xl"
+                  className="azure-aurora-orb-1 pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-gradient-to-br from-sky-300/45 via-cyan-200/25 to-transparent blur-3xl"
                 />
                 <div
                   aria-hidden="true"
                   className="azure-aurora-orb-2 pointer-events-none absolute -bottom-28 -right-24 h-96 w-96 rounded-full bg-gradient-to-tl from-[#0284C7]/25 via-sky-300/35 to-transparent blur-3xl"
                 />
 
-                {/* 4 Subtle Sky Corner Brackets */}
-                <div aria-hidden="true" className="pointer-events-none absolute top-4 left-4 w-7 h-7 border-t-2 border-l-2 border-sky-400/65 rounded-tl-lg" />
-                <div aria-hidden="true" className="pointer-events-none absolute top-4 right-4 w-7 h-7 border-t-2 border-r-2 border-sky-400/65 rounded-tr-lg" />
-                <div aria-hidden="true" className="pointer-events-none absolute bottom-4 left-4 w-7 h-7 border-b-2 border-l-2 border-sky-400/65 rounded-bl-lg" />
-                <div aria-hidden="true" className="pointer-events-none absolute bottom-4 right-4 w-7 h-7 border-b-2 border-r-2 border-sky-400/65 rounded-br-lg" />
+                {/* Subtle Vertical 60FPS Biometric Light Sweep */}
+                <div
+                  aria-hidden="true"
+                  className="azure-scan-beam pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-transparent via-sky-400/14 to-transparent"
+                />
 
-                {/* Floating 60FPS Radar Camera Emblem */}
-                <div className="relative z-10 mb-7 flex items-center justify-center">
-                  <span
-                    aria-hidden="true"
-                    className="azure-radar-ring pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-sky-400/55"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="azure-radar-ring-delay-1 pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-[#0EA5E9]/45"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="azure-radar-ring-delay-2 pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-[#0F4C81]/30"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="azure-orbit-spin pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-dashed border-sky-300/80"
-                  />
-                  <div className="azure-orb-float relative flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-full bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] border-2 border-sky-200 shadow-[0_18px_38px_-12px_rgba(2,132,199,0.38)]">
-                    <CameraOff className="w-11 h-11 sm:w-13 sm:h-13 text-[#0284C7]" />
+                {/* Sleek Viewfinder Reticle Corners */}
+                <div aria-hidden="true" className="pointer-events-none absolute top-5 left-5 w-8 h-8 border-t-[2.5px] border-l-[2.5px] border-sky-400/70 rounded-tl-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute top-5 right-5 w-8 h-8 border-t-[2.5px] border-r-[2.5px] border-sky-400/70 rounded-tr-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute bottom-5 left-5 w-8 h-8 border-b-[2.5px] border-l-[2.5px] border-sky-400/70 rounded-bl-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute bottom-5 right-5 w-8 h-8 border-b-[2.5px] border-r-[2.5px] border-sky-400/70 rounded-br-xl" />
+
+                {/* Sculpted Frosted Porcelain Glass Hero Card */}
+                <div className="azure-glass-panel relative z-10 w-full max-w-3xl rounded-[32px] px-6 sm:px-10 py-6 sm:py-8 flex flex-col items-center animate-card-enter">
+                  {/* Top Luminous Status Pill */}
+                  <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-sky-50/95 border border-sky-200/90 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-[#0F4C81] shadow-2xs">
+                    <span className="relative inline-flex h-2.5 w-2.5 items-center justify-center">
+                      <span className="azure-beacon-ping absolute inset-0 rounded-full bg-[#0EA5E9]" />
+                      <span className="relative h-2 w-2 rounded-full bg-[#0284C7]" />
+                    </span>
+                    <span>
+                      {lang === 'en'
+                        ? 'TrueDepth 3D Biometric • Touchless Kiosk Ready'
+                        : lang === 'cn'
+                          ? 'TrueDepth 3D 生物识别 • 无接触康复终端'
+                          : 'ระบบยืนยันตัวตน 3D TrueDepth • พร้อมใช้งาน'}
+                    </span>
                   </div>
-                </div>
 
-                <h3 className="relative z-10 animate-card-enter text-3xl sm:text-4xl font-black text-[#0B2545]">
-                  {c.cameraPausedTitle}
-                </h3>
-                <p className="relative z-10 animate-card-enter text-lg sm:text-2xl font-bold text-slate-600 mt-3 max-w-2xl">
-                  {cameraError ? `${c.cameraPausedDesc} (${cameraError})` : c.cameraPausedDesc}
-                </p>
-                <div className="relative z-10 mt-8 flex flex-wrap items-center justify-center gap-4">
-                  <button
-                    type="button"
-                    onClick={handleRestartScan}
-                    className="btn-azure-primary btn-azure-glow azure-btn-stagger-1 px-8 py-4 sm:py-5 rounded-2xl text-white text-lg sm:text-2xl font-black flex items-center gap-3 cursor-pointer"
-                  >
-                    <RefreshCw className="w-6 h-6 sm:w-7 sm:h-7 icon-spin-hover" />
-                    <span>{c.resumeCameraBtn}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPinDigits('');
-                      setPinError(null);
-                      setShowPinModal(true);
-                    }}
-                    className="btn-azure-white azure-btn-stagger-2 px-8 py-4 sm:py-5 rounded-2xl text-lg sm:text-2xl font-black flex items-center gap-3 cursor-pointer"
-                  >
-                    <KeyRound className="w-6 h-6 sm:w-7 sm:h-7 text-[#0284C7] icon-arrow-hover" />
-                    <span>{c.usePinFallbackBtn}</span>
-                  </button>
+                  {/* Floating 60FPS Radar Camera Emblem */}
+                  <div className="relative mb-5 flex items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      className="azure-radar-ring pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-sky-400/55"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="azure-radar-ring-delay-1 pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-[#0EA5E9]/45"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="azure-radar-ring-delay-2 pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-[#0F4C81]/28"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="azure-orbit-spin pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-dashed border-sky-300/85"
+                    />
+                    <div className="azure-orb-float relative flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full bg-gradient-to-br from-white via-[#F0F9FF] to-[#DBEAFE] border-2 border-sky-200 shadow-[0_20px_42px_-14px_rgba(2,132,199,0.42),inset_0_2px_0_rgba(255,255,255,1)]">
+                      <CameraOff className="w-9 h-9 sm:w-11 sm:h-11 text-[#0284C7]" />
+                    </div>
+                  </div>
+
+                  <h3 className="text-2xl sm:text-3xl md:text-[34px] font-black tracking-tight text-[#071E44] leading-tight">
+                    {c.cameraPausedTitle}
+                  </h3>
+                  <p className="text-sm sm:text-base md:text-lg font-semibold text-slate-600 mt-2.5 max-w-xl leading-relaxed">
+                    {cameraError ? `${c.cameraPausedDesc} (${cameraError})` : c.cameraPausedDesc}
+                  </p>
+
+                  {/* Primary Dual Pill CTA Row */}
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3.5 w-full">
+                    <button
+                      type="button"
+                      onClick={handleRestartScan}
+                      className="btn-azure-primary btn-azure-glow azure-btn-stagger-1 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl text-white text-base sm:text-xl font-black flex items-center justify-center gap-2.5 cursor-pointer"
+                    >
+                      <RefreshCw className="w-5 h-5 sm:w-6 sm:h-6 icon-spin-hover" />
+                      <span>{c.resumeCameraBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPinDigits('');
+                        setPinError(null);
+                        setShowPinModal(true);
+                      }}
+                      className="btn-azure-white azure-btn-stagger-2 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl text-base sm:text-xl font-black flex items-center justify-center gap-2.5 cursor-pointer"
+                    >
+                      <KeyRound className="w-5 h-5 sm:w-6 sm:h-6 text-[#0284C7] icon-arrow-hover" />
+                      <span>{c.usePinFallbackBtn}</span>
+                    </button>
+                  </div>
+
+                  {/* 3-Step Visual Clinical Journey Bento Strip */}
+                  <div className="mt-6 pt-5 border-t border-sky-100/90 grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full text-left">
+                    <div className="azure-bento-tile rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100/90 text-[#0284C7]">
+                        <ScanFace className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
+                          {lang === 'en' ? '1. Face ID or PIN' : lang === 'cn' ? '1. 人脸识别或 PIN' : '1. สแกนหน้า หรือ PIN'}
+                        </div>
+                        <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+                          {lang === 'en' ? 'Fast biometric sign-in' : lang === 'cn' ? '快速安全验证身份' : 'ยืนยันตัวตนรวดเร็ว'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="azure-bento-tile rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100/90 text-[#0284C7]">
+                        <Hand className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
+                          {lang === 'en' ? '2. Raise Hand' : lang === 'cn' ? '2. 举手确认' : '2. ยกมือยืนยัน'}
+                        </div>
+                        <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+                          {lang === 'en' ? '100% touchless flow' : lang === 'cn' ? '全程无接触操控' : 'ควบคุมไร้สัมผัส 100%'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="azure-bento-tile rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100/90 text-[#0284C7]">
+                        <Activity className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
+                          {lang === 'en' ? '3. AI Rehab Coach' : lang === 'cn' ? '3. AI 康复训练' : '3. ฝึกกายภาพกับ AI'}
+                        </div>
+                        <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+                          {lang === 'en' ? 'Live joint ROM tracking' : lang === 'cn' ? '实时关节角度分析' : 'วัดองศาข้อต่อเรียลไทม์'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Patient-Safe Biometric Status Bar (never exposes candidate scores or raw internal error codes) */}
+          {/* Patient-Safe Biometric Telemetry Capsule */}
           <div
             data-testid="kiosk-biometric-debug-hud"
-            className="azure-status-scan mt-2.5 rounded-2xl border-2 border-sky-200 bg-gradient-to-r from-[#071E44] via-[#0B2D5C] to-[#0F4C81] px-5 py-3 text-base sm:text-lg font-mono text-sky-50 shadow-md flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
+            className="azure-navy-capsule azure-status-scan mt-2.5 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-sans text-sky-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
           >
             <div className="flex items-center gap-2.5">
-              <span className="relative inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center">
-                {!(supabaseSyncError && !supabaseSyncedFromCloud) && (
-                  <span className="azure-beacon-ping absolute inset-0 rounded-full bg-sky-300" />
-                )}
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-sky-300/30 px-3 py-0.5">
+                <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center">
+                  {!(supabaseSyncError && !supabaseSyncedFromCloud) && (
+                    <span className="azure-beacon-ping absolute inset-0 rounded-full bg-sky-300" />
+                  )}
+                  <span
+                    className={`relative inline-block h-2 w-2 rounded-full ${
+                      supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-400' : 'bg-sky-300 shadow-[0_0_8px_#7dd3fc]'
+                    }`}
+                  />
+                </span>
                 <span
-                  className={`relative inline-block h-3 w-3 rounded-full ${
-                    supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-400' : 'bg-sky-300 shadow-[0_0_8px_#7dd3fc]'
+                  data-testid="kiosk-supabase-sync-label"
+                  className={`font-extrabold tabular-nums ${
+                    supabaseSyncError && !supabaseSyncedFromCloud ? 'text-amber-300' : 'text-sky-100'
                   }`}
-                />
-              </span>
-              <span
-                data-testid="kiosk-supabase-sync-label"
-                className={`font-black ${
-                  supabaseSyncError && !supabaseSyncedFromCloud ? 'text-amber-300' : 'text-sky-200'
-                }`}
-              >
-                {liveDebugHud?.syncedFromSupabase || supabaseSyncedFromCloud
-                  ? formatKioskSupabaseSyncBadgeLabel(
-                      liveDebugHud?.validAccounts ?? dbAccountCount,
-                      liveDebugHud?.totalAccounts ?? totalAccountCount,
-                    )
-                  : `คลังใบหน้า: ${liveDebugHud?.validAccounts ?? dbAccountCount} บัญชี`}
+                >
+                  {liveDebugHud?.syncedFromSupabase || supabaseSyncedFromCloud
+                    ? formatKioskSupabaseSyncBadgeLabel(
+                        liveDebugHud?.validAccounts ?? dbAccountCount,
+                        liveDebugHud?.totalAccounts ?? totalAccountCount,
+                      )
+                    : `คลังใบหน้า: ${liveDebugHud?.validAccounts ?? dbAccountCount} บัญชี`}
+                </span>
               </span>
               {(liveDebugHud?.legacyAccounts ?? legacyAccountCount) > 0 && (
-                <span className="text-amber-300 font-bold">
+                <span className="text-amber-300 font-bold text-xs sm:text-sm">
                   (บัญชีเก่ารออัปเดต {liveDebugHud?.legacyAccounts ?? legacyAccountCount})
                 </span>
               )}
             </div>
-            <div className="text-sky-100 font-bold truncate max-w-full">
+            <div className="text-sky-100 font-bold tabular-nums truncate max-w-full">
               {scanStage === 'system_error' ? (
                 <span className="text-amber-300 font-black">
                   ระบบตรวจสอบขัดข้องชั่วคราว กรุณาลองใหม่หรือเรียกเจ้าหน้าที่
@@ -8503,27 +8602,33 @@ export function KioskBiometricLoginView({
           )}
 
           {/* Card Footer */}
-          <div className="mt-2.5 pt-2 border-t border-sky-100 flex flex-wrap items-center justify-between gap-2 text-base sm:text-lg text-[#0F4C81] shrink-0">
+          <div className="mt-2 pt-2 px-1 border-t border-sky-100/90 flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base text-[#0F4C81] shrink-0">
             <div className="flex items-center gap-2 font-bold">
-              <ShieldCheck className="w-5 h-5 text-[#0284C7]" />
+              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-sky-100/90 text-[#0284C7]">
+                <ShieldCheck className="w-4 h-4" />
+              </span>
               <span>{c.footerBio}</span>
             </div>
             <button
               type="button"
               onClick={() => setShowAboutModal(true)}
-              className="btn-azure-soft azure-btn-stagger-3 px-4 py-2 rounded-full text-base sm:text-lg font-extrabold flex items-center gap-1.5 cursor-pointer"
+              className="btn-azure-white azure-btn-stagger-3 px-4 py-1.5 rounded-full text-sm sm:text-base font-extrabold flex items-center gap-1.5 cursor-pointer"
             >
-              <Info className="w-5 h-5 text-[#0284C7] icon-bounce-hover" />
+              <Info className="w-4 h-4 text-[#0284C7] icon-bounce-hover" />
               <span>{c.aboutSystem}</span>
             </button>
           </div>
         </div>
       </main>
 
-      {/* 4-Digit PIN Login Modal */}
+      {/* 4-Digit PIN Login Modal (Frosted Porcelain Glass) */}
       {showPinModal && (
-        <div className="fixed inset-0 z-50 bg-[#071E44]/50 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
-          <div className="w-[94vw] max-w-2xl rounded-[36px] bg-white border-[3px] border-sky-300 p-7 sm:p-10 text-center shadow-2xl relative animate-popup-spring">
+        <div className="fixed inset-0 z-50 bg-[#061838]/48 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
+          <div className="azure-glass-panel w-[94vw] max-w-xl rounded-[36px] p-7 sm:p-10 text-center relative overflow-hidden animate-popup-spring">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#38BDF8]"
+            />
             <button
               type="button"
               onClick={() => {
@@ -8533,42 +8638,48 @@ export function KioskBiometricLoginView({
                 }
                 setShowPinModal(false);
               }}
-              className="btn-azure-soft absolute top-5 right-5 p-3 rounded-full cursor-pointer"
+              className="btn-azure-soft absolute top-5 right-5 p-2.5 rounded-full cursor-pointer"
             >
-              <X className="w-7 h-7" />
+              <X className="w-6 h-6" />
             </button>
-            <div className="w-20 h-20 rounded-3xl bg-sky-50 border-2 border-sky-200 text-[#0284C7] flex items-center justify-center mx-auto mb-4">
-              <KeyRound className="w-10 h-10 text-[#0284C7]" />
+            <div className="azure-icon-medallion-sky azure-orb-float w-18 h-18 rounded-3xl text-white flex items-center justify-center mx-auto mb-4">
+              <KeyRound className="w-9 h-9 text-white" />
             </div>
-            <h3 className="text-3xl sm:text-4xl font-black text-[#0B2545]">{c.pinModalTitle}</h3>
-            <p className="text-lg sm:text-xl font-bold text-slate-500 mt-1.5">{c.pinModalDesc}</p>
+            <h3 className="text-2xl sm:text-3xl font-black text-[#071E44] tracking-tight">{c.pinModalTitle}</h3>
+            <p className="text-base sm:text-lg font-semibold text-slate-500 mt-1.5">{c.pinModalDesc}</p>
 
-            <div className="flex justify-center gap-5 my-7">
+            <div className="flex justify-center gap-4 my-6">
               {[0, 1, 2, 3].map((idx) => (
                 <div
                   key={idx}
-                  className={`w-7 h-7 rounded-full border-[3px] transition-all ${
+                  className={`w-12 h-12 rounded-2xl border-2 flex items-center justify-center transition-all duration-200 ${
                     idx < pinDigits.length
-                      ? 'bg-[#0284C7] border-[#0284C7] scale-115 shadow-md shadow-sky-400/50'
-                      : 'border-sky-200 bg-transparent'
+                      ? 'bg-gradient-to-br from-[#071E44] to-[#0284C7] border-sky-300 scale-105 shadow-lg shadow-sky-500/35'
+                      : 'border-sky-200 bg-sky-50/70'
                   }`}
-                />
+                >
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full transition-transform duration-200 ${
+                      idx < pinDigits.length ? 'bg-white scale-100' : 'bg-sky-200 scale-75'
+                    }`}
+                  />
+                </div>
               ))}
             </div>
 
             {pinError && (
-              <div className="mb-5 rounded-2xl bg-rose-50 border-2 border-rose-200 px-5 py-3 text-lg sm:text-xl font-black text-rose-700 animate-toast-in animate-gentle-shake">
+              <div className="mb-5 rounded-2xl bg-rose-50 border border-rose-200 px-5 py-3 text-base sm:text-lg font-extrabold text-rose-700 animate-toast-in animate-gentle-shake">
                 {pinError}
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-4 max-w-md mx-auto">
+            <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
                 <button
                   key={digit}
                   type="button"
                   onClick={() => pressPinKey(digit)}
-                  className="btn-azure-white h-20 sm:h-24 rounded-2xl font-black text-3xl sm:text-4xl cursor-pointer"
+                  className="btn-azure-white h-16 sm:h-20 rounded-2xl font-black text-2xl sm:text-3xl cursor-pointer"
                 >
                   {digit}
                 </button>
@@ -8583,14 +8694,14 @@ export function KioskBiometricLoginView({
                   setPinDigits('');
                   setPinError(null);
                 }}
-                className="btn-azure-soft h-20 sm:h-24 rounded-2xl font-black text-xl sm:text-2xl cursor-pointer"
+                className="btn-azure-soft h-16 sm:h-20 rounded-2xl font-black text-lg sm:text-xl cursor-pointer"
               >
                 {c.pinClearBtn}
               </button>
               <button
                 type="button"
                 onClick={() => pressPinKey('0')}
-                className="btn-azure-white h-20 sm:h-24 rounded-2xl font-black text-3xl sm:text-4xl cursor-pointer"
+                className="btn-azure-white h-16 sm:h-20 rounded-2xl font-black text-2xl sm:text-3xl cursor-pointer"
               >
                 0
               </button>
@@ -8603,7 +8714,7 @@ export function KioskBiometricLoginView({
                   }
                   setPinDigits((d) => d.slice(0, -1));
                 }}
-                className="btn-azure-soft h-20 sm:h-24 rounded-2xl font-black text-2xl sm:text-3xl cursor-pointer"
+                className="btn-azure-soft h-16 sm:h-20 rounded-2xl font-black text-2xl cursor-pointer"
               >
                 ⌫
               </button>
@@ -8697,32 +8808,53 @@ export function KioskBiometricLoginView({
         </>
       )}
 
-      {/* About System Modal */}
+      {/* About System Modal (Frosted Porcelain Glass Bento) */}
       {showAboutModal && (
-        <div className="fixed inset-0 z-50 bg-[#071E44]/50 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
-          <div className="w-[94vw] max-w-2xl rounded-[36px] bg-white border-[3px] border-sky-300 p-8 sm:p-10 shadow-2xl relative animate-popup-spring">
+        <div className="fixed inset-0 z-50 bg-[#061838]/48 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
+          <div className="azure-glass-panel w-[94vw] max-w-2xl rounded-[36px] p-7 sm:p-9 relative overflow-hidden animate-popup-spring">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#38BDF8]"
+            />
             <button
               type="button"
               onClick={() => setShowAboutModal(false)}
-              className="btn-azure-soft absolute top-5 right-5 p-3 rounded-full cursor-pointer"
+              className="btn-azure-soft absolute top-5 right-5 p-2.5 rounded-full cursor-pointer"
             >
               <X className="w-6 h-6" />
             </button>
-            <div className="flex items-center gap-4 mb-5">
-              <DrTechCareLogo variant="icon" className="w-16 h-16 drop-shadow-md" />
+            <div className="flex items-center gap-4 mb-6">
+              <div className="animate-float-gentle flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#071E44] via-[#0F4C81] to-[#0EA5E9] p-1.5 shadow-lg shadow-sky-500/30">
+                <DrTechCareLogo variant="icon" className="w-full h-full" />
+              </div>
               <div>
-                <h3 className="text-2xl sm:text-3xl font-black text-[#0B2545]">หมอเทค Dr.Tech.Care AI Kiosk</h3>
-                <p className="text-base sm:text-lg font-bold text-[#0284C7]">Clinical Biometrics &amp; Rehab Platform</p>
+                <h3 className="text-2xl sm:text-3xl font-black text-[#071E44] tracking-tight">หมอเทค Dr.Tech.Care AI Kiosk</h3>
+                <p className="text-sm sm:text-base font-bold text-[#0284C7]">Clinical Biometrics &amp; Smart Rehab Platform</p>
               </div>
             </div>
-            <div className="space-y-3 text-base sm:text-xl font-semibold text-slate-700 leading-relaxed">
-              <p>{c.aboutBullet1}</p>
-              <p>
-                {c.aboutBullet2Prefix}
-                {supabaseHost}
-                {c.aboutBullet2Suffix}
-              </p>
-              <p>{c.aboutBullet3}</p>
+            <div className="space-y-2.5 text-sm sm:text-base font-semibold text-slate-700 leading-relaxed">
+              <div className="azure-bento-tile rounded-2xl px-4 py-3 flex items-start gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-[#0284C7]">
+                  <ScanFace className="w-4 h-4" />
+                </span>
+                <p>{c.aboutBullet1.replace(/^•\s*/, '')}</p>
+              </div>
+              <div className="azure-bento-tile rounded-2xl px-4 py-3 flex items-start gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-[#0284C7]">
+                  <ShieldCheck className="w-4 h-4" />
+                </span>
+                <p>
+                  {c.aboutBullet2Prefix.replace(/^•\s*/, '')}
+                  {supabaseHost}
+                  {c.aboutBullet2Suffix}
+                </p>
+              </div>
+              <div className="azure-bento-tile rounded-2xl px-4 py-3 flex items-start gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-[#0284C7]">
+                  <Activity className="w-4 h-4" />
+                </span>
+                <p>{c.aboutBullet3.replace(/^•\s*/, '')}</p>
+              </div>
             </div>
             <div className="mt-7 flex flex-col gap-3">
               {onOpenTelemetrySimulator && (
@@ -8732,7 +8864,7 @@ export function KioskBiometricLoginView({
                     setShowAboutModal(false);
                     onOpenTelemetrySimulator();
                   }}
-                  className="btn-azure-primary btn-azure-glow w-full py-4 sm:py-5 px-6 rounded-2xl text-white text-lg sm:text-2xl font-black cursor-pointer"
+                  className="btn-azure-primary btn-azure-glow azure-btn-stagger-1 w-full py-4 px-6 rounded-2xl text-white text-base sm:text-xl font-black cursor-pointer"
                 >
                   {c.aboutTelemetryBtn}
                 </button>
@@ -8740,7 +8872,7 @@ export function KioskBiometricLoginView({
               <button
                 type="button"
                 onClick={() => setShowAboutModal(false)}
-                className="btn-azure-white w-full py-4 sm:py-5 px-6 rounded-2xl text-lg sm:text-2xl font-black cursor-pointer"
+                className="btn-azure-white azure-btn-stagger-2 w-full py-3.5 px-6 rounded-2xl text-base sm:text-xl font-black cursor-pointer"
               >
                 {c.aboutCloseBtn}
               </button>

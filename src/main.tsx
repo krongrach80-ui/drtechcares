@@ -7,9 +7,7 @@ import { DrTechCareLogo } from './components/DrTechCareLogo';
 import './index.css';
 import { installGlobalTactileMotion } from './lib/globalTactileMotion';
 import { initRustTurboRuntime } from './lib/rustTurboRuntime';
-import { initUiStyleMode } from './lib/uiStyleMode';
 
-initUiStyleMode();
 installGlobalTactileMotion();
 void initRustTurboRuntime();
 

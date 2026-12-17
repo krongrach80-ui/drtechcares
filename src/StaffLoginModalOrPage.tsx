@@ -20,7 +20,6 @@ import {
   KineticAuthStatusBadge,
 } from './components/KineticAuthStatusBadge';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
-import { UiStyleModeToggle } from './components/UiStyleModeToggle';
 import { playGameSfx } from './lib/gameUiSfx';
 
 export type StaffLoginAnimStatus = 'idle' | 'checking' | 'success' | 'not_found';
@@ -541,8 +540,8 @@ export function StaffLoginModalOrPage({
   const isCheckingOrSuccess = loading || loginAnimStatus === 'checking' || loginAnimStatus === 'success';
 
   const wrapperClass = asModal
-    ? 'fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-[#071E44]/45 backdrop-blur-md animate-backdrop-fade'
-    : 'animate-view-enter min-h-screen flex items-center justify-center p-2 sm:p-4 bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE]';
+    ? 'fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-[#061838]/48 backdrop-blur-md animate-backdrop-fade'
+    : 'animate-view-enter azure-luxury-canvas azure-dot-grid min-h-screen flex items-center justify-center p-2 sm:p-4 relative overflow-hidden';
 
   return (
     <div
@@ -785,17 +784,21 @@ export function StaffLoginModalOrPage({
         </div>
       ) : (
       <div
-        style={{ boxShadow: '0 28px 64px -16px rgba(11, 37, 69, 0.32)' }}
-        className="w-full max-w-lg sm:max-w-xl bg-white rounded-3xl border-2 border-sky-200 overflow-hidden shadow-2xl relative max-h-[92dvh] overflow-y-auto animate-popup-spring"
+        style={{ boxShadow: '0 32px 76px -20px rgba(7, 30, 68, 0.34)' }}
+        className="azure-glass-panel w-full max-w-lg sm:max-w-xl rounded-[34px] overflow-hidden relative max-h-[92dvh] overflow-y-auto animate-popup-spring"
       >
-        {/* Top-Right Theme Toggle + Language Switcher */}
-        <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex flex-wrap items-center justify-end gap-1.5 px-6 pt-4 sm:p-0">
-          <UiStyleModeToggle lang={lang} variant="light" size="sm" className="!h-8 !px-2.5 !text-[11px]" />
+        {/* Signature Deep Navy -> Sky Blue luminous top ribbon */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#38BDF8] z-20"
+        />
+        {/* Top-Right Language Switcher */}
+        <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex justify-end px-6 pt-5 sm:p-0">
           <div
-            className="inline-flex items-center gap-1 rounded-xl bg-sky-50/80 border border-sky-200 px-1.5 py-1 shadow-xs"
+            className="inline-flex items-center gap-1 rounded-2xl bg-sky-100/75 border border-sky-200/90 p-1 shadow-2xs"
             data-testid="staff-login-language-switcher"
           >
-            <Globe className="w-3.5 h-3.5 text-[#0284C7] ml-1 mr-0.5 shrink-0" />
+            <Globe className="w-3.5 h-3.5 text-[#0284C7] ml-1.5 mr-0.5 shrink-0" />
             {LANG_OPTIONS.map((opt) => {
               const active = lang === opt.code;
               return (
@@ -803,10 +806,10 @@ export function StaffLoginModalOrPage({
                   key={opt.code}
                   type="button"
                   onClick={() => setLang(opt.code)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-black transition cursor-pointer flex items-center gap-1 ${
                     active
-                      ? 'bg-[#0F4C81] text-white shadow-xs'
-                      : 'text-[#0F4C81]/75 hover:bg-white hover:text-[#0B2545]'
+                      ? 'bg-gradient-to-r from-[#071E44] to-[#0284C7] text-white shadow-sm'
+                      : 'text-[#0F4C81]/80 hover:bg-white hover:text-[#071E44]'
                   }`}
                 >
                   <span className="text-[10px] opacity-85">{opt.prefix}</span>
