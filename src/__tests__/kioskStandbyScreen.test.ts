@@ -66,11 +66,11 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('ยกมือ 1 ข้าง หรือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น');
     expect(html).not.toContain('data-testid="standby-top-raise-subline"');
     expect(html).not.toContain('ไม่พบกล้อง');
-    expect(html.indexOf('data-testid="standby-top-raise-prompt"')).toBeLessThan(
-      html.indexOf('<header'),
+    expect(html.indexOf('</header>')).toBeLessThan(
+      html.indexOf('data-testid="standby-top-raise-prompt"'),
     );
-    expect(html.indexOf('data-testid="standby-top-raise-prompt"')).toBeLessThan(
-      html.indexOf('<h1'),
+    expect(html.indexOf('<h1')).toBeLessThan(
+      html.indexOf('data-testid="standby-top-raise-prompt"'),
     );
     expect(html.indexOf('data-testid="standby-top-raise-prompt"')).toBeLessThan(
       html.indexOf('data-testid="standby-two-hands-stage"'),

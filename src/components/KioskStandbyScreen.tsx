@@ -165,9 +165,9 @@ export function SevenSegmentDigit({
       aria-hidden="true"
       data-testid="seven-segment-digit"
       data-digit={digit}
-      className={`h-11 w-6 sm:h-12 sm:w-7 md:h-14 md:w-8 ${className}`}
+      className={`h-20 w-12 sm:h-24 sm:w-14 md:h-28 md:w-16 lg:h-[132px] lg:w-[76px] ${className}`}
       style={{
-        filter: 'drop-shadow(0 0 8px rgba(165, 243, 252, 0.55))',
+        filter: 'drop-shadow(0 0 16px rgba(165, 243, 252, 0.72))',
       }}
     >
       {activeSegments.map((key) => (
@@ -191,20 +191,20 @@ export function SevenSegmentClock({
       data-testid="kiosk-standby-clock"
       data-time={timeText}
       aria-label={timeText}
-      className="inline-flex items-center justify-center gap-1.5 sm:gap-2 select-none"
+      className="inline-flex items-center justify-center gap-3 sm:gap-4 md:gap-5 select-none"
     >
       <SevenSegmentDigit digit={digits[0]} />
       <SevenSegmentDigit digit={digits[1]} />
       <div
         ref={colonRef}
         aria-hidden="true"
-        className="standby-gpu-layer flex flex-col items-center justify-center gap-2.5 sm:gap-3 px-0.5 sm:px-1"
+        className="standby-gpu-layer flex flex-col items-center justify-center gap-5 sm:gap-6 md:gap-7 px-1.5 sm:px-2.5"
         style={{
-          filter: 'drop-shadow(0 0 8px rgba(165, 243, 252, 0.6))',
+          filter: 'drop-shadow(0 0 14px rgba(165, 243, 252, 0.75))',
         }}
       >
-        <span className="block w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-white" />
-        <span className="block w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-white" />
+        <span className="block w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 rounded-[3px] bg-white" />
+        <span className="block w-3 h-3 sm:w-3.5 sm:h-3.5 md:w-4 md:h-4 rounded-[3px] bg-white" />
       </div>
       <SevenSegmentDigit digit={digits[2]} />
       <SevenSegmentDigit digit={digits[3]} />
@@ -1110,24 +1110,6 @@ export function KioskStandbyView({
       )}
 
       {/* Foreground Vertical Composition */}
-      {/* 0. Top-Most Raise-1-or-2-Hands Guidance Banner */}
-      <div
-        data-testid="standby-top-raise-prompt"
-        className="relative z-10 w-full max-w-5xl text-center pt-0.5 sm:pt-1 px-2"
-      >
-        <p
-          data-testid="standby-top-raise-headline"
-          className={`text-3xl sm:text-4xl md:text-5xl font-black tracking-wide leading-snug transition-colors duration-200 ${
-            activeGesture.isHolding
-              ? 'text-sky-100 drop-shadow-[0_0_18px_rgba(186,230,253,0.92)]'
-              : 'text-white drop-shadow-[0_3px_14px_rgba(3,28,66,0.5)]'
-          }`}
-          style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
-        >
-          {topHeadline}
-        </p>
-      </div>
-
       {/* 1. Brand Lockup */}
       <header
         ref={motionRefs?.brandLockupRef}
@@ -1157,6 +1139,24 @@ export function KioskStandbyView({
         </h1>
       </header>
 
+      {/* 2. Raise-1-or-2-Hands Guidance Banner Below Brand Lockup */}
+      <div
+        data-testid="standby-top-raise-prompt"
+        className="relative z-10 w-full max-w-6xl text-center px-2"
+      >
+        <p
+          data-testid="standby-top-raise-headline"
+          className={`text-3xl sm:text-4xl md:text-5xl font-black tracking-wide leading-snug transition-colors duration-200 ${
+            activeGesture.isHolding
+              ? 'text-sky-100 drop-shadow-[0_0_18px_rgba(186,230,253,0.92)]'
+              : 'text-white drop-shadow-[0_3px_14px_rgba(3,28,66,0.5)]'
+          }`}
+          style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
+        >
+          {topHeadline}
+        </p>
+      </div>
+
       {/* 2. Middle Stack: Large Holographic Palms with Internal 60FPS Liquid Fill + 7-Segment Clock */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center w-full max-w-7xl py-1">
         <div ref={motionRefs?.ctaWrapperRef} className="standby-gpu-layer relative w-full max-w-6xl">
@@ -1184,7 +1184,7 @@ export function KioskStandbyView({
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.leftHandFillRef}
-                  className="w-[min(42vw,36vh,400px)] aspect-[484/640]"
+                  className="w-[min(36vw,30vh,340px)] aspect-[484/640]"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wide transition-colors duration-200 ${
@@ -1208,7 +1208,7 @@ export function KioskStandbyView({
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.rightHandFillRef}
-                  className="w-[min(42vw,36vh,400px)] aspect-[484/640]"
+                  className="w-[min(36vw,30vh,340px)] aspect-[484/640]"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wide transition-colors duration-200 ${
