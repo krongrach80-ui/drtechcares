@@ -948,7 +948,7 @@ export const MorTechMascot = memo(function MorTechMascot({
           {!speechVisible && (
             <span
               data-testid="mortech-mascot-minimized-pill"
-              className="animate-float-gentle absolute -top-1 -right-1 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#38BDF8] to-[#0F4C81] text-white shadow-md shadow-sky-500/35 transition-transform group-hover:scale-115"
+              className="animate-float-gentle absolute -top-1 -right-1 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#34D399] via-[#0EA5E9] to-[#0F4C81] text-white shadow-md shadow-emerald-400/35 transition-transform group-hover:scale-115"
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
             </span>

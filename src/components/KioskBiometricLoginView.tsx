@@ -7675,22 +7675,22 @@ export function KioskBiometricLoginView({
       />
       <div
         aria-hidden="true"
-        className="azure-aurora-orb-2 pointer-events-none fixed -bottom-36 -right-24 h-[460px] w-[460px] rounded-full bg-gradient-to-tl from-[#0284C7]/18 via-sky-300/28 to-transparent blur-3xl z-0"
+        className="azure-aurora-orb-2 pointer-events-none fixed -bottom-36 -right-24 h-[460px] w-[460px] rounded-full bg-gradient-to-tl from-emerald-300/32 via-teal-200/24 to-transparent blur-3xl z-0"
       />
 
       {/* Top Floating Porcelain-Glass Navigation Bar */}
       <header className="azure-keynote-reveal relative z-40 w-full px-2.5 sm:px-4 pt-2.5">
         <div className="azure-glass-nav relative overflow-hidden rounded-[26px] px-3.5 sm:px-5 py-2.5">
-          {/* Signature Deep Navy -> Sky luminous top hairline accent */}
+          {/* Signature Deep Navy -> Sky -> Soft Mint luminous top hairline accent */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#38BDF8]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#34D399]"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 w-full">
             {/* Left Brand Lockup */}
             <div className="flex items-center gap-3 shrink-0 min-w-0 max-w-full">
-              <div className="animate-float-gentle w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-[#071E44] via-[#0F4C81] to-[#0EA5E9] p-1 flex items-center justify-center ring-2 ring-sky-200/80 shadow-[0_10px_24px_-8px_rgba(2,132,199,0.52)] shrink-0 overflow-hidden">
+              <div className="animate-float-gentle w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-[#071E44] via-[#0284C7] to-[#34D399] p-1 flex items-center justify-center ring-2 ring-emerald-200/80 shadow-[0_10px_24px_-8px_rgba(16,185,129,0.42)] shrink-0 overflow-hidden">
                 <DrTechCareLogo variant="icon" className="w-full h-full" />
               </div>
               <div className="leading-tight min-w-0">
@@ -7698,7 +7698,7 @@ export function KioskBiometricLoginView({
                   <span className="azure-text-shimmer text-xl sm:text-2xl font-black tracking-tight whitespace-nowrap">
                     Dr.Tech.Care
                   </span>
-                  <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#071E44] to-[#0284C7] text-white shadow-xs whitespace-nowrap shrink-0">
+                  <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#071E44] via-[#0284C7] to-[#10B981] text-white shadow-xs whitespace-nowrap shrink-0">
                     AI Kiosk
                   </span>
                 </div>
@@ -7728,8 +7728,8 @@ export function KioskBiometricLoginView({
                     <Volume2 className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-[#0284C7]" />
                     <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-3.5">
                       <span className="azure-voice-eq-bar h-2 bg-[#0284C7]" style={{ animationDelay: '0ms' }} />
-                      <span className="azure-voice-eq-bar h-3.5 bg-[#0EA5E9]" style={{ animationDelay: '180ms' }} />
-                      <span className="azure-voice-eq-bar h-2.5 bg-[#38BDF8]" style={{ animationDelay: '340ms' }} />
+                      <span className="azure-voice-eq-bar h-3.5 bg-[#10B981]" style={{ animationDelay: '180ms' }} />
+                      <span className="azure-voice-eq-bar h-2.5 bg-[#34D399]" style={{ animationDelay: '340ms' }} />
                     </span>
                   </span>
                 )}
@@ -7755,8 +7755,8 @@ export function KioskBiometricLoginView({
               {/* Jewel Deep Navy Cloud Online + Clock Capsule */}
               <div className="azure-navy-capsule hidden sm:inline-flex h-10 sm:h-11 px-3.5 items-center gap-2 rounded-2xl text-sm font-bold text-white whitespace-nowrap">
                 <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center">
-                  <span className="azure-beacon-ping absolute inset-0 rounded-full bg-sky-300" />
-                  <span className="relative h-2 w-2 rounded-full bg-sky-300 shadow-[0_0_8px_#7dd3fc]" />
+                  <span className="azure-beacon-ping absolute inset-0 rounded-full bg-emerald-300" />
+                  <span className="relative h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_8px_#6ee7b7]" />
                 </span>
                 <span className="text-sky-100">{edgeConnected ? 'Cloud + Edge 3D' : 'Cloud Online'}</span>
                 <span className="text-sky-300/60">•</span>
@@ -7804,7 +7804,7 @@ export function KioskBiometricLoginView({
             className="btn-azure-card-white azure-btn-stagger-1 azure-keynote-reveal azure-keynote-delay-1 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
           >
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-              <span className="azure-icon-medallion-sky flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-white">
+              <span className="azure-icon-medallion-mint flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-white">
                 <UserPlus className="w-5 h-5 sm:w-6 sm:h-6 icon-bounce-hover" />
               </span>
               <div className="min-w-0">
@@ -8356,59 +8356,59 @@ export function KioskBiometricLoginView({
               </>
             ) : (
               /* Camera Paused / Fallback Stage — Interactive 60FPS Neural Constellation + 3D Gyroscope Holo Card */
-              <div className="azure-dot-grid absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-4 sm:p-8 text-center text-[#071E44] bg-gradient-to-br from-[#E6F4FF]/88 via-white/94 to-[#DDF0FE]/88">
+              <div className="azure-dot-grid absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-4 sm:p-8 text-center text-[#071E44] bg-gradient-to-br from-[#E6F4FF]/88 via-[#FAFFFD]/95 to-[#E2FAF0]/85">
                 {/* Interactive 60FPS Neural-Biometric Particle Field & Click Shockwaves */}
                 <AzureNeuralCanvas nodeCount={42} paused={!cameraPaused && !staffModalOpen} />
 
-                {/* 60FPS GPU Drifting Sky-Blue Ambient Aurora Blooms */}
+                {/* 60FPS GPU Drifting Sky-Blue & Soft-Mint Ambient Aurora Blooms */}
                 <div
                   aria-hidden="true"
                   className="azure-aurora-orb-1 pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-gradient-to-br from-sky-300/45 via-cyan-200/25 to-transparent blur-3xl"
                 />
                 <div
                   aria-hidden="true"
-                  className="azure-aurora-orb-2 pointer-events-none absolute -bottom-28 -right-24 h-96 w-96 rounded-full bg-gradient-to-tl from-[#0284C7]/25 via-sky-300/35 to-transparent blur-3xl"
+                  className="azure-aurora-orb-2 pointer-events-none absolute -bottom-28 -right-24 h-96 w-96 rounded-full bg-gradient-to-tl from-emerald-300/38 via-teal-200/32 to-transparent blur-3xl"
                 />
 
                 {/* Subtle Vertical 60FPS Biometric Laser Scan Curtain */}
                 <div
                   aria-hidden="true"
-                  className="azure-scan-beam pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-transparent via-sky-400/18 to-transparent border-b border-sky-400/30"
+                  className="azure-scan-beam pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-transparent via-emerald-300/18 to-transparent border-b border-teal-400/35"
                 />
 
                 {/* Sleek Viewfinder Reticle Corners */}
                 <div aria-hidden="true" className="pointer-events-none absolute top-5 left-5 w-9 h-9 border-t-[2.5px] border-l-[2.5px] border-sky-400/75 rounded-tl-xl" />
-                <div aria-hidden="true" className="pointer-events-none absolute top-5 right-5 w-9 h-9 border-t-[2.5px] border-r-[2.5px] border-sky-400/75 rounded-tr-xl" />
-                <div aria-hidden="true" className="pointer-events-none absolute bottom-5 left-5 w-9 h-9 border-b-[2.5px] border-l-[2.5px] border-sky-400/75 rounded-bl-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute top-5 right-5 w-9 h-9 border-t-[2.5px] border-r-[2.5px] border-emerald-400/75 rounded-tr-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute bottom-5 left-5 w-9 h-9 border-b-[2.5px] border-l-[2.5px] border-emerald-400/75 rounded-bl-xl" />
                 <div aria-hidden="true" className="pointer-events-none absolute bottom-5 right-5 w-9 h-9 border-b-[2.5px] border-r-[2.5px] border-sky-400/75 rounded-br-xl" />
 
                 {/* Floating Holographic Telemetry Spec Chips (Desktop Wide Flanks) */}
                 <div
                   aria-hidden="true"
-                  className="azure-chip-float-a pointer-events-none hidden xl:flex items-center gap-2 absolute top-14 left-10 z-10 rounded-2xl bg-white/85 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#071E44]"
+                  className="azure-chip-float-a pointer-events-none hidden xl:flex items-center gap-2 absolute top-14 left-10 z-10 rounded-2xl bg-white/88 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#071E44]"
                 >
                   <span className="h-2 w-2 rounded-full bg-[#0EA5E9] shadow-[0_0_8px_#38bdf8]" />
                   <span>478-pt TrueDepth 3D</span>
                 </div>
                 <div
                   aria-hidden="true"
-                  className="azure-chip-float-b pointer-events-none hidden xl:flex items-center gap-2 absolute bottom-16 left-12 z-10 rounded-2xl bg-white/85 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#0F4C81]"
+                  className="azure-chip-float-b pointer-events-none hidden xl:flex items-center gap-2 absolute bottom-16 left-12 z-10 rounded-2xl bg-white/88 backdrop-blur-xl border border-emerald-200/90 px-3.5 py-2 shadow-lg shadow-emerald-900/10 text-xs font-extrabold text-[#0F4C81]"
                 >
-                  <ShieldCheck className="w-4 h-4 text-[#0284C7]" />
+                  <ShieldCheck className="w-4 h-4 text-[#10B981]" />
                   <span>3D Anti-Spoof Liveness</span>
                 </div>
                 <div
                   aria-hidden="true"
-                  className="azure-chip-float-b pointer-events-none hidden xl:flex items-center gap-2 absolute top-14 right-10 z-10 rounded-2xl bg-white/85 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#071E44]"
+                  className="azure-chip-float-b pointer-events-none hidden xl:flex items-center gap-2 absolute top-14 right-10 z-10 rounded-2xl bg-white/88 backdrop-blur-xl border border-emerald-200/90 px-3.5 py-2 shadow-lg shadow-emerald-900/10 text-xs font-extrabold text-[#071E44]"
                 >
-                  <Sparkles className="w-4 h-4 text-[#0284C7]" />
+                  <Sparkles className="w-4 h-4 text-[#10B981]" />
                   <span>1024-D Neural Biometrics</span>
                 </div>
                 <div
                   aria-hidden="true"
-                  className="azure-chip-float-a pointer-events-none hidden xl:flex items-center gap-2 absolute bottom-16 right-12 z-10 rounded-2xl bg-white/85 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#0F4C81]"
+                  className="azure-chip-float-a pointer-events-none hidden xl:flex items-center gap-2 absolute bottom-16 right-12 z-10 rounded-2xl bg-white/88 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#0F4C81]"
                 >
-                  <Activity className="w-4 h-4 text-[#0EA5E9]" />
+                  <Activity className="w-4 h-4 text-[#10B981]" />
                   <span>60FPS Real-Time ROM AI</span>
                 </div>
 
@@ -8417,10 +8417,10 @@ export function KioskBiometricLoginView({
                   <div aria-hidden="true" className="azure-holo-rotor" />
                   <div className="azure-holo-inner azure-glass-panel border-0 rounded-[32px] px-6 sm:px-10 py-6 sm:py-8 flex flex-col items-center">
                     {/* Top Luminous Status Pill + Live Clinical ECG Waveform */}
-                    <div className="mb-4 inline-flex items-center gap-2.5 rounded-full bg-sky-50/95 border border-sky-200/90 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-[#0F4C81] shadow-2xs">
+                    <div className="mb-4 inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-sky-50 via-white to-emerald-50 border border-emerald-200/90 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-[#0F4C81] shadow-2xs">
                       <span className="relative inline-flex h-2.5 w-2.5 items-center justify-center">
-                        <span className="azure-beacon-ping absolute inset-0 rounded-full bg-[#0EA5E9]" />
-                        <span className="relative h-2 w-2 rounded-full bg-[#0284C7]" />
+                        <span className="azure-beacon-ping absolute inset-0 rounded-full bg-emerald-400" />
+                        <span className="relative h-2 w-2 rounded-full bg-[#10B981]" />
                       </span>
                       <span>
                         {lang === 'en'
@@ -8437,14 +8437,14 @@ export function KioskBiometricLoginView({
                       >
                         <path
                           d="M0 10 H20 L26 10 L31 3 L37 17 L43 2 L49 15 L54 10 H70 L75 7 L80 12 L84 10 H96"
-                          stroke="#bae6fd"
+                          stroke="#a7f3d0"
                           strokeWidth="1.8"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         />
                         <path
                           d="M0 10 H20 L26 10 L31 3 L37 17 L43 2 L49 15 L54 10 H70 L75 7 L80 12 L84 10 H96"
-                          stroke="#0284c7"
+                          stroke="#10b981"
                           strokeWidth="2.1"
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -8461,23 +8461,23 @@ export function KioskBiometricLoginView({
                       />
                       <span
                         aria-hidden="true"
-                        className="azure-radar-ring-delay-1 pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-[#0EA5E9]/40"
+                        className="azure-radar-ring-delay-1 pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-emerald-400/45"
                       />
-                      {/* 3D Spinning Gyroscope Rings */}
+                      {/* 3D Spinning Gyroscope Rings (Sky Blue + Soft Mint + Deep Navy) */}
                       <span
                         aria-hidden="true"
                         className="azure-gyro-ring-x pointer-events-none absolute inset-1 rounded-full border-[2.5px] border-sky-400/80 shadow-[0_0_16px_rgba(56,189,248,0.45)]"
                       />
                       <span
                         aria-hidden="true"
-                        className="azure-gyro-ring-y pointer-events-none absolute inset-2.5 rounded-full border-2 border-dashed border-[#0284C7]/75"
+                        className="azure-gyro-ring-y pointer-events-none absolute inset-2.5 rounded-full border-2 border-dashed border-emerald-400/85 shadow-[0_0_14px_rgba(52,211,153,0.35)]"
                       />
                       <span
                         aria-hidden="true"
                         className="azure-gyro-ring-z pointer-events-none absolute inset-0 rounded-full border border-[#0F4C81]/45"
                       />
-                      {/* Floating Porcelain-Sapphire Core */}
-                      <div className="azure-orb-float relative flex h-20 w-20 sm:h-22 sm:w-22 items-center justify-center rounded-full bg-gradient-to-br from-white via-[#F0F9FF] to-[#DBEAFE] border-2 border-sky-200 shadow-[0_20px_42px_-14px_rgba(2,132,199,0.48),inset_0_2px_0_rgba(255,255,255,1)]">
+                      {/* Floating Porcelain-Sapphire-Mint Core */}
+                      <div className="azure-orb-float relative flex h-20 w-20 sm:h-22 sm:w-22 items-center justify-center rounded-full bg-gradient-to-br from-white via-[#F0FDF9] to-[#E0F2FE] border-2 border-emerald-200 shadow-[0_20px_42px_-14px_rgba(16,185,129,0.34),inset_0_2px_0_rgba(255,255,255,1)]">
                         <CameraOff className="w-9 h-9 sm:w-10 sm:h-10 text-[#0284C7]" />
                       </div>
                     </div>
@@ -8544,7 +8544,7 @@ export function KioskBiometricLoginView({
                       </div>
 
                       <div className="azure-bento-tile azure-tilt-3d rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
-                        <span className="azure-icon-medallion-sky flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white">
+                        <span className="azure-icon-medallion-mint flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white">
                           <Activity className="w-5 h-5" />
                         </span>
                         <div className="min-w-0">
@@ -8572,11 +8572,11 @@ export function KioskBiometricLoginView({
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-sky-300/30 px-3 py-0.5">
                 <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center">
                   {!(supabaseSyncError && !supabaseSyncedFromCloud) && (
-                    <span className="azure-beacon-ping absolute inset-0 rounded-full bg-sky-300" />
+                    <span className="azure-beacon-ping absolute inset-0 rounded-full bg-emerald-300" />
                   )}
                   <span
                     className={`relative inline-block h-2 w-2 rounded-full ${
-                      supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-400' : 'bg-sky-300 shadow-[0_0_8px_#7dd3fc]'
+                      supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-400' : 'bg-emerald-300 shadow-[0_0_8px_#6ee7b7]'
                     }`}
                   />
                 </span>
@@ -8609,7 +8609,7 @@ export function KioskBiometricLoginView({
                 />
                 <path
                   d="M0 10 H24 L30 10 L36 3 L43 17 L49 2 L56 15 L62 10 H80 L86 7 L92 13 L97 10 H110"
-                  stroke="#38bdf8"
+                  stroke="#34d399"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"

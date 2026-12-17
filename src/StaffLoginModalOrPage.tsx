@@ -791,10 +791,10 @@ export function StaffLoginModalOrPage({
       >
         <div aria-hidden="true" className="azure-holo-rotor" />
         <div className="azure-holo-inner azure-glass-panel border-0 rounded-[34px] overflow-hidden relative max-h-[92dvh] overflow-y-auto">
-        {/* Signature Deep Navy -> Sky Blue luminous top ribbon */}
+        {/* Signature Deep Navy -> Sky Blue -> Soft Mint luminous top ribbon */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#38BDF8] z-20"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#34D399] z-20"
         />
         {/* Top-Right Language Switcher */}
         <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex justify-end px-6 pt-5 sm:p-0">

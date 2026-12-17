@@ -340,8 +340,8 @@ export function spawnClickSparkles(
   burst.style.top = `${originY}px`;
 
   const palette = isDarkSurface
-    ? ['#ffffff', '#e0f2fe', '#38bdf8', '#7dd3fc']
-    : ['#0284c7', '#38bdf8', '#0f4c81', '#0ea5e9'];
+    ? ['#ffffff', '#a7f3d0', '#38bdf8', '#6ee7b7']
+    : ['#0284c7', '#34d399', '#0f4c81', '#38bdf8'];
 
   // Expanding holographic click shockwave ring
   const shockRing = targetDoc.createElement('span');

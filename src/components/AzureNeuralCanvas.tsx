@@ -7,7 +7,7 @@ export interface AzureNeuralNode {
   vy: number;
   radius: number;
   depth: number;
-  hue: 'sky' | 'cerulean' | 'navy' | 'white';
+  hue: 'sky' | 'cerulean' | 'mint' | 'navy' | 'white';
   phase: number;
 }
 
@@ -31,6 +31,7 @@ export interface AzureNeuralCanvasProps {
 const NODE_COLORS: Record<AzureNeuralNode['hue'], string> = {
   sky: 'rgba(56, 189, 248, 0.88)',
   cerulean: 'rgba(2, 132, 199, 0.82)',
+  mint: 'rgba(52, 211, 153, 0.88)',
   navy: 'rgba(15, 76, 129, 0.72)',
   white: 'rgba(255, 255, 255, 0.96)',
 };
@@ -38,11 +39,12 @@ const NODE_COLORS: Record<AzureNeuralNode['hue'], string> = {
 const NODE_GLOW: Record<AzureNeuralNode['hue'], string> = {
   sky: 'rgba(56, 189, 248, 0.34)',
   cerulean: 'rgba(14, 165, 233, 0.3)',
+  mint: 'rgba(110, 231, 183, 0.42)',
   navy: 'rgba(15, 76, 129, 0.22)',
   white: 'rgba(186, 230, 253, 0.45)',
 };
 
-const HUE_CYCLE: readonly AzureNeuralNode['hue'][] = ['sky', 'cerulean', 'white', 'sky', 'navy'];
+const HUE_CYCLE: readonly AzureNeuralNode['hue'][] = ['sky', 'mint', 'cerulean', 'white', 'mint', 'navy'];
 
 /**
  * Pure deterministic seed generator so particle layout is crisp, balanced, and easily unit-testable.
@@ -261,15 +263,15 @@ export const AzureNeuralCanvas = memo(function AzureNeuralCanvas({
 
       ctx.clearRect(0, 0, width, height);
 
-      // 1. Draw soft ambient cursor sky aura
+      // 1. Draw soft ambient cursor sky-mint aura
       if (pointer.active) {
-        const aura = ctx.createRadialGradient(pointer.x, pointer.y, 4, pointer.x, pointer.y, 175);
-        aura.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
-        aura.addColorStop(0.5, 'rgba(14, 165, 233, 0.08)');
+        const aura = ctx.createRadialGradient(pointer.x, pointer.y, 4, pointer.x, pointer.y, 180);
+        aura.addColorStop(0, 'rgba(110, 231, 183, 0.24)');
+        aura.addColorStop(0.45, 'rgba(56, 189, 248, 0.14)');
         aura.addColorStop(1, 'rgba(14, 165, 233, 0)');
         ctx.fillStyle = aura;
         ctx.beginPath();
-        ctx.arc(pointer.x, pointer.y, 175, 0, Math.PI * 2);
+        ctx.arc(pointer.x, pointer.y, 180, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -325,8 +327,8 @@ export const AzureNeuralCanvas = memo(function AzureNeuralCanvas({
         ctx.stroke();
 
         if (sw.radius > 24) {
-          ctx.strokeStyle = `rgba(186, 230, 253, ${(sw.alpha * 0.48).toFixed(3)})`;
-          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = `rgba(52, 211, 153, ${(sw.alpha * 0.56).toFixed(3)})`;
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.arc(sw.x, sw.y, sw.radius * 0.72, 0, Math.PI * 2);
           ctx.stroke();

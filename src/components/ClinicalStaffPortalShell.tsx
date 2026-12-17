@@ -2864,7 +2864,7 @@ export function ClinicalStaffPortalShell({
       {/* Clinical Deep Navy - Sky Blue Left Sidebar */}
       <aside
         className={`${sidebarCollapsed ? 'w-16 shrink-0' : 'w-52 shrink-0'
-          } h-full bg-gradient-to-b from-[#071E44] via-[#0F4C81] to-[#0284C7] text-white flex flex-col justify-between border-r border-sky-200/40 transition-all duration-200 select-none shadow-xl`}
+          } h-full bg-gradient-to-b from-[#071E44] via-[#0F4C81] via-65% to-[#0D9488] text-white flex flex-col justify-between border-r border-sky-200/40 transition-all duration-200 select-none shadow-xl`}
       >
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div className="azure-header-shimmer flex h-14 items-center justify-between gap-1.5 px-3 border-b border-sky-200/25">

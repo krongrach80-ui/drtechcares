@@ -181,7 +181,7 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 animate-view-enter">
-      <div className="azure-header-shimmer flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] p-5 shadow-lg border border-sky-200/40 text-white">
+      <div className="azure-header-shimmer flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-gradient-to-r from-[#071E44] via-[#0F4C81] via-55% to-[#14B8A6] p-5 shadow-lg border border-sky-200/40 text-white">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="animate-float-gentle h-12 w-12 rounded-2xl bg-white/15 p-1 ring-1 ring-sky-200/50 shadow-sm shrink-0 flex items-center justify-center">
             <DrTechCareLogo variant="icon" className="h-full w-full" />
