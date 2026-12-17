@@ -8,6 +8,9 @@ import {
   MAX_ACTIVE_SPARK_BURSTS,
   RIPPLE_LAYER_ID,
   SPARK_LAYER_ID,
+  TILT_3D_MAX_DEG_X,
+  TILT_3D_MAX_DEG_Y,
+  compute3DTiltAngles,
   computeMagneticOffsets,
   findTactileTarget,
   installGlobalTactileMotion,
@@ -15,6 +18,7 @@ import {
   spawnClickSparkles,
   spawnTactileRipple,
 } from '../lib/globalTactileMotion';
+import { createNeuralNodes, stepNeuralNodes } from '../components/AzureNeuralCanvas';
 
 const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
 
@@ -356,13 +360,22 @@ describe('Global 60FPS Tactile Ripple, Spring Buttons & View Transitions', () =>
     expect(btn.style['--btn-mx']).toBe('100%');
     expect(btn.style['--btn-my']).toBe('100%');
     expect(btn.style['--btn-tx']).toBe(`${MAGNETIC_MAX_SHIFT_X.toFixed(2)}px`);
+    expect(btn.style['--btn-rx']).toBe(`${(-TILT_3D_MAX_DEG_X).toFixed(2)}deg`);
+    expect(btn.style['--btn-ry']).toBe(`${TILT_3D_MAX_DEG_Y.toFixed(2)}deg`);
+
+    expect(compute3DTiltAngles(200, 225, rect)).toEqual({ rx: 0, ry: 0 });
+    expect(compute3DTiltAngles(100, 200, rect)).toEqual({
+      rx: TILT_3D_MAX_DEG_X,
+      ry: -TILT_3D_MAX_DEG_Y,
+    });
 
     dispose();
     expect(btn.getAttribute('data-btn-hovered')).toBeNull();
     expect(btn.style['--btn-tx']).toBeUndefined();
+    expect(btn.style['--btn-rx']).toBeUndefined();
   });
 
-  it('spawns 6-particle click crystal sparkles outside React DOM and cleans up cleanly', () => {
+  it('spawns shockwave ring + 8 crystal sparkles outside React DOM and cleans up cleanly', () => {
     const doc = createMockDocument();
     const btn = createMockElement('BUTTON', {
       className: 'btn-azure-sky text-white',
@@ -375,15 +388,29 @@ describe('Global 60FPS Tactile Ripple, Spring Buttons & View Transitions', () =>
     const sparkLayer = doc.getElementById(SPARK_LAYER_ID);
     expect(sparkLayer).not.toBeNull();
     expect(sparkLayer!.children.length).toBe(1);
-    expect(sparkLayer!.children[0].children.length).toBe(6);
+    // 1 expanding holographic shockring + 8 crystal sparks
+    expect(sparkLayer!.children[0].children.length).toBe(9);
+    expect(sparkLayer!.children[0].children[0].className).toBe('drtech-click-shockring');
 
     for (let i = 0; i < MAX_ACTIVE_SPARK_BURSTS + 3; i += 1) {
       spawnClickSparkles(btn as unknown as HTMLElement, 80 + i, 60, doc as unknown as Document);
     }
     expect(sparkLayer!.children.length).toBe(MAX_ACTIVE_SPARK_BURSTS);
 
-    vi.advanceTimersByTime(620);
+    vi.advanceTimersByTime(650);
     expect(sparkLayer!.children.length).toBe(0);
+  });
+
+  it('advances 60FPS AzureNeuralCanvas particle kinematics and click shockwaves cleanly', () => {
+    const nodes = createNeuralNodes(960, 540, 32);
+    expect(nodes.length).toBe(32);
+    const initialX = nodes[0].x;
+    const shockwaves = [{ x: 480, y: 270, radius: 12, maxRadius: 220, alpha: 0.9 }];
+
+    stepNeuralNodes(nodes, 960, 540, 1 / 60, { x: 480, y: 270, active: true }, shockwaves);
+    expect(nodes[0].x).not.toBe(initialX);
+    expect(shockwaves[0].radius).toBeGreaterThan(12);
+    expect(shockwaves[0].alpha).toBeLessThan(1);
   });
 
   it('wires motion classes across core views/portals and contains zero Unicode emojis in any updated file', () => {
@@ -411,6 +438,7 @@ describe('Global 60FPS Tactile Ripple, Spring Buttons & View Transitions', () =>
       'src/index.css',
       'src/main.tsx',
       'src/lib/globalTactileMotion.ts',
+      'src/components/AzureNeuralCanvas.tsx',
       'src/components/KioskStandbyScreen.tsx',
       'src/App.tsx',
       'src/StaffLoginModalOrPage.tsx',

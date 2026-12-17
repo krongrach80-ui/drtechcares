@@ -383,10 +383,43 @@
   animation: drtechClickSpark 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes drtechClickShockring {
+  0% {
+    opacity: 0.92;
+    transform: translate3d(-50%, -50%, 0) scale(0.18);
+  }
+  70% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.75);
+  }
+}
+
+.drtech-click-shockring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 54px;
+  height: 54px;
+  border-radius: 9999px;
+  border: 2px solid rgba(14, 165, 233, 0.72);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: drtechClickShockring 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 .drtech-click-spark-diamond {
   width: 7px;
   height: 7px;
   border-radius: 2px;
+}
+
+.drtech-click-spark-ray {
+  width: 11px;
+  height: 3px;
+  border-radius: 9999px;
 }
 
 .btn-primary-sheen {
@@ -697,11 +730,11 @@
   .btn-azure-card-white:not(:disabled):hover,
   .btn-azure-card-sky:not(:disabled):hover {
     border-color: #0ea5e9;
-    transform: translate3d(var(--btn-tx, 0px), calc(-3.5px + var(--btn-ty, 0px)), 0) scale(1.016) !important;
+    transform: perspective(860px) translate3d(var(--btn-tx, 0px), calc(-4px + var(--btn-ty, 0px)), 0) rotateX(var(--btn-rx, 0deg)) rotateY(var(--btn-ry, 0deg)) scale(1.018) !important;
     box-shadow:
-      0 5px 0 rgba(56, 189, 248, 0.55),
-      0 20px 38px -16px rgba(2, 132, 199, 0.34),
-      0 0 0 3px rgba(186, 230, 253, 0.52),
+      0 6px 0 rgba(56, 189, 248, 0.55),
+      0 22px 44px -16px rgba(2, 132, 199, 0.38),
+      0 0 0 3px rgba(186, 230, 253, 0.55),
       inset 0 1.5px 0 rgba(255, 255, 255, 1);
   }
 
@@ -941,7 +974,7 @@
   .btn-azure-sky:not(:disabled):hover,
   .btn-azure-navy:not(:disabled):hover {
     background-position: 100% 50%;
-    transform: translate3d(var(--btn-tx, 0px), calc(-3.5px + var(--btn-ty, 0px)), 0) scale(1.022) !important;
+    transform: perspective(860px) translate3d(var(--btn-tx, 0px), calc(-4px + var(--btn-ty, 0px)), 0) rotateX(var(--btn-rx, 0deg)) rotateY(var(--btn-ry, 0deg)) scale(1.024) !important;
   }
 
   .btn-azure-primary:not(:disabled):hover {
@@ -972,7 +1005,7 @@
     background: linear-gradient(180deg, #ffffff 0%, #eef8ff 100%);
     border-color: #0ea5e9;
     color: #072047;
-    transform: translate3d(var(--btn-tx, 0px), calc(-3px + var(--btn-ty, 0px)), 0) scale(1.02) !important;
+    transform: perspective(860px) translate3d(var(--btn-tx, 0px), calc(-3.5px + var(--btn-ty, 0px)), 0) rotateX(var(--btn-rx, 0deg)) rotateY(var(--btn-ry, 0deg)) scale(1.022) !important;
     box-shadow:
       0 5px 0 #38bdf8,
       0 16px 30px -10px rgba(14, 165, 233, 0.42),
@@ -984,7 +1017,7 @@
     background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
     border-color: #0284c7;
     color: #072047;
-    transform: translate3d(var(--btn-tx, 0px), calc(-3px + var(--btn-ty, 0px)), 0) scale(1.02) !important;
+    transform: perspective(860px) translate3d(var(--btn-tx, 0px), calc(-3.5px + var(--btn-ty, 0px)), 0) rotateX(var(--btn-rx, 0deg)) rotateY(var(--btn-ry, 0deg)) scale(1.022) !important;
     box-shadow:
       0 5px 0 #0ea5e9,
       0 16px 30px -10px rgba(2, 132, 199, 0.42),
@@ -995,7 +1028,7 @@
   .btn-azure-glass:not(:disabled):hover {
     background: rgba(255, 255, 255, 0.28);
     border-color: rgba(255, 255, 255, 0.9);
-    transform: translate3d(var(--btn-tx, 0px), calc(-3px + var(--btn-ty, 0px)), 0) scale(1.022) !important;
+    transform: perspective(860px) translate3d(var(--btn-tx, 0px), calc(-3.5px + var(--btn-ty, 0px)), 0) rotateX(var(--btn-rx, 0deg)) rotateY(var(--btn-ry, 0deg)) scale(1.024) !important;
     box-shadow:
       0 14px 28px -8px rgba(56, 189, 248, 0.52),
       0 0 0 2px rgba(224, 242, 254, 0.34),
@@ -1200,6 +1233,241 @@
 .azure-beacon-ping {
   animation: azureBeaconPing 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   will-change: transform, opacity;
+}
+
+/* ============================================================================
+ * Next-Gen 60-120FPS VisionOS / JARVIS Motion Showcase
+ * 3D Perspective Tilt, Conic Plasma Holo Borders, 3D Gyroscope & Live ECG
+ * ============================================================================ */
+@keyframes azureHoloSpin {
+  0% {
+    transform: translate3d(-50%, -50%, 0) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) rotate(360deg);
+  }
+}
+
+@keyframes azureGyroSpinX {
+  0% {
+    transform: rotateX(66deg) rotateY(14deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(66deg) rotateY(14deg) rotateZ(360deg);
+  }
+}
+
+@keyframes azureGyroSpinY {
+  0% {
+    transform: rotateX(62deg) rotateY(-54deg) rotateZ(360deg);
+  }
+  100% {
+    transform: rotateX(62deg) rotateY(-54deg) rotateZ(0deg);
+  }
+}
+
+@keyframes azureGyroSpinZ {
+  0% {
+    transform: rotateX(-56deg) rotateY(46deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(-56deg) rotateY(46deg) rotateZ(360deg);
+  }
+}
+
+@keyframes azureEcgTrace {
+  0% {
+    stroke-dashoffset: 320;
+    opacity: 0.45;
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -320;
+    opacity: 0.45;
+  }
+}
+
+@keyframes azureKeynoteReveal {
+  0% {
+    opacity: 0;
+    transform: perspective(1100px) translate3d(0, 24px, 0) rotateX(8deg) scale(0.96);
+  }
+  64% {
+    opacity: 1;
+    transform: perspective(1100px) translate3d(0, -3px, 0) rotateX(-1deg) scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes azureChipFloatA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-1deg);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0) rotate(1.5deg);
+  }
+}
+
+@keyframes azureChipFloatB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(1deg);
+  }
+  50% {
+    transform: translate3d(0, 9px, 0) rotate(-1.5deg);
+  }
+}
+
+@keyframes azureTextShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+/* Interactive 3D Perspective Glass Tilt + Live Cursor Reflection */
+.azure-tilt-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transition:
+    transform 210ms cubic-bezier(0.22, 1.24, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease;
+  will-change: transform;
+}
+
+.azure-tilt-3d::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    260px circle at var(--btn-mx, 50%) var(--btn-my, 50%),
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(186, 230, 253, 0.22) 38%,
+    transparent 74%
+  );
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+  z-index: 3;
+}
+
+@media (hover: hover) {
+  .azure-tilt-3d:hover {
+    transform: perspective(1050px) translate3d(0, -3px, 0) rotateX(var(--btn-rx, 0deg)) rotateY(var(--btn-ry, 0deg));
+  }
+
+  .azure-tilt-3d:hover::after,
+  .azure-tilt-3d[data-btn-hovered="true"]::after {
+    opacity: 1;
+  }
+}
+
+/* 100% GPU-Composited Conic Plasma Border Wrapper (Zero paint thrashing) */
+.azure-holo-shell {
+  position: relative;
+  padding: 2px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.azure-holo-rotor {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240%;
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    rgba(186, 230, 253, 0.22) 0deg,
+    rgba(186, 230, 253, 0.18) 210deg,
+    #38bdf8 262deg,
+    #ffffff 292deg,
+    #0284c7 322deg,
+    rgba(186, 230, 253, 0.22) 360deg
+  );
+  animation: azureHoloSpin 4.6s linear infinite;
+  will-change: transform;
+  z-index: 0;
+}
+
+.azure-holo-inner {
+  position: relative;
+  z-index: 1;
+}
+
+/* True 3D Holographic Gyroscope Emblem */
+.azure-gyro-scene {
+  perspective: 640px;
+  transform-style: preserve-3d;
+}
+
+.azure-gyro-ring-x {
+  animation: azureGyroSpinX 5.4s linear infinite;
+  will-change: transform;
+}
+
+.azure-gyro-ring-y {
+  animation: azureGyroSpinY 6.8s linear infinite;
+  will-change: transform;
+}
+
+.azure-gyro-ring-z {
+  animation: azureGyroSpinZ 8.2s linear infinite;
+  will-change: transform;
+}
+
+/* Live 60FPS Clinical ECG Pulse Trace */
+.azure-ecg-path {
+  stroke-dasharray: 160 160;
+  stroke-dashoffset: 320;
+  animation: azureEcgTrace 2.8s linear infinite;
+  will-change: stroke-dashoffset, opacity;
+}
+
+/* Choreographed 3D Keynote Reveal Cascade */
+.azure-keynote-reveal {
+  animation: azureKeynoteReveal 640ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.azure-keynote-delay-1 { animation-delay: 50ms; }
+.azure-keynote-delay-2 { animation-delay: 130ms; }
+.azure-keynote-delay-3 { animation-delay: 210ms; }
+.azure-keynote-delay-4 { animation-delay: 290ms; }
+
+/* Floating Holographic Spec Chips */
+.azure-chip-float-a {
+  animation: azureChipFloatA 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.azure-chip-float-b {
+  animation: azureChipFloatB 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Luminous Animated Gradient Text Shimmer */
+.azure-text-shimmer {
+  background-image: linear-gradient(100deg, #071e44 0%, #0f4c81 30%, #0ea5e9 50%, #0f4c81 70%, #071e44 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: azureTextShimmer 5.5s linear infinite;
 }
 
 .animate-stagger-children > * {
@@ -2604,6 +2872,15 @@ a[href]:not([data-no-lift="true"]):active {
   .azure-orb-float,
   .azure-orbit-spin,
   .azure-beacon-ping,
+  .azure-holo-rotor,
+  .azure-gyro-ring-x,
+  .azure-gyro-ring-y,
+  .azure-gyro-ring-z,
+  .azure-ecg-path,
+  .azure-keynote-reveal,
+  .azure-chip-float-a,
+  .azure-chip-float-b,
+  .azure-text-shimmer,
   .game-mascot-float,
   .game-eye-blink,
   .game-star-twinkle,

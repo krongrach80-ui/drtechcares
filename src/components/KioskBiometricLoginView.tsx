@@ -31,6 +31,7 @@ import {
   computeBoundingBoxFromLandmarks,
 } from '../lib/faceMatcher';
 import { GameCelebrationBurst } from './GameJuiceEffects';
+import { AzureNeuralCanvas } from './AzureNeuralCanvas';
 import { MorTechMascot } from './MorTechMascot';
 import {
   getKioskStepVoiceScript,
@@ -7678,7 +7679,7 @@ export function KioskBiometricLoginView({
       />
 
       {/* Top Floating Porcelain-Glass Navigation Bar */}
-      <header className="relative z-40 w-full px-2.5 sm:px-4 pt-2.5">
+      <header className="azure-keynote-reveal relative z-40 w-full px-2.5 sm:px-4 pt-2.5">
         <div className="azure-glass-nav relative overflow-hidden rounded-[26px] px-3.5 sm:px-5 py-2.5">
           {/* Signature Deep Navy -> Sky luminous top hairline accent */}
           <div
@@ -7694,7 +7695,7 @@ export function KioskBiometricLoginView({
               </div>
               <div className="leading-tight min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-xl sm:text-2xl font-black tracking-tight text-[#071E44] whitespace-nowrap">
+                  <span className="azure-text-shimmer text-xl sm:text-2xl font-black tracking-tight whitespace-nowrap">
                     Dr.Tech.Care
                   </span>
                   <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#071E44] to-[#0284C7] text-white shadow-xs whitespace-nowrap shrink-0">
@@ -7800,7 +7801,7 @@ export function KioskBiometricLoginView({
             id="header-open-new-patient-btn"
             data-testid="header-open-new-patient-btn"
             onClick={onOpenStaffRegister}
-            className="btn-azure-card-white azure-btn-stagger-1 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
+            className="btn-azure-card-white azure-btn-stagger-1 azure-keynote-reveal azure-keynote-delay-1 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
           >
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <span className="azure-icon-medallion-sky flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-white">
@@ -7828,7 +7829,7 @@ export function KioskBiometricLoginView({
             id="header-call-staff-btn"
             data-testid="header-call-staff-btn"
             onClick={handleCallStaff}
-            className="btn-azure-card-sky azure-btn-stagger-2 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
+            className="btn-azure-card-sky azure-btn-stagger-2 azure-keynote-reveal azure-keynote-delay-2 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
           >
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <span className="azure-icon-medallion-navy flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-sky-200">
@@ -7856,7 +7857,7 @@ export function KioskBiometricLoginView({
             id="header-open-staff-login-btn"
             data-testid="open-staff-login-btn"
             onClick={onOpenStaffLogin}
-            className="btn-azure-primary btn-azure-glow azure-btn-stagger-3 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left text-white cursor-pointer min-w-0"
+            className="btn-azure-primary btn-azure-glow azure-btn-stagger-3 azure-keynote-reveal azure-keynote-delay-3 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left text-white cursor-pointer min-w-0"
           >
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <span className="azure-icon-medallion-glass flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-white">
@@ -8354,8 +8355,11 @@ export function KioskBiometricLoginView({
                 )}
               </>
             ) : (
-              /* Camera Paused / Fallback Stage — Luxury Frosted Glass Biometric Hero Card */
-              <div className="azure-dot-grid absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-4 sm:p-8 text-center text-[#071E44] bg-gradient-to-br from-[#E6F4FF]/85 via-white/95 to-[#DDF0FE]/85">
+              /* Camera Paused / Fallback Stage — Interactive 60FPS Neural Constellation + 3D Gyroscope Holo Card */
+              <div className="azure-dot-grid absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-4 sm:p-8 text-center text-[#071E44] bg-gradient-to-br from-[#E6F4FF]/88 via-white/94 to-[#DDF0FE]/88">
+                {/* Interactive 60FPS Neural-Biometric Particle Field & Click Shockwaves */}
+                <AzureNeuralCanvas nodeCount={42} paused={!cameraPaused && !staffModalOpen} />
+
                 {/* 60FPS GPU Drifting Sky-Blue Ambient Aurora Blooms */}
                 <div
                   aria-hidden="true"
@@ -8366,129 +8370,190 @@ export function KioskBiometricLoginView({
                   className="azure-aurora-orb-2 pointer-events-none absolute -bottom-28 -right-24 h-96 w-96 rounded-full bg-gradient-to-tl from-[#0284C7]/25 via-sky-300/35 to-transparent blur-3xl"
                 />
 
-                {/* Subtle Vertical 60FPS Biometric Light Sweep */}
+                {/* Subtle Vertical 60FPS Biometric Laser Scan Curtain */}
                 <div
                   aria-hidden="true"
-                  className="azure-scan-beam pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-transparent via-sky-400/14 to-transparent"
+                  className="azure-scan-beam pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-transparent via-sky-400/18 to-transparent border-b border-sky-400/30"
                 />
 
                 {/* Sleek Viewfinder Reticle Corners */}
-                <div aria-hidden="true" className="pointer-events-none absolute top-5 left-5 w-8 h-8 border-t-[2.5px] border-l-[2.5px] border-sky-400/70 rounded-tl-xl" />
-                <div aria-hidden="true" className="pointer-events-none absolute top-5 right-5 w-8 h-8 border-t-[2.5px] border-r-[2.5px] border-sky-400/70 rounded-tr-xl" />
-                <div aria-hidden="true" className="pointer-events-none absolute bottom-5 left-5 w-8 h-8 border-b-[2.5px] border-l-[2.5px] border-sky-400/70 rounded-bl-xl" />
-                <div aria-hidden="true" className="pointer-events-none absolute bottom-5 right-5 w-8 h-8 border-b-[2.5px] border-r-[2.5px] border-sky-400/70 rounded-br-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute top-5 left-5 w-9 h-9 border-t-[2.5px] border-l-[2.5px] border-sky-400/75 rounded-tl-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute top-5 right-5 w-9 h-9 border-t-[2.5px] border-r-[2.5px] border-sky-400/75 rounded-tr-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute bottom-5 left-5 w-9 h-9 border-b-[2.5px] border-l-[2.5px] border-sky-400/75 rounded-bl-xl" />
+                <div aria-hidden="true" className="pointer-events-none absolute bottom-5 right-5 w-9 h-9 border-b-[2.5px] border-r-[2.5px] border-sky-400/75 rounded-br-xl" />
 
-                {/* Sculpted Frosted Porcelain Glass Hero Card */}
-                <div className="azure-glass-panel relative z-10 w-full max-w-3xl rounded-[32px] px-6 sm:px-10 py-6 sm:py-8 flex flex-col items-center animate-card-enter">
-                  {/* Top Luminous Status Pill */}
-                  <div className="mb-5 inline-flex items-center gap-2 rounded-full bg-sky-50/95 border border-sky-200/90 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-[#0F4C81] shadow-2xs">
-                    <span className="relative inline-flex h-2.5 w-2.5 items-center justify-center">
-                      <span className="azure-beacon-ping absolute inset-0 rounded-full bg-[#0EA5E9]" />
-                      <span className="relative h-2 w-2 rounded-full bg-[#0284C7]" />
-                    </span>
-                    <span>
-                      {lang === 'en'
-                        ? 'TrueDepth 3D Biometric • Touchless Kiosk Ready'
-                        : lang === 'cn'
-                          ? 'TrueDepth 3D 生物识别 • 无接触康复终端'
-                          : 'ระบบยืนยันตัวตน 3D TrueDepth • พร้อมใช้งาน'}
-                    </span>
-                  </div>
+                {/* Floating Holographic Telemetry Spec Chips (Desktop Wide Flanks) */}
+                <div
+                  aria-hidden="true"
+                  className="azure-chip-float-a pointer-events-none hidden xl:flex items-center gap-2 absolute top-14 left-10 z-10 rounded-2xl bg-white/85 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#071E44]"
+                >
+                  <span className="h-2 w-2 rounded-full bg-[#0EA5E9] shadow-[0_0_8px_#38bdf8]" />
+                  <span>478-pt TrueDepth 3D</span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="azure-chip-float-b pointer-events-none hidden xl:flex items-center gap-2 absolute bottom-16 left-12 z-10 rounded-2xl bg-white/85 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#0F4C81]"
+                >
+                  <ShieldCheck className="w-4 h-4 text-[#0284C7]" />
+                  <span>3D Anti-Spoof Liveness</span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="azure-chip-float-b pointer-events-none hidden xl:flex items-center gap-2 absolute top-14 right-10 z-10 rounded-2xl bg-white/85 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#071E44]"
+                >
+                  <Sparkles className="w-4 h-4 text-[#0284C7]" />
+                  <span>1024-D Neural Biometrics</span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="azure-chip-float-a pointer-events-none hidden xl:flex items-center gap-2 absolute bottom-16 right-12 z-10 rounded-2xl bg-white/85 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#0F4C81]"
+                >
+                  <Activity className="w-4 h-4 text-[#0EA5E9]" />
+                  <span>60FPS Real-Time ROM AI</span>
+                </div>
 
-                  {/* Floating 60FPS Radar Camera Emblem */}
-                  <div className="relative mb-5 flex items-center justify-center">
-                    <span
-                      aria-hidden="true"
-                      className="azure-radar-ring pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-sky-400/55"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="azure-radar-ring-delay-1 pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-[#0EA5E9]/45"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="azure-radar-ring-delay-2 pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-[#0F4C81]/28"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="azure-orbit-spin pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-dashed border-sky-300/85"
-                    />
-                    <div className="azure-orb-float relative flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full bg-gradient-to-br from-white via-[#F0F9FF] to-[#DBEAFE] border-2 border-sky-200 shadow-[0_20px_42px_-14px_rgba(2,132,199,0.42),inset_0_2px_0_rgba(255,255,255,1)]">
-                      <CameraOff className="w-9 h-9 sm:w-11 sm:h-11 text-[#0284C7]" />
-                    </div>
-                  </div>
-
-                  <h3 className="text-2xl sm:text-3xl md:text-[34px] font-black tracking-tight text-[#071E44] leading-tight">
-                    {c.cameraPausedTitle}
-                  </h3>
-                  <p className="text-sm sm:text-base md:text-lg font-semibold text-slate-600 mt-2.5 max-w-xl leading-relaxed">
-                    {cameraError ? `${c.cameraPausedDesc} (${cameraError})` : c.cameraPausedDesc}
-                  </p>
-
-                  {/* Primary Dual Pill CTA Row */}
-                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3.5 w-full">
-                    <button
-                      type="button"
-                      onClick={handleRestartScan}
-                      className="btn-azure-primary btn-azure-glow azure-btn-stagger-1 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl text-white text-base sm:text-xl font-black flex items-center justify-center gap-2.5 cursor-pointer"
-                    >
-                      <RefreshCw className="w-5 h-5 sm:w-6 sm:h-6 icon-spin-hover" />
-                      <span>{c.resumeCameraBtn}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPinDigits('');
-                        setPinError(null);
-                        setShowPinModal(true);
-                      }}
-                      className="btn-azure-white azure-btn-stagger-2 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl text-base sm:text-xl font-black flex items-center justify-center gap-2.5 cursor-pointer"
-                    >
-                      <KeyRound className="w-5 h-5 sm:w-6 sm:h-6 text-[#0284C7] icon-arrow-hover" />
-                      <span>{c.usePinFallbackBtn}</span>
-                    </button>
-                  </div>
-
-                  {/* 3-Step Visual Clinical Journey Bento Strip */}
-                  <div className="mt-6 pt-5 border-t border-sky-100/90 grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full text-left">
-                    <div className="azure-bento-tile rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100/90 text-[#0284C7]">
-                        <ScanFace className="w-5 h-5" />
+                {/* Plasma-Bordered 3D Tilting Frosted Porcelain Hero Card */}
+                <div className="azure-holo-shell azure-tilt-3d azure-keynote-reveal azure-keynote-delay-2 relative z-10 w-full max-w-3xl rounded-[34px] shadow-[0_30px_76px_-22px_rgba(7,30,68,0.24)]">
+                  <div aria-hidden="true" className="azure-holo-rotor" />
+                  <div className="azure-holo-inner azure-glass-panel border-0 rounded-[32px] px-6 sm:px-10 py-6 sm:py-8 flex flex-col items-center">
+                    {/* Top Luminous Status Pill + Live Clinical ECG Waveform */}
+                    <div className="mb-4 inline-flex items-center gap-2.5 rounded-full bg-sky-50/95 border border-sky-200/90 px-4 py-1.5 text-xs sm:text-sm font-extrabold text-[#0F4C81] shadow-2xs">
+                      <span className="relative inline-flex h-2.5 w-2.5 items-center justify-center">
+                        <span className="azure-beacon-ping absolute inset-0 rounded-full bg-[#0EA5E9]" />
+                        <span className="relative h-2 w-2 rounded-full bg-[#0284C7]" />
                       </span>
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
-                          {lang === 'en' ? '1. Face ID or PIN' : lang === 'cn' ? '1. 人脸识别或 PIN' : '1. สแกนหน้า หรือ PIN'}
-                        </div>
-                        <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
-                          {lang === 'en' ? 'Fast biometric sign-in' : lang === 'cn' ? '快速安全验证身份' : 'ยืนยันตัวตนรวดเร็ว'}
-                        </div>
+                      <span>
+                        {lang === 'en'
+                          ? 'TrueDepth 3D Biometric • Touchless Kiosk Ready'
+                          : lang === 'cn'
+                            ? 'TrueDepth 3D 生物识别 • 无接触康复终端'
+                            : 'ระบบยืนยันตัวตน 3D TrueDepth • พร้อมใช้งาน'}
+                      </span>
+                      <svg
+                        viewBox="0 0 96 20"
+                        fill="none"
+                        aria-hidden="true"
+                        className="hidden sm:block w-14 h-4 shrink-0"
+                      >
+                        <path
+                          d="M0 10 H20 L26 10 L31 3 L37 17 L43 2 L49 15 L54 10 H70 L75 7 L80 12 L84 10 H96"
+                          stroke="#bae6fd"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <path
+                          d="M0 10 H20 L26 10 L31 3 L37 17 L43 2 L49 15 L54 10 H70 L75 7 L80 12 L84 10 H96"
+                          stroke="#0284c7"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="azure-ecg-path"
+                        />
+                      </svg>
+                    </div>
+
+                    {/* Triple-Axis 3D Holographic Gyroscope Camera Orb */}
+                    <div className="azure-gyro-scene relative mb-5 flex h-32 w-32 sm:h-36 sm:w-36 items-center justify-center">
+                      <span
+                        aria-hidden="true"
+                        className="azure-radar-ring pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-sky-400/50"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="azure-radar-ring-delay-1 pointer-events-none absolute h-28 w-28 sm:h-32 sm:w-32 rounded-full border-2 border-[#0EA5E9]/40"
+                      />
+                      {/* 3D Spinning Gyroscope Rings */}
+                      <span
+                        aria-hidden="true"
+                        className="azure-gyro-ring-x pointer-events-none absolute inset-1 rounded-full border-[2.5px] border-sky-400/80 shadow-[0_0_16px_rgba(56,189,248,0.45)]"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="azure-gyro-ring-y pointer-events-none absolute inset-2.5 rounded-full border-2 border-dashed border-[#0284C7]/75"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="azure-gyro-ring-z pointer-events-none absolute inset-0 rounded-full border border-[#0F4C81]/45"
+                      />
+                      {/* Floating Porcelain-Sapphire Core */}
+                      <div className="azure-orb-float relative flex h-20 w-20 sm:h-22 sm:w-22 items-center justify-center rounded-full bg-gradient-to-br from-white via-[#F0F9FF] to-[#DBEAFE] border-2 border-sky-200 shadow-[0_20px_42px_-14px_rgba(2,132,199,0.48),inset_0_2px_0_rgba(255,255,255,1)]">
+                        <CameraOff className="w-9 h-9 sm:w-10 sm:h-10 text-[#0284C7]" />
                       </div>
                     </div>
 
-                    <div className="azure-bento-tile rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100/90 text-[#0284C7]">
-                        <Hand className="w-5 h-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
-                          {lang === 'en' ? '2. Raise Hand' : lang === 'cn' ? '2. 举手确认' : '2. ยกมือยืนยัน'}
-                        </div>
-                        <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
-                          {lang === 'en' ? '100% touchless flow' : lang === 'cn' ? '全程无接触操控' : 'ควบคุมไร้สัมผัส 100%'}
-                        </div>
-                      </div>
+                    <h3 className="text-2xl sm:text-3xl md:text-[34px] font-black tracking-tight text-[#071E44] leading-tight">
+                      {c.cameraPausedTitle}
+                    </h3>
+                    <p className="text-sm sm:text-base md:text-lg font-semibold text-slate-600 mt-2 max-w-xl leading-relaxed">
+                      {cameraError ? `${c.cameraPausedDesc} (${cameraError})` : c.cameraPausedDesc}
+                    </p>
+
+                    {/* Primary Dual Pill CTA Row */}
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-3.5 w-full">
+                      <button
+                        type="button"
+                        onClick={handleRestartScan}
+                        className="btn-azure-primary btn-azure-glow azure-btn-stagger-1 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl text-white text-base sm:text-xl font-black flex items-center justify-center gap-2.5 cursor-pointer"
+                      >
+                        <RefreshCw className="w-5 h-5 sm:w-6 sm:h-6 icon-spin-hover" />
+                        <span>{c.resumeCameraBtn}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPinDigits('');
+                          setPinError(null);
+                          setShowPinModal(true);
+                        }}
+                        className="btn-azure-white azure-btn-stagger-2 px-7 sm:px-8 py-3.5 sm:py-4 rounded-2xl text-base sm:text-xl font-black flex items-center justify-center gap-2.5 cursor-pointer"
+                      >
+                        <KeyRound className="w-5 h-5 sm:w-6 sm:h-6 text-[#0284C7] icon-arrow-hover" />
+                        <span>{c.usePinFallbackBtn}</span>
+                      </button>
                     </div>
 
-                    <div className="azure-bento-tile rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100/90 text-[#0284C7]">
-                        <Activity className="w-5 h-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
-                          {lang === 'en' ? '3. AI Rehab Coach' : lang === 'cn' ? '3. AI 康复训练' : '3. ฝึกกายภาพกับ AI'}
+                    {/* 3-Step Interactive 3D-Tilt Visual Clinical Journey Strip */}
+                    <div className="mt-6 pt-5 border-t border-sky-100/90 grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full text-left">
+                      <div className="azure-bento-tile azure-tilt-3d rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
+                        <span className="azure-icon-medallion-sky flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white">
+                          <ScanFace className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
+                            {lang === 'en' ? '1. Face ID or PIN' : lang === 'cn' ? '1. 人脸识别或 PIN' : '1. สแกนหน้า หรือ PIN'}
+                          </div>
+                          <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+                            {lang === 'en' ? 'Fast biometric sign-in' : lang === 'cn' ? '快速安全验证身份' : 'ยืนยันตัวตนรวดเร็ว'}
+                          </div>
                         </div>
-                        <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
-                          {lang === 'en' ? 'Live joint ROM tracking' : lang === 'cn' ? '实时关节角度分析' : 'วัดองศาข้อต่อเรียลไทม์'}
+                      </div>
+
+                      <div className="azure-bento-tile azure-tilt-3d rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
+                        <span className="azure-icon-medallion-navy flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sky-200">
+                          <Hand className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
+                            {lang === 'en' ? '2. Raise Hand' : lang === 'cn' ? '2. 举手确认' : '2. ยกมือยืนยัน'}
+                          </div>
+                          <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+                            {lang === 'en' ? '100% touchless flow' : lang === 'cn' ? '全程无接触操控' : 'ควบคุมไร้สัมผัส 100%'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="azure-bento-tile azure-tilt-3d rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
+                        <span className="azure-icon-medallion-sky flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white">
+                          <Activity className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-black text-[#071E44] truncate">
+                            {lang === 'en' ? '3. AI Rehab Coach' : lang === 'cn' ? '3. AI 康复训练' : '3. ฝึกกายภาพกับ AI'}
+                          </div>
+                          <div className="text-[11px] sm:text-xs font-semibold text-slate-500 truncate">
+                            {lang === 'en' ? 'Live joint ROM tracking' : lang === 'cn' ? '实时关节角度分析' : 'วัดองศาข้อต่อเรียลไทม์'}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -8498,10 +8563,10 @@ export function KioskBiometricLoginView({
             )}
           </div>
 
-          {/* Patient-Safe Biometric Telemetry Capsule */}
+          {/* Patient-Safe Biometric Telemetry Capsule with Live ECG Heartbeat Pulse */}
           <div
             data-testid="kiosk-biometric-debug-hud"
-            className="azure-navy-capsule azure-status-scan mt-2.5 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-sans text-sky-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
+            className="azure-navy-capsule azure-status-scan azure-keynote-reveal azure-keynote-delay-4 mt-2.5 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-sans text-sky-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
           >
             <div className="flex items-center gap-2.5">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-sky-300/30 px-3 py-0.5">
@@ -8529,6 +8594,28 @@ export function KioskBiometricLoginView({
                     : `คลังใบหน้า: ${liveDebugHud?.validAccounts ?? dbAccountCount} บัญชี`}
                 </span>
               </span>
+              <svg
+                viewBox="0 0 110 20"
+                fill="none"
+                aria-hidden="true"
+                className="hidden md:block w-20 h-4 shrink-0 opacity-90"
+              >
+                <path
+                  d="M0 10 H24 L30 10 L36 3 L43 17 L49 2 L56 15 L62 10 H80 L86 7 L92 13 L97 10 H110"
+                  stroke="rgba(125,211,252,0.28)"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M0 10 H24 L30 10 L36 3 L43 17 L49 2 L56 15 L62 10 H80 L86 7 L92 13 L97 10 H110"
+                  stroke="#38bdf8"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="azure-ecg-path"
+                />
+              </svg>
               {(liveDebugHud?.legacyAccounts ?? legacyAccountCount) > 0 && (
                 <span className="text-amber-300 font-bold text-xs sm:text-sm">
                   (บัญชีเก่ารออัปเดต {liveDebugHud?.legacyAccounts ?? legacyAccountCount})

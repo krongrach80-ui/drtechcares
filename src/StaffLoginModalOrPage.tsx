@@ -20,6 +20,7 @@ import {
   KineticAuthStatusBadge,
 } from './components/KineticAuthStatusBadge';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
+import { AzureNeuralCanvas } from './components/AzureNeuralCanvas';
 import { playGameSfx } from './lib/gameUiSfx';
 
 export type StaffLoginAnimStatus = 'idle' | 'checking' | 'success' | 'not_found';
@@ -550,6 +551,7 @@ export function StaffLoginModalOrPage({
         if (asModal && !isCheckingOrSuccess && e.target === e.currentTarget) handleReturn();
       }}
     >
+      {!asModal && <AzureNeuralCanvas nodeCount={34} />}
       {loginAnimStatus === 'success' ? (
         <div
           data-testid="staff-login-success-stage"
@@ -785,8 +787,10 @@ export function StaffLoginModalOrPage({
       ) : (
       <div
         style={{ boxShadow: '0 32px 76px -20px rgba(7, 30, 68, 0.34)' }}
-        className="azure-glass-panel w-full max-w-lg sm:max-w-xl rounded-[34px] overflow-hidden relative max-h-[92dvh] overflow-y-auto animate-popup-spring"
+        className="azure-holo-shell azure-keynote-reveal w-full max-w-lg sm:max-w-xl rounded-[36px] relative z-10"
       >
+        <div aria-hidden="true" className="azure-holo-rotor" />
+        <div className="azure-holo-inner azure-glass-panel border-0 rounded-[34px] overflow-hidden relative max-h-[92dvh] overflow-y-auto">
         {/* Signature Deep Navy -> Sky Blue luminous top ribbon */}
         <div
           aria-hidden="true"
@@ -1201,6 +1205,7 @@ export function StaffLoginModalOrPage({
         {/* Bottom Security Notice */}
         <div className="py-3.5 px-8 bg-sky-50/70 border-t border-sky-100 text-center text-xs text-[#0F4C81]/80 font-semibold">
           {copy.securityNotice}
+        </div>
         </div>
       </div>
       )}

@@ -6,15 +6,18 @@ export const MAX_ACTIVE_RIPPLES = 8;
 export const MAX_ACTIVE_SPARK_BURSTS = 6;
 export const MAGNETIC_MAX_SHIFT_X = 3.2;
 export const MAGNETIC_MAX_SHIFT_Y = 2.6;
+export const TILT_3D_MAX_DEG_X = 5.5;
+export const TILT_3D_MAX_DEG_Y = 7.5;
 export const TACTILE_INTERACTIVE_SELECTOR =
   'button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a[href], .btn-tactile:not(:disabled), .calendar-day-tile:not(:disabled)';
+export const TACTILE_TILT_SELECTOR = `${TACTILE_INTERACTIVE_SELECTOR}, .azure-tilt-3d`;
 
 const RIPPLE_FALLBACK_MS = 580;
-const SPARK_FALLBACK_MS = 560;
+const SPARK_FALLBACK_MS = 600;
 const DARK_CLASS_RE =
   /\b(bg-gradient-|btn-azure-primary|btn-azure-sky|btn-azure-navy|btn-azure-glass|bg-emerald-[5-9]|bg-teal-[5-9]|bg-sky-[5-9]|bg-cyan-[6-9]|bg-blue-[6-9]|bg-indigo-[5-9]|bg-red-[5-9]|bg-rose-[5-9]|bg-slate-[7-9]|bg-\[#0F4C81\]|bg-\[#0B2545\]|bg-\[#0B3A66\]|bg-\[#072047\]|text-white)\b/;
 
-const SPARK_ANGLES_DEG = [18, 78, 138, 198, 258, 318] as const;
+const SPARK_ANGLES_DEG = [12, 57, 102, 147, 192, 237, 282, 327] as const;
 
 const installedDocs = new WeakMap<Document, () => void>();
 
@@ -97,6 +100,35 @@ export function computeMagneticOffsets(
     tx,
     ty,
   };
+}
+
+/**
+ * Pure 60FPS 3D perspective tilt math: computes gentle rotateX / rotateY degrees
+ * so cards and buttons subtly angle toward the pointer like VisionOS glass panes.
+ */
+export function compute3DTiltAngles(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+): { rx: number; ry: number } {
+  if (
+    !Number.isFinite(clientX) ||
+    !Number.isFinite(clientY) ||
+    !Number.isFinite(rect.width) ||
+    !Number.isFinite(rect.height) ||
+    rect.width <= 0 ||
+    rect.height <= 0
+  ) {
+    return { rx: 0, ry: 0 };
+  }
+
+  const nx = clampUnit((clientX - rect.left) / rect.width);
+  const ny = clampUnit((clientY - rect.top) / rect.height);
+  // Subtle attenuation on very wide cards so large hero panels feel poised & luxurious
+  const scaleFactor = rect.width > 420 ? 0.45 : 1;
+  const rx = Number((((0.5 - ny) * 2 * TILT_3D_MAX_DEG_X) * scaleFactor).toFixed(2));
+  const ry = Number((((nx - 0.5) * 2 * TILT_3D_MAX_DEG_Y) * scaleFactor).toFixed(2));
+  return { rx, ry };
 }
 
 function asElementLike(target: EventTarget | null): PartialElementLike | null {
@@ -308,19 +340,28 @@ export function spawnClickSparkles(
   burst.style.top = `${originY}px`;
 
   const palette = isDarkSurface
-    ? ['#ffffff', '#bae6fd', '#38bdf8']
-    : ['#0284c7', '#38bdf8', '#0f4c81'];
+    ? ['#ffffff', '#e0f2fe', '#38bdf8', '#7dd3fc']
+    : ['#0284c7', '#38bdf8', '#0f4c81', '#0ea5e9'];
+
+  // Expanding holographic click shockwave ring
+  const shockRing = targetDoc.createElement('span');
+  shockRing.className = 'drtech-click-shockring';
+  shockRing.style.borderColor = isDarkSurface
+    ? 'rgba(224, 242, 254, 0.85)'
+    : 'rgba(14, 165, 233, 0.72)';
+  burst.appendChild(shockRing);
 
   SPARK_ANGLES_DEG.forEach((deg, idx) => {
     const rad = (deg * Math.PI) / 180;
-    const dist = idx % 2 === 0 ? 30 : 22;
+    const dist = idx % 2 === 0 ? 38 : 25;
     const dx = Number((Math.cos(rad) * dist).toFixed(1));
     const dy = Number((Math.sin(rad) * dist).toFixed(1));
     const spark = targetDoc.createElement('span');
-    spark.className = idx % 2 === 0 ? 'drtech-click-spark drtech-click-spark-diamond' : 'drtech-click-spark';
+    spark.className =
+      idx % 2 === 0 ? 'drtech-click-spark drtech-click-spark-ray' : 'drtech-click-spark drtech-click-spark-diamond';
     setCssVar(spark, '--spark-x', `${dx}px`);
     setCssVar(spark, '--spark-y', `${dy}px`);
-    setCssVar(spark, '--spark-rot', `${deg + 45}deg`);
+    setCssVar(spark, '--spark-rot', `${deg}deg`);
     spark.style.background = palette[idx % palette.length];
     burst.appendChild(spark);
   });
@@ -339,9 +380,8 @@ export function spawnClickSparkles(
     burst.remove();
   };
 
-  const firstSpark = burst.firstElementChild;
-  if (firstSpark && typeof firstSpark.addEventListener === 'function') {
-    firstSpark.addEventListener('animationend', cleanupBurst, { once: true });
+  if (typeof shockRing.addEventListener === 'function') {
+    shockRing.addEventListener('animationend', cleanupBurst, { once: true });
   }
   timerId = setTimeout(cleanupBurst, SPARK_FALLBACK_MS);
 
@@ -352,11 +392,30 @@ interface MagneticSpringState {
   el: HTMLElement;
   curX: number;
   curY: number;
+  curRx: number;
+  curRy: number;
   targetX: number;
   targetY: number;
+  targetRx: number;
+  targetRy: number;
   mxPercent: number;
   myPercent: number;
   active: boolean;
+}
+
+function findTiltEligibleTarget(target: EventTarget | null): HTMLElement | null {
+  const el = asElementLike(target);
+  if (!el || typeof el.closest !== 'function') return null;
+  if (el.closest('[data-no-lift="true"]')) return null;
+
+  const interactive = findTactileTarget(target);
+  if (interactive && isLiftEligible(interactive)) {
+    return interactive;
+  }
+
+  const tiltCard = el.closest('.azure-tilt-3d');
+  if (!tiltCard) return null;
+  return tiltCard as unknown as HTMLElement;
 }
 
 function isLiftEligible(el: HTMLElement | null): el is HTMLElement {
@@ -369,7 +428,7 @@ function isLiftEligible(el: HTMLElement | null): el is HTMLElement {
 
 /**
  * Installs a single delegated pointer + keyboard tactile ripple, crystal sparkle, and
- * 60FPS requestAnimationFrame magnetic/spotlight spring controller on `doc` (idempotent per document).
+ * 60FPS requestAnimationFrame magnetic/3D-tilt/spotlight spring controller on `doc` (idempotent per document).
  */
 export function installGlobalTactileMotion(doc?: Document): () => void {
   const targetDoc = doc ?? (typeof document !== 'undefined' ? document : null);
@@ -393,11 +452,15 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
     setCssVar(state.el, '--btn-my', `${state.myPercent}%`);
     setCssVar(state.el, '--btn-tx', `${state.curX.toFixed(2)}px`);
     setCssVar(state.el, '--btn-ty', `${state.curY.toFixed(2)}px`);
+    setCssVar(state.el, '--btn-rx', `${state.curRx.toFixed(2)}deg`);
+    setCssVar(state.el, '--btn-ry', `${state.curRy.toFixed(2)}deg`);
   };
 
   const clearSpringVars = (el: HTMLElement) => {
     removeCssVar(el, '--btn-tx');
     removeCssVar(el, '--btn-ty');
+    removeCssVar(el, '--btn-rx');
+    removeCssVar(el, '--btn-ry');
     removeCssVar(el, '--btn-mx');
     removeCssVar(el, '--btn-my');
     (el as unknown as PartialElementLike).removeAttribute?.('data-btn-hovered');
@@ -413,11 +476,15 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
     for (const [el, state] of springStates.entries()) {
       state.curX += (state.targetX - state.curX) * lerpFactor;
       state.curY += (state.targetY - state.curY) * lerpFactor;
+      state.curRx += (state.targetRx - state.curRx) * lerpFactor;
+      state.curRy += (state.targetRy - state.curRy) * lerpFactor;
 
       const settled =
         !state.active &&
         Math.abs(state.curX) < 0.04 &&
-        Math.abs(state.curY) < 0.04;
+        Math.abs(state.curY) < 0.04 &&
+        Math.abs(state.curRx) < 0.05 &&
+        Math.abs(state.curRy) < 0.05;
 
       if (settled) {
         clearSpringVars(el);
@@ -444,6 +511,8 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
       for (const state of springStates.values()) {
         state.curX = state.targetX;
         state.curY = state.targetY;
+        state.curRx = state.targetRx;
+        state.curRy = state.targetRy;
         applySpringVars(state);
       }
     }
@@ -456,6 +525,8 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
       state.active = false;
       state.targetX = 0;
       state.targetY = 0;
+      state.targetRx = 0;
+      state.targetRy = 0;
       (el as unknown as PartialElementLike).removeAttribute?.('data-btn-hovered');
       ensureLoopRunning();
     }
@@ -464,8 +535,7 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
   const handlePointerMove = (evt: Event) => {
     const pointerEvt = evt as PointerEvent;
     if (pointerEvt.pointerType === 'touch') return;
-    const candidate = findTactileTarget(evt.target);
-    const interactive = isLiftEligible(candidate) ? candidate : null;
+    const interactive = findTiltEligibleTarget(evt.target);
 
     if (hoveredEl && hoveredEl !== interactive) {
       releaseHoveredEl(hoveredEl);
@@ -476,14 +546,19 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
 
     const rect = interactive.getBoundingClientRect();
     const offsets = computeMagneticOffsets(pointerEvt.clientX, pointerEvt.clientY, rect);
+    const tilt = compute3DTiltAngles(pointerEvt.clientX, pointerEvt.clientY, rect);
     let state = springStates.get(interactive);
     if (!state) {
       state = {
         el: interactive,
         curX: 0,
         curY: 0,
+        curRx: 0,
+        curRy: 0,
         targetX: offsets.tx,
         targetY: offsets.ty,
+        targetRx: tilt.rx,
+        targetRy: tilt.ry,
         mxPercent: offsets.mxPercent,
         myPercent: offsets.myPercent,
         active: true,
@@ -493,6 +568,8 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
       state.active = true;
       state.targetX = offsets.tx;
       state.targetY = offsets.ty;
+      state.targetRx = tilt.rx;
+      state.targetRy = tilt.ry;
       state.mxPercent = offsets.mxPercent;
       state.myPercent = offsets.myPercent;
     }
