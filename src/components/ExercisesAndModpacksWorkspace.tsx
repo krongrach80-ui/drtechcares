@@ -362,40 +362,40 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
       data-testid="exercises-modpacks-workspace"
       className="w-full max-w-6xl mx-auto space-y-5 pb-6 flex-1 min-h-0 flex flex-col"
     >
-      {/* 1. AI Pose Engine Status & Primary Test Launch Bar (Cosmic Arcade Deck) */}
-      <section className="arcade-glass-panel relative overflow-hidden rounded-2xl border-cyan-400/50 px-5 py-4 text-white flex flex-wrap items-center justify-between gap-4">
+      {/* 1. AI Pose Engine Status & Primary Test Launch Bar (Deep Navy, Light Green & White) */}
+      <section className="arcade-navy-panel shrink-0 relative overflow-hidden rounded-2xl border-2 border-[#6EE7B7]/65 px-5 py-4 text-white flex flex-wrap items-center justify-between gap-4">
         <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
           <div
             className={`w-11 h-11 rounded-xl border-2 flex items-center justify-center shrink-0 transition-colors ${
               aiActive
-                ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.4)]'
-                : 'bg-amber-500/20 border-amber-400/70 text-amber-300'
+                ? 'bg-[#6EE7B7]/20 border-[#86EFAC] text-[#A7F3D0]'
+                : 'bg-amber-500/20 border-amber-300 text-amber-200'
             }`}
           >
             {aiActive ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-cyan-300">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[#86EFAC]">
                 {copy.engineLabel}
               </span>
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-black ${
                   aiActive
-                    ? 'border-emerald-400/65 bg-emerald-500/25 text-emerald-200'
-                    : 'border-amber-400/65 bg-amber-500/25 text-amber-200'
+                    ? 'border-[#86EFAC] bg-[#6EE7B7]/20 text-[#ECFDF5]'
+                    : 'border-amber-300 bg-amber-500/25 text-amber-100'
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                    aiActive ? 'bg-emerald-400 animate-status-halo shadow-[0_0_6px_#34d399]' : 'bg-amber-400'
+                    aiActive ? 'bg-[#6EE7B7] animate-status-halo' : 'bg-amber-300'
                   }`}
                 />
                 <span>{aiActive ? copy.activePill : copy.lockedPill}</span>
               </span>
             </div>
-            <p className="text-xs sm:text-[13px] text-cyan-100/85 mt-1 leading-snug">
+            <p className="text-xs sm:text-[13px] text-[#D1FAE5] mt-1 leading-snug">
               {aiActive ? copy.activeDesc : copy.lockedDesc}
             </p>
           </div>
@@ -409,21 +409,21 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
             onClick={() => void onToggleAiPose()}
             className={`h-10 px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.99] ${
               aiActive
-                ? 'bg-slate-900 hover:bg-slate-800 text-white'
-                : 'bg-[#00A86B] hover:bg-[#059669] text-white'
+                ? 'btn-arcade-navy-glass'
+                : 'btn-arcade-emerald'
             }`}
           >
             {aiActive ? <Lock className="w-3.5 h-3.5 shrink-0" /> : <Unlock className="w-3.5 h-3.5 shrink-0" />}
             <span>{aiActive ? copy.lockBtn : copy.unlockBtn}</span>
           </button>
 
-          <div className="hidden xl:block h-7 w-px bg-slate-200 mx-0.5" aria-hidden="true" />
+          <div className="hidden xl:block h-7 w-px bg-white/20 mx-0.5" aria-hidden="true" />
 
           <button
             type="button"
             onClick={() => onLaunchPoseTest()}
             data-testid="tab4-pose-test-btn"
-            className="btn-primary-sheen h-10 px-4 rounded-xl bg-[#00A86B] hover:bg-[#059669] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm transition cursor-pointer active:scale-[0.99]"
+            className="btn-arcade-emerald btn-primary-sheen h-10 px-4 rounded-xl text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <PlayCircle className="w-4 h-4 shrink-0" />
             <span>{copy.testAllBtn}</span>
@@ -433,9 +433,9 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
             type="button"
             onClick={onOpenCardGame}
             data-testid="tab4-card-game-btn"
-            className="btn-primary-sheen h-10 px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-sm transition cursor-pointer active:scale-[0.99]"
+            className="btn-arcade-glass h-10 px-4 rounded-xl text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ClipboardList className="w-4 h-4 shrink-0" />
+            <ClipboardList className="w-4 h-4 shrink-0 text-[#0F3460]" />
             <span>{copy.cardGameBtn}</span>
           </button>
         </div>

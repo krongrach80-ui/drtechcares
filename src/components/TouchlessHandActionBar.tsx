@@ -1115,28 +1115,18 @@ export function TouchlessHandStatusBanner({
 
   const isArcade = surface === 'arcade';
   const bannerTone = isHardOwnerDanger
-    ? isArcade
-      ? 'border-rose-400/80 bg-rose-950/85 text-rose-100 shadow-[0_0_24px_-6px_rgba(244,63,94,0.6)]'
-      : 'border-rose-400 bg-rose-50/95 text-rose-900'
+    ? 'border-rose-400 bg-rose-50/95 text-rose-900 shadow-md'
     : session.ownerGuardBlocked
-      ? isArcade
-        ? 'border-amber-400/75 bg-amber-950/80 text-amber-100 shadow-[0_0_20px_-6px_rgba(245,158,11,0.5)]'
-        : 'border-amber-300 bg-amber-50/95 text-amber-950'
+      ? 'border-amber-400 bg-amber-50/95 text-amber-950 shadow-sm'
       : session.detectedGesture === 'left'
-        ? isArcade
-          ? 'border-cyan-400/80 bg-cyan-950/80 text-cyan-50 shadow-[0_0_24px_-6px_rgba(34,211,238,0.55)]'
-          : 'border-sky-300 bg-sky-50/95 text-sky-950'
+        ? 'border-[#0F3460] bg-[#EDF4FB] text-[#0B2545] shadow-md'
         : session.detectedGesture === 'right'
-          ? isArcade
-            ? 'border-emerald-400/80 bg-emerald-950/80 text-emerald-50 shadow-[0_0_24px_-6px_rgba(52,211,153,0.55)]'
-            : 'border-emerald-300 bg-emerald-50/95 text-emerald-950'
+          ? 'border-emerald-400 bg-[#DCFCE7] text-[#0B2545] shadow-md'
           : session.detectedGesture === 'both'
-            ? isArcade
-              ? 'border-amber-400/80 bg-amber-950/80 text-amber-50 shadow-[0_0_24px_-6px_rgba(251,191,36,0.55)]'
-              : 'border-amber-300 bg-amber-50/95 text-amber-950'
+            ? 'border-[#0F3460] bg-[#D1FAE5] text-[#0B2545] shadow-md'
             : isArcade
-              ? 'border-cyan-400/45 bg-gradient-to-r from-[#0d2047]/92 via-[#09274a]/92 to-[#082c42]/92 text-cyan-50 shadow-[0_12px_32px_-14px_rgba(6,182,212,0.45)]'
-              : 'border-teal-200/90 bg-gradient-to-r from-teal-50/90 via-sky-50/90 to-emerald-50/90 text-slate-800';
+              ? 'border-[#6EE7B7] bg-gradient-to-r from-white via-[#F0FDF7] to-[#DCFCE7] text-[#0B2545] shadow-sm'
+              : 'border-emerald-200/90 bg-gradient-to-r from-white via-[#F0FDF7] to-[#E6FAEE] text-[#0B2545]';
 
   return (
     <div
@@ -1150,8 +1140,8 @@ export function TouchlessHandStatusBanner({
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
         <div
-          className={`relative shrink-0 overflow-hidden rounded-xl border-2 shadow-sm bg-slate-950 ${
-            isArcade ? 'border-cyan-300/70 shadow-[0_0_12px_rgba(34,211,238,0.35)]' : 'border-white'
+          className={`relative shrink-0 overflow-hidden rounded-xl border-2 shadow-sm bg-[#0B2545] ${
+            isArcade ? 'border-[#0F3460]' : 'border-emerald-300'
           } ${compact ? 'h-10 w-16' : 'h-12 w-20'}`}
         >
           {session.stream && !session.cameraUnavailable ? (
@@ -1172,7 +1162,7 @@ export function TouchlessHandStatusBanner({
               )}
             </>
           ) : (
-            <div className="h-full w-full flex items-center justify-center text-cyan-300/70">
+            <div className="h-full w-full flex items-center justify-center text-[#86EFAC]">
               <Camera className="h-4 w-4" />
             </div>
           )}
@@ -1191,28 +1181,20 @@ export function TouchlessHandStatusBanner({
         <div className="min-w-0 flex-1 text-left">
           <div className="flex flex-wrap items-center gap-2 text-base sm:text-lg font-black tracking-tight font-display">
             {!session.ownerGuardBlocked && session.detectedGesture !== 'none' && (
-              <HandGestureIcon gesture={session.detectedGesture} className="h-5 w-5 shrink-0 text-cyan-300" />
+              <HandGestureIcon gesture={session.detectedGesture} className="h-5 w-5 shrink-0 text-[#047857]" />
             )}
             <span className="leading-snug">{statusText}</span>
             {verifiedBadgeLabel && (
               <span
                 data-testid="touchless-owner-verified-badge"
-                className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs sm:text-sm font-extrabold whitespace-nowrap ${
-                  isArcade
-                    ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                    : 'border-emerald-300 bg-emerald-100/90 text-emerald-900'
-                }`}
+                className="inline-flex items-center rounded-full border border-emerald-400 bg-[#D1FAE5] px-3 py-0.5 text-xs sm:text-sm font-extrabold text-[#0B2545] whitespace-nowrap"
               >
                 {verifiedBadgeLabel}
               </span>
             )}
           </div>
           {!compact && session.detectorReady && !session.ownerGuardBlocked && (
-            <p
-              className={`text-sm sm:text-base font-bold leading-snug mt-0.5 ${
-                isArcade ? 'text-cyan-200/85' : 'text-slate-600'
-              }`}
-            >
+            <p className="text-sm sm:text-base font-bold leading-snug mt-0.5 text-[#0F3460]/80">
               รองรับการใช้มือเดียว (ซ้ายหรือขวา) หรือแตะปุ่มบนหน้าจอได้ทันทีครับ
             </p>
           )}
@@ -1224,13 +1206,9 @@ export function TouchlessHandStatusBanner({
           type="button"
           onClick={onReshuffle}
           title="สุ่มท่ายกมือใหม่"
-          className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 px-3.5 py-2 text-sm sm:text-base font-extrabold cursor-pointer transition-all ${
-            isArcade
-              ? 'btn-arcade-glass text-cyan-100'
-              : 'border-slate-300/80 bg-white/90 hover:bg-white text-slate-700'
-          }`}
+          className="btn-arcade-glass shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm sm:text-base font-extrabold cursor-pointer transition-all"
         >
-          <RefreshCw className={`h-4 w-4 ${isArcade ? 'text-cyan-300' : 'text-teal-600'}`} />
+          <RefreshCw className="h-4 w-4 text-[#047857]" />
           <span className="hidden sm:inline">สุ่มท่ามือ</span>
         </button>
       )}

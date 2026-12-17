@@ -1507,11 +1507,11 @@ export function Zone4CoachStageAndSteps({
 
   return (
     <>
-      {/* Left 8 Columns: GIANT Holographic Nong MorTech Mascot Coach Stage */}
-      <div className="col-span-7 sm:col-span-8 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/85 border-2 border-cyan-400/75 rounded-2xl p-1 flex flex-col items-center justify-between relative overflow-hidden shadow-[0_0_24px_-8px_rgba(34,211,238,0.45)] card-hover-lift">
+      {/* Left 8 Columns: GIANT Pure-White Nong MorTech Mascot Coach Stage */}
+      <div className="col-span-7 sm:col-span-8 min-h-0 h-full bg-gradient-to-b from-[#F4FCF8] via-white to-[#EBF9F2] border-2 border-emerald-300 rounded-2xl p-1 flex flex-col items-center justify-between relative overflow-hidden shadow-sm card-hover-lift">
         <div className="w-full flex items-center justify-between gap-2 shrink-0 z-10 px-1.5 pt-0.5">
-          <span className="inline-flex items-center gap-1.5 bg-gradient-to-r from-[#071d42] to-[#084c47] border border-emerald-400/70 text-emerald-100 text-xs sm:text-sm font-black px-3 py-0.5 rounded-full truncate shadow-sm">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0 shadow-[0_0_8px_#34d399]" />
+          <span className="inline-flex items-center gap-1.5 bg-[#0B2545] border border-[#6EE7B7] text-[#D1FAE5] text-xs sm:text-sm font-black px-3 py-0.5 rounded-full truncate shadow-xs">
+            <span className="inline-block w-2 h-2 rounded-full bg-[#6EE7B7] animate-pulse shrink-0" />
             <span className="truncate">น้องหมอเทคสาธิต • {cleanPhaseLabel}</span>
           </span>
           <button
@@ -1520,7 +1520,7 @@ export function Zone4CoachStageAndSteps({
             data-testid="kiosk-coach-expand-btn"
             className="btn-arcade-cyan inline-flex items-center gap-1 text-xs sm:text-sm font-black px-3 py-0.5 rounded-xl shrink-0 cursor-pointer"
           >
-            <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+            <Maximize2 className="w-3.5 h-3.5 shrink-0 text-[#86EFAC]" />
             <span>ขยายใหญ่</span>
           </button>
         </div>
@@ -1532,40 +1532,34 @@ export function Zone4CoachStageAndSteps({
         />
       </div>
 
-      {/* Right 4 Columns: Collectible Holographic Mission Target Card */}
+      {/* Right 4 Columns: Deep Royal Navy + Light-Green Target Callout Card */}
       <div
         data-testid="zone4-elderly-arm-callout"
-        className={`arcade-holo-card col-span-5 sm:col-span-4 min-h-0 h-full rounded-2xl border-2 px-4 py-3 flex flex-col items-center justify-center gap-3 overflow-hidden text-center ${
-          limbCue.direction === 'left'
-            ? 'border-violet-400/80 bg-gradient-to-br from-[#23195c] via-[#12306b] to-[#0a4a6e] text-white'
-            : limbCue.direction === 'both'
-              ? 'border-emerald-400/80 bg-gradient-to-br from-[#064e3b] via-[#0d5a58] to-[#0c4a6e] text-white'
-              : 'border-cyan-400/80 bg-gradient-to-br from-[#0a2d64] via-[#0b4e7c] to-[#065f46] text-white'
-        }`}
+        className="arcade-navy-panel col-span-5 sm:col-span-4 min-h-0 h-full rounded-2xl border-2 border-[#6EE7B7] px-4 py-3 flex flex-col items-center justify-center gap-3 overflow-hidden text-center text-white shadow-md"
       >
-        <p className="font-display text-base sm:text-lg md:text-xl font-black text-cyan-100 leading-snug line-clamp-2">
+        <p className="font-display text-base sm:text-lg md:text-xl font-black text-[#D1FAE5] leading-snug line-clamp-2">
           {conciseName}
         </p>
 
         <div className="flex items-center justify-center gap-2.5">
           {limbCue.direction === 'left' && (
-            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.7)]" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-[#86EFAC]" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M30 18H6" />
               <path d="M16 8L6 18l10 10" />
             </svg>
           )}
           {limbCue.direction === 'both' && (
-            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.7)]" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-[#86EFAC]" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M13 8L5 18l8 10" />
               <path d="M23 8l8 10-8 10" />
               <path d="M7 18h22" />
             </svg>
           )}
-          <span className="font-display arcade-title-glow text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-none">
+          <span className="font-display text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-none text-white">
             {limbCue.headlineTh}
           </span>
           {limbCue.direction === 'right' && (
-            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.7)]" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-[#86EFAC]" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M6 18h24" />
               <path d="M20 8l10 10-10 10" />
             </svg>
@@ -1573,15 +1567,15 @@ export function Zone4CoachStageAndSteps({
         </div>
 
         <div className="w-full grid grid-cols-2 gap-2">
-          <div className="rounded-xl bg-slate-950/55 border border-cyan-300/45 px-2.5 py-2 flex flex-col items-center justify-center shadow-inner">
-            <span className="text-xs sm:text-sm font-bold text-cyan-200 leading-none">เป้ามุม</span>
+          <div className="rounded-xl bg-white/12 border border-[#86EFAC]/45 px-2.5 py-2 flex flex-col items-center justify-center">
+            <span className="text-xs sm:text-sm font-bold text-[#D1FAE5] leading-none">เป้ามุม</span>
             <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-white">
               {targetRomDeg}°
             </span>
           </div>
-          <div className="rounded-xl bg-slate-950/55 border border-emerald-300/45 px-2.5 py-2 flex flex-col items-center justify-center shadow-inner">
-            <span className="text-xs sm:text-sm font-bold text-emerald-200 leading-none">ค้างท่า</span>
-            <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-amber-300">
+          <div className="rounded-xl bg-white/12 border border-[#86EFAC]/45 px-2.5 py-2 flex flex-col items-center justify-center">
+            <span className="text-xs sm:text-sm font-bold text-[#D1FAE5] leading-none">ค้างท่า</span>
+            <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-[#86EFAC]">
               {Number(holdTargetSec.toFixed(1))} วิ
             </span>
           </div>
@@ -1617,16 +1611,16 @@ export function ExpandedCoachModal({
       role="dialog"
       aria-modal="true"
       aria-label={`ตัวอย่างหุ่นโค้ชท่า ${exercise.name_th}`}
-      className="fixed inset-0 z-50 bg-[#040a1d]/80 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade"
+      className="fixed inset-0 z-50 bg-[#0B2545]/60 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade"
     >
-      <div className="arcade-glass-panel relative overflow-hidden w-full max-w-3xl border-[3px] border-cyan-400/75 rounded-3xl p-6 text-white space-y-4 animate-popup-spring">
+      <div className="arcade-glass-panel relative overflow-hidden w-full max-w-3xl border-[3px] border-emerald-400 rounded-3xl p-6 text-[#0B2545] space-y-4 animate-popup-spring">
         <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
-        <div className="flex items-center justify-between gap-3 border-b border-cyan-400/30 pb-3">
+        <div className="flex items-center justify-between gap-3 border-b border-emerald-200 pb-3">
           <div className="min-w-0">
-            <p className="text-sm font-extrabold text-emerald-300">
+            <p className="text-sm font-extrabold text-[#047857]">
               น้องหมอเทคสาธิต 60–120FPS ({cleanPhaseLabel})
             </p>
-            <h3 className="font-display text-xl md:text-2xl font-black text-white truncate">
+            <h3 className="font-display text-xl md:text-2xl font-black text-[#0B2545] truncate">
               {exercise.name_th} — {targetSideLabel}
             </h3>
           </div>
@@ -1636,11 +1630,11 @@ export function ExpandedCoachModal({
             className="btn-arcade-cyan inline-flex items-center gap-1.5 font-extrabold px-5 py-2.5 rounded-xl text-base shrink-0 cursor-pointer"
           >
             <span>ปิดหน้าต่าง</span>
-            <X className="w-5 h-5 shrink-0" />
+            <X className="w-5 h-5 shrink-0 text-[#86EFAC]" />
           </button>
         </div>
 
-        <div className="w-full h-96 sm:h-[28rem] rounded-2xl border-2 border-cyan-400/60 overflow-hidden bg-sky-50 shadow-[0_0_28px_-8px_rgba(34,211,238,0.45)]">
+        <div className="w-full h-96 sm:h-[28rem] rounded-2xl border-2 border-emerald-300 overflow-hidden bg-[#F4FCF8] shadow-sm">
           <AnimatedRehabCoachModel
             exercise={exercise}
             targetSide={targetSide}

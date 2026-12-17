@@ -1415,14 +1415,14 @@ export function App() {
         return (
           <div
             key="kiosk-rest-day"
-            className="arcade-arena-bg animate-view-enter relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col text-white"
+            className="arcade-arena-bg animate-view-enter relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col text-[#0B2545]"
           >
             <ArcadeAmbientBackdrop intensity="vibrant" />
-            <div className="relative z-20 shrink-0 bg-[#071430]/90 backdrop-blur-xl px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-lg border-b border-cyan-400/35">
+            <div className="arcade-navy-panel relative z-20 shrink-0 px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-lg border-b-2 border-[#6EE7B7]">
               <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
               <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
-                <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-cyan-500/20 p-0.5 ring-2 ring-cyan-300/60 shadow-sm" />
-                <span className="px-3.5 py-1 rounded-full bg-amber-500/25 text-amber-200 border border-amber-400/50 text-sm sm:text-base font-black">
+                <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-white p-0.5 ring-2 ring-[#86EFAC] shadow-sm" />
+                <span className="px-3.5 py-1 rounded-full bg-[#D1FAE5] text-[#0B2545] border border-[#6EE7B7] text-sm sm:text-base font-black">
                   {kc.restHeaderBadge}
                 </span>
                 <span className="font-display text-base sm:text-xl text-white">
@@ -1439,29 +1439,29 @@ export function App() {
                 <button
                   type="button"
                   onClick={handleExitToLogin}
-                  className="btn-arcade-glass rounded-2xl px-4 py-2 text-base sm:text-lg font-extrabold cursor-pointer"
+                  className="btn-arcade-navy-glass rounded-2xl px-4 py-2 text-base sm:text-lg font-extrabold cursor-pointer"
                 >
                   {kc.backToLogin}
                 </button>
               </div>
             </div>
             <div className="relative z-10 flex-1 flex items-start sm:items-center justify-center p-3 sm:p-6 md:p-8 overflow-y-auto">
-              <div className="arcade-glass-panel relative overflow-hidden w-[96vw] max-w-5xl rounded-[36px] border-[3px] border-amber-400/75 p-6 sm:p-10 md:p-12 text-center animate-popup-spring">
+              <div className="arcade-glass-panel relative overflow-hidden w-[96vw] max-w-5xl rounded-[36px] border-[3px] border-emerald-400 p-6 sm:p-10 md:p-12 text-center text-[#0B2545] animate-popup-spring">
                 <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
                 <div className="flex flex-col items-center justify-center mb-8">
-                  <DrTechCareMascot pose="encouraging" size="lg" className="scale-125 sm:scale-150 my-4 drop-shadow-[0_14px_30px_rgba(251,191,36,0.4)]" />
+                  <DrTechCareMascot pose="encouraging" size="lg" className="scale-125 sm:scale-150 my-4 drop-shadow-[0_14px_24px_rgba(11,37,69,0.2)]" />
                 </div>
-                <span className="inline-flex items-center gap-3 px-7 py-3 rounded-full bg-amber-500/20 border-2 border-amber-400/65 text-amber-200 text-xl sm:text-2xl md:text-3xl font-black mb-6 shadow-[0_0_24px_rgba(245,158,11,0.3)]">
-                  <Leaf className="w-7 h-7 sm:w-8 sm:h-8 text-amber-300 shrink-0" />
+                <span className="inline-flex items-center gap-3 px-7 py-3 rounded-full bg-[#ECFDF5] border-2 border-emerald-400 text-[#0B2545] text-xl sm:text-2xl md:text-3xl font-black mb-6 shadow-xs">
+                  <Leaf className="w-7 h-7 sm:w-8 sm:h-8 text-[#047857] shrink-0" />
                   <span>{kc.scheduleCheckBadge(todaySchedule.todayIso)}</span>
                 </span>
-                <h1 className="font-display arcade-title-glow text-4xl sm:text-5xl md:text-6xl font-black text-white leading-tight">
+                <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-black text-[#0B2545] leading-tight">
                   {kc.restHeading(authenticatedPatient.patient.fullName)}
                 </h1>
-                <p className="text-2xl sm:text-3xl font-bold text-cyan-100/90 mt-6 leading-relaxed">
+                <p className="text-2xl sm:text-3xl font-bold text-[#0F3460]/85 mt-6 leading-relaxed">
                   {kc.restDesc(todaySchedule.todayIso)}
                   <br />
-                  <span className="inline-block mt-4 rounded-2xl border border-emerald-400/50 bg-emerald-500/20 px-5 py-2 font-black text-emerald-200 text-2xl sm:text-4xl">
+                  <span className="inline-block mt-4 rounded-2xl border-2 border-emerald-400 bg-[#D1FAE5] px-5 py-2 font-black text-[#0B2545] text-2xl sm:text-4xl">
                     {kc.nextApptLabel(todaySchedule.nextAppointmentAfterToday || todaySchedule.nextAppointmentDate)}
                   </span>
                 </p>
@@ -1479,7 +1479,7 @@ export function App() {
                       setAllowRestDayPractice(true);
                       enterRehabExercisesStage(prescribedOptions);
                     }}
-                    className="btn-arcade-glass btn-game-3d-white w-full py-6 sm:py-7 px-8 rounded-3xl font-display text-xl sm:text-3xl font-black cursor-pointer"
+                    className="btn-arcade-cyan w-full py-6 sm:py-7 px-8 rounded-3xl font-display text-xl sm:text-3xl font-black cursor-pointer"
                   >
                     {kc.restPracticeBtn}
                   </button>
@@ -1497,14 +1497,14 @@ export function App() {
         return withOwnerLock(
           <div
             key="kiosk-overview"
-            className="arcade-arena-bg animate-view-enter relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col text-white"
+            className="arcade-arena-bg animate-view-enter relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col text-[#0B2545]"
           >
             <ArcadeAmbientBackdrop intensity="vibrant" />
-            <div className="relative z-20 shrink-0 bg-[#071430]/90 backdrop-blur-xl px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-lg border-b border-cyan-400/35">
+            <div className="arcade-navy-panel relative z-20 shrink-0 px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-lg border-b-2 border-[#6EE7B7]">
               <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
               <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
-                <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-cyan-500/20 p-0.5 ring-2 ring-cyan-300/60 shadow-sm" />
-                <span className="px-3.5 py-1 rounded-full bg-emerald-500/25 border border-emerald-300/55 text-emerald-200 text-sm sm:text-base font-black">
+                <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-white p-0.5 ring-2 ring-[#86EFAC] shadow-sm" />
+                <span className="px-3.5 py-1 rounded-full bg-[#D1FAE5] border border-[#6EE7B7] text-[#0B2545] text-sm sm:text-base font-black">
                   {kc.scheduledHeaderBadge}
                 </span>
                 <span className="font-display text-base sm:text-xl text-white">
@@ -1523,7 +1523,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={handleExitToLogin}
-                  className="btn-arcade-glass rounded-2xl px-4 py-2 text-base sm:text-lg font-extrabold cursor-pointer"
+                  className="btn-arcade-navy-glass rounded-2xl px-4 py-2 text-base sm:text-lg font-extrabold cursor-pointer"
                 >
                   {kc.backToLogin}
                 </button>
@@ -1532,26 +1532,26 @@ export function App() {
             <div className="relative z-10 flex-1 min-h-0 flex items-start justify-center p-2.5 sm:p-4 overflow-hidden">
               <div
                 data-testid="kiosk-overview-program-card"
-                className="arcade-glass-panel relative w-[96vw] max-w-5xl h-full max-h-full rounded-[32px] border-[3px] border-emerald-400/65 p-4 sm:p-7 animate-popup-spring flex flex-col gap-4 overflow-hidden text-left"
+                className="arcade-glass-panel relative w-[96vw] max-w-5xl h-full max-h-full rounded-[32px] border-[3px] border-emerald-400 p-4 sm:p-7 animate-popup-spring flex flex-col gap-4 overflow-hidden text-left text-[#0B2545]"
               >
                 <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
                 {/* Patient Greeting & Daily Quest Header */}
                 <div className="shrink-0 flex flex-col sm:flex-row sm:items-center gap-4">
-                  <DrTechCareMascot pose="greeting" size="lg" className="drop-shadow-[0_12px_26px_rgba(34,211,238,0.4)]" />
+                  <DrTechCareMascot pose="greeting" size="lg" className="drop-shadow-[0_12px_22px_rgba(11,37,69,0.2)]" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <span className="game-badge-shimmer relative overflow-hidden inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-500/25 to-cyan-500/25 border-2 border-emerald-400/60 text-emerald-100 text-base sm:text-lg font-black">
-                        <Calendar className="w-5 h-5 text-emerald-300" />
+                      <span className="game-badge-shimmer relative overflow-hidden inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#ECFDF5] border-2 border-emerald-400 text-[#0B2545] text-base sm:text-lg font-black">
+                        <Calendar className="w-5 h-5 text-[#047857]" />
                         <span>{kc.scheduledCountBadge(todaySchedule.todayIso, todayExercises.length)}</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-300/60 text-amber-200 text-sm sm:text-base font-black tracking-wide">
+                      <span className="inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-[#0B2545] border border-[#6EE7B7] text-[#A7F3D0] text-sm sm:text-base font-black tracking-wide">
                         DAILY REHAB QUEST
                       </span>
                     </div>
-                    <h1 className="font-display arcade-title-glow text-3xl sm:text-4xl md:text-5xl font-black text-white leading-snug">
+                    <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-black text-[#0B2545] leading-snug">
                       {kc.scheduledHeading(authenticatedPatient.patient.fullName)}
                     </h1>
-                    <p className="text-lg sm:text-xl text-cyan-200/90 font-mono font-bold mt-1">
+                    <p className="text-lg sm:text-xl text-[#0F3460]/80 font-mono font-bold mt-1">
                       {kc.scheduledSub(authenticatedPatient.patient.hn, todaySchedule.todayIso)}
                     </p>
                   </div>
@@ -1560,29 +1560,15 @@ export function App() {
                 {kioskUnifiedProgress && kioskUnifiedProgress.overall.totalActivities > 0 && (
                   <div
                     data-testid="kiosk-overview-unified-summary"
-                    className={`shrink-0 rounded-2xl border-2 p-4 text-left space-y-2 ${
-                      kioskUnifiedProgress.overall.verdict.tone === 'emerald'
-                        ? 'border-emerald-400/55 bg-emerald-950/55'
-                        : kioskUnifiedProgress.overall.verdict.tone === 'amber'
-                          ? 'border-amber-400/55 bg-amber-950/55'
-                          : 'border-cyan-400/55 bg-cyan-950/55'
-                    }`}
+                    className="shrink-0 rounded-2xl border-2 border-emerald-300 bg-[#F2FDF7] p-4 text-left space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center rounded-full px-3.5 py-1 text-sm sm:text-base font-black text-slate-950 ${
-                          kioskUnifiedProgress.overall.verdict.tone === 'emerald'
-                            ? 'bg-emerald-400'
-                            : kioskUnifiedProgress.overall.verdict.tone === 'amber'
-                              ? 'bg-amber-400'
-                              : 'bg-cyan-400'
-                        }`}
-                      >
+                      <span className="inline-flex items-center rounded-full px-3.5 py-1 text-sm sm:text-base font-black bg-[#0B2545] text-[#A7F3D0]">
                         {kioskUnifiedProgress.overall.verdict.badgeTh}
                       </span>
                       <div className="flex items-center gap-2.5">
                         {kioskUnifiedProgress.overall.combinedScorePct !== null && (
-                          <span className="text-sm sm:text-base font-black text-white">
+                          <span className="text-sm sm:text-base font-black text-[#0B2545]">
                             คะแนนรวมซิงก์ {kioskUnifiedProgress.overall.combinedScorePct.toFixed(1)}%
                           </span>
                         )}
@@ -1592,34 +1578,34 @@ export function App() {
                             onClick={() => setShowPatientSummaryModal(true)}
                             className="btn-arcade-cyan btn-tactile inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm sm:text-base font-black cursor-pointer"
                           >
-                            <Calendar className="h-4 w-4" />
+                            <Calendar className="h-4 w-4 text-[#86EFAC]" />
                             <span>กราฟเทียบครั้งก่อน</span>
                           </button>
                         )}
                       </div>
                     </div>
-                    <p className="font-display text-lg sm:text-xl font-black text-white leading-tight">
+                    <p className="font-display text-lg sm:text-xl font-black text-[#0B2545] leading-tight">
                       {kioskUnifiedProgress.overall.verdict.headlineTh}
                     </p>
-                    <p className="text-sm sm:text-base font-semibold text-cyan-100/90 line-clamp-2">
+                    <p className="text-sm sm:text-base font-semibold text-[#0F3460]/85 line-clamp-2">
                       {kioskUnifiedProgress.overall.verdict.detailTh} • {kioskUnifiedProgress.overall.verdict.adviceTh}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="rounded-xl bg-slate-950/60 border border-emerald-400/35 px-3.5 py-2.5 text-sm sm:text-base">
-                        <div className="font-black text-emerald-300 truncate">
+                      <div className="rounded-xl bg-white border border-emerald-300 px-3.5 py-2.5 text-sm sm:text-base">
+                        <div className="font-black text-[#047857] truncate">
                           กายภาพบำบัด ({kioskUnifiedProgress.rehab.verdict.badgeTh})
                         </div>
-                        <div className="font-bold text-white truncate">
+                        <div className="font-bold text-[#0B2545] truncate">
                           {kioskUnifiedProgress.rehab.totalVisits > 0
                             ? `ระดับ ${kioskUnifiedProgress.rehab.latestScore0To6}/6 • ROM ${kioskUnifiedProgress.rehab.latestRomDeg?.toFixed(1)}°`
                             : 'รอข้อมูลฝึกกายภาพ'}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-slate-950/60 border border-violet-400/35 px-3.5 py-2.5 text-sm sm:text-base">
-                        <div className="font-black text-violet-300 truncate">
+                      <div className="rounded-xl bg-white border border-[#0F3460]/20 px-3.5 py-2.5 text-sm sm:text-base">
+                        <div className="font-black text-[#0F3460] truncate">
                           มินิเกมฝึกสมอง ({kioskUnifiedProgress.minigame.verdict.badgeTh})
                         </div>
-                        <div className="font-bold text-white truncate">
+                        <div className="font-bold text-[#0B2545] truncate">
                           {kioskUnifiedProgress.minigame.latestSession
                             ? `คะแนน ${kioskUnifiedProgress.minigame.latestSession.correct}/${kioskUnifiedProgress.minigame.latestSession.total} (${kioskUnifiedProgress.minigame.latestSession.accuracyPct}%)`
                             : 'ยังไม่ได้เล่นมินิเกม'}
@@ -1638,20 +1624,20 @@ export function App() {
                     0,
                   );
                   return (
-                    <div className="shrink-0 rounded-2xl border border-cyan-400/40 bg-slate-950/65 px-5 py-3.5 text-left">
+                    <div className="shrink-0 rounded-2xl border-2 border-emerald-200 bg-[#F4FBF8] px-5 py-3.5 text-left">
                       <GameXpProgressBar
                         value={completedQuestCount}
                         max={todayExercises.length}
                         label="ความคืบหน้าภารกิจฟื้นฟูประจำวัน"
                         badgeText={`${completedQuestCount}/${todayExercises.length} ท่า • รางวัล +${totalQuestXp} XP`}
                         tone="emerald"
-                        surface="dark"
+                        surface="light"
                       />
                     </div>
                   );
                 })()}
 
-                {/* Full-Width Collectible Holographic Quest List */}
+                {/* Full-Width Collectible White-Mint Quest List */}
                 <div className="flex-1 min-h-0 space-y-3.5 text-left overflow-y-auto pr-1 animate-stagger-children">
                   {todayExercises.map((item, idx) => {
                     const isDone = item.status === 'COMPLETED' || completedTodayExerciseIds.includes(item.id);
@@ -1660,42 +1646,42 @@ export function App() {
                       <div
                         key={item.id}
                         className={`arcade-holo-card game-card-surface rounded-2xl px-5 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 ${
-                          isDone ? 'border-emerald-400/75' : 'border-cyan-400/40'
+                          isDone ? 'border-emerald-400' : 'border-emerald-200'
                         }`}
                       >
                         <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
                           <span
-                            className={`shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-2xl text-slate-950 text-lg sm:text-2xl font-black flex items-center justify-center shadow-[0_0_16px_rgba(34,211,238,0.45)] ${
+                            className={`shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-2xl text-lg sm:text-2xl font-black flex items-center justify-center shadow-sm ${
                               isDone
-                                ? 'bg-gradient-to-br from-emerald-300 to-teal-400'
-                                : 'bg-gradient-to-br from-cyan-300 via-sky-400 to-emerald-300'
+                                ? 'bg-[#6EE7B7] text-[#0B2545]'
+                                : 'bg-[#0B2545] text-[#A7F3D0]'
                             }`}
                           >
                             {idx + 1}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="font-display text-lg sm:text-2xl font-black text-white leading-snug">
+                            <p className="font-display text-lg sm:text-2xl font-black text-[#0B2545] leading-snug">
                               {lang === 'en' ? item.nameEn : item.nameTh}
                             </p>
                             <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                              <span className="inline-block px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 text-sm sm:text-base font-bold">
+                              <span className="inline-block px-3 py-1 rounded-lg bg-[#ECFDF5] text-[#047857] border border-emerald-300 text-sm sm:text-base font-bold">
                                 {item.targetJoint}
                               </span>
-                              <span className="inline-block px-3 py-1 rounded-lg bg-slate-900/80 text-slate-200 border border-slate-600/60 text-sm sm:text-base font-bold">
+                              <span className="inline-block px-3 py-1 rounded-lg bg-white text-[#0F3460] border border-[#0F3460]/20 text-sm sm:text-base font-bold">
                                 {kc.holdSecTag(item.holdSec)}
                               </span>
-                              <span className="inline-block px-3 py-1 rounded-lg bg-amber-500/20 text-amber-200 border border-amber-400/50 text-sm sm:text-base font-black">
+                              <span className="inline-block px-3 py-1 rounded-lg bg-[#0B2545] text-[#A7F3D0] text-sm sm:text-base font-black">
                                 +{questXp} XP
                               </span>
                               {isDone && (
-                                <span className="inline-block px-3 py-1 rounded-lg bg-emerald-500/25 text-emerald-200 border border-emerald-400/55 text-sm sm:text-base font-extrabold">
+                                <span className="inline-block px-3 py-1 rounded-lg bg-[#D1FAE5] text-[#0B2545] border border-emerald-400 text-sm sm:text-base font-extrabold">
                                   {kc.doneTag}
                                 </span>
                               )}
                             </div>
                           </div>
                         </div>
-                        <span className="shrink-0 self-start sm:self-center rounded-2xl bg-emerald-500/20 border-2 border-emerald-400/60 px-4 sm:px-5 py-2 sm:py-2.5 text-base sm:text-xl font-black text-emerald-200 shadow-[0_0_18px_-6px_rgba(52,211,153,0.5)]">
+                        <span className="shrink-0 self-start sm:self-center rounded-2xl bg-[#D1FAE5] border-2 border-emerald-400 px-4 sm:px-5 py-2 sm:py-2.5 text-base sm:text-xl font-black text-[#0B2545] shadow-xs">
                           {item.activityType === 'minigame'
                             ? `${item.minigameQuestionCount ?? overviewScheduleState.prescribedMinigameQuestionCount} ข้อ`
                             : kc.setsRepsTag(item.sets, item.reps)}
@@ -1706,7 +1692,7 @@ export function App() {
                 </div>
 
                 {/* Primary Touchless Randomized Left/Right Hand-Raise Start Action & Secondary Footer */}
-                <div className="shrink-0 pt-3 border-t border-cyan-400/25 space-y-3">
+                <div className="shrink-0 pt-3 border-t border-emerald-200 space-y-3">
                   <KioskOverviewTouchlessStart
                     lang={lang}
                     targetSide={overviewStartHandSide}
@@ -1743,7 +1729,7 @@ export function App() {
                           gesture={targetSide}
                           layerKey={layerKey}
                           session={session}
-                          onDark
+                          onDark={targetSide === 'left'}
                         />
                         <span className="relative z-10 flex flex-wrap items-center justify-between gap-3 w-full">
                           <span className="inline-flex items-center gap-3 min-w-0 text-left">
@@ -1755,7 +1741,7 @@ export function App() {
                             layerKey={layerKey}
                             session={session}
                             lang={lang}
-                            onDark
+                            onDark={targetSide === 'left'}
                           />
                         </span>
                       </button>
@@ -1763,7 +1749,7 @@ export function App() {
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex-1 min-w-0 rounded-2xl border border-violet-400/45 bg-violet-950/50 px-4 py-2.5 text-sm sm:text-base font-extrabold text-violet-100">
+                    <div className="flex-1 min-w-0 rounded-2xl border-2 border-emerald-200 bg-[#ECFDF5] px-4 py-2.5 text-sm sm:text-base font-extrabold text-[#0B2545]">
                       {kc.finalStepBanner} ({overviewScheduleState.prescribedMinigameQuestionCount} ข้อ)
                     </div>
                     <button
@@ -1841,14 +1827,14 @@ export function App() {
       return withOwnerLock(
         <div
           key="kiosk-minigame"
-          className="arcade-arena-bg animate-view-enter relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col text-white"
+          className="arcade-arena-bg animate-view-enter relative h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col text-[#0B2545]"
         >
           <ArcadeAmbientBackdrop intensity="subtle" />
-          <div className="relative z-20 shrink-0 bg-[#071430]/92 backdrop-blur-xl px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-lg border-b border-violet-400/40">
+          <div className="arcade-navy-panel relative z-20 shrink-0 px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-lg border-b-2 border-[#6EE7B7]">
             <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
             <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
-              <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-violet-500/25 p-0.5 ring-2 ring-violet-300/60 shadow-sm" />
-              <span className="px-3.5 py-1 rounded-full bg-violet-500/30 border border-violet-300/60 text-violet-100 text-sm sm:text-base font-black">
+              <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-white p-0.5 ring-2 ring-[#86EFAC] shadow-sm" />
+              <span className="px-3.5 py-1 rounded-full bg-[#D1FAE5] border border-[#6EE7B7] text-[#0B2545] text-sm sm:text-base font-black">
                 {kc.minigameHeaderBadge}
               </span>
               <span className="font-display text-base sm:text-xl text-white">
@@ -1861,7 +1847,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => enterRehabExercisesStage(prescribedOptions)}
-                  className="btn-arcade-glass rounded-2xl px-4 py-2 text-base sm:text-lg font-extrabold cursor-pointer"
+                  className="btn-arcade-navy-glass rounded-2xl px-4 py-2 text-base sm:text-lg font-extrabold cursor-pointer"
                 >
                   {kc.backToExercisesBtn}
                 </button>
@@ -1869,7 +1855,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setTrainingStage('overview')}
-                  className="btn-arcade-glass rounded-2xl px-4 py-2 text-base sm:text-lg font-extrabold cursor-pointer"
+                  className="btn-arcade-navy-glass rounded-2xl px-4 py-2 text-base sm:text-lg font-extrabold cursor-pointer"
                 >
                   {kc.viewSummaryBtn}
                 </button>
@@ -1884,11 +1870,11 @@ export function App() {
             </div>
           </div>
           <div className="relative z-10 flex-1 min-h-0 flex flex-col gap-2 p-2.5 overflow-y-auto overflow-x-hidden">
-            <div className="shrink-0 rounded-2xl border border-violet-400/50 bg-gradient-to-r from-[#171c4a]/90 via-[#0e2654]/90 to-[#09324b]/90 px-4 py-2 text-cyan-100 text-base sm:text-lg font-extrabold flex flex-wrap items-center justify-between gap-2 shadow-md animate-toast-in">
+            <div className="shrink-0 rounded-2xl border-2 border-emerald-300 bg-white/95 px-4 py-2 text-[#0B2545] text-base sm:text-lg font-extrabold flex flex-wrap items-center justify-between gap-2 shadow-sm animate-toast-in">
               <span>{kc.minigameBanner}</span>
               <span
                 data-testid="kiosk-minigame-question-count-badge"
-                className="rounded-full bg-gradient-to-r from-violet-500 to-cyan-500 px-3.5 py-0.5 text-sm sm:text-base font-black text-white shadow-sm whitespace-nowrap"
+                className="rounded-full bg-[#0B2545] px-3.5 py-0.5 text-sm sm:text-base font-black text-[#A7F3D0] shadow-xs whitespace-nowrap"
               >
                 {overviewScheduleState.prescribedMinigameQuestionCount} ข้อ
               </span>

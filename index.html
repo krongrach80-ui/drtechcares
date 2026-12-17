@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07132A" />
+    <meta name="theme-color" content="#0B2545" />
     <meta property="og:title" content="หมอเทค Dr.Tech.Care — ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ" />
     <meta property="og:image" content="/logo-full-white.png" />
     <title>หมอเทค Dr.Tech.Care — ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ</title>
@@ -53,26 +53,26 @@
         gap: 20px;
         padding: 24px;
         box-sizing: border-box;
-        color: #f8fafc;
+        color: #0b2545;
         font-family: 'Prompt', 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
         text-align: center;
         background:
-          radial-gradient(circle at 18% 16%, rgba(56, 189, 248, 0.24) 0%, transparent 44%),
-          radial-gradient(circle at 82% 22%, rgba(16, 185, 129, 0.22) 0%, transparent 42%),
-          radial-gradient(circle at 50% 85%, rgba(139, 92, 246, 0.2) 0%, transparent 48%),
-          linear-gradient(155deg, #050b1d 0%, #0a1738 45%, #07223d 80%, #061229 100%);
+          radial-gradient(circle at 14% 14%, rgba(134, 239, 172, 0.45) 0%, transparent 44%),
+          radial-gradient(circle at 86% 18%, rgba(110, 231, 183, 0.36) 0%, transparent 42%),
+          radial-gradient(circle at 50% 90%, rgba(15, 52, 96, 0.1) 0%, transparent 48%),
+          linear-gradient(155deg, #ffffff 0%, #f1fcf6 46%, #dcfce7 84%, #ebf3fb 100%);
       }
       #drtech-boot-card {
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 16px;
-        padding: 32px 36px;
-        border-radius: 28px;
-        border: 1.5px solid rgba(56, 189, 248, 0.36);
-        background: rgba(9, 22, 50, 0.86);
-        box-shadow: 0 24px 64px -16px rgba(2, 6, 23, 0.85), 0 0 36px -12px rgba(34, 211, 238, 0.42);
-        max-width: 420px;
+        padding: 34px 36px;
+        border-radius: 30px;
+        border: 2px solid #86efac;
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow: 0 24px 60px -18px rgba(11, 37, 69, 0.2), 0 0 32px -12px rgba(52, 211, 153, 0.35);
+        max-width: 430px;
         width: 100%;
       }
       #drtech-boot-ring {
@@ -88,8 +88,8 @@
         position: absolute;
         inset: -8px;
         border-radius: 9999px;
-        border: 3px solid rgba(56, 189, 248, 0.22);
-        border-top-color: #22d3ee;
+        border: 3.5px solid #d1fae5;
+        border-top-color: #0f3460;
         border-right-color: #34d399;
         animation: drtechBootSpin 1.15s linear infinite;
       }
@@ -102,13 +102,17 @@
       #drtech-boot-title {
         font-size: 20px;
         font-weight: 800;
-        color: #ffffff;
+        color: #0b2545;
         margin: 0;
       }
       #drtech-boot-sub {
-        font-size: 13px;
-        font-weight: 700;
-        color: #a5f3fc;
+        font-size: 12px;
+        font-weight: 800;
+        color: #047857;
+        background: #ecfdf5;
+        border: 1.5px solid #a7f3d0;
+        padding: 4px 14px;
+        border-radius: 9999px;
         letter-spacing: 0.08em;
         margin: 0;
       }
@@ -119,29 +123,30 @@
         gap: 10px;
         margin-top: 6px;
         padding-top: 14px;
-        border-top: 1px solid rgba(125, 211, 252, 0.25);
+        border-top: 1.5px solid #d1fae5;
         width: 100%;
       }
       #drtech-boot-recovery-msg {
         font-size: 13px;
-        color: #fde68a;
+        font-weight: 700;
+        color: #0f3460;
         margin: 0;
         line-height: 1.45;
       }
       #drtech-boot-reload-btn {
         cursor: pointer;
-        border: 2px solid #6ee7b7;
+        border: 2px solid #86efac;
         border-radius: 16px;
-        padding: 10px 22px;
+        padding: 10px 24px;
         font-size: 15px;
         font-weight: 800;
         color: #ffffff;
-        background: linear-gradient(180deg, #10b981 0%, #059669 100%);
-        box-shadow: 0 4px 0 #065f46;
+        background: linear-gradient(180deg, #134074 0%, #0b2545 100%);
+        box-shadow: 0 4px 0 #06152b;
       }
     </style>
   </head>
-  <body class="arcade-arena-bg text-slate-100 antialiased selection:bg-cyan-400/35 selection:text-cyan-100">
+  <body class="arcade-arena-bg text-[#0B2545] antialiased selection:bg-[#A7F3D0] selection:text-[#0B2545]">
     <div id="root">
       <div id="drtech-boot-splash" role="status" aria-live="polite">
         <div id="drtech-boot-card">

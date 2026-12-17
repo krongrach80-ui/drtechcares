@@ -532,11 +532,11 @@ export function KioskBrandIntroOverlay({
         onClick={() => {
           if (canSkip) onSkip?.();
         }}
-        className={`standby-intro-overlay arcade-arena-bg fixed inset-0 z-50 flex flex-col items-center justify-start pt-6 sm:pt-8 lg:justify-center lg:pt-4 overflow-hidden px-4 sm:px-6 pb-8 text-center text-white select-none transition-all duration-400 ease-out ${
+        className={`standby-intro-overlay arcade-navy-panel fixed inset-0 z-50 flex flex-col items-center justify-start pt-6 sm:pt-8 lg:justify-center lg:pt-4 overflow-hidden px-4 sm:px-6 pb-8 text-center text-white select-none transition-all duration-400 ease-out ${
           isExiting ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
         }`}
       >
-        <div className="arcade-cyber-grid pointer-events-none absolute inset-0 opacity-45" aria-hidden="true" />
+        <div className="arcade-energy-rail pointer-events-none absolute inset-x-0 top-0 h-1.5 z-20" aria-hidden="true" />
         {/* Ambient Glowing Aurora Orbs */}
         <div
           aria-hidden="true"
@@ -866,7 +866,7 @@ export function KioskBrandIntroOverlay({
                   e.stopPropagation();
                   onSkip();
                 }}
-                className="btn-arcade-glass relative z-20 rounded-full px-7 py-3 text-base sm:text-xl font-black text-white backdrop-blur-md cursor-pointer shadow-lg"
+                className="btn-arcade-emerald relative z-20 rounded-full px-8 py-3.5 text-base sm:text-xl font-black cursor-pointer shadow-lg"
               >
                 {welcome.skipLabel}
               </button>
@@ -924,13 +924,12 @@ export function KioskStandbyView({
       data-no-lift="true"
       onClick={(e) => onWake(e)}
       aria-label={copy.ariaWake}
-      className={`arcade-arena-bg animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-start gap-2 sm:gap-4 px-4 sm:px-6 pt-3 sm:pt-5 pb-4 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
+      className={`arcade-navy-panel animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-start gap-2 sm:gap-4 px-4 sm:px-6 pt-3 sm:pt-5 pb-4 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
         isWaking ? 'opacity-0 scale-[1.035]' : 'opacity-100 scale-100'
       }`}
     >
       <div className="arcade-energy-rail pointer-events-none absolute inset-x-0 top-0 h-1.5 z-20" aria-hidden="true" />
-      <div className="arcade-cyber-grid pointer-events-none absolute inset-0 opacity-45 z-0" aria-hidden="true" />
-      {/* Ambient Radial Soft Lighting */}
+      {/* Ambient Radial Soft Mint Lighting */}
       <div
         ref={motionRefs?.orbTopRef}
         aria-hidden="true"
@@ -1164,7 +1163,7 @@ export function KioskStandbyView({
           Dr.Tech.Care
         </h1>
 
-        <span className="px-4 py-1.5 rounded-full bg-white/18 border border-white/30 backdrop-blur-md text-base sm:text-xl font-bold text-white/95 whitespace-nowrap">
+        <span className="px-4 py-1.5 rounded-full bg-[#D1FAE5] border-2 border-[#6EE7B7] text-base sm:text-xl font-black text-[#0B2545] shadow-md whitespace-nowrap">
           AI Kiosk
         </span>
       </header>

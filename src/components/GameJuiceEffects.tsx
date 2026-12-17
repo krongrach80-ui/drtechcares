@@ -21,10 +21,10 @@ interface BurstParticleSpec {
 }
 
 const BURST_PALETTES: Record<'rep' | 'combo' | 'victory' | 'unlock', readonly string[]> = {
-  rep: ['#10b981', '#0284c7', '#38bdf8', '#f59e0b', '#14b8a6'],
-  combo: ['#f59e0b', '#10b981', '#0284c7', '#f97316', '#34d399'],
-  victory: ['#10b981', '#f59e0b', '#0284c7', '#38bdf8', '#fbbf24', '#14b8a6'],
-  unlock: ['#0284c7', '#10b981', '#38bdf8', '#34d399', '#fbbf24'],
+  rep: ['#34d399', '#6ee7b7', '#0f3460', '#a7f3d0', '#10b981'],
+  combo: ['#10b981', '#6ee7b7', '#0b2545', '#34d399', '#134074'],
+  victory: ['#34d399', '#6ee7b7', '#0f3460', '#10b981', '#a7f3d0', '#134074'],
+  unlock: ['#0f3460', '#34d399', '#6ee7b7', '#10b981', '#a7f3d0'],
 };
 
 function buildBurstParticles(variant: 'rep' | 'combo' | 'victory' | 'unlock'): BurstParticleSpec[] {
@@ -117,9 +117,9 @@ export interface FloatingScorePopupProps {
 }
 
 const POPUP_TONE_CLASSES: Record<'emerald' | 'gold' | 'sky' | 'rose', string> = {
-  emerald: 'border-emerald-300 bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-emerald-500/35',
-  gold: 'border-amber-200 bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-amber-500/35',
-  sky: 'border-sky-200 bg-gradient-to-r from-[#0F4C81] to-[#0284C7] text-white shadow-sky-500/35',
+  emerald: 'border-emerald-200 bg-gradient-to-r from-[#6EE7B7] to-[#34D399] text-[#0B2545] shadow-emerald-400/35',
+  gold: 'border-emerald-300 bg-gradient-to-r from-[#0F3460] to-[#134074] text-white shadow-[#0B2545]/35',
+  sky: 'border-emerald-200 bg-gradient-to-r from-[#0B2545] to-[#0F4C81] text-white shadow-[#0B2545]/35',
   rose: 'border-rose-200 bg-gradient-to-r from-rose-500 to-red-500 text-white shadow-rose-500/35',
 };
 
@@ -167,8 +167,8 @@ export const GameComboBadge: React.FC<GameComboBadgeProps> = ({
       data-testid="game-combo-badge"
       className={`game-combo-pop game-badge-shimmer relative overflow-hidden inline-flex items-center gap-1 rounded-full border-2 font-black whitespace-nowrap shadow-sm ${
         isHot
-          ? 'border-amber-300 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white'
-          : 'border-emerald-300 bg-gradient-to-r from-emerald-500 to-teal-500 text-white'
+          ? 'border-[#6EE7B7] bg-gradient-to-r from-[#0B2545] via-[#0F3460] to-[#134074] text-white'
+          : 'border-emerald-300 bg-gradient-to-r from-[#A7F3D0] to-[#6EE7B7] text-[#0B2545]'
       } ${compact ? 'px-2 py-0.5 text-[10px]' : 'px-3 py-1 text-xs'} ${className}`}
     >
       <svg
@@ -198,9 +198,9 @@ export interface GameXpProgressBarProps {
 }
 
 const XP_BAR_GRADIENTS: Record<'emerald' | 'blue' | 'gold', string> = {
-  emerald: 'from-[#06B6D4] via-[#10B981] to-[#34D399]',
-  blue: 'from-[#2563EB] via-[#0EA5E9] to-[#38BDF8]',
-  gold: 'from-amber-400 via-yellow-300 to-emerald-400',
+  emerald: 'from-[#0F3460] via-[#10B981] to-[#6EE7B7]',
+  blue: 'from-[#0B2545] via-[#134074] to-[#34D399]',
+  gold: 'from-[#0F3460] via-[#34D399] to-[#86EFAC]',
 };
 
 export const GameXpProgressBar: React.FC<GameXpProgressBarProps> = ({
@@ -446,11 +446,11 @@ export const GameStarRating: React.FC<GameStarRatingProps> = ({
  * ============================================================================ */
 
 const AMBIENT_CRYSTALS = [
-  { id: 'c1', top: '9%', left: '6%', size: 18, color: '#38bdf8', delay: '0s', shape: 'diamond' as const },
-  { id: 'c2', top: '16%', right: '8%', size: 22, color: '#34d399', delay: '1.1s', shape: 'star' as const },
-  { id: 'c3', top: '44%', left: '3%', size: 14, color: '#fbbf24', delay: '2.2s', shape: 'star' as const },
-  { id: 'c4', top: '62%', right: '5%', size: 20, color: '#a78bfa', delay: '0.7s', shape: 'diamond' as const },
-  { id: 'c5', top: '82%', left: '12%', size: 16, color: '#22d3ee', delay: '1.8s', shape: 'ring' as const },
+  { id: 'c1', top: '9%', left: '6%', size: 18, color: '#34d399', delay: '0s', shape: 'diamond' as const },
+  { id: 'c2', top: '16%', right: '8%', size: 22, color: '#0f3460', delay: '1.1s', shape: 'star' as const },
+  { id: 'c3', top: '44%', left: '3%', size: 14, color: '#6ee7b7', delay: '2.2s', shape: 'star' as const },
+  { id: 'c4', top: '62%', right: '5%', size: 20, color: '#10b981', delay: '0.7s', shape: 'diamond' as const },
+  { id: 'c5', top: '82%', left: '12%', size: 16, color: '#0f3460', delay: '1.8s', shape: 'ring' as const },
   { id: 'c6', top: '86%', right: '14%', size: 15, color: '#34d399', delay: '2.9s', shape: 'star' as const },
 ];
 
@@ -466,21 +466,21 @@ export const ArcadeAmbientBackdrop: React.FC<{
       className={`pointer-events-none absolute inset-0 overflow-hidden select-none ${className}`}
     >
       <div
-        className={`arcade-cyber-grid absolute inset-0 ${isVibrant ? 'opacity-50' : 'opacity-25'}`}
+        className={`arcade-cyber-grid absolute inset-0 ${isVibrant ? 'opacity-65' : 'opacity-35'}`}
       />
       <div
         className={`arcade-orb-drift absolute -top-24 -left-24 rounded-full blur-3xl ${
-          isVibrant ? 'h-96 w-96 bg-cyan-500/20' : 'h-72 w-72 bg-cyan-500/12'
+          isVibrant ? 'h-96 w-96 bg-emerald-300/35' : 'h-72 w-72 bg-emerald-200/25'
         }`}
       />
       <div
         className={`arcade-orb-drift-alt absolute top-1/4 -right-24 rounded-full blur-3xl ${
-          isVibrant ? 'h-96 w-96 bg-emerald-400/18' : 'h-72 w-72 bg-emerald-400/10'
+          isVibrant ? 'h-96 w-96 bg-emerald-200/40' : 'h-72 w-72 bg-emerald-200/22'
         }`}
       />
       <div
         className={`arcade-orb-drift absolute -bottom-28 left-1/3 rounded-full blur-3xl ${
-          isVibrant ? 'h-96 w-96 bg-violet-500/18' : 'h-72 w-72 bg-violet-500/10'
+          isVibrant ? 'h-96 w-96 bg-[#0F3460]/12' : 'h-72 w-72 bg-[#0F3460]/8'
         }`}
       />
 
@@ -538,11 +538,11 @@ export interface ArcadeCornerBracketsProps {
 }
 
 const BRACKET_TONES: Record<'cyan' | 'emerald' | 'amber' | 'rose' | 'violet', string> = {
-  cyan: 'border-cyan-400/90 shadow-[0_0_12px_rgba(34,211,238,0.65)]',
-  emerald: 'border-emerald-400/90 shadow-[0_0_12px_rgba(52,211,153,0.65)]',
-  amber: 'border-amber-400/90 shadow-[0_0_12px_rgba(251,191,36,0.65)]',
-  rose: 'border-rose-400/90 shadow-[0_0_12px_rgba(251,113,133,0.65)]',
-  violet: 'border-violet-400/90 shadow-[0_0_12px_rgba(167,139,250,0.65)]',
+  cyan: 'border-[#6EE7B7] shadow-[0_0_12px_rgba(110,231,183,0.75)]',
+  emerald: 'border-[#34D399] shadow-[0_0_14px_rgba(52,211,153,0.8)]',
+  amber: 'border-[#A7F3D0] shadow-[0_0_12px_rgba(167,243,208,0.75)]',
+  rose: 'border-rose-400/90 shadow-[0_0_12px_rgba(251,113,133,0.75)]',
+  violet: 'border-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.75)]',
 };
 
 const BRACKET_SIZES: Record<'sm' | 'md' | 'lg', string> = {
@@ -589,15 +589,15 @@ export const ArcadePlayerHudBadge: React.FC<ArcadePlayerHudBadgeProps> = ({
   return (
     <span
       data-testid="arcade-player-hud-badge"
-      className={`game-badge-shimmer relative overflow-hidden inline-flex items-center gap-2 rounded-full border border-amber-300/60 bg-gradient-to-r from-amber-500/25 via-yellow-500/20 to-emerald-500/25 text-amber-100 shadow-[0_0_20px_-6px_rgba(251,191,36,0.55)] ${
+      className={`game-badge-shimmer relative overflow-hidden inline-flex items-center gap-2 rounded-full border-2 border-[#6EE7B7] bg-gradient-to-r from-[#0B2545] to-[#134074] text-white shadow-sm ${
         compact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm'
       } font-black whitespace-nowrap ${className}`}
     >
-      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 text-[11px] font-black text-slate-950 shadow-sm">
+      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#6EE7B7] text-[11px] font-black text-[#0B2545] shadow-xs">
         {safeLevel}
       </span>
       <span className="font-display tracking-tight">LV.{safeLevel} {labelTh}</span>
-      <span className="rounded-full bg-slate-950/60 border border-amber-300/35 px-2 py-0.5 text-[11px] font-mono text-amber-200 tabular-nums">
+      <span className="rounded-full bg-white/15 border border-[#A7F3D0]/50 px-2 py-0.5 text-[11px] font-mono text-[#D1FAE5] tabular-nums">
         {safeXp.toLocaleString()} XP
       </span>
     </span>

@@ -2860,24 +2860,24 @@ export function ClinicalStaffPortalShell({
       : totalScheduledAppointmentDays;
 
   return (
-    <div className="h-screen w-full max-w-full overflow-hidden flex bg-gradient-to-br from-[#EDF6FF] via-[#F2FBF9] to-[#F4F7FF] text-[#0F4C81]">
-      {/* Cosmic Arcade Mission Control Left Sidebar */}
+    <div className="arcade-command-deck-bg h-screen w-full max-w-full overflow-hidden flex text-[#0B2545]">
+      {/* Deep Royal Navy Clinical Sidebar with Light-Green Active Pills & Pure White Typography */}
       <aside
         className={`${sidebarCollapsed ? 'w-16 shrink-0' : 'w-56 shrink-0'
-          } relative h-full bg-gradient-to-b from-[#060f26] via-[#0a1d44] to-[#072940] text-white flex flex-col justify-between border-r border-cyan-400/35 transition-all duration-200 select-none shadow-[6px_0_32px_rgba(2,6,23,0.45)]`}
+          } arcade-navy-panel relative h-full text-white flex flex-col justify-between border-r-2 border-[#6EE7B7]/45 transition-all duration-200 select-none shadow-[6px_0_28px_rgba(11,37,69,0.22)]`}
       >
         <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pt-1">
-          <div className="flex h-14 items-center justify-between gap-1.5 px-3 border-b border-cyan-400/25">
+          <div className="flex h-14 items-center justify-between gap-1.5 px-3 border-b border-white/15">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500/20 p-0.5 ring-2 ring-cyan-300/60 shadow-[0_0_14px_rgba(34,211,238,0.4)] overflow-hidden">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white p-0.5 ring-2 ring-[#86EFAC] shadow-sm overflow-hidden">
                 <DrTechCareLogo variant="icon" className="h-full w-full" />
               </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0">
                   <div className="font-display text-[13px] font-black tracking-tight text-white truncate">หมอเทค Dr.Tech.Care</div>
-                  <div className="inline-flex items-center gap-1 rounded-full bg-cyan-500/20 border border-cyan-400/45 px-2 py-0.5 text-[9.5px] font-black text-cyan-100 whitespace-nowrap">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0 shadow-[0_0_6px_#34d399]" />
+                  <div className="inline-flex items-center gap-1 rounded-full bg-[#D1FAE5] border border-[#6EE7B7] px-2 py-0.5 text-[9.5px] font-black text-[#0B2545] whitespace-nowrap">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#10B981] shrink-0" />
                     <span className="truncate">{isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}</span>
                   </div>
                 </div>
@@ -2886,7 +2886,7 @@ export function ClinicalStaffPortalShell({
             <button
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
-              className="rounded-lg p-1 text-cyan-200/80 hover:bg-cyan-400/15 hover:text-white cursor-pointer shrink-0"
+              className="rounded-lg p-1 text-[#A7F3D0] hover:bg-white/15 hover:text-white cursor-pointer shrink-0"
               title={locale.sidebar.collapseTitle}
             >
               <Monitor className="h-3.5 w-3.5" />
@@ -2924,23 +2924,23 @@ export function ClinicalStaffPortalShell({
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   className={`relative w-full h-9 flex items-center justify-between gap-2 rounded-xl px-2.5 text-left whitespace-nowrap overflow-hidden text-ellipsis transition cursor-pointer ${isActive
-                      ? 'bg-gradient-to-r from-cyan-400 via-emerald-400 to-teal-300 text-slate-950 font-black shadow-[0_0_18px_-4px_rgba(34,211,238,0.65)]'
-                      : 'text-cyan-100/85 hover:bg-cyan-400/12 hover:text-white'
+                      ? 'bg-gradient-to-r from-[#A7F3D0] via-[#6EE7B7] to-[#34D399] text-[#0B2545] font-black shadow-md'
+                      : 'text-white/85 hover:bg-white/12 hover:text-white'
                     }`}
                 >
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-white"
+                      className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#0B2545]"
                     />
                   )}
                   <span className="flex items-center gap-2 min-w-0 overflow-hidden">
-                    <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-slate-950' : 'text-cyan-300'}`} />
+                    <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-[#0B2545]' : 'text-[#86EFAC]'}`} />
                     {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </span>
                   {!sidebarCollapsed && item.badge ? (
                     <span className={`flex h-4 min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-black ${
-                      isActive ? 'bg-slate-950 text-amber-300' : 'bg-amber-400 text-slate-950 shadow-[0_0_8px_rgba(251,191,36,0.65)]'
+                      isActive ? 'bg-[#0B2545] text-[#A7F3D0]' : 'bg-[#6EE7B7] text-[#0B2545]'
                     }`}>
                       {item.badge}
                     </span>
@@ -2957,21 +2957,21 @@ export function ClinicalStaffPortalShell({
                 type="button"
                 onClick={() => setActiveTab('profile')}
                 className={`w-full rounded-xl border p-2 text-left transition cursor-pointer ${activeTab === 'profile'
-                    ? 'border-cyan-300/80 bg-cyan-500/20 shadow-[0_0_16px_-4px_rgba(34,211,238,0.45)]'
-                    : 'border-cyan-400/30 bg-slate-950/50 hover:border-cyan-300/60 hover:bg-slate-900/70'
+                    ? 'border-[#86EFAC] bg-white/18 shadow-sm'
+                    : 'border-white/20 bg-white/10 hover:border-[#86EFAC]/70 hover:bg-white/15'
                   }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <img
                     src={myProfile.avatarUrl}
                     alt={myProfile.fullName}
-                    className="h-9 w-9 shrink-0 rounded-lg object-cover border border-cyan-300/65 bg-white"
+                    className="h-9 w-9 shrink-0 rounded-lg object-cover border-2 border-[#86EFAC] bg-white"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="text-[11px] font-black text-white truncate">{myProfile.fullName}</div>
-                    <div className="flex items-center justify-between gap-1 text-[10px] text-emerald-300 font-mono">
+                    <div className="flex items-center justify-between gap-1 text-[10px] text-[#A7F3D0] font-mono">
                       <span className="truncate">{myProfile.phone || locale.profile.noPhone}</span>
-                      <span className="text-[9.5px] font-sans font-bold text-cyan-200 underline shrink-0">
+                      <span className="text-[9.5px] font-sans font-bold text-white underline shrink-0">
                         {locale.profile.sidebarEditHint}
                       </span>
                     </div>
@@ -2985,7 +2985,7 @@ export function ClinicalStaffPortalShell({
                 type="button"
                 onClick={() => setActiveTab('profile')}
                 title={`${myProfile.fullName} • ${myProfile.phone || locale.profile.noPhone}`}
-                className="rounded-lg p-0.5 border border-cyan-400/40 bg-slate-950/60 hover:border-cyan-300 cursor-pointer"
+                className="rounded-lg p-0.5 border border-[#86EFAC]/60 bg-white/15 hover:border-[#86EFAC] cursor-pointer"
               >
                 <img
                   src={myProfile.avatarUrl}
@@ -2997,7 +2997,7 @@ export function ClinicalStaffPortalShell({
           )}
         </div>
 
-        <div className="p-2 space-y-1.5 border-t border-cyan-400/25 bg-slate-950/40 text-[11px]">
+        <div className="p-2 space-y-1.5 border-t border-white/15 bg-[#081A33]/65 text-[11px]">
           <button
             type="button"
             onClick={() => handleLaunchPoseTest()}
@@ -3011,21 +3011,21 @@ export function ClinicalStaffPortalShell({
           <button
             type="button"
             onClick={() => setCardGameModalOpen(true)}
-            className="btn-arcade-violet w-full h-9 flex items-center justify-center gap-1.5 rounded-xl px-2 font-black whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
+            className="btn-arcade-gold w-full h-9 flex items-center justify-center gap-1.5 rounded-xl px-2 font-black whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
           >
-            <Gamepad2 className="h-3.5 w-3.5 shrink-0" />
+            <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
             {!sidebarCollapsed && <span className="truncate">{locale.actions.cardGame}</span>}
           </button>
 
           {!sidebarCollapsed && (
-            <div className="flex h-7 items-center justify-between rounded-lg border border-cyan-400/25 bg-slate-950/70 px-2.5 text-[10px] whitespace-nowrap">
-              <span className="text-cyan-200/90 truncate">{locale.sidebar.dbCloud}</span>
+            <div className="flex h-7 items-center justify-between rounded-lg border border-white/15 bg-white/10 px-2.5 text-[10px] whitespace-nowrap">
+              <span className="text-white/85 truncate">{locale.sidebar.dbCloud}</span>
               <span
-                className={`inline-flex items-center gap-1 font-bold shrink-0 ${cloudHealth.dbConnected ? 'text-emerald-300' : 'text-rose-300'
+                className={`inline-flex items-center gap-1 font-bold shrink-0 ${cloudHealth.dbConnected ? 'text-[#A7F3D0]' : 'text-rose-300'
                   }`}
               >
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${cloudHealth.dbConnected ? 'bg-emerald-400 animate-status-halo shadow-[0_0_6px_#34d399]' : 'bg-rose-400'
+                  className={`h-1.5 w-1.5 rounded-full ${cloudHealth.dbConnected ? 'bg-[#6EE7B7] animate-status-halo' : 'bg-rose-400'
                     }`}
                 />
                 {cloudHealth.dbConnected ? locale.sidebar.dbNormal : locale.sidebar.dbOffline}
@@ -3039,9 +3039,9 @@ export function ClinicalStaffPortalShell({
                 type="button"
                 onClick={onReturnToKiosk}
                 title={locale.actions.returnKiosk}
-                className="btn-arcade-glass w-full h-8 flex items-center justify-center gap-1 rounded-lg px-2 font-bold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
+                className="btn-arcade-navy-glass w-full h-8 flex items-center justify-center gap-1 rounded-lg px-2 font-bold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
               >
-                <Monitor className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                <Monitor className="h-3.5 w-3.5 shrink-0 text-[#86EFAC]" />
                 {!sidebarCollapsed && <span className="truncate">{locale.actions.kioskBtn}</span>}
               </button>
             )}
@@ -3061,28 +3061,28 @@ export function ClinicalStaffPortalShell({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-        {/* Top Cosmic Command Header */}
+        {/* Top Clean Pure-White + Light-Green Accent Header Bar */}
         {activeTab === 'exercises' ? (
-          <header className="relative shrink-0 bg-[#071532]/96 border-b border-cyan-400/35 px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 shadow-md">
-            <div className="arcade-energy-rail absolute inset-x-0 top-0 h-0.5" aria-hidden="true" />
+          <header className="relative shrink-0 bg-white/95 backdrop-blur-md border-b-2 border-[#A7F3D0] px-4 sm:px-6 py-3 text-[#0B2545] flex flex-wrap items-center justify-between gap-3 shadow-xs">
+            <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
             <div className="flex items-center gap-3 min-w-0">
-              <div className="rounded-xl bg-cyan-500/20 p-0.5 ring-2 ring-cyan-300/60 shrink-0">
+              <div className="rounded-xl bg-[#ECFDF5] p-0.5 ring-2 ring-emerald-300 shrink-0">
                 <DrTechCareLogo variant="icon" className="w-9 h-9" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h1 className="font-display text-base sm:text-lg font-black text-white leading-tight truncate">
+                  <h1 className="font-display text-base sm:text-lg font-black text-[#0B2545] leading-tight truncate">
                     {lang === 'en'
                       ? 'Rehab Exercises & Minigames'
                       : lang === 'cn'
                         ? '康复动作与小游戏'
                         : 'ท่ากายภาพ & มินิเกม'}
                   </h1>
-                  <span className="hidden sm:inline-flex items-center rounded-full border border-cyan-400/45 bg-cyan-500/20 px-2.5 py-0.5 text-[11px] font-black text-cyan-200 shrink-0">
+                  <span className="hidden sm:inline-flex items-center rounded-full border border-emerald-300 bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-black text-[#047857] shrink-0">
                     Dr.Tech.Care
                   </span>
                 </div>
-                <p className="text-xs text-cyan-200/80 truncate mt-0.5">
+                <p className="text-xs text-[#0F3460]/75 truncate mt-0.5 font-medium">
                   {lang === 'en'
                     ? 'Manage clinical rehab exercise library, cognitive minigame decks, and AI camera pose tests'
                     : lang === 'cn'
@@ -3094,9 +3094,9 @@ export function ClinicalStaffPortalShell({
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {/* Group 1: Rust Auto + Cloud Online */}
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-slate-950/70 px-2.5 h-8 shrink-0">
-                <RustTurboBadge compact className="hidden md:inline-flex !border-0 !bg-transparent !px-0 !py-0 !shadow-none !text-cyan-200" />
-                <span className="hidden md:inline-block h-3.5 w-px bg-cyan-400/30" />
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-[#F4FBF8] px-2.5 h-8 shrink-0">
+                <RustTurboBadge compact className="hidden md:inline-flex !border-0 !bg-transparent !px-0 !py-0 !shadow-none !text-[#0B2545]" />
+                <span className="hidden md:inline-block h-3.5 w-px bg-emerald-300" />
                 <button
                   type="button"
                   onClick={() => void pingCloudHealth(true)}
@@ -3106,41 +3106,41 @@ export function ClinicalStaffPortalShell({
                       : 'Cloud Health'
                   }
                   className={`inline-flex items-center gap-1.5 font-bold cursor-pointer transition ${
-                    cloudHealth.online ? 'text-emerald-300 hover:text-emerald-200' : 'text-rose-300'
+                    cloudHealth.online ? 'text-[#047857] hover:text-[#0B2545]' : 'text-rose-600'
                   }`}
                 >
                   <span
                     className={`h-2 w-2 rounded-full shrink-0 ${
-                      cloudHealth.online ? 'bg-emerald-400 animate-status-halo shadow-[0_0_8px_#34d399]' : 'bg-rose-500'
+                      cloudHealth.online ? 'bg-[#10B981] animate-status-halo' : 'bg-rose-500'
                     }`}
                   />
                   <span>{cloudHealth.online ? locale.actions.cloudConnected : locale.actions.cloudOffline}</span>
                 </button>
               </div>
 
-              {/* Group 2: Segmented Quick Tools (Face | Check-in | Test Pose | Kiosk) */}
-              <div className="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-slate-950/70 p-0.5 shrink-0">
+              {/* Group 2: Segmented Quick Tools */}
+              <div className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-[#ECFDF5] p-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setWelcomeFaceModalOpen(true)}
-                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-cyan-100 hover:bg-cyan-500/20 hover:text-white font-bold transition cursor-pointer whitespace-nowrap"
+                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0B2545] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
                 >
-                  <ScanFace className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+                  <ScanFace className="h-3.5 w-3.5 text-[#047857] shrink-0" />
                   <span>{locale.actions.welcomeScan}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setQuickCheckinModalOpen(true)}
-                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-amber-200 hover:bg-amber-500/20 font-bold transition cursor-pointer whitespace-nowrap"
+                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0B2545] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
                 >
-                  <Zap className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <Zap className="h-3.5 w-3.5 text-[#0F3460] shrink-0" />
                   <span>{locale.actions.quickCheckin}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleLaunchPoseTest()}
                   data-testid="header-pose-test-btn"
-                  className="h-7 px-3 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black shadow-sm hover:brightness-110 transition cursor-pointer whitespace-nowrap"
+                  className="h-7 px-3 inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] text-[#A7F3D0] font-black shadow-xs hover:bg-[#134074] transition cursor-pointer whitespace-nowrap"
                 >
                   <Activity className="h-3.5 w-3.5 shrink-0" />
                   <span>ทดลองท่ากายภาพ</span>
@@ -3149,16 +3149,16 @@ export function ClinicalStaffPortalShell({
                   <button
                     type="button"
                     onClick={onReturnToKiosk}
-                    className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-cyan-100 hover:bg-cyan-500/20 hover:text-white font-bold transition cursor-pointer whitespace-nowrap"
+                    className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0B2545] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
                   >
-                    <Monitor className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+                    <Monitor className="h-3.5 w-3.5 text-[#0F3460] shrink-0" />
                     <span>{locale.actions.kioskBtn}</span>
                   </button>
                 )}
               </div>
 
               {/* Group 3: Compact Language Toggle */}
-              <div className="flex items-center rounded-full border border-cyan-400/35 bg-slate-950/70 p-0.5 font-bold shrink-0">
+              <div className="flex items-center rounded-full border border-emerald-300 bg-[#ECFDF5] p-0.5 font-bold shrink-0">
                 {(['cn', 'th', 'en'] as const).map((code) => (
                   <button
                     key={code}
@@ -3166,8 +3166,8 @@ export function ClinicalStaffPortalShell({
                     onClick={() => setLang(code)}
                     className={`px-2 h-7 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[11px] transition cursor-pointer ${
                       lang === code
-                        ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black'
-                        : 'text-cyan-200/80 hover:text-white'
+                        ? 'bg-[#0B2545] text-[#A7F3D0] font-black'
+                        : 'text-[#0B2545]/80 hover:text-[#0B2545]'
                     }`}
                   >
                     {code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}
@@ -3177,16 +3177,16 @@ export function ClinicalStaffPortalShell({
             </div>
           </header>
         ) : (
-          <header className="relative shrink-0 bg-[#071532]/96 border-b border-cyan-400/35 px-3.5 py-2.5 text-white flex flex-wrap items-center justify-between gap-2 shadow-md">
-            <div className="arcade-energy-rail absolute inset-x-0 top-0 h-0.5" aria-hidden="true" />
-            <h1 className="font-display text-sm sm:text-base font-black text-white leading-tight truncate">
+          <header className="relative shrink-0 bg-white/95 backdrop-blur-md border-b-2 border-[#A7F3D0] px-4 py-2.5 text-[#0B2545] flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
+            <h1 className="font-display text-sm sm:text-base font-black text-[#0B2545] leading-tight truncate">
               {currentHeader.title}
             </h1>
 
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <RustTurboBadge compact className="hidden md:inline-flex" />
               {/* Compact Language Toggle */}
-              <div className="flex items-center rounded-full border border-cyan-400/40 bg-slate-950/70 p-0.5 font-bold shrink-0">
+              <div className="flex items-center rounded-full border border-emerald-300 bg-[#ECFDF5] p-0.5 font-bold shrink-0">
                 {(['cn', 'th', 'en'] as const).map((code) => (
                   <button
                     key={code}
@@ -3194,8 +3194,8 @@ export function ClinicalStaffPortalShell({
                     onClick={() => setLang(code)}
                     className={`px-2 h-6 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[10.5px] transition cursor-pointer ${
                       lang === code
-                        ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black'
-                        : 'text-cyan-200/80 hover:text-white'
+                        ? 'bg-[#0B2545] text-[#A7F3D0] font-black'
+                        : 'text-[#0B2545]/80 hover:text-[#0B2545]'
                     }`}
                   >
                     {code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}
@@ -3212,14 +3212,14 @@ export function ClinicalStaffPortalShell({
                     : 'Cloud Health'
                 }
                 className={`whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border px-2.5 font-bold cursor-pointer transition shrink-0 ${cloudHealth.online
-                    ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
-                    : 'border-rose-400/60 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                    ? 'border-emerald-300 bg-[#ECFDF5] text-[#047857] hover:bg-[#D1FAE5]'
+                    : 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
                   }`}
               >
                 {cloudHealth.online ? (
                   <>
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-status-halo shrink-0 shadow-[0_0_6px_#34d399]" />
-                    <Wifi className="h-3 w-3 shrink-0 text-emerald-300" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#10B981] animate-status-halo shrink-0" />
+                    <Wifi className="h-3 w-3 shrink-0 text-[#047857]" />
                   </>
                 ) : (
                   <WifiOff className="h-3 w-3 shrink-0" />
@@ -3241,7 +3241,7 @@ export function ClinicalStaffPortalShell({
                 onClick={() => setQuickCheckinModalOpen(true)}
                 className="btn-arcade-gold whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-black cursor-pointer shrink-0"
               >
-                <Zap className="h-3 w-3 shrink-0" />
+                <Zap className="h-3 w-3 shrink-0 text-[#047857]" />
                 <span>{locale.actions.quickCheckin}</span>
               </button>
 
@@ -3251,7 +3251,7 @@ export function ClinicalStaffPortalShell({
                 data-testid="header-pose-test-btn"
                 className="btn-arcade-cyan btn-primary-sheen btn-game-3d-emerald whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-black cursor-pointer shrink-0 transition"
               >
-                <Activity className="h-3 w-3 shrink-0" />
+                <Activity className="h-3 w-3 shrink-0 text-[#86EFAC]" />
                 <span>ทดลองท่ากายภาพ</span>
               </button>
 
@@ -3261,7 +3261,7 @@ export function ClinicalStaffPortalShell({
                   onClick={onReturnToKiosk}
                   className="btn-arcade-glass whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-bold cursor-pointer shrink-0"
                 >
-                  <Monitor className="h-3 w-3 shrink-0 text-cyan-300" />
+                  <Monitor className="h-3 w-3 shrink-0 text-[#0F3460]" />
                   <span>{locale.actions.kioskBtn}</span>
                 </button>
               )}
@@ -3272,7 +3272,7 @@ export function ClinicalStaffPortalShell({
         {/* Single-Screen Workspace Body */}
         <main
           className={`flex-1 min-w-0 min-h-0 overflow-x-hidden overflow-y-auto flex flex-col gap-2.5 ${
-            activeTab === 'exercises' ? 'bg-[#F8FAFC] p-4 sm:p-6' : 'p-2.5 sm:p-3'
+            activeTab === 'exercises' ? 'p-4 sm:p-6' : 'p-2.5 sm:p-3'
           }`}
         >
           {bannerMessage && (
@@ -3374,8 +3374,8 @@ export function ClinicalStaffPortalShell({
                             </td>
                             <td className="px-2 py-2">
                               {u.role === 'super_admin' && (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10.5px] font-bold text-purple-700">
-                                  <Shield className="h-3 w-3 shrink-0" /> {locale.staff.roleAdmin}
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#0F3460]/30 bg-[#EBF3FB] px-2 py-0.5 text-[10.5px] font-bold text-[#0B2545]">
+                                  <Shield className="h-3 w-3 shrink-0 text-[#0F3460]" /> {locale.staff.roleAdmin}
                                 </span>
                               )}
                               {u.role === 'pt' && (

@@ -1831,76 +1831,88 @@ canvas {
   }
 }
 
-/* Primary Deep Cosmic Aurora Arena Background */
+/* ============================================================================
+ * FRESH MINT GREEN • DEEP ROYAL NAVY • PURE WHITE DESIGN SYSTEM
+ * Luminous, ultra-inviting, high-contrast tactile clinical UX/UI across Dr.Tech.Care
+ * ============================================================================ */
+
+/* Primary Luminous White-to-Light-Mint Arena Canvas */
 .arcade-arena-bg {
-  background-color: #060e24;
+  background-color: #f3fcf7;
   background-image:
-    radial-gradient(circle at 14% 12%, rgba(56, 189, 248, 0.24) 0%, transparent 42%),
-    radial-gradient(circle at 86% 18%, rgba(16, 185, 129, 0.22) 0%, transparent 40%),
-    radial-gradient(circle at 52% 88%, rgba(139, 92, 246, 0.22) 0%, transparent 48%),
-    radial-gradient(circle at 84% 82%, rgba(245, 158, 11, 0.12) 0%, transparent 36%),
-    linear-gradient(155deg, #050b1d 0%, #0a1738 42%, #07223d 76%, #061229 100%);
+    radial-gradient(circle at 12% 10%, rgba(134, 239, 172, 0.44) 0%, transparent 42%),
+    radial-gradient(circle at 88% 14%, rgba(110, 231, 183, 0.36) 0%, transparent 40%),
+    radial-gradient(circle at 52% 90%, rgba(15, 52, 96, 0.085) 0%, transparent 48%),
+    linear-gradient(155deg, #ffffff 0%, #f1fcf6 44%, #ddf9eb 80%, #ebf3fb 100%);
 }
 
-/* Command Deck Background for Dense Clinical EHR Tables (High-Contrast Luminous) */
+/* Deep Royal Navy Hero & Header Stage (Deep Navy + Soft Mint Glow) */
+.arcade-navy-panel {
+  background-color: #0b2545;
+  background-image:
+    radial-gradient(circle at 14% 16%, rgba(110, 231, 183, 0.22) 0%, transparent 44%),
+    radial-gradient(circle at 88% 82%, rgba(52, 211, 153, 0.18) 0%, transparent 42%),
+    linear-gradient(135deg, #081e3a 0%, #0f3460 54%, #134074 100%);
+}
+
+/* Command Deck Background for Staff Portal Workspace (Crisp White + Soft Mint) */
 .arcade-command-deck-bg {
-  background-color: #0b1630;
+  background-color: #f4fbf8;
   background-image:
-    radial-gradient(circle at 10% 10%, rgba(56, 189, 248, 0.16) 0%, transparent 38%),
-    radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.14) 0%, transparent 36%),
-    radial-gradient(circle at 55% 96%, rgba(99, 102, 241, 0.14) 0%, transparent 42%),
-    linear-gradient(160deg, #071128 0%, #0d1d40 48%, #091834 100%);
+    radial-gradient(circle at 8% 8%, rgba(134, 239, 172, 0.28) 0%, transparent 38%),
+    radial-gradient(circle at 92% 10%, rgba(15, 52, 96, 0.07) 0%, transparent 36%),
+    linear-gradient(160deg, #ffffff 0%, #f0fcf6 52%, #e6f7ef 100%);
 }
 
-/* Subtle Sci-Fi Cyber Grid Overlay */
+/* Subtle Architectural Clinical Mint & Navy Grid Overlay */
 .arcade-cyber-grid {
   background-image:
-    linear-gradient(rgba(56, 189, 248, 0.085) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56, 189, 248, 0.085) 1px, transparent 1px);
-  background-size: 40px 40px;
-  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+    linear-gradient(rgba(15, 52, 96, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 52, 96, 0.05) 1px, transparent 1px);
+  background-size: 38px 38px;
+  mask-image: radial-gradient(ellipse 86% 78% at 50% 45%, #000 38%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 86% 78% at 50% 45%, #000 38%, transparent 100%);
 }
 
-/* Animated Prismatic Top Energy Rail */
+/* Animated 3-Color Brand Energy Rail (Deep Navy • Light Green • White Sheen) */
 .arcade-energy-rail {
-  background: linear-gradient(90deg, #22d3ee, #34d399, #fbbf24, #a78bfa, #38bdf8, #22d3ee);
+  background: linear-gradient(90deg, #0b2545, #134074, #34d399, #86efac, #ecfdf5, #34d399, #0f3460, #0b2545);
   background-size: 240% 100%;
   animation: arcadeAuroraShift 5.5s linear infinite;
 }
 
-/* Luminous Dark Cosmic Glass Panel (Primary Kiosk / Arena / Modals) */
+/* Crisp Pure White Floating Glass Panel with Light-Green & Deep-Navy Depth */
 .arcade-glass-panel {
-  background: linear-gradient(165deg, rgba(13, 28, 60, 0.88) 0%, rgba(8, 18, 42, 0.92) 100%);
-  border: 1.5px solid rgba(56, 189, 248, 0.32);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(244, 253, 248, 0.95) 100%);
+  border: 2px solid rgba(110, 231, 183, 0.72);
   box-shadow:
-    0 22px 54px -18px rgba(2, 6, 23, 0.82),
-    0 0 0 1px rgba(16, 185, 129, 0.1),
-    inset 0 1px 0 rgba(186, 230, 253, 0.24);
+    0 20px 50px -18px rgba(11, 37, 69, 0.16),
+    0 0 0 1px rgba(15, 52, 96, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
 }
 
-/* Bright Holographic Glass Deck (For ultra-legible tables, forms & print-ready reports) */
+/* Bright Pure White Surface Deck for Dense Tables, Forms & Reports */
 .arcade-light-deck {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(240, 249, 255, 0.95) 100%);
-  border: 1.5px solid rgba(56, 189, 248, 0.36);
+  background: linear-gradient(180deg, #ffffff 0%, #f5fdf9 100%);
+  border: 2px solid #a7f3d0;
   box-shadow:
-    0 18px 44px -18px rgba(2, 6, 23, 0.45),
-    0 0 24px -10px rgba(56, 189, 248, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 18px 42px -18px rgba(11, 37, 69, 0.16),
+    0 0 20px -10px rgba(52, 211, 153, 0.25),
+    inset 0 1px 0 #ffffff;
 }
 
-/* Collectible Holographic Foil Quest/Game Card */
+/* Collectible Pearlescent White-Mint Interactive Card */
 .arcade-holo-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(150deg, rgba(16, 36, 76, 0.9) 0%, rgba(9, 23, 52, 0.94) 55%, rgba(8, 36, 56, 0.9) 100%);
-  border: 1.5px solid rgba(56, 189, 248, 0.34);
+  background: linear-gradient(155deg, #ffffff 0%, #f3fdf8 58%, #e4faee 100%);
+  border: 2px solid #a7f3d0;
   box-shadow:
-    0 14px 36px -14px rgba(2, 6, 23, 0.78),
-    0 0 26px -12px rgba(56, 189, 248, 0.32),
-    inset 0 1px 0 rgba(186, 230, 253, 0.26);
+    0 12px 30px -14px rgba(11, 37, 69, 0.14),
+    0 0 22px -12px rgba(52, 211, 153, 0.28),
+    inset 0 1px 0 #ffffff;
   transition:
     transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
     border-color 200ms ease,
@@ -1911,13 +1923,13 @@ canvas {
   content: '';
   position: absolute;
   inset: -12px auto -12px 0;
-  width: 36%;
+  width: 34%;
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(125, 211, 252, 0.16),
-    rgba(255, 255, 255, 0.26),
-    rgba(52, 211, 153, 0.16),
+    rgba(167, 243, 208, 0.14),
+    rgba(255, 255, 255, 0.24),
+    rgba(167, 243, 208, 0.12),
     transparent
   );
   pointer-events: none;
@@ -1927,177 +1939,208 @@ canvas {
 @media (hover: hover) {
   .arcade-holo-card:hover {
     transform: translate3d(0, -4px, 0);
-    border-color: rgba(52, 211, 153, 0.62);
+    border-color: #34d399;
     box-shadow:
-      0 20px 44px -14px rgba(2, 6, 23, 0.85),
-      0 0 34px -8px rgba(52, 211, 153, 0.42),
-      inset 0 1px 0 rgba(209, 250, 229, 0.45);
+      0 18px 38px -14px rgba(11, 37, 69, 0.2),
+      0 0 30px -8px rgba(52, 211, 153, 0.36),
+      inset 0 1px 0 #ffffff;
   }
 }
 
-/* Glowing Holographic Pill & HUD Badges */
+/* Crisp White & Light-Green HUD Pill */
 .arcade-hud-pill {
-  background: linear-gradient(135deg, rgba(15, 32, 68, 0.9) 0%, rgba(10, 23, 50, 0.92) 100%);
-  border: 1.5px solid rgba(56, 189, 248, 0.36);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.5px solid rgba(167, 243, 208, 0.55);
   box-shadow:
-    0 8px 20px -10px rgba(2, 6, 23, 0.7),
-    inset 0 1px 0 rgba(186, 230, 253, 0.22);
+    0 8px 20px -10px rgba(7, 26, 56, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
-/* Neon Title Gradient Text */
+/* Crisp Brand Title Accent */
 .arcade-title-glow {
-  text-shadow: 0 0 24px rgba(56, 189, 248, 0.45);
+  text-shadow: 0 2px 14px rgba(52, 211, 153, 0.18);
 }
 
-/* Chunky 3D Glossy Arcade Push-Buttons (High-Contrast Tactile) */
+/* ============================================================================
+ * TACTILE 3D PUSH-BUTTONS — LIGHT GREEN • DEEP NAVY • PURE WHITE
+ * ============================================================================ */
+
+/* Primary Fresh Light-Green 3D Push-Button (Deep Navy Bold Text for Crisp AAA Contrast) */
 .btn-arcade-emerald {
-  background: linear-gradient(180deg, #10b981 0%, #059669 52%, #047857 100%);
-  border: 2px solid #6ee7b7;
-  color: #ffffff;
+  background: linear-gradient(180deg, #a7f3d0 0%, #6ee7b7 46%, #34d399 100%);
+  border: 2px solid #d1fae5;
+  color: #0b2545;
   box-shadow:
-    0 5px 0 #065f46,
-    0 14px 32px -8px rgba(16, 185, 129, 0.62),
-    inset 0 2px 0 rgba(255, 255, 255, 0.44);
+    0 5px 0 #0f766e,
+    0 12px 26px -8px rgba(16, 185, 129, 0.42),
+    inset 0 2px 0 rgba(255, 255, 255, 0.78);
   transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
 }
 
 .btn-arcade-emerald:hover:not(:disabled) {
-  filter: brightness(1.07);
+  filter: brightness(1.04);
   box-shadow:
-    0 5px 0 #065f46,
-    0 18px 38px -6px rgba(52, 211, 153, 0.75),
-    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+    0 5px 0 #0f766e,
+    0 16px 32px -6px rgba(52, 211, 153, 0.55),
+    inset 0 2px 0 rgba(255, 255, 255, 0.88);
 }
 
 .btn-arcade-emerald:active:not(:disabled) {
   transform: translate3d(0, 4px, 0) scale(0.985) !important;
   box-shadow:
-    0 1px 0 #065f46,
-    0 4px 12px -4px rgba(16, 185, 129, 0.55);
+    0 1px 0 #0f766e,
+    0 4px 10px -4px rgba(16, 185, 129, 0.4);
 }
 
+/* Primary Deep Royal Navy 3D Push-Button (Pure White Text + Light-Green Rim) */
 .btn-arcade-cyan {
-  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 52%, #0369a1 100%);
-  border: 2px solid #7dd3fc;
+  background: linear-gradient(180deg, #16477e 0%, #0f3460 52%, #0b2545 100%);
+  border: 2px solid #86efac;
   color: #ffffff;
   box-shadow:
-    0 5px 0 #075985,
-    0 14px 32px -8px rgba(14, 165, 233, 0.62),
-    inset 0 2px 0 rgba(255, 255, 255, 0.44);
+    0 5px 0 #06152b,
+    0 14px 30px -8px rgba(11, 37, 69, 0.42),
+    inset 0 2px 0 rgba(255, 255, 255, 0.28);
   transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
 }
 
 .btn-arcade-cyan:hover:not(:disabled) {
   filter: brightness(1.08);
   box-shadow:
-    0 5px 0 #075985,
-    0 18px 38px -6px rgba(56, 189, 248, 0.75),
-    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+    0 5px 0 #06152b,
+    0 18px 34px -6px rgba(15, 52, 96, 0.52),
+    inset 0 2px 0 rgba(167, 243, 208, 0.42);
 }
 
 .btn-arcade-cyan:active:not(:disabled) {
   transform: translate3d(0, 4px, 0) scale(0.985) !important;
   box-shadow:
-    0 1px 0 #075985,
-    0 4px 12px -4px rgba(14, 165, 233, 0.52);
+    0 1px 0 #06152b,
+    0 4px 12px -4px rgba(11, 37, 69, 0.42);
 }
 
+/* Secondary Soft Mint-White 3D Push-Button (Deep Navy Border & Text — Clean 3-Color Harmony) */
 .btn-arcade-gold {
-  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 52%, #d97706 100%);
-  border: 2px solid #fde68a;
-  color: #1c1917;
+  background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 48%, #d1fae5 100%);
+  border: 2px solid #0f3460;
+  color: #0b2545;
   box-shadow:
-    0 5px 0 #92400e,
-    0 14px 32px -8px rgba(245, 158, 11, 0.62),
-    inset 0 2px 0 rgba(255, 255, 255, 0.58);
+    0 5px 0 #0b2545,
+    0 12px 24px -10px rgba(11, 37, 69, 0.22),
+    inset 0 2px 0 #ffffff;
   transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
 }
 
 .btn-arcade-gold:hover:not(:disabled) {
-  filter: brightness(1.07);
+  background: linear-gradient(180deg, #ffffff 0%, #d1fae5 52%, #a7f3d0 100%);
   box-shadow:
-    0 5px 0 #92400e,
-    0 18px 38px -6px rgba(251, 191, 36, 0.78),
-    inset 0 2px 0 rgba(255, 255, 255, 0.68);
+    0 5px 0 #0b2545,
+    0 16px 30px -8px rgba(52, 211, 153, 0.35),
+    inset 0 2px 0 #ffffff;
 }
 
 .btn-arcade-gold:active:not(:disabled) {
   transform: translate3d(0, 4px, 0) scale(0.985) !important;
   box-shadow:
-    0 1px 0 #92400e,
-    0 4px 12px -4px rgba(245, 158, 11, 0.52);
+    0 1px 0 #0b2545,
+    0 4px 10px -4px rgba(11, 37, 69, 0.25);
 }
 
+/* Deep Navy Featured Action Button (Minigame / Highlight — Navy + Bright Mint Edge) */
 .btn-arcade-violet {
-  background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 52%, #6d28d9 100%);
-  border: 2px solid #c4b5fd;
+  background: linear-gradient(180deg, #1b4e89 0%, #0f3460 54%, #0b2545 100%);
+  border: 2px solid #6ee7b7;
   color: #ffffff;
   box-shadow:
-    0 5px 0 #4c1d95,
-    0 14px 32px -8px rgba(139, 92, 246, 0.62),
-    inset 0 2px 0 rgba(255, 255, 255, 0.42);
+    0 5px 0 #06152b,
+    0 14px 28px -8px rgba(11, 37, 69, 0.38),
+    inset 0 2px 0 rgba(167, 243, 208, 0.34);
   transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
 }
 
 .btn-arcade-violet:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(1.09);
   box-shadow:
-    0 5px 0 #4c1d95,
-    0 18px 38px -6px rgba(167, 139, 250, 0.76),
-    inset 0 2px 0 rgba(255, 255, 255, 0.52);
+    0 5px 0 #06152b,
+    0 18px 34px -6px rgba(52, 211, 153, 0.38),
+    inset 0 2px 0 rgba(167, 243, 208, 0.48);
 }
 
 .btn-arcade-violet:active:not(:disabled) {
   transform: translate3d(0, 4px, 0) scale(0.985) !important;
   box-shadow:
-    0 1px 0 #4c1d95,
-    0 4px 12px -4px rgba(139, 92, 246, 0.52);
+    0 1px 0 #06152b,
+    0 4px 10px -4px rgba(11, 37, 69, 0.35);
 }
 
+/* Clinical Safety / Emergency Stop Button */
 .btn-arcade-rose {
   background: linear-gradient(180deg, #f43f5e 0%, #e11d48 52%, #be123c 100%);
-  border: 2px solid #fda4af;
+  border: 2px solid #fecdd3;
   color: #ffffff;
   box-shadow:
     0 5px 0 #881337,
-    0 14px 32px -8px rgba(244, 63, 94, 0.62),
+    0 14px 28px -8px rgba(225, 29, 72, 0.45),
     inset 0 2px 0 rgba(255, 255, 255, 0.42);
   transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
 }
 
 .btn-arcade-rose:hover:not(:disabled) {
-  filter: brightness(1.07);
+  filter: brightness(1.06);
 }
 
 .btn-arcade-rose:active:not(:disabled) {
   transform: translate3d(0, 4px, 0) scale(0.985) !important;
   box-shadow:
     0 1px 0 #881337,
-    0 4px 12px -4px rgba(244, 63, 94, 0.5);
+    0 4px 12px -4px rgba(225, 29, 72, 0.45);
 }
 
+/* Pure White 3D Pill Button (Crisp White Surface + Deep Navy Text + Mint Border) */
 .btn-arcade-glass {
-  background: linear-gradient(180deg, rgba(22, 46, 94, 0.92) 0%, rgba(12, 28, 62, 0.94) 100%);
-  border: 2px solid rgba(125, 211, 252, 0.42);
-  color: #e0f2fe;
+  background: linear-gradient(180deg, #ffffff 0%, #f4fcf8 100%);
+  border: 2px solid #86efac;
+  color: #0b2545;
   box-shadow:
-    0 4px 0 rgba(4, 12, 32, 0.92),
-    0 10px 24px -8px rgba(14, 165, 233, 0.35),
-    inset 0 1px 0 rgba(186, 230, 253, 0.28);
-  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 160ms ease, box-shadow 160ms ease;
+    0 4px 0 #cbd5e1,
+    0 10px 22px -10px rgba(11, 37, 69, 0.16),
+    inset 0 1px 0 #ffffff;
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 .btn-arcade-glass:hover:not(:disabled) {
-  border-color: rgba(56, 189, 248, 0.78);
+  background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+  border-color: #0f3460;
   box-shadow:
-    0 4px 0 rgba(4, 12, 32, 0.92),
-    0 14px 30px -6px rgba(56, 189, 248, 0.48),
-    inset 0 1px 0 rgba(224, 242, 254, 0.4);
+    0 4px 0 #94a3b8,
+    0 14px 26px -8px rgba(11, 37, 69, 0.22),
+    inset 0 1px 0 #ffffff;
 }
 
 .btn-arcade-glass:active:not(:disabled) {
   transform: translate3d(0, 3px, 0) scale(0.985) !important;
-  box-shadow: 0 1px 0 rgba(4, 12, 32, 0.92);
+  box-shadow: 0 1px 0 #cbd5e1;
+}
+
+/* Frosted Translucent Pill for Deep Navy Headers & Sidebars */
+.btn-arcade-navy-glass {
+  background: rgba(255, 255, 255, 0.13);
+  border: 1.5px solid rgba(167, 243, 208, 0.58);
+  color: #ffffff;
+  box-shadow:
+    0 4px 0 rgba(6, 21, 43, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 160ms ease, background 160ms ease;
+}
+
+.btn-arcade-navy-glass:hover:not(:disabled) {
+  background: rgba(167, 243, 208, 0.22);
+  border-color: #a7f3d0;
+}
+
+.btn-arcade-navy-glass:active:not(:disabled) {
+  transform: translate3d(0, 3px, 0) scale(0.985) !important;
+  box-shadow: 0 1px 0 rgba(6, 21, 43, 0.65);
 }
 
 /* Utility Animations */

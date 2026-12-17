@@ -189,27 +189,27 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
   const playerXp = totalActivities * 120;
 
   return (
-    <div className="arcade-arena-bg relative min-h-screen w-full overflow-x-hidden text-white">
+    <div className="arcade-arena-bg relative min-h-screen w-full overflow-x-hidden text-[#0B2545]">
       <ArcadeAmbientBackdrop intensity="subtle" />
       <div className="relative z-10 mx-auto max-w-6xl space-y-6 p-4 sm:p-6 animate-view-enter">
-        <div className="arcade-glass-panel relative overflow-hidden flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5 border-cyan-400/55">
+        <div className="arcade-navy-panel relative overflow-hidden flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5 border-2 border-[#6EE7B7]/70 text-white">
           <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="rounded-2xl bg-cyan-500/20 p-1 ring-2 ring-cyan-300/60 shadow-[0_0_18px_rgba(34,211,238,0.4)] shrink-0">
+            <div className="rounded-2xl bg-white/12 p-1 ring-2 ring-[#86EFAC]/80 shadow-md shrink-0">
               <DrTechCareLogo variant="icon" className="h-11 w-11" />
             </div>
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-block rounded-full bg-cyan-500/20 border border-cyan-400/50 px-3 py-0.5 text-xs font-black text-cyan-200">
+                <span className="inline-block rounded-full bg-[#6EE7B7]/20 border border-[#86EFAC]/70 px-3 py-0.5 text-xs font-black text-[#D1FAE5]">
                   หมอเทค Dr.Tech.Care • PATIENT PORTAL (ดูได้เฉพาะข้อมูลของตัวเอง)
                 </span>
                 <ArcadePlayerHudBadge level={playerLevel} xp={playerXp} compact />
               </div>
-              <h1 className="font-display arcade-title-glow text-xl sm:text-2xl font-black text-white">
+              <h1 className="font-display text-xl sm:text-2xl font-black text-white">
                 {currentUser.fullName}
               </h1>
               {patient && (
-                <p className="text-xs sm:text-sm font-semibold text-cyan-200/85">
+                <p className="text-xs sm:text-sm font-semibold text-[#D1FAE5]">
                   HN: {patient.hn} • การวินิจฉัย: {patient.diagnosis} • นัดหมายครั้งต่อไป: {patient.nextAppointmentDate}
                 </p>
               )}
@@ -224,12 +224,12 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
         </div>
 
         {notice && (
-          <div className="rounded-xl bg-emerald-950/85 border border-emerald-400/70 px-4 py-2.5 text-xs font-bold text-emerald-200 animate-toast-in">
+          <div className="rounded-xl bg-[#ECFDF5] border-2 border-[#34D399] px-4 py-2.5 text-xs font-bold text-[#065F46] animate-toast-in">
             {notice}
           </div>
         )}
         {errorMsg && (
-          <div className="rounded-xl bg-rose-950/85 border border-rose-400/70 px-4 py-2.5 text-xs font-bold text-rose-200 animate-toast-in">
+          <div className="rounded-xl bg-rose-50 border-2 border-rose-300 px-4 py-2.5 text-xs font-bold text-rose-800 animate-toast-in">
             {errorMsg}
           </div>
         )}
@@ -237,8 +237,8 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 animate-stagger-children">
           {/* ข้อมูลส่วนตัว & เปลี่ยนรหัสผ่าน */}
           <div className="arcade-glass-panel rounded-3xl p-6 space-y-4 card-hover-lift animate-card-enter">
-            <h2 className="font-display text-base font-black text-white flex items-center gap-2">
-              <User className="h-5 w-5 text-cyan-400" />
+            <h2 className="font-display text-base font-black text-[#0B2545] flex items-center gap-2">
+              <User className="h-5 w-5 text-[#059669]" />
               ข้อมูลส่วนตัว (แก้ไขเบอร์โทร / เปลี่ยนรหัสผ่าน)
             </h2>
             <div className="flex gap-2">
@@ -250,7 +250,7 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="เบอร์โทรศัพท์"
-                className="flex-1 rounded-xl border border-cyan-400/40 bg-slate-950/75 px-3 py-2 text-sm text-white placeholder-slate-400 focus:border-emerald-400 focus:outline-none"
+                className="flex-1 rounded-xl border-2 border-[#A7F3D0] bg-white px-3 py-2 text-sm text-[#0B2545] placeholder-slate-400 focus:border-[#0F3460] focus:outline-none"
               />
               <button
                 type="button"
@@ -276,9 +276,9 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
                 {savingPhone ? 'กำลังบันทึก...' : 'บันทึก'}
               </button>
             </div>
-            <div className="pt-2 border-t border-cyan-400/25 space-y-2">
-              <p className="text-xs font-bold text-cyan-200 flex items-center gap-1">
-                <KeyRound className="h-3.5 w-3.5 text-amber-300" /> เปลี่ยนรหัสผ่านส่วนตัว
+            <div className="pt-2 border-t border-[#D1FAE5] space-y-2">
+              <p className="text-xs font-bold text-[#0F3460] flex items-center gap-1">
+                <KeyRound className="h-3.5 w-3.5 text-[#059669]" /> เปลี่ยนรหัสผ่านส่วนตัว
               </p>
               <div className="flex gap-2">
                 <input
@@ -286,14 +286,14 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
                   value={currentPw}
                   onChange={(e) => setCurrentPw(e.target.value)}
                   placeholder="รหัสผ่านเดิม"
-                  className="flex-1 rounded-xl border border-cyan-400/40 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder-slate-400 focus:border-emerald-400 focus:outline-none"
+                  className="flex-1 rounded-xl border-2 border-[#A7F3D0] bg-white px-3 py-2 text-xs text-[#0B2545] placeholder-slate-400 focus:border-[#0F3460] focus:outline-none"
                 />
                 <input
                   type="password"
                   value={newPw}
                   onChange={(e) => setNewPw(e.target.value)}
                   placeholder="รหัสผ่านใหม่ (>=6 ตัว)"
-                  className="flex-1 rounded-xl border border-cyan-400/40 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder-slate-400 focus:border-emerald-400 focus:outline-none"
+                  className="flex-1 rounded-xl border-2 border-[#A7F3D0] bg-white px-3 py-2 text-xs text-[#0B2545] placeholder-slate-400 focus:border-[#0F3460] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -332,14 +332,14 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
           {/* แผนการรักษา & ฝึกผ่านกล้อง */}
           <div
             style={{ animationDelay: '60ms' }}
-            className="arcade-holo-card rounded-3xl p-6 border-emerald-400/55 space-y-4 card-hover-lift animate-card-enter flex flex-col justify-between"
+            className="arcade-holo-card rounded-3xl p-6 border-[#6EE7B7] space-y-4 card-hover-lift animate-card-enter flex flex-col justify-between"
           >
             <div className="space-y-2">
-              <h2 className="font-display text-base font-black text-white flex items-center gap-2">
-                <Calendar className="h-5 w-5 text-emerald-400" />
+              <h2 className="font-display text-base font-black text-[#0B2545] flex items-center gap-2">
+                <Calendar className="h-5 w-5 text-[#059669]" />
                 ข้อมูลการรักษา & ตารางฝึกของฉัน
               </h2>
-              <p className="text-sm font-semibold text-cyan-100/90">{course?.title ?? 'แผนฟื้นฟูสมรรถภาพ'}</p>
+              <p className="text-sm font-semibold text-[#0F3460]">{course?.title ?? 'แผนฟื้นฟูสมรรถภาพ'}</p>
             </div>
             <button
               onClick={() => setCameraActive(true)}
@@ -354,15 +354,15 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
         {/* ผลการรักษา & ผลวิเคราะห์จาก AI (ซิงก์กายภาพ + มินิเกม) */}
         <div className="arcade-glass-panel rounded-3xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-base font-black text-white flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-amber-300" />
+            <h2 className="font-display text-base font-black text-[#0B2545] flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-[#059669]" />
               สรุปผลการกายภาพบำบัดและการเล่นมินิเกม (ซิงก์อัตโนมัติ)
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               {personalUnifiedSummary && personalUnifiedSummary.overall.combinedScorePct !== null && (
                 <>
                   <GameRankBadge pct={personalUnifiedSummary.overall.combinedScorePct} compact />
-                  <span className="rounded-full bg-emerald-500/20 border border-emerald-400/60 px-3 py-1 text-xs font-black text-emerald-200">
+                  <span className="rounded-full bg-[#ECFDF5] border border-[#34D399] px-3 py-1 text-xs font-black text-[#047857]">
                     คะแนนรวมซิงก์ {personalUnifiedSummary.overall.combinedScorePct.toFixed(1)}%
                   </span>
                 </>
@@ -385,65 +385,65 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
             <div
               className={`rounded-2xl border-2 p-4 space-y-2 ${
                 personalUnifiedSummary.overall.verdict.tone === 'emerald'
-                  ? 'border-emerald-400/55 bg-emerald-950/55'
+                  ? 'border-[#6EE7B7] bg-[#F0FDF7]'
                   : personalUnifiedSummary.overall.verdict.tone === 'amber'
-                    ? 'border-amber-400/55 bg-amber-950/55'
-                    : 'border-cyan-400/55 bg-cyan-950/55'
+                    ? 'border-amber-300 bg-amber-50'
+                    : 'border-[#0F3460]/30 bg-[#F4F9FF]'
               }`}
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`rounded-full px-3 py-0.5 text-xs font-black text-slate-950 ${
+                  className={`rounded-full px-3 py-0.5 text-xs font-black text-white ${
                     personalUnifiedSummary.overall.verdict.tone === 'emerald'
-                      ? 'bg-emerald-400'
+                      ? 'bg-[#0F3460]'
                       : personalUnifiedSummary.overall.verdict.tone === 'amber'
-                        ? 'bg-amber-400'
-                        : 'bg-cyan-400'
+                        ? 'bg-amber-600'
+                        : 'bg-[#0F3460]'
                   }`}
                 >
                   {personalUnifiedSummary.overall.verdict.badgeTh}
                 </span>
-                <span className="text-xs font-bold text-cyan-200">
+                <span className="text-xs font-bold text-[#0F3460]">
                   กายภาพ {personalUnifiedSummary.rehab.totalVisits} ครั้ง • มินิเกม {personalUnifiedSummary.minigame.totalRounds} รอบ
                 </span>
               </div>
-              <p className="font-display text-sm sm:text-base font-black text-white">
+              <p className="font-display text-sm sm:text-base font-black text-[#0B2545]">
                 {personalUnifiedSummary.overall.verdict.headlineTh}
               </p>
-              <p className="text-xs font-semibold text-cyan-100/90">
+              <p className="text-xs font-semibold text-[#0F3460]">
                 {personalUnifiedSummary.overall.verdict.detailTh}
               </p>
-              <p className="text-xs font-bold text-emerald-300">
+              <p className="text-xs font-bold text-[#047857]">
                 คำแนะนำ: {personalUnifiedSummary.overall.verdict.adviceTh}
               </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 pt-1">
-                <div className="rounded-xl border border-emerald-400/35 bg-slate-950/65 p-3 text-xs">
-                  <div className="flex items-center justify-between gap-2 font-black text-emerald-300">
+                <div className="rounded-xl border border-[#A7F3D0] bg-white p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2 font-black text-[#047857]">
                     <span className="inline-flex items-center gap-1">
-                      <Activity className="h-3.5 w-3.5 text-emerald-400" />
+                      <Activity className="h-3.5 w-3.5 text-[#059669]" />
                       กายภาพบำบัด
                     </span>
-                    <span className="rounded-full bg-emerald-500/20 border border-emerald-400/50 px-2 py-0.5 text-[10px] text-emerald-200">
+                    <span className="rounded-full bg-[#ECFDF5] border border-[#6EE7B7] px-2 py-0.5 text-[10px] text-[#0B2545]">
                       {personalUnifiedSummary.rehab.verdict.badgeTh}
                     </span>
                   </div>
-                  <p className="mt-1 font-semibold text-white">
+                  <p className="mt-1 font-semibold text-[#0B2545]">
                     {personalUnifiedSummary.rehab.totalVisits > 0
                       ? `ระดับ ${personalUnifiedSummary.rehab.latestScore0To6}/6 • ROM ${personalUnifiedSummary.rehab.latestRomDeg?.toFixed(1)}° (${personalUnifiedSummary.rehab.latestTargetPct?.toFixed(0)}%)`
                       : 'ยังไม่มีประวัติกายภาพ ROM'}
                   </p>
                 </div>
-                <div className="rounded-xl border border-violet-400/35 bg-slate-950/65 p-3 text-xs">
-                  <div className="flex items-center justify-between gap-2 font-black text-violet-300">
+                <div className="rounded-xl border border-[#0F3460]/20 bg-white p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2 font-black text-[#0F3460]">
                     <span className="inline-flex items-center gap-1">
-                      <Brain className="h-3.5 w-3.5 text-violet-400" />
+                      <Brain className="h-3.5 w-3.5 text-[#0F3460]" />
                       มินิเกมฝึกสมอง
                     </span>
-                    <span className="rounded-full bg-violet-500/20 border border-violet-400/50 px-2 py-0.5 text-[10px] text-violet-200">
+                    <span className="rounded-full bg-[#ECFDF5] border border-[#6EE7B7] px-2 py-0.5 text-[10px] text-[#0B2545]">
                       {personalUnifiedSummary.minigame.verdict.badgeTh}
                     </span>
                   </div>
-                  <p className="mt-1 font-semibold text-white">
+                  <p className="mt-1 font-semibold text-[#0B2545]">
                     {personalUnifiedSummary.minigame.latestSession
                       ? `ล่าสุด ${personalUnifiedSummary.minigame.latestSession.correct}/${personalUnifiedSummary.minigame.latestSession.total} (${personalUnifiedSummary.minigame.latestSession.accuracyPct}%) • เฉลี่ย ${personalUnifiedSummary.minigame.averageAccuracyPct?.toFixed(0)}%`
                       : 'ยังไม่มีประวัติการเล่นมินิเกม'}
@@ -453,28 +453,28 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
             </div>
           )}
 
-          {ownSessions.length === 0 && <p className="text-xs text-cyan-200/75">ยังไม่มีผลคะแนนการฝึก</p>}
+          {ownSessions.length === 0 && <p className="text-xs font-semibold text-[#0F3460]/75">ยังไม่มีผลคะแนนการฝึก</p>}
           <div className="space-y-2.5">
             {ownSessions.map((s) => (
-              <div key={s.id} className="arcade-holo-card rounded-2xl border-cyan-400/35 p-4 text-xs">
-                <div className="flex justify-between font-black text-white">
+              <div key={s.id} className="arcade-holo-card rounded-2xl border-[#A7F3D0] p-4 text-xs">
+                <div className="flex justify-between font-black text-[#0B2545]">
                   <span className="font-display text-sm">{s.exerciseName}</span>
-                  <span className="font-mono text-cyan-200/80">{new Date(s.createdAt).toLocaleString()}</span>
+                  <span className="font-mono text-[#0F3460]/75">{new Date(s.createdAt).toLocaleString()}</span>
                 </div>
-                <p className="mt-1 text-cyan-100">
-                  ความแม่นยำ: <b className="text-emerald-300">{s.accuracyPercent}%</b> • มุม ROM สูงสุด: <b className="text-amber-300">{s.maxRomDeg}°</b>
+                <p className="mt-1 text-[#0F3460]">
+                  ความแม่นยำ: <b className="text-[#047857]">{s.accuracyPercent}%</b> • มุม ROM สูงสุด: <b className="text-[#0B2545]">{s.maxRomDeg}°</b>
                 </p>
-                <p className="mt-1 font-semibold text-violet-200">AI คำแนะนำ: {s.aiFeedback}</p>
+                <p className="mt-1 font-semibold text-[#065F46]">AI คำแนะนำ: {s.aiFeedback}</p>
               </div>
             ))}
           </div>
           {ownReports.length > 0 && (
-            <div className="pt-3 border-t border-cyan-400/25 space-y-2">
-              <p className="text-xs font-black text-cyan-200">รายงานจากนักกายภาพบำบัด</p>
+            <div className="pt-3 border-t border-[#D1FAE5] space-y-2">
+              <p className="text-xs font-black text-[#0F3460]">รายงานจากนักกายภาพบำบัด</p>
               {ownReports.map((r) => (
-                <div key={r.id} className="rounded-xl bg-slate-950/65 border border-cyan-400/30 p-3 text-xs">
-                  <p className="font-bold text-white">{r.summary}</p>
-                  <p className="text-cyan-100/85 mt-0.5">{r.aiRecommendation}</p>
+                <div key={r.id} className="rounded-xl bg-[#F4FBF8] border border-[#A7F3D0] p-3 text-xs">
+                  <p className="font-bold text-[#0B2545]">{r.summary}</p>
+                  <p className="text-[#0F3460] mt-0.5">{r.aiRecommendation}</p>
                 </div>
               ))}
             </div>
