@@ -121,8 +121,10 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
     expect(rehabSrc).toContain('playRehabBriefingSpeech(');
     expect(rehabSrc).toContain('REHAB_POST_SPEECH_COOLDOWN_SEC');
     expect(rehabSrc).toContain('prepGateLockedNow');
-    expect(rehabSrc).toContain('rehab-briefing-replay-btn');
-    expect(rehabSrc).toContain('ปิดเสียงอยู่ (กดเปิด)');
+    expect(rehabSrc).toContain('rehab-briefing-unmute-btn');
+    expect(rehabSrc).toContain('ปิดเสียงอยู่ — กดเพื่อเปิดเสียงแนะนำท่า');
+    expect(html).not.toContain('ตารางตรวจสอบเช็คลิสต์');
+    expect(html).not.toContain('kiosk-voice-mute-toggle');
 
     // Zero Unicode emojis across modified/added files
     expect(EMOJI_RE.test(rehabSrc)).toBe(false);

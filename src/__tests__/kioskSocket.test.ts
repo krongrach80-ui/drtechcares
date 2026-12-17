@@ -3605,16 +3605,16 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     expect(testUiHtml).toContain('ขยายใหญ่');
     expect(testUiHtml).toContain('น้องหมอเทคสาธิต');
     expect(testUiHtml).toContain('mascot-coach-character');
-    expect(testUiHtml).toContain('zone4-elderly-arm-callout');
+    expect(testUiHtml).not.toContain('zone4-elderly-arm-callout');
     expect(testUiHtml).not.toContain('kiosk-step-card-1');
     expect(testUiHtml).not.toContain('kiosk-step-card-2');
     expect(testUiHtml).not.toContain('kiosk-step-card-3');
     expect(testUiHtml).not.toContain('กำลังทำขั้นนี้');
     expect(testUiHtml).toContain('animated-rehab-coach-model');
-    expect(testUiHtml).toContain('ตารางตรวจสอบเช็คลิสต์');
-    expect(testUiHtml).toContain('THAI AI VOICE COACH:');
-    expect(testUiHtml).toContain('เสียงพากย์');
-    expect(testUiHtml).toContain('kiosk-voice-mute-toggle');
+    expect(testUiHtml).not.toContain('ตารางตรวจสอบเช็คลิสต์');
+    expect(testUiHtml).not.toContain('THAI AI VOICE COACH:');
+    expect(testUiHtml).not.toContain('เสียงพากย์');
+    expect(testUiHtml).not.toContain('kiosk-voice-mute-toggle');
     expect(testUiHtml).toContain('animate-status-halo');
     expect(testUiHtml).toContain('transition-[width,background-color]');
     const emojiPattern = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
@@ -4511,7 +4511,7 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     expect(hudHtml).toContain('data-testid="kiosk-min-count-rom-badge"');
     expect(hudHtml).toContain('เริ่มนับ 90° ขึ้นไป');
     expect(hudHtml).toContain('/ 1.5s');
-    expect(hudHtml).toContain('1.5 วิ');
+    expect(hudHtml).not.toContain('zone4-elderly-arm-callout');
   });
 });
 

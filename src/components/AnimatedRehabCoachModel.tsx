@@ -1492,13 +1492,10 @@ export function Zone4CoachStageAndSteps({
   exercise,
   targetSide,
   holdTargetSec,
-  targetRomDeg,
   onExpandPreview,
 }: Zone4CoachStageAndStepsProps) {
   const elapsedSec = useSyncedCoachClock(true);
   const frame = computeCoachTimelineFrame(elapsedSec, holdTargetSec);
-  const limbCue = resolveElderlyLimbCueTh(exercise, targetSide);
-  const conciseName = formatConciseExerciseNameTh(exercise.name_th);
   const cleanPhaseLabel = frame.phaseLabelTh.replace(/^\d+\.\s*/, '');
 
   useEffect(() => {
@@ -1507,8 +1504,8 @@ export function Zone4CoachStageAndSteps({
 
   return (
     <>
-      {/* Left 8 Columns: GIANT Zoomed Nong MorTech Mascot Coach Stage */}
-      <div className="col-span-7 sm:col-span-8 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
+      {/* Full-Width GIANT Zoomed Nong MorTech Mascot Coach Stage */}
+      <div className="col-span-12 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
         <div className="w-full flex items-center justify-between gap-2 shrink-0 z-10 px-1 pt-0.5">
           <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs sm:text-sm font-black px-2.5 py-0.5 rounded-full truncate shadow-xs">
             <span className="inline-block w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
@@ -1530,62 +1527,6 @@ export function Zone4CoachStageAndSteps({
           targetSide={targetSide}
           className="w-full h-full min-h-0 flex-1"
         />
-      </div>
-
-      {/* Right 4 Columns: Oversized High-Contrast Arm Cue & Target Readout (Zero 1-2-3 Step Clutter) */}
-      <div
-        data-testid="zone4-elderly-arm-callout"
-        className={`col-span-5 sm:col-span-4 min-h-0 h-full rounded-2xl border-2 px-4 py-3 flex flex-col items-center justify-center gap-3 shadow-sm overflow-hidden text-center ${
-          limbCue.direction === 'left'
-            ? 'border-blue-500 bg-gradient-to-br from-indigo-700 via-blue-600 to-sky-600 text-white'
-            : limbCue.direction === 'both'
-              ? 'border-emerald-500 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-600 text-white'
-              : 'border-emerald-400 bg-gradient-to-br from-[#0F4C81] via-[#0284C7] to-[#059669] text-white'
-        }`}
-      >
-        <p className="text-base sm:text-lg md:text-xl font-black text-white/95 leading-snug line-clamp-2">
-          {conciseName}
-        </p>
-
-        <div className="flex items-center justify-center gap-2.5">
-          {limbCue.direction === 'left' && (
-            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M30 18H6" />
-              <path d="M16 8L6 18l10 10" />
-            </svg>
-          )}
-          {limbCue.direction === 'both' && (
-            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M13 8L5 18l8 10" />
-              <path d="M23 8l8 10-8 10" />
-              <path d="M7 18h22" />
-            </svg>
-          )}
-          <span className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-none drop-shadow-sm">
-            {limbCue.headlineTh}
-          </span>
-          {limbCue.direction === 'right' && (
-            <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M6 18h24" />
-              <path d="M20 8l10 10-10 10" />
-            </svg>
-          )}
-        </div>
-
-        <div className="w-full grid grid-cols-2 gap-2">
-          <div className="rounded-xl bg-white/18 border border-white/35 px-2.5 py-2 flex flex-col items-center justify-center">
-            <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">เป้ามุม</span>
-            <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-white">
-              {targetRomDeg}°
-            </span>
-          </div>
-          <div className="rounded-xl bg-white/18 border border-white/35 px-2.5 py-2 flex flex-col items-center justify-center">
-            <span className="text-xs sm:text-sm font-bold text-white/85 leading-none">ค้างท่า</span>
-            <span className="mt-1 text-xl sm:text-2xl md:text-3xl font-black tabular-mono leading-none text-white">
-              {Number(holdTargetSec.toFixed(1))} วิ
-            </span>
-          </div>
-        </div>
       </div>
     </>
   );
