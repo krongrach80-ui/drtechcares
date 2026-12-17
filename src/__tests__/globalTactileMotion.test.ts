@@ -418,6 +418,9 @@ describe('Global 60FPS Tactile Ripple, Spring Buttons & View Transitions', () =>
     const read = (rel: string) => fs.readFileSync(path.resolve(root, rel), 'utf8');
 
     expect(read('src/main.tsx')).toContain('installGlobalTactileMotion()');
+    expect(read('src/main.tsx')).toContain('vite:preloadError');
+    expect(read('scripts/worker.js')).toContain('Cloudflare-CDN-Cache-Control');
+    expect(read('scripts/worker.js')).toContain('no-store, no-cache, must-revalidate, max-age=0');
     expect(read('src/components/KioskStandbyScreen.tsx')).toContain('data-no-ripple="true"');
     expect(read('src/components/KioskStandbyScreen.tsx')).toContain('data-no-lift="true"');
     expect(read('src/App.tsx')).toContain('key="kiosk-overview"');

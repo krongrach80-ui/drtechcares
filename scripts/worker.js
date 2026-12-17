@@ -131,9 +131,14 @@ export default {
           headers.set('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (
           pathnameLower === '/' ||
-          pathnameLower === '/index.html' ||
-          pathnameLower.startsWith('/mascot/')
+          pathnameLower === '/index.html'
         ) {
+          headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+          headers.set('CDN-Cache-Control', 'no-store');
+          headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+          headers.set('Pragma', 'no-cache');
+          headers.set('Expires', '0');
+        } else if (pathnameLower.startsWith('/mascot/')) {
           headers.set('Cache-Control', 'no-cache, must-revalidate');
         }
         return new Response(assetRes.body, {
@@ -236,11 +241,13 @@ export default {
         spaRoutes.some((prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`))
       ) {
         const indexUrl = new URL('/index.html', url.origin);
-        const spaRes = await env.ASSETS.fetch(
-          new Request(indexUrl.toString(), { method: 'GET', headers: request.headers }),
-        );
+        const spaRes = await env.ASSETS.fetch(new Request(indexUrl.toString(), { method: 'GET' }));
         const headers = new Headers(spaRes.headers);
-        headers.set('Cache-Control', 'no-cache, must-revalidate');
+        headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        headers.set('CDN-Cache-Control', 'no-store');
+        headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+        headers.set('Pragma', 'no-cache');
+        headers.set('Expires', '0');
         headers.set('X-Robots-Tag', 'noindex, nofollow');
         headers.set('X-Content-Type-Options', 'nosniff');
         return new Response(request.method === 'HEAD' ? null : spaRes.body, {

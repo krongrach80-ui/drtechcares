@@ -825,26 +825,26 @@ export function StaffLoginModalOrPage({
         </div>
 
         {/* Header Section */}
-        <div className="pt-6 sm:pt-8 pb-3 px-6 sm:px-10 text-center flex flex-col items-center">
+        <div className="pt-5 sm:pt-6 pb-2 px-6 sm:px-8 text-center flex flex-col items-center">
           <DrTechCareLogo
             key={mode}
             variant="full"
             data-testid="staff-login-brand-logo"
-            className="animate-card-enter h-24 sm:h-28 w-auto mb-3 drop-shadow-sm"
+            className="animate-card-enter h-20 sm:h-22 w-auto mb-2 drop-shadow-sm"
           />
 
-          <span className="inline-block px-3.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0F4C81] text-xs font-extrabold tracking-wide mb-2.5">
+          <span className="inline-block px-3.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[#0F4C81] text-xs font-extrabold tracking-wide mb-2">
             {isRegistrationMode ? copy.registrationBadge : copy.badge}
           </span>
 
-          <h1 className="text-2xl sm:text-3xl font-black text-[#0B2545] tracking-normal">
+          <h1 className="text-2xl sm:text-[28px] font-black text-[#0B2545] tracking-normal">
             {mode === 'register'
               ? copy.registerTitle
               : isRegistrationMode
                 ? copy.registrationTitle
                 : copy.title}
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 mt-2 leading-relaxed max-w-md mx-auto">
+          <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed max-w-md mx-auto">
             {mode === 'register'
               ? copy.registerSubtitle
               : isRegistrationMode
@@ -853,7 +853,7 @@ export function StaffLoginModalOrPage({
           </p>
 
           {/* Login / Register Mode Toggle */}
-          <div className="mt-4 w-full grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-sky-50/90 border border-sky-200">
+          <div className="mt-3.5 w-full grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-sky-50/90 border border-sky-200">
             <button
               type="button"
               data-testid="staff-mode-login"
@@ -917,7 +917,7 @@ export function StaffLoginModalOrPage({
             )}
 
             {/* Form Body */}
-            <form key={mode} onSubmit={handleSubmit} className="p-6 sm:p-10 sm:pt-5 space-y-4 animate-panel-switch">
+            <form key={mode} onSubmit={handleSubmit} className="px-6 sm:px-8 pt-3 pb-5 space-y-3.5 animate-panel-switch">
           {mode === 'register' && (
             <>
               <div>

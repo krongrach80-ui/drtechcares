@@ -1407,6 +1407,8 @@
 .azure-holo-inner {
   position: relative;
   z-index: 1;
+  background: linear-gradient(180deg, #ffffff 0%, #f7fbff 100%) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1);
 }
 
 /* True 3D Holographic Gyroscope Emblem */

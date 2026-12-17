@@ -19,6 +19,29 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+SC:wght@400;500;700&family=Prompt:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        var KEY = 'drtech_asset_reload_ts';
+        function recoverStaleAsset() {
+          try {
+            var last = Number(sessionStorage.getItem(KEY) || '0');
+            if (Date.now() - last < 15000) return;
+            sessionStorage.setItem(KEY, String(Date.now()));
+          } catch (e) {}
+          window.location.reload();
+        }
+        window.addEventListener(
+          'error',
+          function (ev) {
+            var t = ev && ev.target;
+            if (!t || t === window) return;
+            var src = (t.tagName === 'SCRIPT' && t.src) || (t.tagName === 'LINK' && t.href) || '';
+            if (src.indexOf('/assets/') !== -1) recoverStaleAsset();
+          },
+          true,
+        );
+      })();
+    </script>
   </head>
   <body class="clinical-mist-bg text-[#0B2545] antialiased selection:bg-sky-200 selection:text-[#0B2545]">
     <div id="root"></div>

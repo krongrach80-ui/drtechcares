@@ -34,6 +34,23 @@ export class ClinicalErrorBoundary extends React.Component<
     if (typeof console !== 'undefined' && typeof console.error === 'function') {
       console.error('[ClinicalErrorBoundary]', error, errorInfo.componentStack);
     }
+    const msg = error instanceof Error ? error.message : String(error || '');
+    if (
+      typeof window !== 'undefined' &&
+      /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError/i.test(
+        msg,
+      )
+    ) {
+      try {
+        const last = Number(window.sessionStorage.getItem('drtech_chunk_reload_ts') || '0');
+        if (Date.now() - last >= 15000) {
+          window.sessionStorage.setItem('drtech_chunk_reload_ts', String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        // Keep safe error UI visible if storage is unavailable
+      }
+    }
   }
 
   private handleReload = (): void => {

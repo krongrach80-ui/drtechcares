@@ -8,6 +8,36 @@ import './index.css';
 import { installGlobalTactileMotion } from './lib/globalTactileMotion';
 import { initRustTurboRuntime } from './lib/rustTurboRuntime';
 
+const CHUNK_RELOAD_KEY = 'drtech_chunk_reload_ts';
+const CHUNK_ERROR_RE =
+  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError/i;
+
+function recoverFromStaleChunk(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+    if (Date.now() - last < 15000) return;
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+  } catch {
+    // Proceed with single reload even if sessionStorage is restricted
+  }
+  window.location.reload();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    recoverFromStaleChunk();
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason;
+    const msg = reason instanceof Error ? reason.message : String(reason || '');
+    if (CHUNK_ERROR_RE.test(msg)) {
+      recoverFromStaleChunk();
+    }
+  });
+}
+
 installGlobalTactileMotion();
 void initRustTurboRuntime();
 
