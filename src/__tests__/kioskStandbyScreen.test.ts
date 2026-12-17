@@ -159,11 +159,12 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     }
     expect(introHtml).toContain('data-testid="kiosk-intro-logo"');
     expect(introHtml).toContain('data-testid="kiosk-intro-wordmark"');
-    expect(introHtml).toContain('Dr.Tech.Care');
+    expect(introHtml).toContain('หมอเทค');
+    expect(introHtml).not.toContain('>Dr.Tech.Care</h1>');
     expect(introHtml).toContain(STANDBY_WELCOME_COPY.th.headline);
     expect(introHtml).toContain(STANDBY_WELCOME_COPY.th.subline);
-    expect(introHtml).toContain('ยินดีต้อนรับสู่ Dr.Tech.Care ครับ');
-    expect(introHtml).toContain('ขอให้ทุกท่านได้ใช้เราอย่างมีความสุขครับ');
+    expect(introHtml).toContain('ยินดีต้อนรับ หมอเทค');
+    expect(introHtml).toContain('กรุณานั่งตัวตรง มองมาที่กล้องเพื่อเริ่มสแกนใบหน้าครับ');
     expect(introHtml).not.toContain('นะคะ');
     expect(introHtml).not.toContain('ค่ะ');
     expect(EMOJI_RE.test(introHtml)).toBe(false);

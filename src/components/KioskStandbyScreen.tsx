@@ -811,7 +811,7 @@ export function KioskBrandIntroOverlay({
                 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight text-white drop-shadow-[0_6px_26px_rgba(3,28,66,0.48)] leading-none"
                 style={{ fontFamily: "'Prompt', 'Inter', 'IBM Plex Sans Thai', sans-serif" }}
               >
-                Dr.Tech.Care
+                หมอเทค
               </h1>
             </div>
 
