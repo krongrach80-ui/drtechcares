@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MotionConfig, motion } from 'framer-motion';
+import { AdminCommandDeck } from './AdminCommandDeck';
 import {
   ApiError,
   DrTechCaresApiClient,
@@ -2895,11 +2897,12 @@ export function ClinicalStaffPortalShell({
         : 'ศูนย์บริหารจัดการคลินิก • หมอเทค Dr.Tech.Care');
 
   return (
-    <div className="azure-luxury-canvas h-screen w-full max-w-full overflow-hidden flex text-[#071E44]">
+    <MotionConfig reducedMotion="user">
+    <div className="azure-luxury-canvas animate-view-enter h-screen w-full max-w-full overflow-hidden flex text-[#071E44]">
       {/* Clinical Matte Deep Navy Left Sidebar */}
       <aside
         className={`${sidebarCollapsed ? 'w-16 shrink-0' : 'w-60 shrink-0'
-          } h-full bg-gradient-to-b from-[#081D3F] via-[#0B2C58] to-[#0E3F6B] text-white flex flex-col justify-between border-r border-[#1A4375] transition-all duration-200 select-none shadow-lg`}
+          } h-full bg-gradient-to-b from-[#081D3F] via-[#0B2C58] to-[#0E3F6B] text-white flex flex-col justify-between border-r border-[#1A4375] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] select-none shadow-lg`}
       >
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div className="flex h-16 items-center justify-between gap-2 px-3.5 border-b border-white/10">
@@ -2927,7 +2930,7 @@ export function ClinicalStaffPortalShell({
             </button>
           </div>
 
-          <nav className="p-2.5 space-y-1 text-[12.5px] font-semibold">
+          <nav className="p-2.5 space-y-1 text-[12.5px] font-semibold animate-stagger-children">
             {(
               [
                 { id: 'staff', label: locale.nav.staff, icon: Users },
@@ -2957,24 +2960,30 @@ export function ClinicalStaffPortalShell({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`btn-tactile relative w-full h-10 flex items-center justify-between gap-2 rounded-xl px-3 text-left whitespace-nowrap overflow-hidden text-ellipsis transition-all cursor-pointer ${isActive
-                      ? 'bg-white text-[#071E44] font-extrabold shadow-xs border border-sky-100'
+                  className={`btn-tactile relative w-full h-10 flex items-center justify-between gap-2 rounded-xl px-3 text-left whitespace-nowrap overflow-hidden text-ellipsis transition-colors cursor-pointer ${isActive
+                      ? 'text-[#071E44] font-extrabold'
                       : 'text-sky-100/85 hover:bg-white/10 hover:text-white'
                     }`}
                 >
                   {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-[#10B981] to-[#0EA5E9]"
-                    />
+                    <motion.span
+                      layoutId="admin-sidebar-active-pill"
+                      transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                      className="pointer-events-none absolute inset-0 rounded-xl bg-white shadow-xs border border-sky-100"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-[#10B981] to-[#0EA5E9]"
+                      />
+                    </motion.span>
                   )}
-                  <span className="flex items-center gap-2.5 min-w-0 overflow-hidden">
+                  <span className="relative z-10 flex items-center gap-2.5 min-w-0 overflow-hidden">
                     <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#0284C7]' : 'text-sky-300/90'}`} />
                     {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </span>
                   {!sidebarCollapsed && item.badge ? (
                     <span
-                      className={`flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-black ${
+                      className={`relative z-10 flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-black ${
                         isActive
                           ? 'bg-emerald-100 text-emerald-900'
                           : 'bg-sky-400/20 text-sky-100 border border-sky-300/25'
@@ -3213,30 +3222,47 @@ export function ClinicalStaffPortalShell({
           </header>
         ) : (
           <header className="bg-white border-b border-slate-200/90 shrink-0 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-black text-[#071E44] leading-tight tracking-tight truncate">
-                {currentHeader.title}
-              </h1>
-              <p className="text-[11px] font-medium text-slate-500 leading-tight truncate mt-0.5">
-                {headerSubtitleText}
-              </p>
+            <div className="min-w-0 flex items-center gap-2.5">
+              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                <span className="admin-radar-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-70" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+              </span>
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg font-black text-[#071E44] leading-tight tracking-tight truncate">
+                  {currentHeader.title}
+                </h1>
+                <p className="text-[11px] font-medium text-slate-500 leading-tight truncate mt-0.5">
+                  {headerSubtitleText}
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               <div className="flex items-center gap-1.5">
                 <RustTurboBadge compact className="hidden xl:inline-flex" />
                 <div className="flex items-center rounded-full border border-slate-200 bg-slate-100/90 p-0.5 font-bold shrink-0">
-                  {(['cn', 'th', 'en'] as const).map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => setLang(code)}
-                      className={`px-2 h-6 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[10.5px] transition cursor-pointer ${lang === code ? 'bg-[#0B2B5B] text-white shadow-xs font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
+                  {(['cn', 'th', 'en'] as const).map((code) => {
+                    const isLangActive = lang === code;
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => setLang(code)}
+                        className={`relative px-2.5 h-6 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[10.5px] transition-colors cursor-pointer ${
+                          isLangActive ? 'text-white font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
                         }`}
-                    >
-                      {code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}
-                    </button>
-                  ))}
+                      >
+                        {isLangActive && (
+                          <motion.span
+                            layoutId="admin-lang-pill"
+                            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                            className="pointer-events-none absolute inset-0 rounded-full bg-[#0B2B5B] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">{code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <button
@@ -3267,23 +3293,27 @@ export function ClinicalStaffPortalShell({
               <span aria-hidden="true" className="hidden sm:block h-5 w-px bg-slate-200" />
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setWelcomeFaceModalOpen(true)}
-                  className="btn-azure-soft whitespace-nowrap h-8 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 font-bold cursor-pointer shrink-0"
-                >
-                  <ScanFace className="h-3.5 w-3.5 text-[#0F4C81] shrink-0" />
-                  <span>{locale.actions.welcomeScan}</span>
-                </button>
+                {activeTab === 'profile' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setWelcomeFaceModalOpen(true)}
+                      className="btn-azure-soft whitespace-nowrap h-8 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 font-bold cursor-pointer shrink-0"
+                    >
+                      <ScanFace className="h-3.5 w-3.5 text-[#0F4C81] shrink-0" />
+                      <span>{locale.actions.welcomeScan}</span>
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => setQuickCheckinModalOpen(true)}
-                  className="btn-azure-white whitespace-nowrap h-8 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 font-bold cursor-pointer shrink-0"
-                >
-                  <Zap className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
-                  <span>{locale.actions.quickCheckin}</span>
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuickCheckinModalOpen(true)}
+                      className="btn-azure-white whitespace-nowrap h-8 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 font-bold cursor-pointer shrink-0"
+                    >
+                      <Zap className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
+                      <span>{locale.actions.quickCheckin}</span>
+                    </button>
+                  </>
+                )}
 
                 <button
                   type="button"
@@ -3332,137 +3362,44 @@ export function ClinicalStaffPortalShell({
           )}
 
           {activeTab !== 'exercises' && activeTab !== 'profile' && (
-            <div
-              data-testid="admin-kpi-overview-strip"
-              className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0 animate-stagger-children"
-            >
-              <button
-                type="button"
-                onClick={() => setActiveTab('staff')}
-                className={`azure-bento-tile btn-tactile rounded-2xl p-3 text-left flex items-center gap-3 cursor-pointer ${
-                  activeTab === 'staff' ? 'ring-2 ring-sky-400/70 border-sky-300' : ''
-                }`}
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF4FF] border border-sky-200/80 text-[#0F4C81]">
-                  <Users className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-bold text-slate-500 truncate">
-                    {lang === 'en' ? 'Active Staff' : lang === 'cn' ? '在职员工 / 账号' : 'บุคลากรที่ใช้งาน'}
-                  </div>
-                  <div className="flex items-baseline gap-1.5 mt-0.5">
-                    <span className="text-lg font-black text-[#071E44] tabular-nums">{adminKpiMetrics.activeStaff}</span>
-                    <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                      / {adminKpiMetrics.totalStaff}
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] font-semibold text-[#0284C7] truncate">
-                    PT {adminKpiMetrics.activePts} {lang === 'en' ? 'active' : lang === 'cn' ? '位治疗师' : 'บัญชี'}
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('patients')}
-                className={`azure-bento-tile btn-tactile rounded-2xl p-3 text-left flex items-center gap-3 cursor-pointer ${
-                  activeTab === 'patients' ? 'ring-2 ring-emerald-400/70 border-emerald-300' : ''
-                }`}
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700">
-                  <HeartHandshake className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-bold text-slate-500 truncate">
-                    {lang === 'en' ? 'Patient Directory' : lang === 'cn' ? '登记患者人数' : 'คนไข้ในระบบ'}
-                  </div>
-                  <div className="flex items-baseline gap-1.5 mt-0.5">
-                    <span className="text-lg font-black text-[#071E44] tabular-nums">{adminKpiMetrics.totalPatients}</span>
-                    <span className="text-[11px] font-semibold text-emerald-700 tabular-nums">
-                      ({adminKpiMetrics.faceVerified} 3D)
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] font-semibold text-emerald-700 truncate">
-                    {lang === 'en'
-                      ? `${adminKpiMetrics.faceVerified} Face ID ready`
-                      : lang === 'cn'
-                        ? `${adminKpiMetrics.faceVerified} 位已录入 3D 人脸`
-                        : `ยืนยันใบหน้า 3D แล้ว ${adminKpiMetrics.faceVerified} ราย`}
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('schedules')}
-                className={`azure-bento-tile btn-tactile rounded-2xl p-3 text-left flex items-center gap-3 cursor-pointer ${
-                  activeTab === 'schedules' ? 'ring-2 ring-sky-400/70 border-sky-300' : ''
-                }`}
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF8FA] border border-cyan-200/80 text-[#0369A1]">
-                  <CalendarDays className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-bold text-slate-500 truncate">
-                    {lang === 'en' ? 'Rehab Schedules' : lang === 'cn' ? '康复预约与训练' : 'นัดกายภาพ / รอบฝึก'}
-                  </div>
-                  <div className="flex items-baseline gap-1.5 mt-0.5">
-                    <span className="text-lg font-black text-[#071E44] tabular-nums">{scheduledBadgeCount}</span>
-                    <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                      • {adminKpiMetrics.totalSessions} {lang === 'en' ? 'logs' : lang === 'cn' ? '条记录' : 'เซสชัน'}
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] font-semibold text-[#0F4C81] truncate">
-                    {lang === 'en'
-                      ? 'Appointments & sessions'
-                      : lang === 'cn'
-                        ? '云端同步康复计划'
-                        : 'ตารางฝึกและบันทึกผลกายภาพ'}
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('security')}
-                className={`azure-bento-tile btn-tactile rounded-2xl p-3 text-left flex items-center gap-3 cursor-pointer ${
-                  activeTab === 'security' ? 'ring-2 ring-sky-400/70 border-sky-300' : ''
-                }`}
-              >
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                    openStaffCalls.length > 0
-                      ? 'bg-rose-50 border-rose-200 text-rose-700'
-                      : 'bg-slate-50 border-slate-200 text-[#071E44]'
-                  }`}
-                >
-                  <Shield className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-bold text-slate-500 truncate">
-                    {lang === 'en' ? 'Kiosk & Support' : lang === 'cn' ? '终端状态与呼叫' : 'สถานะ Kiosk / ช่วยเหลือ'}
-                  </div>
-                  <div className="flex items-baseline gap-1.5 mt-0.5">
-                    <span className="text-lg font-black text-[#071E44] tabular-nums">
-                      {openStaffCalls.length}
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-400">
-                      {lang === 'en' ? 'calls open' : lang === 'cn' ? '待处理呼叫' : 'คำขอช่วย'}
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] font-semibold text-emerald-700 truncate">
-                    {lang === 'en'
-                      ? `Kiosk ${adminKpiMetrics.onlineKiosks}/${adminKpiMetrics.totalKiosks} online`
-                      : lang === 'cn'
-                        ? `在线终端 ${adminKpiMetrics.onlineKiosks}/${adminKpiMetrics.totalKiosks}`
-                        : `Kiosk ออนไลน์ ${adminKpiMetrics.onlineKiosks}/${adminKpiMetrics.totalKiosks} จุด`}
-                  </div>
-                </div>
-              </button>
-            </div>
+            <AdminCommandDeck
+              activeTab={activeTab}
+              onSelectTab={(tab) => setActiveTab(tab)}
+              staffName={myProfile.fullName}
+              roleLabel={isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}
+              lang={lang}
+              cloudOnline={cloudHealth.online}
+              latencyMs={cloudHealth.latencyMs}
+              metrics={{
+                activeStaff: adminKpiMetrics.activeStaff,
+                totalStaff: adminKpiMetrics.totalStaff,
+                activePts: adminKpiMetrics.activePts,
+                totalPatients: adminKpiMetrics.totalPatients,
+                faceVerified: adminKpiMetrics.faceVerified,
+                scheduledCount: scheduledBadgeCount,
+                totalSessions: adminKpiMetrics.totalSessions,
+                openStaffCalls: openStaffCalls.length,
+                onlineKiosks: adminKpiMetrics.onlineKiosks,
+                totalKiosks: adminKpiMetrics.totalKiosks,
+              }}
+              actions={{
+                onWelcomeScan: () => setWelcomeFaceModalOpen(true),
+                onQuickCheckin: () => setQuickCheckinModalOpen(true),
+                onLaunchPoseTest: () => handleLaunchPoseTest(),
+                welcomeScanLabel: locale.actions.welcomeScan,
+                quickCheckinLabel: locale.actions.quickCheckin,
+                poseTestLabel: 'ทดลองท่ากายภาพ (15 ท่า)',
+              }}
+            />
           )}
 
-          <div key={activeTab} className="animate-view-enter flex-1 min-h-0 flex flex-col">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 12, scale: 0.994 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32, mass: 0.72 }}
+            className="flex-1 min-h-0 flex flex-col"
+          >
             {/* TAB 1: STAFF MANAGEMENT */}
             {activeTab === 'staff' && (
               <div className="space-y-3 flex-1 min-h-0 flex flex-col">
@@ -3528,8 +3465,12 @@ export function ClinicalStaffPortalShell({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {filteredStaff.map((u) => (
-                          <tr key={u.id} className="hover:bg-[#F5FAFF] transition-colors duration-150">
+                        {filteredStaff.map((u, rowIdx) => (
+                          <tr
+                            key={u.id}
+                            style={{ ['--row-idx' as string]: rowIdx }}
+                            className="admin-row-cascade admin-table-row"
+                          >
                             <td className="px-4 py-2.5">
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#EBF4FF] border border-sky-200/80 text-[11.5px] font-extrabold text-[#0F4C81]">
@@ -3726,14 +3667,21 @@ export function ClinicalStaffPortalShell({
                           aria-selected={patientScopeFilter === 'all'}
                           data-testid="patient-scope-all"
                           onClick={() => setPatientScopeFilter('all')}
-                          className={`btn-tactile whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${patientScopeFilter === 'all'
-                              ? 'bg-white text-sky-800 shadow-xs ring-1 ring-sky-200'
+                          className={`btn-tactile relative whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${patientScopeFilter === 'all'
+                              ? 'text-sky-900'
                               : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
-                          <span>คนไข้ทั้งหมดในคลินิก (All)</span>
+                          {patientScopeFilter === 'all' && (
+                            <motion.span
+                              layoutId="admin-patient-scope-pill"
+                              transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                              className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-xs ring-1 ring-sky-200"
+                            />
+                          )}
+                          <span className="relative z-10">คนไข้ทั้งหมดในคลินิก (All)</span>
                           <span
-                            className={`rounded-full px-1.5 text-[10px] font-extrabold ${patientScopeFilter === 'all'
+                            className={`relative z-10 rounded-full px-1.5 text-[10px] font-extrabold ${patientScopeFilter === 'all'
                                 ? 'bg-emerald-100 text-emerald-700'
                                 : 'bg-slate-200 text-slate-600'
                               }`}
@@ -3748,14 +3696,21 @@ export function ClinicalStaffPortalShell({
                         aria-selected={isAdmin ? patientScopeFilter === 'assigned' : true}
                         data-testid="patient-scope-assigned"
                         onClick={() => setPatientScopeFilter('assigned')}
-                        className={`btn-tactile whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${(isAdmin ? patientScopeFilter === 'assigned' : true)
-                            ? 'bg-white text-sky-800 shadow-xs ring-1 ring-sky-200'
+                        className={`btn-tactile relative whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${(isAdmin ? patientScopeFilter === 'assigned' : true)
+                            ? 'text-sky-900'
                             : 'text-slate-600 hover:text-slate-900'
                           }`}
                       >
-                        <span>คนไข้ในความดูแลของฉัน (Assigned)</span>
+                        {(isAdmin ? patientScopeFilter === 'assigned' : true) && (
+                          <motion.span
+                            layoutId="admin-patient-scope-pill"
+                            transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                            className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-xs ring-1 ring-sky-200"
+                          />
+                        )}
+                        <span className="relative z-10">คนไข้ในความดูแลของฉัน (Assigned)</span>
                         <span
-                          className={`rounded-full px-1.5 text-[10px] font-extrabold ${(isAdmin ? patientScopeFilter === 'assigned' : true)
+                          className={`relative z-10 rounded-full px-1.5 text-[10px] font-extrabold ${(isAdmin ? patientScopeFilter === 'assigned' : true)
                               ? 'bg-sky-100 text-sky-700'
                               : 'bg-slate-200 text-slate-600'
                             }`}
@@ -3811,8 +3766,8 @@ export function ClinicalStaffPortalShell({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex flex-1 min-w-[200px] h-9 items-center rounded-xl border border-slate-200 bg-white p-1">
+                <div className="rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-xs flex flex-wrap items-center gap-2">
+                  <div className="flex flex-1 min-w-[200px] h-9 items-center rounded-xl border border-slate-200 bg-slate-50/70 p-1 focus-within:border-sky-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-100 transition-colors">
                     <Search className="h-3.5 w-3.5 text-slate-400 ml-2 mr-1.5 shrink-0" />
                     <input
                       value={patientSearch}
@@ -3832,7 +3787,7 @@ export function ClinicalStaffPortalShell({
                     aria-label="กรองสถานะใบหน้าผู้ป่วย"
                     value={patientFaceFilter}
                     onChange={(e) => setPatientFaceFilter(e.target.value as 'all' | 'enrolled' | 'pending')}
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
                   >
                     <option value="all">{locale.patients.allFace}</option>
                     <option value="enrolled">{locale.patients.faceVerified}</option>
@@ -3855,24 +3810,28 @@ export function ClinicalStaffPortalShell({
                   );
                 })()}
 
-                <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden max-h-[calc(100vh-195px)] flex flex-col">
-                  <div className="overflow-y-auto">
+                <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden flex-1 min-h-[260px] flex flex-col">
+                  <div className="overflow-y-auto flex-1">
                     <table className="table-fixed w-full text-left text-xs">
-                      <thead className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50 text-[11px] font-bold text-slate-500">
+                      <thead className="sticky top-0 z-10 border-b border-slate-200 bg-[#F4F8FC] text-[11px] font-extrabold text-[#0B2B5B]/85 uppercase tracking-wide">
                         <tr>
-                          <th className="w-[33%] px-3 py-2">{locale.patients.colPatientName}</th>
-                          <th className="w-[21%] px-2 py-2">{locale.patients.colPhonePt}</th>
-                          <th className="w-[14%] px-2 py-2">{locale.patients.colBiometric}</th>
-                          <th className="w-[32%] px-3 py-2 text-right">{locale.patients.colActions}</th>
+                          <th className="w-[33%] px-4 py-3">{locale.patients.colPatientName}</th>
+                          <th className="w-[21%] px-2.5 py-3">{locale.patients.colPhonePt}</th>
+                          <th className="w-[14%] px-2.5 py-3">{locale.patients.colBiometric}</th>
+                          <th className="w-[32%] px-4 py-3 text-right">{locale.patients.colActions}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {filteredPatients.map((p) => {
+                        {filteredPatients.map((p, rowIdx) => {
                           const bioStatus = getPatientBiometricStatusDetail(p);
                           const verified = bioStatus === 'VERIFIED';
                           const ptLabel = ptNameMap.get(p.delegatedToPtId || p.assignedPtId) || 'กภ. ประจำคลินิก';
                           return (
-                            <tr key={p.id} className="hover:bg-slate-50/80 transition-colors duration-150">
+                            <tr
+                              key={p.id}
+                              style={{ ['--row-idx' as string]: rowIdx }}
+                              className="admin-row-cascade admin-table-row"
+                            >
                               <td className="px-3 py-2">
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   <span className="shrink-0 rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-sky-700">
@@ -4924,7 +4883,7 @@ export function ClinicalStaffPortalShell({
             {activeTab === 'security' && (
               <div className="space-y-2.5 flex-1 min-h-0 flex flex-col">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/90 bg-white p-1 shadow-xs text-[11px] font-bold">
                     {(
                       [
                         { id: 'calls', label: `${locale.security.tabCalls} (${staffCalls.length})`, Icon: Bell },
@@ -4933,20 +4892,29 @@ export function ClinicalStaffPortalShell({
                         { id: 'bans', label: `${locale.security.tabBans} (${bannedTargets.length})`, Icon: Ban },
                         { id: 'kiosks', label: `${locale.security.tabKiosks} (${kiosks.length})`, Icon: Monitor },
                       ] as const
-                    ).map((sub) => (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        onClick={() => setSecuritySubTab(sub.id)}
-                        className={`whitespace-nowrap h-8 px-3 inline-flex items-center justify-center gap-1 rounded-xl transition cursor-pointer ${securitySubTab === sub.id
-                            ? 'bg-blue-700 text-white shadow-xs'
-                            : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    ).map((sub) => {
+                      const isSubActive = securitySubTab === sub.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setSecuritySubTab(sub.id)}
+                          className={`relative whitespace-nowrap h-8 px-3 inline-flex items-center justify-center gap-1.5 rounded-xl transition-colors cursor-pointer ${
+                            isSubActive ? 'text-white font-extrabold' : 'text-slate-600 hover:bg-slate-50 hover:text-[#071E44]'
                           }`}
-                      >
-                        <sub.Icon className="h-3.5 w-3.5 shrink-0" />
-                        <span>{sub.label}</span>
-                      </button>
-                    ))}
+                        >
+                          {isSubActive && (
+                            <motion.span
+                              layoutId="admin-security-subtab-pill"
+                              transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                              className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#071E44] to-[#0284C7] shadow-xs"
+                            />
+                          )}
+                          <sub.Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                          <span className="relative z-10">{sub.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -6023,7 +5991,7 @@ export function ClinicalStaffPortalShell({
                 )}
               </div>
             )}
-          </div>
+          </motion.div>
         </main>
       </div>
 
@@ -6676,5 +6644,6 @@ export function ClinicalStaffPortalShell({
         </div>
       )}
     </div>
+    </MotionConfig>
   );
 }

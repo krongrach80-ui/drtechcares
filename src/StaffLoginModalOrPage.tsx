@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import type { DrTechCaresApiClient, UserAccount } from '@drtechcares/api-client';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
+  Activity,
   AlertCircle,
   ArrowLeft,
   ArrowRight,
@@ -11,9 +13,11 @@ import {
   Info,
   Lock,
   Phone,
+  ScanFace,
   Shield,
   User,
   UserPlus,
+  Wifi,
 } from 'lucide-react';
 import {
   KINETIC_AUTH_HOLD_DELAY_MS,
@@ -787,15 +791,130 @@ export function StaffLoginModalOrPage({
       ) : (
       <div
         style={{ boxShadow: '0 32px 76px -20px rgba(7, 30, 68, 0.34)' }}
-        className="azure-holo-shell azure-keynote-reveal w-full max-w-lg sm:max-w-xl rounded-[36px] relative z-10"
+        className={`azure-holo-shell azure-keynote-reveal w-full ${asModal ? 'max-w-lg sm:max-w-xl' : 'max-w-lg lg:max-w-4xl'} rounded-[36px] relative z-10`}
       >
         <div aria-hidden="true" className="azure-holo-rotor" />
-        <div className="azure-holo-inner azure-glass-panel border-0 rounded-[34px] overflow-hidden relative max-h-[92dvh] overflow-y-auto">
+        <div className={`azure-holo-inner azure-glass-panel border-0 rounded-[34px] overflow-hidden relative max-h-[92dvh] overflow-y-auto ${!asModal ? 'lg:grid lg:grid-cols-12' : ''}`}>
         {/* Signature Deep Navy -> Sky Blue -> Soft Mint luminous top ribbon */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#34D399] z-20"
         />
+
+        {/* Desktop Left Column: Executive Matte Clinical Command Showcase */}
+        {!asModal && (
+          <aside className="hidden lg:flex lg:col-span-5 admin-command-hero flex-col justify-between p-7 text-white relative overflow-hidden">
+            <div className="space-y-4">
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300/35 bg-emerald-400/15 px-3 py-1 text-[10px] font-extrabold tracking-[0.14em] text-emerald-200 uppercase">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
+                <span>CLINICAL COMMAND PORTAL • 60FPS</span>
+              </div>
+
+              {/* 3D Orbital Gyroscope Medallion */}
+              <div className="pt-3 pb-1 flex flex-col items-center text-center">
+                <div className="azure-gyro-scene relative flex h-32 w-32 items-center justify-center">
+                  <div
+                    aria-hidden="true"
+                    className="azure-gyro-ring-x absolute inset-0 rounded-full border-2 border-sky-300/50"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="azure-gyro-ring-y absolute inset-2 rounded-full border border-emerald-300/55"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="azure-gyro-ring-z absolute inset-4 rounded-full border border-dashed border-sky-200/45"
+                  />
+                  <div className="relative z-10 flex h-18 w-18 items-center justify-center rounded-2xl bg-[#0A2550] border border-sky-300/40 p-1.5 shadow-lg">
+                    <DrTechCareLogo variant="icon" className="h-full w-full" />
+                  </div>
+                </div>
+
+                <h2 className="mt-3 text-xl font-black tracking-tight text-white">
+                  หมอเทค Dr.Tech.Care
+                </h2>
+                <p className="mt-1 text-xs text-sky-100/80 font-medium leading-relaxed">
+                  {lang === 'en'
+                    ? 'Intelligent Elderly Rehab & Hospital Operations'
+                    : lang === 'cn'
+                      ? '老年智能物理康复与临床指挥平台'
+                      : 'ศูนย์บัญชาการระบบฟื้นฟูกายภาพบำบัดอัจฉริยะ'}
+                </p>
+              </div>
+
+              {/* Live 60FPS Clinical ECG Waveform */}
+              <div className="rounded-2xl bg-[#05142E]/75 border border-sky-300/20 px-3 py-2">
+                <svg viewBox="0 0 260 44" className="h-10 w-full" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="staffLoginEcg" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#38BDF8" />
+                      <stop offset="55%" stopColor="#2DD4BF" />
+                      <stop offset="100%" stopColor="#34D399" />
+                    </linearGradient>
+                  </defs>
+                  <line x1="0" y1="22" x2="260" y2="22" stroke="rgba(125,211,252,0.14)" strokeWidth="1" />
+                  <path
+                    d="M0 24 L42 24 L52 24 L58 17 L64 29 L72 6 L80 39 L87 20 L94 24 L148 24 L158 16 L164 28 L172 8 L180 37 L188 21 L195 24 L260 24"
+                    fill="none"
+                    stroke="rgba(56, 189, 248, 0.2)"
+                    strokeWidth="1.4"
+                  />
+                  <path
+                    d="M0 24 L42 24 L52 24 L58 17 L64 29 L72 6 L80 39 L87 20 L94 24 L148 24 L158 16 L164 28 L172 8 L180 37 L188 21 L195 24 L260 24"
+                    fill="none"
+                    stroke="url(#staffLoginEcg)"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="admin-ecg-trace"
+                  />
+                </svg>
+              </div>
+            </div>
+
+            {/* 3 Crisp Telemetry Capability Pills */}
+            <div className="space-y-2 pt-4">
+              {[
+                {
+                  Icon: ScanFace,
+                  title: 'Rust 1024-D Biometric Gate',
+                  desc: lang === 'en' ? 'Anti-spoof 3D liveness verification' : lang === 'cn' ? '三维活体防伪身份校验' : 'ยืนยันใบหน้า 3D ป้องกันภาพปลอม',
+                  color: 'text-sky-300',
+                },
+                {
+                  Icon: Activity,
+                  title: '15-Pose AI Rehab Engine',
+                  desc: lang === 'en' ? 'Sub-millisecond WASM joint telemetry' : lang === 'cn' ? '高精度关节角度与康复追踪' : 'วัดมุมข้อต่อกายภาพแบบเรียลไทม์',
+                  color: 'text-emerald-300',
+                },
+                {
+                  Icon: Wifi,
+                  title: 'Realtime Hospital Cloud Sync',
+                  desc: lang === 'en' ? 'Unified EHR & clinical scheduling' : lang === 'cn' ? '云端病历与排班同步' : 'เชื่อมข้อมูลเวชระเบียนและตารางฝึก',
+                  color: 'text-cyan-300',
+                },
+              ].map((cap, idx) => (
+                <motion.div
+                  key={cap.title}
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 28, delay: 0.08 + idx * 0.08 }}
+                  className="flex items-center gap-3 rounded-xl border border-sky-200/18 bg-white/8 px-3 py-2.5"
+                >
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 border border-white/15">
+                    <cap.Icon className={`h-4 w-4 ${cap.color}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-extrabold text-white truncate">{cap.title}</div>
+                    <div className="text-[10.5px] text-sky-100/75 truncate">{cap.desc}</div>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </aside>
+        )}
+
+        <div className={!asModal ? 'lg:col-span-7 flex flex-col relative' : 'flex flex-col relative'}>
         {/* Top-Right Language Switcher */}
         <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex justify-end px-6 pt-5 sm:p-0">
           <div
@@ -858,27 +977,41 @@ export function StaffLoginModalOrPage({
               type="button"
               data-testid="staff-mode-login"
               onClick={() => switchMode('login')}
-              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              className={`relative h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 mode === 'login'
-                  ? 'btn-azure-primary text-white'
+                  ? 'text-white'
                   : 'text-[#0F4C81] hover:bg-white/80 hover:text-[#0B2545]'
               }`}
             >
-              <Shield className="w-4 h-4 shrink-0" />
-              <span className="truncate">{copy.tabLogin}</span>
+              {mode === 'login' && (
+                <motion.span
+                  layoutId="staff-login-mode-pill"
+                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] shadow-sm"
+                />
+              )}
+              <Shield className="relative z-10 w-4 h-4 shrink-0" />
+              <span className="relative z-10 truncate">{copy.tabLogin}</span>
             </button>
             <button
               type="button"
               data-testid="staff-mode-register"
               onClick={() => switchMode('register')}
-              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              className={`relative h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 mode === 'register'
-                  ? 'btn-azure-primary text-white'
+                  ? 'text-white'
                   : 'text-[#0F4C81] hover:bg-white/80 hover:text-[#0B2545]'
               }`}
             >
-              <UserPlus className="w-4 h-4 shrink-0" />
-              <span className="truncate">{copy.tabRegister}</span>
+              {mode === 'register' && (
+                <motion.span
+                  layoutId="staff-login-mode-pill"
+                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] shadow-sm"
+                />
+              )}
+              <UserPlus className="relative z-10 w-4 h-4 shrink-0" />
+              <span className="relative z-10 truncate">{copy.tabRegister}</span>
             </button>
           </div>
         </div>
@@ -1203,8 +1336,9 @@ export function StaffLoginModalOrPage({
         </form>
 
         {/* Bottom Security Notice */}
-        <div className="py-3.5 px-8 bg-sky-50/70 border-t border-sky-100 text-center text-xs text-[#0F4C81]/80 font-semibold">
+        <div className="mt-auto py-3.5 px-8 bg-sky-50/70 border-t border-sky-100 text-center text-xs text-[#0F4C81]/80 font-semibold">
           {copy.securityNotice}
+        </div>
         </div>
         </div>
       </div>

@@ -2768,6 +2768,86 @@ a[href]:not([data-no-lift="true"]):active {
   animation: gameAgeSyncGlow 520ms ease-out both;
 }
 
+/* ============================================================================
+ * Executive Admin Command Center — Glare-Free 60FPS Telemetry & Row Motion
+ * ============================================================================ */
+@keyframes adminRowCascadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.admin-row-cascade {
+  animation: adminRowCascadeIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(var(--row-idx, 0), 12) * 28ms);
+  will-change: transform, opacity;
+}
+
+.admin-table-row {
+  transition: background-color 160ms ease, box-shadow 180ms ease;
+}
+
+.admin-table-row:hover {
+  background-color: #f4faff;
+  box-shadow: inset 3px 0 0 #0ea5e9;
+}
+
+.admin-command-hero {
+  background: linear-gradient(122deg, #061937 0%, #0b2d5c 48%, #0d4a72 82%, #0e6073 100%);
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  box-shadow: 0 18px 40px -22px rgba(6, 24, 56, 0.55);
+}
+
+@keyframes adminRadarPulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.85);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+.admin-radar-ring {
+  animation: adminRadarPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes adminEcgDraw {
+  0% {
+    stroke-dashoffset: 320;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.admin-ecg-trace {
+  stroke-dasharray: 220 100;
+  animation: adminEcgDraw 2.8s linear infinite;
+}
+
+.admin-kpi-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  border: 1px solid #d5e7f7;
+  box-shadow: 0 8px 22px -16px rgba(7, 30, 68, 0.16);
+  transition: border-color 200ms ease, box-shadow 220ms ease;
+}
+
+@media (hover: hover) {
+  .admin-kpi-card:hover {
+    border-color: #38bdf8;
+    box-shadow: 0 16px 32px -16px rgba(2, 132, 199, 0.28);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn-azure-glow,
   .btn-azure-glow::before,
@@ -2810,7 +2890,10 @@ a[href]:not([data-no-lift="true"]):active {
   .game-datepicker-backdrop,
   .game-datepicker-modal,
   .game-datepicker-grid-enter,
-  .game-age-sync-glow {
+  .game-age-sync-glow,
+  .admin-row-cascade,
+  .admin-radar-ring,
+  .admin-ecg-trace {
     animation: none !important;
   }
 }
