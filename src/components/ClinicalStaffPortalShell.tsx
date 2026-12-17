@@ -2867,9 +2867,9 @@ export function ClinicalStaffPortalShell({
           } h-full bg-gradient-to-b from-[#071E44] via-[#0F4C81] to-[#0284C7] text-white flex flex-col justify-between border-r border-sky-200/40 transition-all duration-200 select-none shadow-xl`}
       >
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-          <div className="flex h-14 items-center justify-between gap-1.5 px-3 border-b border-sky-200/25">
+          <div className="azure-header-shimmer flex h-14 items-center justify-between gap-1.5 px-3 border-b border-sky-200/25">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 p-0.5 ring-1 ring-sky-200/45 shadow-sm overflow-hidden">
+              <div className="animate-float-gentle flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 p-0.5 ring-1 ring-sky-200/45 shadow-sm overflow-hidden">
                 <DrTechCareLogo variant="icon" className="h-full w-full" />
               </div>
               {!sidebarCollapsed && (

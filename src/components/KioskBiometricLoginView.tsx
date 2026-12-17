@@ -7664,13 +7664,13 @@ export function KioskBiometricLoginView({
   return (
     <div className="animate-view-enter min-h-screen flex flex-col bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] text-[#0B2545] font-sans select-none overflow-x-hidden">
       {/* Top Clinical Deep Navy - Sky Blue Header Bar */}
-      <header className="w-full px-3 sm:px-5 py-2.5 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] border-b-2 border-sky-200/45 shadow-lg text-white z-40">
+      <header className="azure-header-shimmer w-full px-3 sm:px-5 py-2.5 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] border-b-2 border-sky-200/45 shadow-lg text-white z-40">
         <div className="w-full flex flex-col gap-2">
           {/* Row 1: Brand Identity (Left) + Voice/Standby/Clock & Language Switcher (Right) */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 w-full">
             {/* Left Brand Identity — Never crushed or overlapped */}
             <div className="flex items-center gap-3 shrink-0 min-w-0 max-w-full">
-              <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white/16 p-0.5 flex items-center justify-center ring-2 ring-sky-200/60 shadow-md shrink-0 overflow-hidden">
+              <div className="animate-float-gentle w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white/16 p-0.5 flex items-center justify-center ring-2 ring-sky-200/60 shadow-md shrink-0 overflow-hidden">
                 <DrTechCareLogo variant="icon" className="w-full h-full" />
               </div>
               <div className="leading-snug min-w-0">
@@ -7695,7 +7695,7 @@ export function KioskBiometricLoginView({
                 onClick={handleToggleVoiceMute}
                 aria-pressed={voiceMuted}
                 data-testid="kiosk-login-voice-mute-toggle"
-                className={`h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-black cursor-pointer whitespace-nowrap ${
+                className={`azure-btn-stagger-1 h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-black cursor-pointer whitespace-nowrap ${
                   voiceMuted
                     ? 'btn-azure-white border-amber-300 bg-amber-50 text-amber-950'
                     : 'btn-azure-white text-[#0B2545]'
@@ -7704,7 +7704,14 @@ export function KioskBiometricLoginView({
                 {voiceMuted ? (
                   <VolumeX className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-amber-700" />
                 ) : (
-                  <Volume2 className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-[#0284C7]" />
+                  <span className="inline-flex items-center gap-1.5 shrink-0">
+                    <Volume2 className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-[#0284C7]" />
+                    <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-4">
+                      <span className="azure-voice-eq-bar h-2.5 bg-[#0284C7]" style={{ animationDelay: '0ms' }} />
+                      <span className="azure-voice-eq-bar h-4 bg-[#0EA5E9]" style={{ animationDelay: '180ms' }} />
+                      <span className="azure-voice-eq-bar h-3 bg-[#38BDF8]" style={{ animationDelay: '340ms' }} />
+                    </span>
+                  </span>
                 )}
                 <span>{getSeniorVoiceToggleLabel(lang, voiceMuted)}</span>
               </button>
@@ -7718,16 +7725,19 @@ export function KioskBiometricLoginView({
                     cancelAllKioskVoiceSpeech(modalAudioRef.current);
                     onReturnToStandby();
                   }}
-                  className="btn-azure-glass h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-extrabold text-white cursor-pointer whitespace-nowrap"
+                  className="btn-azure-glass azure-btn-stagger-2 h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-extrabold text-white cursor-pointer whitespace-nowrap"
                 >
-                  <Moon className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-sky-200" />
+                  <Moon className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-sky-200 icon-bounce-hover" />
                   <span>{lang === 'en' ? 'Standby' : lang === 'cn' ? '待机' : 'พักหน้าจอ'}</span>
                 </button>
               )}
 
               {/* Cloud Online + Clock Pill */}
               <div className="hidden sm:inline-flex h-11 sm:h-12 px-4 items-center gap-2 rounded-2xl bg-white/15 border border-sky-200/40 text-base font-bold text-white whitespace-nowrap backdrop-blur-xs">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-300 animate-status-halo shrink-0 shadow-[0_0_8px_#7dd3fc]" />
+                <span className="relative inline-flex h-3 w-3 shrink-0 items-center justify-center">
+                  <span className="azure-beacon-ping absolute inset-0 rounded-full bg-sky-300" />
+                  <span className="relative h-2.5 w-2.5 rounded-full bg-sky-300 shadow-[0_0_8px_#7dd3fc]" />
+                </span>
                 <span>{edgeConnected ? 'Cloud + Edge 3D' : 'Cloud Online'}</span>
                 <span className="text-sky-200/70">•</span>
                 <span className="font-mono tabular-nums font-black text-white">{clockText}</span>
@@ -7768,9 +7778,9 @@ export function KioskBiometricLoginView({
               id="header-open-new-patient-btn"
               data-testid="header-open-new-patient-btn"
               onClick={onOpenStaffRegister}
-              className="btn-azure-white h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
+              className="btn-azure-white azure-btn-stagger-1 h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
             >
-              <UserPlus className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-[#0284C7]" />
+              <UserPlus className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-[#0284C7] icon-bounce-hover" />
               <span className="truncate">{c.registerNewPatient}</span>
             </button>
 
@@ -7780,9 +7790,9 @@ export function KioskBiometricLoginView({
               id="header-call-staff-btn"
               data-testid="header-call-staff-btn"
               onClick={handleCallStaff}
-              className="btn-azure-glass h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-white text-base sm:text-xl md:text-2xl font-extrabold whitespace-nowrap cursor-pointer min-w-0"
+              className="btn-azure-glass azure-btn-stagger-2 h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-white text-base sm:text-xl md:text-2xl font-extrabold whitespace-nowrap cursor-pointer min-w-0"
             >
-              <Bell className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-sky-200" />
+              <Bell className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-sky-200 icon-bell-hover" />
               <span className="truncate">{c.callStaff}</span>
             </button>
 
@@ -7792,9 +7802,9 @@ export function KioskBiometricLoginView({
               id="header-open-staff-login-btn"
               data-testid="open-staff-login-btn"
               onClick={onOpenStaffLogin}
-              className="btn-azure-sky btn-azure-glow h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-white text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
+              className="btn-azure-sky btn-azure-glow azure-btn-stagger-3 h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-white text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
             >
-              <KeyRound className="w-5 h-5 sm:w-7 sm:h-7 text-white shrink-0" />
+              <KeyRound className="w-5 h-5 sm:w-7 sm:h-7 text-white shrink-0 icon-arrow-hover" />
               <span className="truncate">{c.staffLogin}</span>
             </button>
           </div>
@@ -8278,20 +8288,60 @@ export function KioskBiometricLoginView({
                 )}
               </>
             ) : (
-              /* Camera Paused / Fallback Overlay inside Viewport */
-              <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-8 text-center text-[#0B2545] bg-gradient-to-br from-sky-100/75 via-white to-[#E0F2FE]">
-                <CameraOff className="w-20 h-20 text-[#0284C7] mb-5" />
-                <h3 className="text-3xl sm:text-4xl font-black text-[#0B2545]">{c.cameraPausedTitle}</h3>
-                <p className="text-lg sm:text-2xl font-bold text-slate-600 mt-3 max-w-2xl">
+              /* Camera Paused / Fallback Overlay inside Viewport (60FPS GPU Aurora & Radar Stage) */
+              <div className="absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-8 text-center text-[#0B2545] bg-gradient-to-br from-[#E0F2FE]/80 via-white to-[#DBEAFE]/75">
+                {/* 60FPS GPU Drifting Sky-Blue Ambient Aurora Orbs */}
+                <div
+                  aria-hidden="true"
+                  className="azure-aurora-orb-1 pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-gradient-to-br from-sky-300/45 via-cyan-200/30 to-transparent blur-3xl"
+                />
+                <div
+                  aria-hidden="true"
+                  className="azure-aurora-orb-2 pointer-events-none absolute -bottom-28 -right-24 h-96 w-96 rounded-full bg-gradient-to-tl from-[#0284C7]/25 via-sky-300/35 to-transparent blur-3xl"
+                />
+
+                {/* 4 Subtle Sky Corner Brackets */}
+                <div aria-hidden="true" className="pointer-events-none absolute top-4 left-4 w-7 h-7 border-t-2 border-l-2 border-sky-400/65 rounded-tl-lg" />
+                <div aria-hidden="true" className="pointer-events-none absolute top-4 right-4 w-7 h-7 border-t-2 border-r-2 border-sky-400/65 rounded-tr-lg" />
+                <div aria-hidden="true" className="pointer-events-none absolute bottom-4 left-4 w-7 h-7 border-b-2 border-l-2 border-sky-400/65 rounded-bl-lg" />
+                <div aria-hidden="true" className="pointer-events-none absolute bottom-4 right-4 w-7 h-7 border-b-2 border-r-2 border-sky-400/65 rounded-br-lg" />
+
+                {/* Floating 60FPS Radar Camera Emblem */}
+                <div className="relative z-10 mb-7 flex items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="azure-radar-ring pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-sky-400/55"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="azure-radar-ring-delay-1 pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-[#0EA5E9]/45"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="azure-radar-ring-delay-2 pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-[#0F4C81]/30"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="azure-orbit-spin pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-dashed border-sky-300/80"
+                  />
+                  <div className="azure-orb-float relative flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-full bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] border-2 border-sky-200 shadow-[0_18px_38px_-12px_rgba(2,132,199,0.38)]">
+                    <CameraOff className="w-11 h-11 sm:w-13 sm:h-13 text-[#0284C7]" />
+                  </div>
+                </div>
+
+                <h3 className="relative z-10 animate-card-enter text-3xl sm:text-4xl font-black text-[#0B2545]">
+                  {c.cameraPausedTitle}
+                </h3>
+                <p className="relative z-10 animate-card-enter text-lg sm:text-2xl font-bold text-slate-600 mt-3 max-w-2xl">
                   {cameraError ? `${c.cameraPausedDesc} (${cameraError})` : c.cameraPausedDesc}
                 </p>
-                <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+                <div className="relative z-10 mt-8 flex flex-wrap items-center justify-center gap-4">
                   <button
                     type="button"
                     onClick={handleRestartScan}
-                    className="btn-azure-primary btn-azure-glow px-7 py-4 rounded-2xl text-white text-lg sm:text-2xl font-black flex items-center gap-2.5 cursor-pointer"
+                    className="btn-azure-primary btn-azure-glow azure-btn-stagger-1 px-8 py-4 sm:py-5 rounded-2xl text-white text-lg sm:text-2xl font-black flex items-center gap-3 cursor-pointer"
                   >
-                    <RefreshCw className="w-6 h-6" />
+                    <RefreshCw className="w-6 h-6 sm:w-7 sm:h-7 icon-spin-hover" />
                     <span>{c.resumeCameraBtn}</span>
                   </button>
                   <button
@@ -8301,9 +8351,9 @@ export function KioskBiometricLoginView({
                       setPinError(null);
                       setShowPinModal(true);
                     }}
-                    className="btn-azure-white px-7 py-4 rounded-2xl text-lg sm:text-2xl font-black flex items-center gap-2.5 cursor-pointer"
+                    className="btn-azure-white azure-btn-stagger-2 px-8 py-4 sm:py-5 rounded-2xl text-lg sm:text-2xl font-black flex items-center gap-3 cursor-pointer"
                   >
-                    <KeyRound className="w-6 h-6 text-[#0284C7]" />
+                    <KeyRound className="w-6 h-6 sm:w-7 sm:h-7 text-[#0284C7] icon-arrow-hover" />
                     <span>{c.usePinFallbackBtn}</span>
                   </button>
                 </div>
@@ -8314,14 +8364,19 @@ export function KioskBiometricLoginView({
           {/* Patient-Safe Biometric Status Bar (never exposes candidate scores or raw internal error codes) */}
           <div
             data-testid="kiosk-biometric-debug-hud"
-            className="mt-2.5 rounded-2xl border-2 border-sky-200 bg-gradient-to-r from-[#071E44] via-[#0B2D5C] to-[#0F4C81] px-5 py-3 text-base sm:text-lg font-mono text-sky-50 shadow-md flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
+            className="azure-status-scan mt-2.5 rounded-2xl border-2 border-sky-200 bg-gradient-to-r from-[#071E44] via-[#0B2D5C] to-[#0F4C81] px-5 py-3 text-base sm:text-lg font-mono text-sky-50 shadow-md flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
           >
             <div className="flex items-center gap-2.5">
-              <span
-                className={`inline-block h-3 w-3 rounded-full ${
-                  supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-400' : 'bg-sky-300 shadow-[0_0_8px_#7dd3fc]'
-                }`}
-              />
+              <span className="relative inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                {!(supabaseSyncError && !supabaseSyncedFromCloud) && (
+                  <span className="azure-beacon-ping absolute inset-0 rounded-full bg-sky-300" />
+                )}
+                <span
+                  className={`relative inline-block h-3 w-3 rounded-full ${
+                    supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-400' : 'bg-sky-300 shadow-[0_0_8px_#7dd3fc]'
+                  }`}
+                />
+              </span>
               <span
                 data-testid="kiosk-supabase-sync-label"
                 className={`font-black ${
@@ -8384,9 +8439,9 @@ export function KioskBiometricLoginView({
                 id="kiosk-scan-face-btn"
                 data-testid="kiosk-scan-face-btn"
                 onClick={handleRestartScan}
-                className="btn-primary-sheen btn-azure-primary btn-azure-glow w-full py-5 px-6 rounded-3xl text-white font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center gap-3 cursor-pointer"
+                className="btn-primary-sheen btn-azure-primary btn-azure-glow azure-btn-stagger-1 w-full py-5 px-6 rounded-3xl text-white font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center gap-3 cursor-pointer"
               >
-                <RefreshCw className={`w-6 h-6 sm:w-7 sm:h-7 ${scanStage === 'verifying' ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-6 h-6 sm:w-7 sm:h-7 ${scanStage === 'verifying' ? 'animate-spin' : 'icon-spin-hover'}`} />
                 <span>{scanStage === 'verifying' ? c.verifying : c.rescanBtn}</span>
               </button>
 
@@ -8399,9 +8454,9 @@ export function KioskBiometricLoginView({
                   setPinError(null);
                   setShowPinModal(true);
                 }}
-                className="btn-azure-white w-full py-5 px-6 rounded-3xl text-xl sm:text-2xl md:text-3xl font-black flex items-center justify-center gap-3 cursor-pointer"
+                className="btn-azure-white azure-btn-stagger-2 w-full py-5 px-6 rounded-3xl text-xl sm:text-2xl md:text-3xl font-black flex items-center justify-center gap-3 cursor-pointer"
               >
-                <KeyRound className="w-6 h-6 sm:w-7 sm:h-7 text-[#0284C7] shrink-0" />
+                <KeyRound className="w-6 h-6 sm:w-7 sm:h-7 text-[#0284C7] shrink-0 icon-arrow-hover" />
                 <span>{c.pinBtn}</span>
               </button>
             </div>
@@ -8416,9 +8471,9 @@ export function KioskBiometricLoginView({
             <button
               type="button"
               onClick={() => setShowAboutModal(true)}
-              className="btn-azure-soft px-4 py-2 rounded-full text-base sm:text-lg font-extrabold flex items-center gap-1.5 cursor-pointer"
+              className="btn-azure-soft azure-btn-stagger-3 px-4 py-2 rounded-full text-base sm:text-lg font-extrabold flex items-center gap-1.5 cursor-pointer"
             >
-              <Info className="w-5 h-5 text-[#0284C7]" />
+              <Info className="w-5 h-5 text-[#0284C7] icon-bounce-hover" />
               <span>{c.aboutSystem}</span>
             </button>
           </div>

@@ -2,11 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  MAGNETIC_MAX_SHIFT_X,
+  MAGNETIC_MAX_SHIFT_Y,
   MAX_ACTIVE_RIPPLES,
+  MAX_ACTIVE_SPARK_BURSTS,
   RIPPLE_LAYER_ID,
+  SPARK_LAYER_ID,
+  computeMagneticOffsets,
   findTactileTarget,
   installGlobalTactileMotion,
   resolveRippleTint,
+  spawnClickSparkles,
   spawnTactileRipple,
 } from '../lib/globalTactileMotion';
 
@@ -26,6 +32,7 @@ interface MockElement {
   rect: { left: number; top: number; width: number; height: number };
   listeners: Record<string, Array<(evt: unknown) => void>>;
   setAttribute: (k: string, v: string) => void;
+  removeAttribute: (k: string) => void;
   getAttribute: (k: string) => string | null;
   hasAttribute: (k: string) => boolean;
   closest: (sel: string) => MockElement | null;
@@ -63,6 +70,9 @@ function createMockElement(
     listeners: {},
     setAttribute(k, v) {
       this.attrs[k] = v;
+    },
+    removeAttribute(k) {
+      delete this.attrs[k];
     },
     getAttribute(k) {
       return k in this.attrs ? this.attrs[k] : null;
@@ -307,7 +317,73 @@ describe('Global 60FPS Tactile Ripple, Spring Buttons & View Transitions', () =>
     dispose1();
     expect(doc.getListenerCount('pointerdown')).toBe(0);
     expect(doc.getListenerCount('keydown')).toBe(0);
+    expect(doc.getListenerCount('pointermove')).toBe(0);
     expect(doc.getElementById(RIPPLE_LAYER_ID)).toBeNull();
+    expect(doc.getElementById(SPARK_LAYER_ID)).toBeNull();
+  });
+
+  it('computes bounded 60FPS magnetic cursor offsets and updates button CSS vars on pointermove', () => {
+    const rect = { left: 100, top: 200, width: 200, height: 50 };
+    expect(computeMagneticOffsets(200, 225, rect)).toEqual({
+      mxPercent: 50,
+      myPercent: 50,
+      tx: 0,
+      ty: 0,
+    });
+
+    const corner = computeMagneticOffsets(400, 300, rect);
+    expect(corner.mxPercent).toBe(100);
+    expect(corner.myPercent).toBe(100);
+    expect(corner.tx).toBe(MAGNETIC_MAX_SHIFT_X);
+    expect(corner.ty).toBe(MAGNETIC_MAX_SHIFT_Y);
+
+    expect(computeMagneticOffsets(Number.NaN, 10, { left: 0, top: 0, width: 0, height: 0 })).toEqual({
+      mxPercent: 50,
+      myPercent: 50,
+      tx: 0,
+      ty: 0,
+    });
+
+    const doc = createMockDocument();
+    const dispose = installGlobalTactileMotion(doc as unknown as Document);
+    const btn = createMockElement('BUTTON', {
+      className: 'btn-azure-primary',
+      rect,
+    });
+
+    doc.dispatchDocEvent('pointermove', { pointerType: 'mouse', target: btn, clientX: 300, clientY: 250 });
+    expect(btn.getAttribute('data-btn-hovered')).toBe('true');
+    expect(btn.style['--btn-mx']).toBe('100%');
+    expect(btn.style['--btn-my']).toBe('100%');
+    expect(btn.style['--btn-tx']).toBe(`${MAGNETIC_MAX_SHIFT_X.toFixed(2)}px`);
+
+    dispose();
+    expect(btn.getAttribute('data-btn-hovered')).toBeNull();
+    expect(btn.style['--btn-tx']).toBeUndefined();
+  });
+
+  it('spawns 6-particle click crystal sparkles outside React DOM and cleans up cleanly', () => {
+    const doc = createMockDocument();
+    const btn = createMockElement('BUTTON', {
+      className: 'btn-azure-sky text-white',
+      rect: { left: 20, top: 40, width: 180, height: 48 },
+    });
+
+    expect(spawnClickSparkles(btn as unknown as HTMLElement, 100, 64, doc as unknown as Document)).toBe(true);
+    expect(btn.children.length).toBe(0);
+
+    const sparkLayer = doc.getElementById(SPARK_LAYER_ID);
+    expect(sparkLayer).not.toBeNull();
+    expect(sparkLayer!.children.length).toBe(1);
+    expect(sparkLayer!.children[0].children.length).toBe(6);
+
+    for (let i = 0; i < MAX_ACTIVE_SPARK_BURSTS + 3; i += 1) {
+      spawnClickSparkles(btn as unknown as HTMLElement, 80 + i, 60, doc as unknown as Document);
+    }
+    expect(sparkLayer!.children.length).toBe(MAX_ACTIVE_SPARK_BURSTS);
+
+    vi.advanceTimersByTime(620);
+    expect(sparkLayer!.children.length).toBe(0);
   });
 
   it('wires motion classes across core views/portals and contains zero Unicode emojis in any updated file', () => {

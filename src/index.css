@@ -241,7 +241,8 @@
   will-change: transform, opacity;
 }
 
-#drtech-motion-ripple-layer {
+#drtech-motion-ripple-layer,
+#drtech-motion-spark-layer {
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -262,6 +263,58 @@
   pointer-events: none;
   will-change: transform, opacity;
   animation: drtechClickRipple 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes drtechClickSpark {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.25) rotate(0deg);
+  }
+  22% {
+    opacity: 0.96;
+    transform: translate3d(
+        calc(-50% + var(--spark-x, 20px) * 0.48),
+        calc(-50% + var(--spark-y, -20px) * 0.48),
+        0
+      )
+      scale(1.18)
+      rotate(calc(var(--spark-rot, 60deg) * 0.5));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(
+        calc(-50% + var(--spark-x, 20px)),
+        calc(-50% + var(--spark-y, -20px)),
+        0
+      )
+      scale(0.15)
+      rotate(var(--spark-rot, 60deg));
+  }
+}
+
+.drtech-spark-burst {
+  position: fixed;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.drtech-click-spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: drtechClickSpark 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.drtech-click-spark-diamond {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
 }
 
 .btn-primary-sheen {
@@ -294,56 +347,185 @@
 }
 
 /* ============================================================================
- * White - Sky Blue - Deep Navy Signature Animated Button Suite (60FPS GPU)
+ * White - Sky Blue - Deep Navy Signature 60FPS GPU Animated Button Suite
+ * Pure transform + opacity continuous keyframes (Zero per-frame box-shadow repaints)
  * ============================================================================ */
 @keyframes azureBtnAutoSheen {
   0%,
-  62% {
-    transform: translate3d(-150%, 0, 0) skewX(-20deg);
+  56% {
+    transform: translate3d(-170%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
-  72% {
-    opacity: 0.72;
+  68% {
+    opacity: 0.78;
   }
   100% {
-    transform: translate3d(260%, 0, 0) skewX(-20deg);
+    transform: translate3d(320%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
 }
 
-@keyframes azureBreathGlow {
+@keyframes azureGpuCtaFloat {
   0%,
   100% {
-    box-shadow:
-      0 4px 0 #072247,
-      0 10px 24px -8px rgba(2, 132, 199, 0.46),
-      0 0 0 0 rgba(56, 189, 248, 0.32),
-      inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    box-shadow:
-      0 4px 0 #072247,
-      0 16px 34px -8px rgba(14, 165, 233, 0.62),
-      0 0 0 5px rgba(56, 189, 248, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    transform: translate3d(0, -2.5px, 0) scale(1.012);
   }
 }
 
-@keyframes azureSkyBreathGlow {
+@keyframes azureBellRing {
   0%,
   100% {
-    box-shadow:
-      0 4px 0 #035a8c,
-      0 10px 22px -8px rgba(14, 165, 233, 0.48),
-      0 0 0 0 rgba(125, 211, 252, 0.36),
-      inset 0 1px 0 rgba(255, 255, 255, 0.48);
+    transform: rotate(0deg) scale(1.14);
+  }
+  20% {
+    transform: rotate(15deg) scale(1.18);
+  }
+  42% {
+    transform: rotate(-14deg) scale(1.18);
+  }
+  64% {
+    transform: rotate(10deg) scale(1.16);
+  }
+  82% {
+    transform: rotate(-7deg) scale(1.14);
+  }
+}
+
+@keyframes azureArrowNudge {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.12);
   }
   50% {
-    box-shadow:
-      0 4px 0 #035a8c,
-      0 15px 32px -8px rgba(56, 189, 248, 0.64),
-      0 0 0 5px rgba(125, 211, 252, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.62);
+    transform: translate3d(4px, 0, 0) scale(1.16);
+  }
+}
+
+@keyframes azureIconBounce {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.14);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.22);
+  }
+}
+
+@keyframes azureVoiceEqBar {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes azureHeaderLightSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.42;
+  }
+  44% {
+    transform: translate3d(260%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes azureStatusScanLine {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(420%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes azureAuroraDriftA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.58;
+  }
+  50% {
+    transform: translate3d(28px, -18px, 0) scale(1.12);
+    opacity: 0.82;
+  }
+}
+
+@keyframes azureAuroraDriftB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+    opacity: 0.48;
+  }
+  50% {
+    transform: translate3d(-26px, 20px, 0) scale(0.94);
+    opacity: 0.76;
+  }
+}
+
+@keyframes azureRadarExpand {
+  0% {
+    opacity: 0.68;
+    transform: scale(0.76);
+  }
+  70% {
+    opacity: 0.22;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.92);
+  }
+}
+
+@keyframes azureOrbHoverFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes azureBeaconPing {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@keyframes azureOrbitRing {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
   }
 }
 
@@ -356,33 +538,86 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
+  will-change: transform;
   transition:
-    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-position 420ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 220ms ease,
-    border-color 220ms ease,
-    color 200ms ease,
-    filter 220ms ease !important;
+    transform 190ms cubic-bezier(0.22, 1.38, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-position 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 180ms ease,
+    filter 200ms ease !important;
 }
 
+/* Continuous 60FPS GPU diagonal crystalline light sheen across every signature button */
+.btn-azure-primary::before,
+.btn-azure-sky::before,
+.btn-azure-navy::before,
+.btn-azure-glass::before {
+  content: '';
+  position: absolute;
+  inset: -4px auto -4px 0;
+  width: 34%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.42),
+    rgba(224, 242, 254, 0.56),
+    transparent
+  );
+  animation: azureBtnAutoSheen 5.2s cubic-bezier(0.22, 1, 0.36, 1) var(--sheen-delay, 0s) infinite;
+  will-change: transform, opacity;
+  z-index: 1;
+}
+
+.btn-azure-white::before,
+.btn-azure-soft::before {
+  content: '';
+  position: absolute;
+  inset: -4px auto -4px 0;
+  width: 34%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(56, 189, 248, 0.24),
+    rgba(14, 165, 233, 0.32),
+    transparent
+  );
+  animation: azureBtnAutoSheen 5.6s cubic-bezier(0.22, 1, 0.36, 1) var(--sheen-delay, 0s) infinite;
+  will-change: transform, opacity;
+  z-index: 1;
+}
+
+.btn-azure-primary:disabled::before,
+.btn-azure-sky:disabled::before,
+.btn-azure-navy:disabled::before,
+.btn-azure-glass:disabled::before,
+.btn-azure-white:disabled::before,
+.btn-azure-soft:disabled::before {
+  animation: none;
+  opacity: 0;
+}
+
+/* 60FPS live cursor-tracking specular glass spotlight on every signature button */
 .btn-azure-primary::after,
 .btn-azure-sky::after,
 .btn-azure-navy::after,
 .btn-azure-glass::after {
   content: '';
   position: absolute;
-  inset: -4px 0;
+  inset: 0;
   pointer-events: none;
-  background: linear-gradient(
-    112deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.44) 48%,
-    rgba(224, 242, 254, 0.58) 53%,
-    transparent 80%
+  background: radial-gradient(
+    140px circle at var(--btn-mx, 50%) var(--btn-my, 50%),
+    rgba(255, 255, 255, 0.38) 0%,
+    rgba(186, 230, 253, 0.16) 44%,
+    transparent 74%
   );
-  transform: translate3d(-140%, 0, 0) skewX(-20deg);
-  transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: none !important;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
   z-index: 1;
 }
 
@@ -390,18 +625,26 @@
 .btn-azure-soft::after {
   content: '';
   position: absolute;
-  inset: -4px 0;
+  inset: 0;
   pointer-events: none;
-  background: linear-gradient(
-    112deg,
-    transparent 20%,
-    rgba(56, 189, 248, 0.22) 50%,
-    transparent 80%
+  background: radial-gradient(
+    140px circle at var(--btn-mx, 50%) var(--btn-my, 50%),
+    rgba(56, 189, 248, 0.24) 0%,
+    rgba(186, 230, 253, 0.12) 48%,
+    transparent 76%
   );
-  transform: translate3d(-140%, 0, 0) skewX(-20deg);
-  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: none !important;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
   z-index: 1;
 }
+
+/* Staggered wave delays so adjacent buttons shimmer left-to-right like an ocean wave */
+.azure-btn-stagger-1 { --sheen-delay: 0s; }
+.azure-btn-stagger-2 { --sheen-delay: 0.65s; }
+.azure-btn-stagger-3 { --sheen-delay: 1.3s; }
+.azure-btn-stagger-4 { --sheen-delay: 1.95s; }
+.azure-btn-stagger-5 { --sheen-delay: 2.6s; }
 
 .btn-azure-primary > *,
 .btn-azure-sky > *,
@@ -419,53 +662,54 @@
 .btn-azure-soft svg,
 .btn-azure-glass svg,
 .btn-azure-navy svg {
-  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
 }
 
 .btn-azure-primary {
   background-image: linear-gradient(112deg, #08244d 0%, #0f4c81 34%, #0284c7 68%, #38bdf8 100%);
-  background-size: 200% 100%;
+  background-size: 210% 100%;
   background-position: 0% 50%;
   color: #ffffff;
-  border: 1.5px solid rgba(186, 230, 253, 0.42);
+  border: 1.5px solid rgba(186, 230, 253, 0.48);
   box-shadow:
     0 4px 0 #072247,
-    0 12px 26px -10px rgba(2, 132, 199, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    0 12px 26px -10px rgba(2, 132, 199, 0.54),
+    inset 0 1px 0 rgba(255, 255, 255, 0.44);
 }
 
 .btn-azure-sky {
   background-image: linear-gradient(116deg, #0284c7 0%, #0ea5e9 48%, #38bdf8 100%);
-  background-size: 190% 100%;
+  background-size: 200% 100%;
   background-position: 0% 50%;
   color: #ffffff;
-  border: 1.5px solid rgba(224, 242, 254, 0.58);
+  border: 1.5px solid rgba(224, 242, 254, 0.64);
   box-shadow:
     0 4px 0 #035a8c,
-    0 12px 24px -10px rgba(14, 165, 233, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+    0 12px 24px -10px rgba(14, 165, 233, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52);
 }
 
 .btn-azure-navy {
   background-image: linear-gradient(120deg, #071d3e 0%, #0b3568 52%, #0f4c81 100%);
-  background-size: 190% 100%;
+  background-size: 200% 100%;
   background-position: 0% 50%;
   color: #ffffff;
-  border: 1.5px solid rgba(125, 211, 252, 0.45);
+  border: 1.5px solid rgba(125, 211, 252, 0.48);
   box-shadow:
     0 4px 0 #041229,
     0 12px 24px -10px rgba(7, 29, 62, 0.55),
-    inset 0 1px 0 rgba(186, 230, 253, 0.3);
+    inset 0 1px 0 rgba(186, 230, 253, 0.34);
 }
 
 .btn-azure-white {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f5faff 100%);
   color: #0b2545;
   border: 2px solid #bae6fd;
   box-shadow:
     0 3px 0 #bae6fd,
     0 8px 18px -10px rgba(11, 37, 69, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
 }
 
 .btn-azure-soft {
@@ -475,7 +719,7 @@
   box-shadow:
     0 3px 0 #7dd3fc,
     0 8px 18px -10px rgba(14, 165, 233, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
 }
 
 .btn-azure-glass {
@@ -483,76 +727,66 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   color: #ffffff;
-  border: 1.5px solid rgba(224, 242, 254, 0.45);
+  border: 1.5px solid rgba(224, 242, 254, 0.48);
   box-shadow:
-    0 8px 20px -10px rgba(4, 24, 58, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    0 8px 20px -10px rgba(4, 24, 58, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
 }
 
-.btn-azure-glow {
-  animation: azureBreathGlow 3.2s ease-in-out infinite;
+/* Primary CTA GPU breathing levitation (100% transform-composited at 60-120FPS) */
+.btn-azure-glow:not(:disabled) {
+  animation: azureGpuCtaFloat 3.1s ease-in-out infinite;
 }
 
-.btn-azure-sky.btn-azure-glow {
-  animation: azureSkyBreathGlow 3.2s ease-in-out infinite;
-}
-
-.btn-azure-glow::before {
-  content: '';
-  position: absolute;
-  inset: -4px auto -4px 0;
-  width: 34%;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.44),
-    transparent
-  );
-  animation: azureBtnAutoSheen 4.4s ease-in-out infinite;
-  z-index: 1;
+.btn-azure-glow:not(:disabled)::before {
+  animation-duration: 3.4s;
 }
 
 @media (hover: hover) {
+  .btn-azure-glow:not(:disabled):hover {
+    animation: none;
+  }
+
   .btn-azure-primary:not(:disabled):hover,
   .btn-azure-sky:not(:disabled):hover,
   .btn-azure-navy:not(:disabled):hover {
     background-position: 100% 50%;
-    transform: translate3d(0, -3px, 0) scale(1.016) !important;
+    transform: translate3d(var(--btn-tx, 0px), calc(-3.5px + var(--btn-ty, 0px)), 0) scale(1.022) !important;
   }
 
   .btn-azure-primary:not(:disabled):hover {
     box-shadow:
       0 6px 0 #072247,
-      0 18px 34px -10px rgba(14, 165, 233, 0.62),
-      0 0 0 3px rgba(56, 189, 248, 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      0 20px 36px -10px rgba(14, 165, 233, 0.68),
+      0 0 0 3px rgba(56, 189, 248, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.62);
   }
 
   .btn-azure-sky:not(:disabled):hover {
     box-shadow:
       0 6px 0 #035a8c,
-      0 18px 32px -10px rgba(56, 189, 248, 0.66),
-      0 0 0 3px rgba(125, 211, 252, 0.34),
-      inset 0 1px 0 rgba(255, 255, 255, 0.62);
+      0 20px 36px -10px rgba(56, 189, 248, 0.72),
+      0 0 0 3px rgba(125, 211, 252, 0.4),
+      inset 0 1px 0 rgba(255, 255, 255, 0.68);
   }
 
   .btn-azure-navy:not(:disabled):hover {
     box-shadow:
       0 6px 0 #041229,
-      0 18px 32px -10px rgba(14, 165, 233, 0.52),
-      0 0 0 3px rgba(125, 211, 252, 0.3),
-      inset 0 1px 0 rgba(224, 242, 254, 0.45);
+      0 20px 34px -10px rgba(14, 165, 233, 0.56),
+      0 0 0 3px rgba(125, 211, 252, 0.34),
+      inset 0 1px 0 rgba(224, 242, 254, 0.52);
   }
 
   .btn-azure-white:not(:disabled):hover {
-    background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #eef8ff 100%);
     border-color: #0ea5e9;
     color: #072047;
-    transform: translate3d(0, -2.5px, 0) scale(1.015) !important;
+    transform: translate3d(var(--btn-tx, 0px), calc(-3px + var(--btn-ty, 0px)), 0) scale(1.02) !important;
     box-shadow:
-      0 5px 0 #7dd3fc,
-      0 14px 26px -10px rgba(14, 165, 233, 0.36),
+      0 5px 0 #38bdf8,
+      0 16px 30px -10px rgba(14, 165, 233, 0.42),
+      0 0 0 3px rgba(186, 230, 253, 0.55),
       inset 0 1px 0 rgba(255, 255, 255, 1);
   }
 
@@ -560,21 +794,22 @@
     background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
     border-color: #0284c7;
     color: #072047;
-    transform: translate3d(0, -2.5px, 0) scale(1.015) !important;
+    transform: translate3d(var(--btn-tx, 0px), calc(-3px + var(--btn-ty, 0px)), 0) scale(1.02) !important;
     box-shadow:
-      0 5px 0 #38bdf8,
-      0 14px 26px -10px rgba(2, 132, 199, 0.36),
-      inset 0 1px 0 rgba(255, 255, 255, 0.96);
+      0 5px 0 #0ea5e9,
+      0 16px 30px -10px rgba(2, 132, 199, 0.42),
+      0 0 0 3px rgba(125, 211, 252, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.98);
   }
 
   .btn-azure-glass:not(:disabled):hover {
     background: rgba(255, 255, 255, 0.28);
-    border-color: rgba(255, 255, 255, 0.85);
-    transform: translate3d(0, -2.5px, 0) scale(1.015) !important;
+    border-color: rgba(255, 255, 255, 0.9);
+    transform: translate3d(var(--btn-tx, 0px), calc(-3px + var(--btn-ty, 0px)), 0) scale(1.022) !important;
     box-shadow:
-      0 12px 26px -8px rgba(56, 189, 248, 0.46),
-      0 0 0 2px rgba(224, 242, 254, 0.26),
-      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      0 14px 28px -8px rgba(56, 189, 248, 0.52),
+      0 0 0 2px rgba(224, 242, 254, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.62);
   }
 
   .btn-azure-primary:not(:disabled):hover::after,
@@ -583,10 +818,13 @@
   .btn-azure-white:not(:disabled):hover::after,
   .btn-azure-soft:not(:disabled):hover::after,
   .btn-azure-glass:not(:disabled):hover::after,
-  .btn-azure-primary:not(:disabled):focus-visible::after,
-  .btn-azure-sky:not(:disabled):focus-visible::after,
-  .btn-azure-white:not(:disabled):focus-visible::after {
-    transform: translate3d(140%, 0, 0) skewX(-20deg);
+  .btn-azure-primary:not(:disabled)[data-btn-hovered="true"]::after,
+  .btn-azure-sky:not(:disabled)[data-btn-hovered="true"]::after,
+  .btn-azure-navy:not(:disabled)[data-btn-hovered="true"]::after,
+  .btn-azure-white:not(:disabled)[data-btn-hovered="true"]::after,
+  .btn-azure-soft:not(:disabled)[data-btn-hovered="true"]::after,
+  .btn-azure-glass:not(:disabled)[data-btn-hovered="true"]::after {
+    opacity: 1;
   }
 
   .btn-azure-primary:not(:disabled):hover svg,
@@ -595,46 +833,183 @@
   .btn-azure-white:not(:disabled):hover svg,
   .btn-azure-soft:not(:disabled):hover svg,
   .btn-azure-glass:not(:disabled):hover svg {
-    transform: scale(1.1);
+    transform: scale(1.16) rotate(-5deg);
+  }
+
+  /* Expressive 60FPS icon hover choreography */
+  button:not(:disabled):hover .icon-spin-hover,
+  [role="button"]:not([aria-disabled="true"]):hover .icon-spin-hover {
+    transform: rotate(180deg) scale(1.16) !important;
+  }
+
+  button:not(:disabled):hover .icon-bell-hover,
+  [role="button"]:not([aria-disabled="true"]):hover .icon-bell-hover {
+    animation: azureBellRing 680ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    transform-origin: 50% 15%;
+  }
+
+  button:not(:disabled):hover .icon-arrow-hover,
+  [role="button"]:not([aria-disabled="true"]):hover .icon-arrow-hover {
+    animation: azureArrowNudge 580ms ease-in-out infinite;
+  }
+
+  button:not(:disabled):hover .icon-bounce-hover,
+  [role="button"]:not([aria-disabled="true"]):hover .icon-bounce-hover {
+    animation: azureIconBounce 620ms ease-in-out infinite;
   }
 }
 
 .btn-azure-primary:not(:disabled):active {
-  transition-duration: 90ms !important;
-  transform: translate3d(0, 3px, 0) scale(0.98) !important;
+  animation: none !important;
+  transition-duration: 85ms !important;
+  transform: translate3d(0, 3px, 0) scale(0.975) !important;
   box-shadow:
     0 1px 0 #072247,
-    0 4px 10px -4px rgba(2, 132, 199, 0.42);
+    0 4px 10px -4px rgba(2, 132, 199, 0.44);
 }
 
 .btn-azure-sky:not(:disabled):active {
-  transition-duration: 90ms !important;
-  transform: translate3d(0, 3px, 0) scale(0.98) !important;
+  animation: none !important;
+  transition-duration: 85ms !important;
+  transform: translate3d(0, 3px, 0) scale(0.975) !important;
   box-shadow:
     0 1px 0 #035a8c,
-    0 4px 10px -4px rgba(14, 165, 233, 0.42);
+    0 4px 10px -4px rgba(14, 165, 233, 0.44);
 }
 
 .btn-azure-navy:not(:disabled):active {
-  transition-duration: 90ms !important;
-  transform: translate3d(0, 3px, 0) scale(0.98) !important;
+  animation: none !important;
+  transition-duration: 85ms !important;
+  transform: translate3d(0, 3px, 0) scale(0.975) !important;
   box-shadow:
     0 1px 0 #041229,
-    0 4px 10px -4px rgba(7, 29, 62, 0.44);
+    0 4px 10px -4px rgba(7, 29, 62, 0.46);
 }
 
 .btn-azure-white:not(:disabled):active,
 .btn-azure-soft:not(:disabled):active {
-  transition-duration: 90ms !important;
-  transform: translate3d(0, 2px, 0) scale(0.982) !important;
+  animation: none !important;
+  transition-duration: 85ms !important;
+  transform: translate3d(0, 2px, 0) scale(0.978) !important;
   box-shadow:
     0 1px 0 #7dd3fc,
     0 3px 8px -3px rgba(14, 165, 233, 0.24);
 }
 
 .btn-azure-glass:not(:disabled):active {
-  transition-duration: 90ms !important;
-  transform: translate3d(0, 1.5px, 0) scale(0.975) !important;
+  animation: none !important;
+  transition-duration: 85ms !important;
+  transform: translate3d(0, 1.5px, 0) scale(0.97) !important;
+}
+
+/* Living 60FPS Ambient Stage, Header, Telemetry & Equalizer Utilities */
+.azure-header-shimmer {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.azure-header-shimmer::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 32%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(224, 242, 254, 0.22),
+    rgba(255, 255, 255, 0.34),
+    rgba(56, 189, 248, 0.22),
+    transparent
+  );
+  animation: azureHeaderLightSweep 8.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+  z-index: 0;
+}
+
+.azure-header-shimmer > * {
+  position: relative;
+  z-index: 1;
+}
+
+.azure-status-scan {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.azure-status-scan::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 24%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(56, 189, 248, 0.24),
+    rgba(186, 230, 253, 0.42),
+    rgba(56, 189, 248, 0.2),
+    transparent
+  );
+  animation: azureStatusScanLine 4.8s linear infinite;
+  will-change: transform, opacity;
+  z-index: 0;
+}
+
+.azure-status-scan > * {
+  position: relative;
+  z-index: 1;
+}
+
+.azure-voice-eq-bar {
+  display: inline-block;
+  width: 2.5px;
+  border-radius: 9999px;
+  transform-origin: center bottom;
+  animation: azureVoiceEqBar 840ms ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.azure-aurora-orb-1 {
+  animation: azureAuroraDriftA 9.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.azure-aurora-orb-2 {
+  animation: azureAuroraDriftB 11.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.azure-radar-ring {
+  animation: azureRadarExpand 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.azure-radar-ring-delay-1 {
+  animation: azureRadarExpand 2.8s cubic-bezier(0.16, 1, 0.3, 1) 0.92s infinite;
+  will-change: transform, opacity;
+}
+
+.azure-radar-ring-delay-2 {
+  animation: azureRadarExpand 2.8s cubic-bezier(0.16, 1, 0.3, 1) 1.84s infinite;
+  will-change: transform, opacity;
+}
+
+.azure-orb-float {
+  animation: azureOrbHoverFloat 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.azure-orbit-spin {
+  animation: azureOrbitRing 12s linear infinite;
+  will-change: transform;
+}
+
+.azure-beacon-ping {
+  animation: azureBeaconPing 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
 }
 
 .animate-stagger-children > * {
@@ -945,14 +1320,21 @@
   }
 }
 
-/* Global unlayered GPU spring transitions so Tailwind utility `transition-colors` / `transition` cannot kill transform springs */
+/* Global unlayered 60FPS GPU spring transitions + magnetic tracking on EVERY button across the entire app */
 button:not(:disabled):not([data-no-lift="true"]),
 .btn-tactile:not(:disabled),
 [role="button"]:not([aria-disabled="true"]):not([data-no-lift="true"]),
 a[href]:not([data-no-lift="true"]) {
   transition-property: transform, box-shadow, background-color, background-position, border-color, color, opacity, filter;
-  transition-duration: 240ms;
+  transition-duration: 210ms;
   transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+}
+
+button:not(:disabled):not([data-no-lift="true"]) svg,
+.btn-tactile:not(:disabled) svg,
+[role="button"]:not([aria-disabled="true"]):not([data-no-lift="true"]) svg {
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @media (hover: hover) {
@@ -960,7 +1342,13 @@ a[href]:not([data-no-lift="true"]) {
   .btn-tactile:not(:disabled):hover,
   [role="button"]:not([aria-disabled="true"]):not([data-no-lift="true"]):hover,
   a[href]:not([data-no-lift="true"]):hover {
-    transform: translate3d(0, -2.5px, 0) scale(1.015);
+    transform: translate3d(var(--btn-tx, 0px), calc(-2.5px + var(--btn-ty, 0px)), 0) scale(1.022);
+  }
+
+  button:not(:disabled):not([data-no-lift="true"]):hover svg,
+  .btn-tactile:not(:disabled):hover svg,
+  [role="button"]:not([aria-disabled="true"]):not([data-no-lift="true"]):hover svg {
+    transform: scale(1.14) rotate(-5deg);
   }
 }
 
@@ -968,9 +1356,9 @@ button:not(:disabled):not([data-no-lift="true"]):active,
 .btn-tactile:not(:disabled):active,
 [role="button"]:not([aria-disabled="true"]):not([data-no-lift="true"]):active,
 a[href]:not([data-no-lift="true"]):active {
-  transition-duration: 95ms;
+  transition-duration: 85ms;
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  transform: translate3d(0, 1px, 0) scale(0.958);
+  transform: translate3d(0, 1.5px, 0) scale(0.955);
 }
 
 .calendar-day-tile {
@@ -2006,6 +2394,23 @@ a[href]:not([data-no-lift="true"]):active {
 @media (prefers-reduced-motion: reduce) {
   .btn-azure-glow,
   .btn-azure-glow::before,
+  .btn-azure-primary::before,
+  .btn-azure-sky::before,
+  .btn-azure-navy::before,
+  .btn-azure-glass::before,
+  .btn-azure-white::before,
+  .btn-azure-soft::before,
+  .azure-header-shimmer::before,
+  .azure-status-scan::before,
+  .azure-voice-eq-bar,
+  .azure-aurora-orb-1,
+  .azure-aurora-orb-2,
+  .azure-radar-ring,
+  .azure-radar-ring-delay-1,
+  .azure-radar-ring-delay-2,
+  .azure-orb-float,
+  .azure-orbit-spin,
+  .azure-beacon-ping,
   .game-mascot-float,
   .game-eye-blink,
   .game-star-twinkle,

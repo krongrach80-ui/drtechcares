@@ -1415,7 +1415,7 @@ export function App() {
             key="kiosk-rest-day"
             className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] flex flex-col"
           >
-            <div className="shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
+            <div className="azure-header-shimmer shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
               <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
                 <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-white/15 p-0.5 ring-1 ring-white/40 shadow-xs" />
                 <span className="px-3.5 py-1 rounded-full bg-white/20 text-white border border-sky-200/45 text-sm sm:text-base">
@@ -1491,7 +1491,7 @@ export function App() {
             key="kiosk-overview"
             className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] flex flex-col"
           >
-            <div className="shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
+            <div className="azure-header-shimmer shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
               <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
                 <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-white/15 p-0.5 ring-1 ring-white/40 shadow-xs" />
                 <span className="px-3.5 py-1 rounded-full bg-sky-300/25 border border-sky-200/50 text-white text-sm sm:text-base">
@@ -1826,7 +1826,7 @@ export function App() {
           key="kiosk-minigame"
           className="animate-view-enter h-[100dvh] max-h-[100dvh] w-full overflow-hidden bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] flex flex-col"
         >
-          <div className="shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
+          <div className="azure-header-shimmer shrink-0 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-4 sm:px-6 py-3 text-white flex flex-wrap items-center justify-between gap-3 text-base sm:text-lg shadow-md border-b border-sky-200/35">
             <div className="flex flex-wrap items-center gap-2.5 font-extrabold">
               <DrTechCareLogo variant="icon" className="h-9 w-9 rounded-xl bg-white/15 p-0.5 ring-1 ring-white/40 shadow-xs" />
               <span className="px-3.5 py-1 rounded-full bg-white/20 border border-sky-200/45 text-white text-sm sm:text-base">

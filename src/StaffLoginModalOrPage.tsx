@@ -1133,7 +1133,7 @@ export function StaffLoginModalOrPage({
             data-testid="staff-login-submit-btn"
             type="submit"
             disabled={isCheckingOrSuccess}
-            className="btn-primary-sheen btn-azure-primary btn-azure-glow w-full h-13 py-3.5 px-6 rounded-2xl text-white font-bold text-base sm:text-lg flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="btn-primary-sheen btn-azure-primary btn-azure-glow azure-btn-stagger-1 w-full h-13 py-3.5 px-6 rounded-2xl text-white font-bold text-base sm:text-lg flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isCheckingOrSuccess ? (
               <>
@@ -1163,9 +1163,9 @@ export function StaffLoginModalOrPage({
             ) : (
               <>
                 {mode === 'register' ? (
-                  <UserPlus className="w-5 h-5 shrink-0" />
+                  <UserPlus className="w-5 h-5 shrink-0 icon-bounce-hover" />
                 ) : (
-                  <ArrowRight className="w-5 h-5 shrink-0" />
+                  <ArrowRight className="w-5 h-5 shrink-0 icon-arrow-hover" />
                 )}
                 <span>
                   {mode === 'register'
@@ -1186,9 +1186,9 @@ export function StaffLoginModalOrPage({
             data-testid="staff-login-return-kiosk-btn"
             type="button"
             onClick={handleReturn}
-            className="btn-azure-white w-full h-12 px-4 rounded-2xl text-sm sm:text-base font-bold flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-azure-white azure-btn-stagger-2 w-full h-12 px-4 rounded-2xl text-sm sm:text-base font-bold flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0 text-[#0284C7]" />
+            <ArrowLeft className="w-4 h-4 shrink-0 text-[#0284C7] icon-arrow-hover" />
             <span>{copy.returnToPatientMain}</span>
           </button>
         </form>
