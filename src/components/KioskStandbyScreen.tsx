@@ -911,15 +911,6 @@ export function KioskStandbyView({
   const topHeadline = activeGesture.isHolding
     ? `${copy.ctaHoldingPrefix} ${activeGesture.remainingSec} ${copy.ctaHoldingSuffix}`
     : copy.ctaLabel;
-  const topSubline = activeGesture.isHolding
-    ? copy.sensorHolding
-    : activeGesture.leftRaised !== activeGesture.rightRaised
-      ? copy.sensorOneHand
-      : activeGesture.sensorStatus === 'connecting'
-        ? copy.sensorConnecting
-        : activeGesture.sensorStatus === 'unavailable'
-          ? copy.sensorFallback
-          : copy.sensorReady;
 
   return (
     <div
@@ -1135,13 +1126,6 @@ export function KioskStandbyView({
         >
           {topHeadline}
         </p>
-        <p
-          data-testid="standby-top-raise-subline"
-          className="mt-1.5 text-lg sm:text-2xl md:text-3xl font-bold text-cyan-100/95 drop-shadow-[0_1px_8px_rgba(3,28,66,0.4)]"
-          style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
-        >
-          {topSubline}
-        </p>
       </div>
 
       {/* 1. Brand Lockup */}
@@ -1168,10 +1152,6 @@ export function KioskStandbyView({
         <h1 className="text-3xl sm:text-5xl md:text-[52px] font-extrabold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(3,28,66,0.3)] leading-none whitespace-nowrap">
           Dr.Tech.Care
         </h1>
-
-        <span className="px-4 py-1.5 rounded-full bg-white/18 border border-white/30 backdrop-blur-md text-base sm:text-xl font-bold text-white/95 whitespace-nowrap">
-          AI Kiosk
-        </span>
       </header>
 
       {/* 2. Middle Stack: Large Holographic Palms with Internal 60FPS Liquid Fill + 7-Segment Clock */}
@@ -1246,17 +1226,6 @@ export function KioskStandbyView({
           <SevenSegmentClock timeText={timeText} colonRef={motionRefs?.colonRef} />
         </div>
       </main>
-
-      {/* 3. Bottom System Tagline */}
-      <footer className="relative z-10 mb-1 sm:mb-2">
-        <p
-          data-testid="kiosk-standby-tagline"
-          className="text-xl sm:text-3xl md:text-[32px] font-extrabold tracking-wide text-white text-center drop-shadow-[0_2px_10px_rgba(4,34,74,0.45)]"
-          style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
-        >
-          {copy.tagline}
-        </p>
-      </footer>
     </div>
   );
 }

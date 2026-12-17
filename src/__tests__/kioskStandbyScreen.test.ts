@@ -46,8 +46,9 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     );
 
     expect(html).toContain('Dr.Tech.Care');
-    expect(html).toContain('AI Kiosk');
-    expect(html).toContain('ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ');
+    expect(html).not.toContain('AI Kiosk');
+    expect(html).not.toContain('ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ');
+    expect(html).not.toContain('data-testid="kiosk-standby-tagline"');
     expect(html).toContain('data-testid="standby-two-hands-stage"');
     expect(html).toContain('data-testid="standby-hand-guide-left"');
     expect(html).toContain('data-testid="standby-hand-guide-right"');
@@ -62,7 +63,8 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('data-testid="standby-top-raise-prompt"');
     expect(html).toContain('data-testid="standby-top-raise-headline"');
     expect(html).toContain('ยกมือ 1 ข้าง หรือ 2 ข้าง ค้างไว้ 3 วินาทีเพื่อเริ่มต้น');
-    expect(html).toContain('กำลังเปิดกล้อง AI ตรวจจับการยกมือ...');
+    expect(html).not.toContain('data-testid="standby-top-raise-subline"');
+    expect(html).not.toContain('ไม่พบกล้อง');
     expect(html.indexOf('data-testid="standby-top-raise-prompt"')).toBeLessThan(
       html.indexOf('<header'),
     );
@@ -110,14 +112,14 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
         onWake: vi.fn(),
       }),
     );
-    expect(thViewHtml).toContain('ยืนหน้าตู้แล้วยกมือข้างที่ถนัด 1 ข้าง หรือยกทั้ง 2 ข้างได้เลยครับ');
+    expect(thViewHtml).not.toContain('data-testid="standby-top-raise-subline"');
 
     expect(enHtml).toContain('data-testid="standby-top-raise-prompt"');
     expect(enHtml).toContain('Raise 1 Hand or Both Hands for 3 Seconds to Start');
-    expect(enHtml).toContain('Stand in view and raise either 1 hand or both hands');
+    expect(enHtml).not.toContain('data-testid="standby-top-raise-subline"');
     expect(enHtml).toContain('Raise 1 hand or both hands for 3 seconds to start Dr.Tech.Care');
     expect(enHtml).not.toContain('data-testid="standby-hand-status-strip"');
-    expect(enHtml).toContain('Intelligent Elderly Physical Rehabilitation System');
+    expect(enHtml).not.toContain('Intelligent Elderly Physical Rehabilitation System');
 
     const introHtml = renderToStaticMarkup(
       React.createElement(KioskBrandIntroOverlay, {
