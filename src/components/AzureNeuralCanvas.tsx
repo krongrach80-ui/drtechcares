@@ -263,15 +263,15 @@ export const AzureNeuralCanvas = memo(function AzureNeuralCanvas({
 
       ctx.clearRect(0, 0, width, height);
 
-      // 1. Draw soft ambient cursor sky-mint aura
+      // 1. Draw subtle matte-friendly cursor sky-mint aura
       if (pointer.active) {
-        const aura = ctx.createRadialGradient(pointer.x, pointer.y, 4, pointer.x, pointer.y, 180);
-        aura.addColorStop(0, 'rgba(110, 231, 183, 0.24)');
-        aura.addColorStop(0.45, 'rgba(56, 189, 248, 0.14)');
+        const aura = ctx.createRadialGradient(pointer.x, pointer.y, 4, pointer.x, pointer.y, 170);
+        aura.addColorStop(0, 'rgba(110, 231, 183, 0.11)');
+        aura.addColorStop(0.45, 'rgba(56, 189, 248, 0.06)');
         aura.addColorStop(1, 'rgba(14, 165, 233, 0)');
         ctx.fillStyle = aura;
         ctx.beginPath();
-        ctx.arc(pointer.x, pointer.y, 180, 0, Math.PI * 2);
+        ctx.arc(pointer.x, pointer.y, 170, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -288,7 +288,7 @@ export const AzureNeuralCanvas = memo(function AzureNeuralCanvas({
           const dy = a.y - b.y;
           const dSq = dx * dx + dy * dy;
           if (dSq < linkDistSq) {
-            const alpha = (1 - Math.sqrt(dSq) / linkDist) * 0.26;
+            const alpha = (1 - Math.sqrt(dSq) / linkDist) * 0.18;
             ctx.strokeStyle = `rgba(14, 165, 233, ${alpha.toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
@@ -304,7 +304,7 @@ export const AzureNeuralCanvas = memo(function AzureNeuralCanvas({
           const pDistSq = pdx * pdx + pdy * pdy;
           const cursorLinkDist = 185;
           if (pDistSq < cursorLinkDist * cursorLinkDist) {
-            const pAlpha = (1 - Math.sqrt(pDistSq) / cursorLinkDist) * 0.44;
+            const pAlpha = (1 - Math.sqrt(pDistSq) / cursorLinkDist) * 0.26;
             ctx.strokeStyle = `rgba(2, 132, 199, ${pAlpha.toFixed(3)})`;
             ctx.lineWidth = 1.35;
             ctx.beginPath();
