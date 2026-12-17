@@ -1131,11 +1131,11 @@ export function KioskStandbyView({
       {/* 1. Brand Lockup */}
       <header
         ref={motionRefs?.brandLockupRef}
-        className="standby-gpu-layer relative z-10 mt-1 flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 max-w-full"
+        className="standby-gpu-layer relative z-10 mt-1 flex flex-wrap items-center justify-center gap-4 sm:gap-6 md:gap-7 max-w-full"
       >
         <div
           ref={motionRefs?.emblemRef}
-          className="standby-gpu-layer relative overflow-hidden w-14 h-14 sm:w-16 sm:h-16 md:w-[74px] md:h-[74px] rounded-2xl flex items-center justify-center drop-shadow-[0_12px_24px_rgba(3,37,76,0.42)] shrink-0"
+          className="standby-gpu-layer relative overflow-hidden w-24 h-24 sm:w-28 sm:h-28 md:w-36 md:h-36 lg:w-40 lg:h-40 rounded-[28px] sm:rounded-[34px] flex items-center justify-center drop-shadow-[0_14px_30px_rgba(3,37,76,0.48)] shrink-0"
         >
           <DrTechCareLogo variant="icon" className="relative z-10 w-full h-full" />
           <div
@@ -1149,8 +1149,11 @@ export function KioskStandbyView({
           />
         </div>
 
-        <h1 className="text-3xl sm:text-5xl md:text-[52px] font-extrabold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(3,28,66,0.3)] leading-none whitespace-nowrap">
-          Dr.Tech.Care
+        <h1
+          className="text-6xl sm:text-7xl md:text-[96px] lg:text-[116px] font-black tracking-tight text-white drop-shadow-[0_6px_24px_rgba(3,28,66,0.45)] leading-none whitespace-nowrap"
+          style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
+        >
+          หมอเทค
         </h1>
       </header>
 
@@ -1181,7 +1184,7 @@ export function KioskStandbyView({
                   raised={activeGesture.leftRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.leftHandFillRef}
-                  className="w-[min(42vw,40vh,430px)] aspect-[484/640]"
+                  className="w-[min(42vw,36vh,400px)] aspect-[484/640]"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wide transition-colors duration-200 ${
@@ -1205,7 +1208,7 @@ export function KioskStandbyView({
                   raised={activeGesture.rightRaised}
                   isHolding={activeGesture.isHolding}
                   fillRef={motionRefs?.rightHandFillRef}
-                  className="w-[min(42vw,40vh,430px)] aspect-[484/640]"
+                  className="w-[min(42vw,36vh,400px)] aspect-[484/640]"
                 />
                 <span
                   className={`inline-flex items-center gap-1.5 text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wide transition-colors duration-200 ${

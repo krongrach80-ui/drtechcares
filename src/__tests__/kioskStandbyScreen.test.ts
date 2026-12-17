@@ -45,7 +45,8 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
       }),
     );
 
-    expect(html).toContain('Dr.Tech.Care');
+    expect(html).toContain('หมอเทค');
+    expect(html).not.toContain('>Dr.Tech.Care</h1>');
     expect(html).not.toContain('AI Kiosk');
     expect(html).not.toContain('ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ');
     expect(html).not.toContain('data-testid="kiosk-standby-tagline"');
