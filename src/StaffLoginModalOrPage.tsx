@@ -788,7 +788,7 @@ export function StaffLoginModalOrPage({
       ) : (
       <div
         style={{ boxShadow: '0 28px 72px -15px rgba(6, 182, 212, 0.42)' }}
-        className="arcade-glass-panel relative z-10 w-full max-w-lg sm:max-w-xl rounded-[32px] border-[2.5px] border-cyan-400/60 overflow-hidden max-h-[92dvh] overflow-y-auto text-white animate-popup-spring"
+        className="arcade-glass-panel relative z-10 w-full max-w-lg sm:max-w-xl rounded-[32px] border-[2.5px] border-cyan-400/60 overflow-hidden max-h-[96dvh] overflow-y-auto text-white animate-popup-spring"
       >
         <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
         {/* Top-Right Language Switcher */}
@@ -820,13 +820,15 @@ export function StaffLoginModalOrPage({
         </div>
 
         {/* Header Section */}
-        <div className="pt-7 sm:pt-8 pb-3 px-6 sm:px-10 text-center flex flex-col items-center">
-          <DrTechCareLogo
-            key={mode}
-            variant="full"
-            data-testid="staff-login-brand-logo"
-            className="animate-card-enter h-24 sm:h-28 w-auto mb-3 drop-shadow-[0_0_22px_rgba(56,189,248,0.45)]"
-          />
+        <div className="pt-6 sm:pt-7 pb-2.5 px-6 sm:px-9 text-center flex flex-col items-center">
+          <div className="animate-card-enter mb-3 inline-flex items-center justify-center rounded-3xl bg-white/95 px-5 py-2.5 shadow-[0_0_28px_rgba(56,189,248,0.45)] ring-2 ring-cyan-300/60">
+            <DrTechCareLogo
+              key={mode}
+              variant="full"
+              data-testid="staff-login-brand-logo"
+              className="h-20 sm:h-24 w-auto"
+            />
+          </div>
 
           <span className="inline-block px-3.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-xs font-black tracking-wide mb-2.5">
             {isRegistrationMode ? copy.registrationBadge : copy.badge}

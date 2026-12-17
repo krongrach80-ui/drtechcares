@@ -4,10 +4,6 @@ import { MotionConfig, motion } from 'framer-motion';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import { selectClinicalCameraDeviceId } from '@drtechcares/face-client';
 import { Check } from 'lucide-react';
-import {
-  getCachedPoseLandmarker,
-  getNextMonotonicPoseDetectTs,
-} from '../lib/biometricVisionCache';
 import { wasmComputeFrameMotionGate } from '../lib/rustBiometricsWasm';
 import { playGameSfx } from '../lib/gameUiSfx';
 import { MorTechMascot } from './MorTechMascot';
@@ -465,6 +461,8 @@ function StandbyBiometricHandGuideSvg({
         <img
           src={STANDBY_HAND_LEFT_ASSET_SRC}
           alt=""
+          loading="eager"
+          decoding="sync"
           draggable={false}
           className="pointer-events-none h-full w-full select-none object-contain"
         />
@@ -534,14 +532,11 @@ export function KioskBrandIntroOverlay({
         onClick={() => {
           if (canSkip) onSkip?.();
         }}
-        className={`standby-intro-overlay fixed inset-0 z-50 flex flex-col items-center justify-start pt-6 sm:pt-10 lg:justify-center lg:pt-4 overflow-hidden px-4 sm:px-6 pb-16 text-center text-white select-none transition-all duration-400 ease-out ${
+        className={`standby-intro-overlay arcade-arena-bg fixed inset-0 z-50 flex flex-col items-center justify-start pt-6 sm:pt-8 lg:justify-center lg:pt-4 overflow-hidden px-4 sm:px-6 pb-8 text-center text-white select-none transition-all duration-400 ease-out ${
           isExiting ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
         }`}
-        style={{
-          background:
-            'radial-gradient(circle at 50% 42%, #0c6f9c 0%, #07447d 46%, #042556 100%)',
-        }}
       >
+        <div className="arcade-cyber-grid pointer-events-none absolute inset-0 opacity-45" aria-hidden="true" />
         {/* Ambient Glowing Aurora Orbs */}
         <div
           aria-hidden="true"
@@ -862,21 +857,22 @@ export function KioskBrandIntroOverlay({
               ))}
             </div>
           </div>
+          {/* Subtle Optional Skip Pill — Clean Flex Flow (Zero Overlap on Any Aspect Ratio) */}
+          {canSkip && onSkip && (
+            <div className="mt-4 sm:mt-5 flex justify-center">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSkip();
+                }}
+                className="btn-arcade-glass relative z-20 rounded-full px-7 py-3 text-base sm:text-xl font-black text-white backdrop-blur-md cursor-pointer shadow-lg"
+              >
+                {welcome.skipLabel}
+              </button>
+            </div>
+          )}
         </div>
-
-        {/* Subtle Optional Skip Pill */}
-        {canSkip && onSkip && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSkip();
-            }}
-            className="absolute bottom-5 sm:bottom-7 z-20 rounded-full border-2 border-white/35 bg-white/15 px-7 py-3 text-base sm:text-xl font-black text-white backdrop-blur-md transition hover:bg-white/25 cursor-pointer shadow-lg"
-          >
-            {welcome.skipLabel}
-          </button>
-        )}
       </div>
     </MotionConfig>
   );
@@ -928,13 +924,12 @@ export function KioskStandbyView({
       data-no-lift="true"
       onClick={(e) => onWake(e)}
       aria-label={copy.ariaWake}
-      className={`animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-start gap-2 sm:gap-4 px-4 sm:px-6 pt-3 sm:pt-5 pb-4 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
+      className={`arcade-arena-bg animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-start gap-2 sm:gap-4 px-4 sm:px-6 pt-3 sm:pt-5 pb-4 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
         isWaking ? 'opacity-0 scale-[1.035]' : 'opacity-100 scale-100'
       }`}
-      style={{
-        background: 'linear-gradient(108deg, #052e6e 0%, #094b8f 34%, #0b749c 68%, #10a6ab 100%)',
-      }}
     >
+      <div className="arcade-energy-rail pointer-events-none absolute inset-x-0 top-0 h-1.5 z-20" aria-hidden="true" />
+      <div className="arcade-cyber-grid pointer-events-none absolute inset-0 opacity-45 z-0" aria-hidden="true" />
       {/* Ambient Radial Soft Lighting */}
       <div
         ref={motionRefs?.orbTopRef}
@@ -1523,12 +1518,14 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           return;
         }
 
-        const handle = await getCachedPoseLandmarker({ numPoses: 1 });
+        const visionCache = await import('../lib/biometricVisionCache');
+        const handle = await visionCache.getCachedPoseLandmarker({ numPoses: 1 });
         if (cancelled || introStartedRef.current) {
           stopStandbyCamera();
           return;
         }
         poseLandmarker = handle.instance;
+        const nextMonotonicPoseTs = visionCache.getNextMonotonicPoseDetectTs;
 
         setGestureUi((prev) =>
           prev.sensorStatus === 'ready' ? prev : { ...prev, sensorStatus: 'ready' },
@@ -1607,7 +1604,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
               if (shouldRunPose) {
                 const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-                const res = poseLandmarker.detectForVideo(v, getNextMonotonicPoseDetectTs(nowMs));
+                const res = poseLandmarker.detectForVideo(v, nextMonotonicPoseTs(nowMs));
                 const inferMs =
                   (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
                 lastPoseInferAtMs = nowMs;

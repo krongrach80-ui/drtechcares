@@ -9,6 +9,12 @@
 }
 
 @layer base {
+  html,
+  body,
+  #root {
+    min-height: 100dvh;
+  }
+
   html {
     scroll-behavior: smooth;
   }
@@ -1444,11 +1450,20 @@ a[href]:not([data-no-lift="true"]):active {
 }
 
 .game-progress-stripes {
+  position: relative;
+  overflow: hidden;
+}
+
+.game-progress-stripes::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background-image:
     repeating-linear-gradient(
       -45deg,
-      rgba(255, 255, 255, 0.22) 0px,
-      rgba(255, 255, 255, 0.22) 7px,
+      rgba(255, 255, 255, 0.28) 0px,
+      rgba(255, 255, 255, 0.28) 7px,
       transparent 7px,
       transparent 14px
     );
@@ -1634,7 +1649,7 @@ a[href]:not([data-no-lift="true"]):active {
   .game-eye-blink,
   .game-star-twinkle,
   .game-wave-pulse,
-  .game-progress-stripes,
+  .game-progress-stripes::after,
   .game-badge-shimmer::after,
   .game-particle-burst,
   .game-datepicker-backdrop,

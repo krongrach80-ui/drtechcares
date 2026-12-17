@@ -33,10 +33,6 @@ import {
 import type { StaffAuthIntent } from './StaffLoginModalOrPage';
 import type { KioskLoginSuccessPayload } from './components/KioskBiometricLoginView';
 import { KioskStandbyScreen } from './components/KioskStandbyScreen';
-import {
-  preloadKioskBiometricPipeline,
-  preloadRehabPosePipeline,
-} from './lib/biometricVisionCache';
 import { initRustTurboRuntime } from './lib/rustTurboRuntime';
 import { ArrowRight, Calendar, CheckCircle2, Gamepad2, Leaf, RotateCcw, Volume2 } from 'lucide-react';
 import { type HandChallengeSide } from './components/RandomHandStartPrompt';
@@ -927,7 +923,9 @@ export function App() {
       let idleHandle: number | null = null;
       let timerHandle: number | null = null;
       const triggerWarmup = () => {
-        void preloadKioskBiometricPipeline(apiClient);
+        void import('./lib/biometricVisionCache')
+          .then((mod) => mod.preloadKioskBiometricPipeline(apiClient))
+          .catch(() => {});
       };
       if (typeof window !== 'undefined') {
         const ric = (
@@ -979,7 +977,9 @@ export function App() {
 
   useEffect(() => {
     if (route === '/' && (authenticatedPatient || isPoseTestMode)) {
-      void preloadRehabPosePipeline();
+      void import('./lib/biometricVisionCache')
+        .then((mod) => mod.preloadRehabPosePipeline())
+        .catch(() => {});
     }
   }, [route, authenticatedPatient, isPoseTestMode]);
 
