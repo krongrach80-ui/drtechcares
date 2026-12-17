@@ -133,6 +133,9 @@ export default {
           pathnameLower === '/' ||
           pathnameLower === '/index.html'
         ) {
+          headers.delete('ETag');
+          headers.delete('Last-Modified');
+          headers.delete('CF-Cache-Status');
           headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
           headers.set('CDN-Cache-Control', 'no-store');
           headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
@@ -243,6 +246,9 @@ export default {
         const indexUrl = new URL('/index.html', url.origin);
         const spaRes = await env.ASSETS.fetch(new Request(indexUrl.toString(), { method: 'GET' }));
         const headers = new Headers(spaRes.headers);
+        headers.delete('ETag');
+        headers.delete('Last-Modified');
+        headers.delete('CF-Cache-Status');
         headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
         headers.set('CDN-Cache-Control', 'no-store');
         headers.set('Cloudflare-CDN-Cache-Control', 'no-store');

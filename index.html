@@ -22,29 +22,111 @@
     <script>
       (function () {
         var KEY = 'drtech_asset_reload_ts';
-        function recoverStaleAsset() {
+        var bootErrors = [];
+        function cacheBustReload() {
           try {
             var last = Number(sessionStorage.getItem(KEY) || '0');
-            if (Date.now() - last < 15000) return;
+            if (Date.now() - last < 15000) return false;
             sessionStorage.setItem(KEY, String(Date.now()));
           } catch (e) {}
-          window.location.reload();
+          try {
+            var u = new URL(window.location.href);
+            u.searchParams.set('_r', String(Date.now()));
+            window.location.replace(u.toString());
+          } catch (e) {
+            window.location.reload();
+          }
+          return true;
         }
+        function showBootDiagnostic(reason) {
+          if (window.__DRTECH_APP_MOUNTED__) return;
+          var panel = document.getElementById('drtech-boot-diagnostic');
+          var msgEl = document.getElementById('drtech-boot-error-msg');
+          var titleEl = document.getElementById('drtech-boot-title');
+          if (titleEl) titleEl.textContent = 'ไม่สามารถโหลดหน้าจอได้ชั่วคราว (กู้คืนอัตโนมัติ)';
+          if (msgEl && reason) msgEl.textContent = String(reason).slice(0, 320);
+          if (panel) panel.style.display = 'flex';
+        }
+        window.__DRTECH_SHOW_BOOT_DIAGNOSTIC__ = showBootDiagnostic;
         window.addEventListener(
           'error',
           function (ev) {
             var t = ev && ev.target;
-            if (!t || t === window) return;
-            var src = (t.tagName === 'SCRIPT' && t.src) || (t.tagName === 'LINK' && t.href) || '';
-            if (src.indexOf('/assets/') !== -1) recoverStaleAsset();
+            if (t && t !== window) {
+              var src = (t.tagName === 'SCRIPT' && t.src) || (t.tagName === 'LINK' && t.href) || '';
+              if (src.indexOf('/assets/') !== -1) {
+                bootErrors.push('Asset load failed: ' + src);
+                if (!cacheBustReload()) showBootDiagnostic(bootErrors.join(' | '));
+              }
+              return;
+            }
+            if (ev && ev.message) {
+              bootErrors.push(ev.message);
+              if (!window.__DRTECH_APP_MOUNTED__) showBootDiagnostic(bootErrors.join(' | '));
+            }
           },
           true,
         );
+        window.addEventListener('unhandledrejection', function (ev) {
+          var reason = ev && ev.reason;
+          var msg = reason && reason.message ? reason.message : String(reason || '');
+          if (msg) {
+            bootErrors.push(msg);
+            if (!window.__DRTECH_APP_MOUNTED__) showBootDiagnostic(bootErrors.join(' | '));
+          }
+        });
+        window.setTimeout(function () {
+          if (!window.__DRTECH_APP_MOUNTED__) {
+            showBootDiagnostic(
+              bootErrors.length > 0
+                ? bootErrors.join(' | ')
+                : 'ระบบใช้เวลาโหลดนานกว่าปกติ อาจเกิดจากไฟล์แคชเก่าในเบราว์เซอร์ กรุณากดปุ่มรีโหลดล้างแคชด้านล่าง',
+            );
+          }
+        }, 6000);
       })();
     </script>
   </head>
-  <body class="clinical-mist-bg text-[#0B2545] antialiased selection:bg-sky-200 selection:text-[#0B2545]">
-    <div id="root"></div>
+  <body
+    class="clinical-mist-bg text-[#0B2545] antialiased selection:bg-sky-200 selection:text-[#0B2545]"
+    style="margin:0;min-height:100vh;background:linear-gradient(155deg,#ffffff 0%,#f4fbfb 46%,#e7f6fe 100%);"
+  >
+    <div id="root">
+      <div
+        id="drtech-boot-shell"
+        style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;font-family:'IBM Plex Sans Thai','Inter',sans-serif;color:#071E44;text-align:center;"
+      >
+        <img src="/logo-icon.png" alt="Dr.Tech.Care" style="width:72px;height:72px;border-radius:18px;box-shadow:0 12px 28px -10px rgba(2,132,199,0.4);" />
+        <div id="drtech-boot-title" style="font-size:16px;font-weight:800;color:#0F4C81;">
+          กำลังเปิดระบบหมอเทค Dr.Tech.Care...
+        </div>
+        <div
+          id="drtech-boot-diagnostic"
+          style="display:none;flex-direction:column;align-items:center;gap:12px;max-width:460px;width:100%;background:#ffffff;border:1.5px solid #bae6fd;border-radius:24px;padding:20px;box-shadow:0 20px 44px -18px rgba(7,30,68,0.22);"
+        >
+          <div
+            id="drtech-boot-error-msg"
+            style="width:100%;font-size:12px;font-family:monospace;color:#0F4C81;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:10px 12px;word-break:break-word;text-align:left;"
+          ></div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%;">
+            <button
+              type="button"
+              onclick="(function(){try{var u=new URL(location.href);u.searchParams.set('_r',String(Date.now()));location.replace(u.toString());}catch(e){location.reload();}})()"
+              style="padding:10px 18px;border-radius:14px;border:none;background:linear-gradient(112deg,#071e44,#0284c7,#10b981);color:#ffffff;font-weight:800;font-size:14px;cursor:pointer;"
+            >
+              รีโหลดล้างแคชใหม่
+            </button>
+            <button
+              type="button"
+              onclick="(function(){try{localStorage.removeItem('drtech_session');localStorage.removeItem('drtechcares_auth_token');sessionStorage.clear();}catch(e){}try{var u=new URL(location.href);u.searchParams.set('_r',String(Date.now()));location.replace(u.toString());}catch(e){location.reload();}})()"
+              style="padding:10px 16px;border-radius:14px;border:1.5px solid #bae6fd;background:#ffffff;color:#071e44;font-weight:800;font-size:14px;cursor:pointer;"
+            >
+              ล้างเซสชันแล้วเข้าใหม่
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

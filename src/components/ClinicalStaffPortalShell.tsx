@@ -1364,8 +1364,9 @@ async function resizeImageFileToDataUri(file: File, maxDim = 320): Promise<strin
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-function sortNewestFirst<T extends { createdAt: string }>(items: readonly T[]): T[] {
-  return [...items].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+function sortNewestFirst<T extends { createdAt?: string }>(items: readonly T[] | null | undefined): T[] {
+  if (!Array.isArray(items)) return [];
+  return [...items].sort((a, b) => (Date.parse(b?.createdAt ?? '') || 0) - (Date.parse(a?.createdAt ?? '') || 0));
 }
 
 const LEGACY_EXERCISE_STORAGE_KEYS = [
@@ -1598,7 +1599,11 @@ export function ClinicalStaffPortalShell({
   const activeUserRecord = useMemo(
     () =>
       users.find(
-        (u) => u.id === currentUser.id || u.username.toLowerCase() === currentUser.username.toLowerCase(),
+        (u) =>
+          u.id === currentUser.id ||
+          (typeof u.username === 'string' &&
+            typeof currentUser.username === 'string' &&
+            u.username.toLowerCase() === currentUser.username.toLowerCase()),
       ) ?? currentUser,
     [users, currentUser],
   );
@@ -1886,8 +1891,8 @@ export function ClinicalStaffPortalShell({
       prevOpenCallCountRef.current = nextOpenCount;
 
       if (settingsRes) {
-        setSystemSettings(settingsRes.settings);
-        setKiosks(settingsRes.kiosks);
+        if (settingsRes.settings) setSystemSettings(settingsRes.settings);
+        if (Array.isArray(settingsRes.kiosks)) setKiosks(settingsRes.kiosks);
       }
       if (secRes) {
         setAuditLogs(sortNewestFirst(secRes.logs));

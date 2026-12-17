@@ -964,12 +964,19 @@ export function App() {
       };
     }
     let cancelled = false;
-    apiClient.getMe({ forceRefresh: true }).then((u) => {
-      if (!cancelled) {
-        setCurrentUser(u);
-        setAuthChecked(true);
-      }
-    });
+    apiClient
+      .getMe({ forceRefresh: true })
+      .then((u) => {
+        if (!cancelled) {
+          setCurrentUser(u);
+          setAuthChecked(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAuthChecked(true);
+        }
+      });
     return () => {
       cancelled = true;
     };

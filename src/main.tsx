@@ -21,10 +21,27 @@ function recoverFromStaleChunk(): void {
   } catch {
     // Proceed with single reload even if sessionStorage is restricted
   }
-  window.location.reload();
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('_r', String(Date.now()));
+    window.location.replace(url.toString());
+  } catch {
+    window.location.reload();
+  }
 }
 
 if (typeof window !== 'undefined') {
+  // Strip any one-time cache-bust query parameter cleanly once booted
+  try {
+    const curUrl = new URL(window.location.href);
+    if (curUrl.searchParams.has('_r')) {
+      curUrl.searchParams.delete('_r');
+      window.history.replaceState({}, '', `${curUrl.pathname}${curUrl.search}${curUrl.hash}`);
+    }
+  } catch {
+    // Ignore history replace errors
+  }
+
   window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault();
     recoverFromStaleChunk();
@@ -49,15 +66,27 @@ const routeSuspenseFallback = (
   </div>
 );
 
-createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ClinicalErrorBoundary>
-      <ClinicalI18nProvider initialLang="th">
-        <React.Suspense fallback={routeSuspenseFallback}>
-          <App />
-        </React.Suspense>
-      </ClinicalI18nProvider>
-    </ClinicalErrorBoundary>
-  </React.StrictMode>,
-);
+try {
+  const rootEl = document.getElementById('root');
+  if (!rootEl) {
+    throw new Error('Root mount element #root not found');
+  }
+  createRoot(rootEl).render(
+    <React.StrictMode>
+      <ClinicalErrorBoundary>
+        <ClinicalI18nProvider initialLang="th">
+          <React.Suspense fallback={routeSuspenseFallback}>
+            <App />
+          </React.Suspense>
+        </ClinicalI18nProvider>
+      </ClinicalErrorBoundary>
+    </React.StrictMode>,
+  );
+  (window as unknown as { __DRTECH_APP_MOUNTED__?: boolean }).__DRTECH_APP_MOUNTED__ = true;
+} catch (bootErr) {
+  const showDiag = (
+    window as unknown as { __DRTECH_SHOW_BOOT_DIAGNOSTIC__?: (reason: string) => void }
+  ).__DRTECH_SHOW_BOOT_DIAGNOSTIC__;
+  showDiag?.(bootErr instanceof Error ? bootErr.message : String(bootErr || 'Boot error'));
+}
 
