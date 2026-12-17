@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyNamed } from './lib/lazyWithRetry';
 import type { PhysicalCardGameSummary } from '@apps/kiosk';
 import {
   DrTechCaresApiClient,
@@ -65,47 +66,29 @@ import {
   type ExercisePrescriptionOption,
 } from './hooks/useKioskSocket';
 
-// Route & Modal Code-Splitting: slashes initial JS parse size so every portal boots instantly
-const AdminPortalApp = React.lazy(() =>
-  import('@apps/admin').then((m) => ({ default: m.AdminPortalApp })),
+// Route & Modal Code-Splitting: slashes initial JS parse size and guards stale chunks seamlessly
+const AdminPortalApp = lazyNamed(() => import('@apps/admin'), 'AdminPortalApp');
+const PtPortalApp = lazyNamed(() => import('@apps/pt'), 'PtPortalApp');
+const PatientPersonalPortal = lazyNamed(() => import('./PatientPersonalPortal'), 'PatientPersonalPortal');
+const StaffLoginModalOrPage = lazyNamed(() => import('./StaffLoginModalOrPage'), 'StaffLoginModalOrPage');
+const KioskPortalApp = lazyNamed(() => import('@apps/kiosk'), 'KioskPortalApp');
+const PhysicalCardGame = lazyNamed(() => import('@apps/kiosk'), 'PhysicalCardGame');
+const SmartRehabKioskUI = lazyNamed(() => import('./components/SmartRehabKioskUI'), 'SmartRehabKioskUI');
+const KioskBiometricLoginView = lazyNamed(
+  () => import('./components/KioskBiometricLoginView'),
+  'KioskBiometricLoginView',
 );
-const PtPortalApp = React.lazy(() =>
-  import('@apps/pt').then((m) => ({ default: m.PtPortalApp })),
+const StaffAssistedEnrollmentModal = lazyNamed(
+  () => import('./components/StaffAssistedEnrollmentModal'),
+  'StaffAssistedEnrollmentModal',
 );
-const PatientPersonalPortal = React.lazy(() =>
-  import('./PatientPersonalPortal').then((m) => ({ default: m.PatientPersonalPortal })),
+const PatientProgressSummaryModal = lazyNamed(
+  () => import('./components/PatientProgressSummaryModal'),
+  'PatientProgressSummaryModal',
 );
-const StaffLoginModalOrPage = React.lazy(() =>
-  import('./StaffLoginModalOrPage').then((m) => ({ default: m.StaffLoginModalOrPage })),
-);
-const KioskPortalApp = React.lazy(() =>
-  import('@apps/kiosk').then((m) => ({ default: m.KioskPortalApp })),
-);
-const PhysicalCardGame = React.lazy(() =>
-  import('@apps/kiosk').then((m) => ({ default: m.PhysicalCardGame })),
-);
-const SmartRehabKioskUI = React.lazy(() =>
-  import('./components/SmartRehabKioskUI').then((m) => ({ default: m.SmartRehabKioskUI })),
-);
-const KioskBiometricLoginView = React.lazy(() =>
-  import('./components/KioskBiometricLoginView').then((m) => ({
-    default: m.KioskBiometricLoginView,
-  })),
-);
-const StaffAssistedEnrollmentModal = React.lazy(() =>
-  import('./components/StaffAssistedEnrollmentModal').then((m) => ({
-    default: m.StaffAssistedEnrollmentModal,
-  })),
-);
-const PatientProgressSummaryModal = React.lazy(() =>
-  import('./components/PatientProgressSummaryModal').then((m) => ({
-    default: m.PatientProgressSummaryModal,
-  })),
-);
-const KioskCompletedTodayScreen = React.lazy(() =>
-  import('./components/KioskCompletedTodayScreen').then((m) => ({
-    default: m.KioskCompletedTodayScreen,
-  })),
+const KioskCompletedTodayScreen = lazyNamed(
+  () => import('./components/KioskCompletedTodayScreen'),
+  'KioskCompletedTodayScreen',
 );
 
 type AppRoute = '/' | '/login' | '/admin' | '/pt' | '/patient';

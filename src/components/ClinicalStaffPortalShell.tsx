@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
+import { lazyNamed } from '../lib/lazyWithRetry';
 import { AdminCommandDeck } from './AdminCommandDeck';
 import { AdminQuickInspectorDrawer, AdminSpotlightPalette } from './AdminInteractiveOverlays';
 import {
@@ -120,19 +121,12 @@ import {
   WelcomeFaceScanModal,
 } from './PortalSubModals';
 
-// Lazy-load optional heavy camera/game/enrollment modals so Admin & PT tabs boot instantaneously
-const PhysicalCardGame = React.lazy(() =>
-  import('../../apps/kiosk/src/PhysicalCardGame').then((m) => ({
-    default: m.PhysicalCardGame,
-  })),
-);
-const SmartRehabKioskUI = React.lazy(() =>
-  import('./SmartRehabKioskUI').then((m) => ({ default: m.SmartRehabKioskUI })),
-);
-const StaffAssistedEnrollmentModal = React.lazy(() =>
-  import('./StaffAssistedEnrollmentModal').then((m) => ({
-    default: m.StaffAssistedEnrollmentModal,
-  })),
+// Lazy-load optional heavy camera/game/enrollment modals with stale-chunk guard
+const PhysicalCardGame = lazyNamed(() => import('../../apps/kiosk/src/PhysicalCardGame'), 'PhysicalCardGame');
+const SmartRehabKioskUI = lazyNamed(() => import('./SmartRehabKioskUI'), 'SmartRehabKioskUI');
+const StaffAssistedEnrollmentModal = lazyNamed(
+  () => import('./StaffAssistedEnrollmentModal'),
+  'StaffAssistedEnrollmentModal',
 );
 
 export interface ClinicalStaffPortalShellProps {

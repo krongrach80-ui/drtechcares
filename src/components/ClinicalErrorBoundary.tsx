@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
 import { DrTechCareLogo } from './DrTechCareLogo';
+import { STALE_CHUNK_ERROR_RE, triggerStaleChunkReload } from '../lib/lazyWithRetry';
 
 interface ClinicalErrorBoundaryState {
   hasError: boolean;
@@ -35,28 +36,13 @@ export class ClinicalErrorBoundary extends React.Component<
       console.error('[ClinicalErrorBoundary]', error, errorInfo.componentStack);
     }
     const msg = error instanceof Error ? error.message : String(error || '');
-    if (
-      typeof window !== 'undefined' &&
-      /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError/i.test(
-        msg,
-      )
-    ) {
-      try {
-        const last = Number(window.sessionStorage.getItem('drtech_chunk_reload_ts') || '0');
-        if (Date.now() - last >= 15000) {
-          window.sessionStorage.setItem('drtech_chunk_reload_ts', String(Date.now()));
-          window.location.reload();
-        }
-      } catch {
-        // Keep safe error UI visible if storage is unavailable
-      }
+    if (STALE_CHUNK_ERROR_RE.test(msg)) {
+      triggerStaleChunkReload();
     }
   }
 
   private handleReload = (): void => {
-    if (typeof window !== 'undefined') {
-      window.location.reload();
-    }
+    triggerStaleChunkReload(true);
   };
 
   private handleGoHome = (): void => {
