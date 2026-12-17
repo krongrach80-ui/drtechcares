@@ -4,8 +4,10 @@ import type { PatientRecord, UserAccount } from '@drtechcares/api-client';
 import type { ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
   Activity,
+  AlertCircle,
   Award,
   Check,
+  CheckCircle2,
   ChevronRight,
   Command,
   Copy,
@@ -14,12 +16,15 @@ import {
   Layers,
   Pencil,
   Phone,
+  Plus,
+  ScanFace,
   Search,
   Shield,
   Trash2,
   UserCheck,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 
 interface SpotlightItem {
@@ -452,8 +457,23 @@ export function AdminQuickInspectorDrawer({
               </div>
 
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#0F3C70] border border-sky-300/35 text-xl font-black text-white shadow-md">
-                  {user.fullName.trim().slice(0, 1) || 'U'}
+                <div className="relative flex h-15 w-15 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0E396D] to-[#0284C7] border border-sky-300/40 text-xl font-black text-white shadow-lg">
+                  <svg
+                    viewBox="0 0 60 60"
+                    className="admin-orb-spin pointer-events-none absolute -inset-1 h-[calc(100%+8px)] w-[calc(100%+8px)]"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="30"
+                      cy="30"
+                      r="27"
+                      fill="none"
+                      stroke="rgba(52, 211, 153, 0.55)"
+                      strokeWidth="1.5"
+                      strokeDasharray="8 6"
+                    />
+                  </svg>
+                  <span className="relative z-10">{user.fullName.trim().slice(0, 1) || 'U'}</span>
                   <span
                     className={`absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-[#061937] ${
                       user.active ? 'bg-emerald-400' : 'bg-rose-400'
@@ -611,6 +631,204 @@ export function AdminQuickInspectorDrawer({
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+export interface AdminDynamicToastProps {
+  message: { kind: 'success' | 'error'; text: string } | null;
+  onDismiss: () => void;
+}
+
+export function AdminDynamicToast({ message, onDismiss }: AdminDynamicToastProps) {
+  return (
+    <AnimatePresence>
+      {message && (
+        <motion.div
+          key={message.text}
+          data-testid="admin-dynamic-toast"
+          initial={{ opacity: 0, y: -26, scale: 0.92 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -18, scale: 0.94 }}
+          transition={{ type: 'spring', stiffness: 440, damping: 28 }}
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[85] max-w-md w-[calc(100vw-32px)] pointer-events-auto"
+        >
+          <div
+            className={`relative overflow-hidden rounded-2xl border px-4 py-2.5 shadow-2xl flex items-center justify-between gap-3 text-xs font-extrabold ${
+              message.kind === 'success'
+                ? 'bg-[#071E44] border-emerald-400/45 text-white'
+                : 'bg-rose-950 border-rose-400/50 text-rose-50'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {message.kind === 'success' ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 text-rose-300 shrink-0" />
+              )}
+              <span className="truncate">{message.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="rounded-lg p-1 text-white/70 hover:bg-white/15 hover:text-white cursor-pointer shrink-0"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+            <span
+              aria-hidden="true"
+              className={`admin-toast-bar absolute inset-x-0 bottom-0 h-[2.5px] ${
+                message.kind === 'success'
+                  ? 'bg-gradient-to-r from-[#38BDF8] to-[#34D399]'
+                  : 'bg-gradient-to-r from-rose-400 to-amber-400'
+              }`}
+            />
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export interface AdminFloatingCommandOrbProps {
+  lang: ClinicalLang;
+  isAdmin: boolean;
+  onOpenSpotlight: () => void;
+  onWelcomeScan: () => void;
+  onQuickCheckin: () => void;
+  onLaunchPoseTest: () => void;
+  onAddStaff?: () => void;
+}
+
+export function AdminFloatingCommandOrb({
+  lang,
+  isAdmin,
+  onOpenSpotlight,
+  onWelcomeScan,
+  onQuickCheckin,
+  onLaunchPoseTest,
+  onAddStaff,
+}: AdminFloatingCommandOrbProps) {
+  const [open, setOpen] = useState(false);
+
+  const fanItems = useMemo(
+    () => [
+      {
+        id: 'orb-spotlight',
+        label: lang === 'en' ? 'Spotlight (Ctrl+K)' : lang === 'cn' ? '快捷命令 (Ctrl+K)' : 'ค้นหาด่วน (Ctrl+K)',
+        Icon: Command,
+        accent: 'from-[#071E44] to-[#0F4C81]',
+        onClick: onOpenSpotlight,
+      },
+      {
+        id: 'orb-pose',
+        label: lang === 'en' ? '15-Pose AI Sandbox' : lang === 'cn' ? '15 动作 AI 测试' : 'ทดลองท่ากายภาพ 15 ท่า',
+        Icon: Activity,
+        accent: 'from-[#0284C7] to-[#10B981]',
+        onClick: onLaunchPoseTest,
+      },
+      {
+        id: 'orb-scan',
+        label: lang === 'en' ? '3D Face Welcome' : lang === 'cn' ? '3D 人脸迎宾' : 'สแกนใบหน้า 3D',
+        Icon: ScanFace,
+        accent: 'from-[#0EA5E9] to-[#2DD4BF]',
+        onClick: onWelcomeScan,
+      },
+      {
+        id: 'orb-checkin',
+        label: lang === 'en' ? 'Quick Check-in' : lang === 'cn' ? '快捷签到' : 'เช็คอินด่วน',
+        Icon: Zap,
+        accent: 'from-[#059669] to-[#34D399]',
+        onClick: onQuickCheckin,
+      },
+      ...(isAdmin && onAddStaff
+        ? [
+            {
+              id: 'orb-add-staff',
+              label: lang === 'en' ? 'Add Staff' : lang === 'cn' ? '新增员工' : 'เพิ่มบุคลากรใหม่',
+              Icon: Users,
+              accent: 'from-[#0B2B5B] to-[#0284C7]',
+              onClick: onAddStaff,
+            },
+          ]
+        : []),
+    ],
+    [lang, isAdmin, onOpenSpotlight, onLaunchPoseTest, onWelcomeScan, onQuickCheckin, onAddStaff],
+  );
+
+  return (
+    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 pointer-events-none">
+      <AnimatePresence>
+        {open && (
+          <div className="flex flex-col items-end gap-1.5 pb-1 pointer-events-auto">
+            {fanItems.map((item, idx) => (
+              <motion.button
+                key={item.id}
+                type="button"
+                initial={{ opacity: 0, y: 16, scale: 0.82 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 12, scale: 0.85 }}
+                transition={{
+                  type: 'spring',
+                  stiffness: 440,
+                  damping: 26,
+                  delay: (fanItems.length - 1 - idx) * 0.035,
+                }}
+                whileHover={{ x: -4, scale: 1.04 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick();
+                }}
+                className="flex items-center gap-2 rounded-2xl border border-sky-200 bg-white/98 pl-3 pr-2 py-1.5 shadow-xl text-xs font-extrabold text-[#071E44] cursor-pointer"
+              >
+                <span className="whitespace-nowrap">{item.label}</span>
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-br ${item.accent} text-white shadow-xs shrink-0`}
+                >
+                  <item.Icon className="h-3.5 w-3.5" />
+                </span>
+              </motion.button>
+            ))}
+          </div>
+        )}
+      </AnimatePresence>
+
+      <motion.button
+        type="button"
+        data-testid="admin-fab-command-orb"
+        aria-label={lang === 'en' ? 'Quick Command Menu' : 'เมนูลัดคำสั่งแอดมิน'}
+        aria-expanded={open}
+        whileHover={{ scale: 1.09 }}
+        whileTap={{ scale: 0.92 }}
+        transition={{ type: 'spring', stiffness: 460, damping: 24 }}
+        onClick={() => setOpen((v) => !v)}
+        className="pointer-events-auto relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#071E44] via-[#0F4C81] to-[#10B981] text-white shadow-[0_14px_30px_-8px_rgba(7,30,68,0.65)] border border-sky-200/45 cursor-pointer"
+      >
+        <svg
+          viewBox="0 0 48 48"
+          className="admin-orb-spin pointer-events-none absolute -inset-1 h-[calc(100%+8px)] w-[calc(100%+8px)]"
+          aria-hidden="true"
+        >
+          <circle
+            cx="24"
+            cy="24"
+            r="22"
+            fill="none"
+            stroke="rgba(56, 189, 248, 0.5)"
+            strokeWidth="1.4"
+            strokeDasharray="7 7"
+          />
+        </svg>
+        <motion.span
+          initial={false}
+          animate={{ rotate: open ? 45 : 0 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+          className="relative z-10 flex items-center justify-center"
+        >
+          <Plus className="h-5 w-5" />
+        </motion.span>
+      </motion.button>
+    </div>
   );
 }
 

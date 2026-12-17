@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MotionConfig, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { lazyNamed } from '../lib/lazyWithRetry';
 import { AdminCommandDeck } from './AdminCommandDeck';
-import { AdminQuickInspectorDrawer, AdminSpotlightPalette } from './AdminInteractiveOverlays';
+import {
+  AdminDynamicToast,
+  AdminFloatingCommandOrb,
+  AdminQuickInspectorDrawer,
+  AdminSpotlightPalette,
+} from './AdminInteractiveOverlays';
 import {
   ApiError,
   DrTechCaresApiClient,
@@ -3017,17 +3022,38 @@ export function ClinicalStaffPortalShell({
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="admin-os-stage admin-os-grid-overlay animate-view-enter h-screen w-full max-w-full overflow-hidden flex text-[#071E44]">
+    <div className="admin-os-stage admin-os-grid-overlay animate-view-enter relative h-screen w-full max-w-full overflow-hidden flex text-[#071E44]">
+      {/* Subtle Drifting Matte Sky & Mint Depth Orbs behind Floating OS */}
+      <div
+        aria-hidden="true"
+        className="admin-ambient-orb-sky pointer-events-none absolute -top-28 left-[16%] h-[360px] w-[360px] rounded-full z-0"
+      />
+      <div
+        aria-hidden="true"
+        className="admin-ambient-orb-mint pointer-events-none absolute -bottom-28 right-[8%] h-[380px] w-[380px] rounded-full z-0"
+      />
+
       {/* Spatial Floating Matte Deep Navy Command Sidebar */}
       <aside
         className={`${sidebarCollapsed ? 'w-[74px] shrink-0' : 'w-64 shrink-0'
-          } m-2.5 mr-0 h-[calc(100vh-20px)] rounded-[26px] admin-floating-sidebar text-white flex flex-col justify-between overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] select-none`}
+          } relative z-10 m-2.5 mr-0 h-[calc(100vh-20px)] rounded-[26px] admin-floating-sidebar text-white flex flex-col justify-between overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] select-none`}
       >
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <div className="flex h-16 items-center justify-between gap-2 px-3.5 border-b border-white/10">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0F3568] p-0.5 ring-2 ring-sky-300/35 shadow-sm overflow-hidden">
-                <DrTechCareLogo variant="icon" className="h-full w-full" />
+              {/* 3D Orbital Gyroscope Logo Emblem */}
+              <div className="azure-gyro-scene relative flex h-10 w-10 shrink-0 items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  className="azure-gyro-ring-x pointer-events-none absolute inset-0 rounded-full border border-sky-300/60"
+                />
+                <span
+                  aria-hidden="true"
+                  className="azure-gyro-ring-y pointer-events-none absolute inset-0.5 rounded-full border border-emerald-300/55"
+                />
+                <div className="relative z-10 flex h-8 w-8 items-center justify-center rounded-xl bg-[#0F3568] p-0.5 ring-1 ring-sky-200/40 shadow-sm overflow-hidden">
+                  <DrTechCareLogo variant="icon" className="h-full w-full" />
+                </div>
               </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0">
@@ -3084,7 +3110,7 @@ export function ClinicalStaffPortalShell({
                   )}
                   <span className="relative z-10 flex items-center gap-2.5 min-w-0 overflow-hidden">
                     <Icon
-                      className={`h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 ${
+                      className={`h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6 ${
                         isActive ? 'text-[#0284C7]' : 'text-sky-300/90'
                       }`}
                     />
@@ -3216,7 +3242,7 @@ export function ClinicalStaffPortalShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+      <div className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {/* Top White Header — Refined Clinical Minimal Style for Exercises & Modpacks Tab */}
         {activeTab === 'exercises' ? (
           <header className="azure-glass-nav shrink-0 border-x-0 border-t-0 rounded-none px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -3487,21 +3513,6 @@ export function ClinicalStaffPortalShell({
             activeTab === 'exercises' ? 'bg-gradient-to-br from-white via-[#F0F9FF] to-[#E6F4FA] p-4 sm:p-6' : 'px-3 pb-3 pt-2.5'
           }`}
         >
-          {bannerMessage && (
-            <div
-              key={bannerMessage.text}
-              className={`shrink-0 rounded-xl border px-3.5 py-2.5 text-xs font-bold flex items-center justify-between shadow-xs animate-toast-in ${bannerMessage.kind === 'success'
-                  ? 'border-sky-200 bg-sky-50 text-[#0F4C81]'
-                  : 'border-rose-200 bg-rose-50 text-rose-800 animate-gentle-shake'
-                }`}
-            >
-              <span>{bannerMessage.text}</span>
-              <button type="button" onClick={() => setBannerMessage(null)}>
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          )}
-
           {activeTab !== 'exercises' && activeTab !== 'profile' && (
             <AdminCommandDeck
               activeTab={activeTab}
@@ -3536,16 +3547,16 @@ export function ClinicalStaffPortalShell({
 
           <motion.div
             key={activeTab}
-            initial={{ opacity: 0, y: tabDirection * 22, scale: 0.986 }}
+            initial={{ opacity: 0, y: tabDirection * 24, scale: 0.975 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.75 }}
+            transition={{ type: 'spring', stiffness: 340, damping: 28, mass: 0.72 }}
             className="flex-1 min-h-0 flex flex-col"
           >
             {/* TAB 1: STAFF MANAGEMENT */}
             {activeTab === 'staff' && (
-              <div className="space-y-3 flex-1 min-h-0 flex flex-col">
-                <div className="rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs flex flex-wrap items-center gap-2">
-                  <div className="relative flex-1 min-w-[200px]">
+              <div className="space-y-2.5 flex-1 min-h-0 flex flex-col">
+                <div className="admin-bento-card rounded-2xl p-2.5 flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[180px]">
                     <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       value={staffSearch}
@@ -3554,25 +3565,83 @@ export function ClinicalStaffPortalShell({
                       className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50/70 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100 focus:outline-none transition-colors"
                     />
                   </div>
-                  <select
-                    value={staffRoleFilter}
-                    onChange={(e) => setStaffRoleFilter(e.target.value as 'all' | UserRole)}
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
+
+                  {/* Animated Spring Role Filter Pills */}
+                  <div
+                    role="group"
+                    aria-label={locale.staff.allRoles}
+                    className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 text-[11px] font-bold shrink-0"
                   >
-                    <option value="all">{locale.staff.allRoles}</option>
-                    {isAdmin && <option value="super_admin">{locale.staff.roleAdmin}</option>}
-                    <option value="pt">{locale.staff.rolePt}</option>
-                    <option value="patient">{locale.staff.rolePatient}</option>
-                  </select>
-                  <select
-                    value={staffStatusFilter}
-                    onChange={(e) => setStaffStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
+                    {(
+                      [
+                        { id: 'all', label: locale.staff.allRoles },
+                        ...(isAdmin ? [{ id: 'super_admin', label: locale.staff.roleAdmin }] : []),
+                        { id: 'pt', label: locale.staff.rolePt },
+                        { id: 'patient', label: locale.staff.rolePatient },
+                      ] as Array<{ id: 'all' | UserRole; label: string }>
+                    ).map((opt) => {
+                      const activeOpt = staffRoleFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setStaffRoleFilter(opt.id)}
+                          className={`relative h-8 px-2.5 inline-flex items-center rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
+                            activeOpt ? 'text-white font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
+                          }`}
+                        >
+                          {activeOpt && (
+                            <motion.span
+                              layoutId="staff-role-filter-pill"
+                              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                              className="pointer-events-none absolute inset-0 rounded-lg bg-gradient-to-r from-[#071E44] to-[#0284C7] shadow-2xs"
+                            />
+                          )}
+                          <span className="relative z-10">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Animated Spring Status Filter Pills */}
+                  <div
+                    role="group"
+                    aria-label={locale.staff.allStatus}
+                    className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 text-[11px] font-bold shrink-0"
                   >
-                    <option value="all">{locale.staff.allStatus}</option>
-                    <option value="active">{locale.staff.statusActive}</option>
-                    <option value="inactive">{locale.staff.statusSuspended}</option>
-                  </select>
+                    {(
+                      [
+                        { id: 'all', label: locale.staff.allStatus },
+                        { id: 'active', label: locale.staff.statusBadgeActive },
+                        { id: 'inactive', label: locale.staff.statusBadgeSuspended },
+                      ] as const
+                    ).map((opt) => {
+                      const activeOpt = staffStatusFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setStaffStatusFilter(opt.id)}
+                          className={`relative h-8 px-2.5 inline-flex items-center rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
+                            activeOpt ? 'text-white font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
+                          }`}
+                        >
+                          {activeOpt && (
+                            <motion.span
+                              layoutId="staff-status-filter-pill"
+                              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                              className={`pointer-events-none absolute inset-0 rounded-lg shadow-2xs ${
+                                opt.id === 'inactive'
+                                  ? 'bg-gradient-to-r from-rose-600 to-rose-500'
+                                  : 'bg-gradient-to-r from-[#059669] to-[#10B981]'
+                              }`}
+                            />
+                          )}
+                          <span className="relative z-10">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                   <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 shrink-0">
                     {(
                       [
@@ -3623,8 +3692,16 @@ export function ClinicalStaffPortalShell({
                   )}
                 </div>
 
+                <AnimatePresence mode="wait">
                 {staffViewMode === 'cards' ? (
-                  <div className="flex-1 min-h-[240px] overflow-y-auto pr-0.5 pb-1">
+                  <motion.div
+                    key="staff-cards-view"
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                    className="flex-1 min-h-[240px] overflow-y-auto pr-0.5 pb-1"
+                  >
                     {filteredStaff.length === 0 ? (
                       <div className="admin-bento-card rounded-2xl p-10 text-center text-xs font-semibold text-slate-400">
                         {locale.staff.emptyStaff}
@@ -3633,15 +3710,22 @@ export function ClinicalStaffPortalShell({
                       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
                         {filteredStaff.map((u, rowIdx) => {
                           const ptLicense = u.licenseNo || profileOverrides[u.id]?.licenseNo;
+                          const avatarGrad =
+                            u.role === 'super_admin'
+                              ? 'from-[#071E44] via-[#0F4C81] to-[#0284C7]'
+                              : u.role === 'pt'
+                                ? 'from-[#059669] via-[#10B981] to-[#0EA5E9]'
+                                : 'from-[#0284C7] via-[#0EA5E9] to-[#34D399]';
                           return (
                             <motion.div
                               key={u.id}
+                              layout
                               style={{ ['--row-idx' as string]: rowIdx }}
-                              whileHover={{ y: -4, scale: 1.012 }}
-                              whileTap={{ scale: 0.99 }}
-                              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                              whileHover={{ y: -5, scale: 1.015 }}
+                              whileTap={{ scale: 0.985 }}
+                              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
                               onClick={() => setInspectedStaffUser(u)}
-                              className="admin-bento-card admin-row-cascade relative overflow-hidden rounded-[20px] p-3.5 flex flex-col justify-between gap-2.5 cursor-pointer"
+                              className="group admin-bento-card azure-tilt-3d admin-row-cascade relative overflow-hidden rounded-[20px] p-3.5 flex flex-col justify-between gap-2.5 cursor-pointer"
                             >
                               <span
                                 aria-hidden="true"
@@ -3650,17 +3734,19 @@ export function ClinicalStaffPortalShell({
                                     ? 'bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#38BDF8]'
                                     : u.role === 'pt'
                                       ? 'bg-gradient-to-r from-[#10B981] to-[#0EA5E9]'
-                                      : 'bg-gradient-to-r from-[#38BDF8] to-[#7DD3FC]'
+                                      : 'bg-gradient-to-r from-[#38BDF8] to-[#34D399]'
                                 }`}
                               />
 
                               <div className="flex items-start justify-between gap-2 min-w-0">
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EAF4FF] border border-sky-200/80 text-sm font-black text-[#0F4C81]">
+                                  <div
+                                    className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${avatarGrad} text-sm font-black text-white shadow-sm transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-3`}
+                                  >
                                     {u.fullName.trim().slice(0, 1) || 'U'}
                                     <span
-                                      className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ${
-                                        u.active ? 'bg-emerald-500' : 'bg-rose-500'
+                                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
+                                        u.active ? 'bg-emerald-400' : 'bg-rose-500'
                                       }`}
                                     />
                                   </div>
@@ -3775,9 +3861,16 @@ export function ClinicalStaffPortalShell({
                         })}
                       </div>
                     )}
-                  </div>
+                  </motion.div>
                 ) : (
-                <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden flex-1 min-h-[260px] flex flex-col">
+                <motion.div
+                  key="staff-table-view"
+                  initial={{ opacity: 0, scale: 0.985 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.985 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                  className="admin-bento-card rounded-2xl overflow-hidden flex-1 min-h-[260px] flex flex-col"
+                >
                   <div className="overflow-y-auto flex-1">
                     <table className="table-fixed w-full text-left text-xs">
                       <thead className="sticky top-0 z-10 border-b border-slate-200 bg-[#F4F8FC] text-[11px] font-extrabold text-[#0B2B5B]/85 uppercase tracking-wide">
@@ -3906,8 +3999,9 @@ export function ClinicalStaffPortalShell({
                       </tbody>
                     </table>
                   </div>
-                </div>
+                </motion.div>
                 )}
+                </AnimatePresence>
               </div>
             )}
 
@@ -4064,16 +4158,47 @@ export function ClinicalStaffPortalShell({
                       {locale.patients.searchBtn}
                     </button>
                   </div>
-                  <select
+                  {/* Animated Spring Face-ID Status Filter Pills */}
+                  <div
+                    role="group"
                     aria-label="กรองสถานะใบหน้าผู้ป่วย"
-                    value={patientFaceFilter}
-                    onChange={(e) => setPatientFaceFilter(e.target.value as 'all' | 'enrolled' | 'pending')}
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
+                    className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 text-[11px] font-bold shrink-0"
                   >
-                    <option value="all">{locale.patients.allFace}</option>
-                    <option value="enrolled">{locale.patients.faceVerified}</option>
-                    <option value="pending">{locale.patients.facePending}</option>
-                  </select>
+                    {(
+                      [
+                        { id: 'all', label: locale.patients.allFace },
+                        { id: 'enrolled', label: locale.patients.faceVerified },
+                        { id: 'pending', label: locale.patients.facePending },
+                      ] as const
+                    ).map((opt) => {
+                      const activeOpt = patientFaceFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setPatientFaceFilter(opt.id)}
+                          className={`relative h-8 px-2.5 inline-flex items-center rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
+                            activeOpt ? 'text-white font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
+                          }`}
+                        >
+                          {activeOpt && (
+                            <motion.span
+                              layoutId="patient-face-filter-pill"
+                              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                              className={`pointer-events-none absolute inset-0 rounded-lg shadow-2xs ${
+                                opt.id === 'enrolled'
+                                  ? 'bg-gradient-to-r from-[#059669] to-[#10B981]'
+                                  : opt.id === 'pending'
+                                    ? 'bg-gradient-to-r from-amber-500 to-orange-500'
+                                    : 'bg-gradient-to-r from-[#071E44] to-[#0284C7]'
+                              }`}
+                            />
+                          )}
+                          <span className="relative z-10">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                   <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 shrink-0">
                     {(
                       [
@@ -4121,8 +4246,16 @@ export function ClinicalStaffPortalShell({
                   );
                 })()}
 
+                <AnimatePresence mode="wait">
                 {patientsViewMode === 'cards' ? (
-                  <div className="flex-1 min-h-[240px] overflow-y-auto pr-0.5 pb-1">
+                  <motion.div
+                    key="patients-cards-view"
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                    className="flex-1 min-h-[240px] overflow-y-auto pr-0.5 pb-1"
+                  >
                     {filteredPatients.length === 0 ? (
                       <div className="admin-bento-card rounded-2xl p-10 text-center text-xs font-semibold text-slate-400">
                         {locale.patients.emptyPatients}
@@ -4137,10 +4270,11 @@ export function ClinicalStaffPortalShell({
                           return (
                             <motion.div
                               key={p.id}
+                              layout
                               style={{ ['--row-idx' as string]: rowIdx }}
-                              whileHover={{ y: -4, scale: 1.01 }}
-                              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                              className="admin-bento-card admin-row-cascade relative overflow-hidden rounded-[20px] p-3.5 flex flex-col justify-between gap-2.5"
+                              whileHover={{ y: -5, scale: 1.014 }}
+                              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+                              className="group admin-bento-card azure-tilt-3d admin-row-cascade relative overflow-hidden rounded-[20px] p-3.5 flex flex-col justify-between gap-2.5"
                             >
                               <span
                                 aria-hidden="true"
@@ -4290,9 +4424,16 @@ export function ClinicalStaffPortalShell({
                         })}
                       </div>
                     )}
-                  </div>
+                  </motion.div>
                 ) : (
-                <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden flex-1 min-h-[260px] flex flex-col">
+                <motion.div
+                  key="patients-table-view"
+                  initial={{ opacity: 0, scale: 0.985 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.985 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                  className="admin-bento-card rounded-2xl overflow-hidden flex-1 min-h-[260px] flex flex-col"
+                >
                   <div className="overflow-y-auto flex-1">
                     <table className="table-fixed w-full text-left text-xs">
                       <thead className="sticky top-0 z-10 border-b border-slate-200 bg-[#F4F8FC] text-[11px] font-extrabold text-[#0B2B5B]/85 uppercase tracking-wide">
@@ -4441,8 +4582,9 @@ export function ClinicalStaffPortalShell({
                       </tbody>
                     </table>
                   </div>
-                </div>
+                </motion.div>
                 )}
+                </AnimatePresence>
               </div>
             )}
 
@@ -7166,6 +7308,18 @@ export function ClinicalStaffPortalShell({
           </React.Suspense>
         </div>
       )}
+      <AdminDynamicToast message={bannerMessage} onDismiss={() => setBannerMessage(null)} />
+
+      <AdminFloatingCommandOrb
+        lang={lang}
+        isAdmin={isAdmin}
+        onOpenSpotlight={() => setSpotlightOpen(true)}
+        onWelcomeScan={() => setWelcomeFaceModalOpen(true)}
+        onQuickCheckin={() => setQuickCheckinModalOpen(true)}
+        onLaunchPoseTest={() => handleLaunchPoseTest()}
+        onAddStaff={isAdmin ? () => setAddStaffModalOpen(true) : undefined}
+      />
+
       <AdminSpotlightPalette
         open={spotlightOpen}
         onClose={() => setSpotlightOpen(false)}
