@@ -433,8 +433,8 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                 onClick={() => setViewMode('side')}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                   viewMode === 'side'
-                    ? 'bg-[#00A86B] text-white shadow-xs'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'btn-azure-sky text-white'
+                    : 'text-sky-200/80 hover:text-white'
                 }`}
               >
                 {labels.sideView}
@@ -445,8 +445,8 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                 onClick={() => setViewMode('front')}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                   viewMode === 'front'
-                    ? 'bg-[#00A86B] text-white shadow-xs'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'btn-azure-sky text-white'
+                    : 'text-sky-200/80 hover:text-white'
                 }`}
               >
                 {labels.frontView}
@@ -461,10 +461,10 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                   onClose();
                   onLaunchRealCamera(exercise.code || exercise.id);
                 }}
-                className="h-9 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer"
+                className="btn-azure-glass h-9 px-3 rounded-xl text-sky-100 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                 title={labels.liveCamera}
               >
-                <Camera className="w-3.5 h-3.5 shrink-0" />
+                <Camera className="w-3.5 h-3.5 shrink-0 text-sky-300" />
                 <span className="hidden sm:inline">{labels.liveCamera}</span>
               </button>
             )}
@@ -490,9 +490,9 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
               <div className="flex flex-col items-start gap-2">
                 <span
                   data-testid="pose-demo-stage-badge"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#00A86B] px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm"
+                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0B2545] to-[#0284C7] px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm"
                 >
-                  <span className="h-2 w-2 rounded-full bg-white shrink-0" />
+                  <span className="h-2 w-2 rounded-full bg-sky-200 shrink-0" />
                   <span>
                     {labels.mascotDemoPrefix} • {stageInfo.badge}
                   </span>
@@ -513,10 +513,10 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                         : 'คลิกเพื่อสลับข้างซ้าย / ขวา'
                       : undefined
                   }
-                  className={`inline-flex items-center gap-2 rounded-full bg-[#00A86B] px-4 py-1.5 text-sm font-black text-white shadow-sm transition ${
+                  className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-black text-white shadow-sm ${
                     spec.canToggleSide
-                      ? 'hover:bg-[#059669] cursor-pointer active:scale-95'
-                      : 'cursor-default'
+                      ? 'btn-azure-sky cursor-pointer'
+                      : 'bg-[#0284C7] cursor-default'
                   }`}
                 >
                   <span className="h-2 w-2 rounded-full bg-white shrink-0" />
@@ -536,7 +536,7 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
             <div className="relative flex-1 flex items-center justify-center my-2 min-h-[260px]">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute w-64 h-64 sm:w-72 sm:h-72 rounded-full bg-emerald-50/75 border border-dashed border-emerald-300/70"
+                className="pointer-events-none absolute w-64 h-64 sm:w-72 sm:h-72 rounded-full bg-sky-50/85 border border-dashed border-sky-300/80"
               />
               <div className="relative z-10 w-full max-w-[330px] h-[270px] sm:h-[300px]">
                 <AnimatedRehabCoachModel
@@ -554,7 +554,7 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
             <div className="z-10 rounded-2xl bg-white border border-slate-200/90 shadow-sm px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs sm:text-sm font-bold text-slate-500">
                 <span>{labels.demoPoseLabel} </span>
-                <span className="font-black text-[#00A86B] tabular-nums">
+                <span className="font-black text-[#0284C7] tabular-nums">
                   {clampedAngle}° ({stageInfo.short})
                 </span>
               </div>
@@ -571,10 +571,10 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                       onClick={() => handleManualAngle(preset.angle)}
                       className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                         active
-                          ? 'bg-[#00A86B] text-white shadow-xs'
+                          ? 'btn-azure-primary text-white'
                           : isTarget
-                            ? 'bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-sky-200/80'
-                            : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600'
+                            ? 'bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-sky-200'
+                            : 'bg-slate-100 hover:bg-sky-50 text-[#0F4C81]'
                       }`}
                     >
                       {preset.text}
@@ -605,11 +605,11 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                   <div className="text-xs font-semibold text-slate-400">{labels.romLabel}</div>
                   <div
                     data-testid="pose-demo-rom-value"
-                    className="text-3xl sm:text-4xl font-black text-[#10B981] mt-1.5 tabular-nums leading-none"
+                    className="text-3xl sm:text-4xl font-black text-[#38BDF8] mt-1.5 tabular-nums leading-none"
                   >
                     {clampedAngle}°
                   </div>
-                  <div className="text-[11px] sm:text-xs font-bold text-emerald-400/90 mt-2">
+                  <div className="text-[11px] sm:text-xs font-bold text-sky-300/90 mt-2">
                     {labels.romTarget}
                   </div>
                 </div>
@@ -655,7 +655,7 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                   step={1}
                   value={clampedAngle}
                   onChange={(e) => handleManualAngle(Number(e.target.value))}
-                  className="w-full h-2 rounded-full bg-slate-700 accent-[#10B981] cursor-pointer"
+                  className="w-full h-2 rounded-full bg-slate-700 accent-[#38BDF8] cursor-pointer"
                 />
               </div>
             </div>
@@ -667,7 +667,7 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                 data-testid="pose-demo-simulate-rep-btn"
                 disabled={isSimulatingRep}
                 onClick={handleSimulateRep}
-                className="btn-primary-sheen w-full h-12 rounded-xl bg-[#00A86B] hover:bg-[#059669] disabled:opacity-75 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/35 transition cursor-pointer active:scale-[0.99]"
+                className="btn-azure-sky btn-azure-glow w-full h-12 rounded-xl disabled:opacity-75 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{isSimulatingRep ? labels.simulatingBtn : labels.simulateBtn}</span>
@@ -677,7 +677,7 @@ export const ExercisePoseDemoModal: React.FC<ExercisePoseDemoModalProps> = ({
                 type="button"
                 data-testid="pose-demo-close-btn"
                 onClick={onClose}
-                className="w-full h-11 rounded-xl bg-[#182235] hover:bg-[#1E293B] border border-slate-700/80 text-slate-200 font-bold text-sm transition cursor-pointer"
+                className="btn-azure-glass w-full h-11 rounded-xl text-sky-100 font-bold text-sm cursor-pointer"
               >
                 {labels.closeBtn}
               </button>

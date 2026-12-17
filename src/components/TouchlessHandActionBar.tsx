@@ -1015,14 +1015,12 @@ export function TouchlessHandStatusBanner({
   session,
   lang = 'th',
   compact = false,
-  surface = 'arcade',
   onReshuffle,
   testId = 'touchless-hand-status-banner',
 }: {
   session: TouchlessHandActionSessionHandle;
   lang?: ClinicalLang;
   compact?: boolean;
-  surface?: 'arcade' | 'light';
   onReshuffle?: () => void;
   testId?: string;
 }) {
@@ -1113,20 +1111,17 @@ export function TouchlessHandStatusBanner({
         : 'ควบคุมไร้สัมผัส: ยกมือ 1 ข้างตามป้ายบนปุ่มค้างไว้ ~1 วินาที หรือแตะปุ่มได้เลยครับ';
   })();
 
-  const isArcade = surface === 'arcade';
   const bannerTone = isHardOwnerDanger
-    ? 'border-rose-400 bg-rose-50/95 text-rose-900 shadow-md'
+    ? 'border-rose-400 bg-rose-50/95 text-rose-900'
     : session.ownerGuardBlocked
-      ? 'border-amber-400 bg-amber-50/95 text-amber-950 shadow-sm'
+      ? 'border-amber-300 bg-amber-50/95 text-amber-950'
       : session.detectedGesture === 'left'
-        ? 'border-[#0F3460] bg-[#EDF4FB] text-[#0B2545] shadow-md'
+        ? 'border-sky-400 bg-sky-50/95 text-[#0B2545]'
         : session.detectedGesture === 'right'
-          ? 'border-emerald-400 bg-[#DCFCE7] text-[#0B2545] shadow-md'
+          ? 'border-blue-400 bg-blue-50/95 text-[#0B2545]'
           : session.detectedGesture === 'both'
-            ? 'border-[#0F3460] bg-[#D1FAE5] text-[#0B2545] shadow-md'
-            : isArcade
-              ? 'border-[#6EE7B7] bg-gradient-to-r from-white via-[#F0FDF7] to-[#DCFCE7] text-[#0B2545] shadow-sm'
-              : 'border-emerald-200/90 bg-gradient-to-r from-white via-[#F0FDF7] to-[#E6FAEE] text-[#0B2545]';
+            ? 'border-sky-500 bg-sky-100/90 text-[#0B2545]'
+            : 'border-sky-200 bg-gradient-to-r from-sky-50/95 via-white to-blue-50/90 text-[#0B2545]';
 
   return (
     <div
@@ -1134,15 +1129,15 @@ export function TouchlessHandStatusBanner({
       data-owner-guard-status={
         session.ownerGuardBlocked ? (session.ownerGuardStatus ?? 'LOCKED') : undefined
       }
-      className={`flex items-center justify-between gap-3 rounded-2xl border-2 backdrop-blur-md transition-colors ${
-        compact ? 'px-3.5 py-2' : 'px-4 py-3'
+      className={`flex items-center justify-between gap-3 rounded-2xl border-2 transition-colors ${
+        compact ? 'px-3 py-2' : 'px-4 py-2.5'
       } ${bannerTone}`}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
         <div
-          className={`relative shrink-0 overflow-hidden rounded-xl border-2 shadow-sm bg-[#0B2545] ${
-            isArcade ? 'border-[#0F3460]' : 'border-emerald-300'
-          } ${compact ? 'h-10 w-16' : 'h-12 w-20'}`}
+          className={`relative shrink-0 overflow-hidden rounded-xl border-2 border-white shadow-sm bg-slate-900 ${
+            compact ? 'h-10 w-16' : 'h-12 w-20'
+          }`}
         >
           {session.stream && !session.cameraUnavailable ? (
             <>
@@ -1162,39 +1157,41 @@ export function TouchlessHandStatusBanner({
               )}
             </>
           ) : (
-            <div className="h-full w-full flex items-center justify-center text-[#86EFAC]">
+            <div className="h-full w-full flex items-center justify-center text-slate-400">
               <Camera className="h-4 w-4" />
             </div>
           )}
           <span
-            className={`absolute top-1 left-1 h-2.5 w-2.5 rounded-full ${
+            className={`absolute top-1 left-1 h-2 w-2 rounded-full ${
               !session.detectorReady
                 ? 'bg-amber-400 animate-pulse'
                 : session.ownerGuardBlocked
                   ? isHardOwnerDanger
                     ? 'bg-rose-500 animate-pulse'
                     : 'bg-amber-400 animate-pulse'
-                  : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]'
+                  : 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
             }`}
           />
         </div>
         <div className="min-w-0 flex-1 text-left">
-          <div className="flex flex-wrap items-center gap-2 text-base sm:text-lg font-black tracking-tight font-display">
+          <div className="flex flex-wrap items-center gap-2 text-base sm:text-lg font-black tracking-tight">
             {!session.ownerGuardBlocked && session.detectedGesture !== 'none' && (
-              <HandGestureIcon gesture={session.detectedGesture} className="h-5 w-5 shrink-0 text-[#047857]" />
+              <HandGestureIcon gesture={session.detectedGesture} className="h-5 w-5 shrink-0" />
             )}
-            <span className="leading-snug">{statusText}</span>
+            <span className={session.ownerGuardBlocked ? 'leading-snug' : 'leading-snug'}>
+              {statusText}
+            </span>
             {verifiedBadgeLabel && (
               <span
                 data-testid="touchless-owner-verified-badge"
-                className="inline-flex items-center rounded-full border border-emerald-400 bg-[#D1FAE5] px-3 py-0.5 text-xs sm:text-sm font-extrabold text-[#0B2545] whitespace-nowrap"
+                className="inline-flex items-center rounded-full border border-sky-300 bg-sky-100/90 px-3 py-0.5 text-xs sm:text-sm font-extrabold text-[#0B2545] whitespace-nowrap"
               >
                 {verifiedBadgeLabel}
               </span>
             )}
           </div>
           {!compact && session.detectorReady && !session.ownerGuardBlocked && (
-            <p className="text-sm sm:text-base font-bold leading-snug mt-0.5 text-[#0F3460]/80">
+            <p className="text-sm sm:text-base font-bold text-slate-600 leading-snug mt-0.5">
               รองรับการใช้มือเดียว (ซ้ายหรือขวา) หรือแตะปุ่มบนหน้าจอได้ทันทีครับ
             </p>
           )}
@@ -1206,9 +1203,9 @@ export function TouchlessHandStatusBanner({
           type="button"
           onClick={onReshuffle}
           title="สุ่มท่ายกมือใหม่"
-          className="btn-arcade-glass shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm sm:text-base font-extrabold cursor-pointer transition-all"
+          className="btn-azure-white shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm sm:text-base font-extrabold cursor-pointer"
         >
-          <RefreshCw className="h-4 w-4 text-[#047857]" />
+          <RefreshCw className="h-4 w-4 text-[#0284C7]" />
           <span className="hidden sm:inline">สุ่มท่ามือ</span>
         </button>
       )}

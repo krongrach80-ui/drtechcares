@@ -7,7 +7,7 @@ export const TACTILE_INTERACTIVE_SELECTOR =
 
 const RIPPLE_FALLBACK_MS = 580;
 const DARK_CLASS_RE =
-  /\b(bg-gradient-|bg-emerald-[5-9]|bg-teal-[5-9]|bg-sky-[5-9]|bg-cyan-[6-9]|bg-blue-[6-9]|bg-indigo-[5-9]|bg-red-[5-9]|bg-rose-[5-9]|bg-slate-[7-9]|bg-\[#0F4C81\]|text-white)\b/;
+  /\b(bg-gradient-|btn-azure-primary|btn-azure-sky|btn-azure-navy|btn-azure-glass|bg-emerald-[5-9]|bg-teal-[5-9]|bg-sky-[5-9]|bg-cyan-[6-9]|bg-blue-[6-9]|bg-indigo-[5-9]|bg-red-[5-9]|bg-rose-[5-9]|bg-slate-[7-9]|bg-\[#0F4C81\]|bg-\[#0B2545\]|bg-\[#0B3A66\]|bg-\[#072047\]|text-white)\b/;
 
 const installedDocs = new WeakMap<Document, () => void>();
 

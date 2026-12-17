@@ -257,7 +257,7 @@ export function getMorTechMascotMessages(
 export function getMascotSafeBottomPx(mode: MorTechMascotMode): number {
   switch (mode) {
     case 'face-login':
-      return 216;
+      return 184;
     case 'rehab':
       return 92;
     case 'patient-portal':
@@ -347,14 +347,14 @@ export function computeSpeechBubbleLayout(
 function MascotBubbleIcon({ kind }: { kind: MorTechMascotIconKind }) {
   switch (kind) {
     case 'hand':
-      return <Hand className="h-5 w-5 text-[#047857] shrink-0" aria-hidden="true" />;
+      return <Hand className="h-5 w-5 text-emerald-700 shrink-0" aria-hidden="true" />;
     case 'heart-pulse':
-      return <HeartPulse className="h-5 w-5 text-[#047857] shrink-0" aria-hidden="true" />;
+      return <HeartPulse className="h-5 w-5 text-emerald-700 shrink-0" aria-hidden="true" />;
     case 'calendar':
-      return <Calendar className="h-5 w-5 text-[#047857] shrink-0" aria-hidden="true" />;
+      return <Calendar className="h-5 w-5 text-emerald-700 shrink-0" aria-hidden="true" />;
     case 'sparkles':
     default:
-      return <Sparkles className="h-5 w-5 text-[#047857] shrink-0" aria-hidden="true" />;
+      return <Sparkles className="h-5 w-5 text-emerald-700 shrink-0" aria-hidden="true" />;
   }
 }
 
@@ -888,20 +888,20 @@ export const MorTechMascot = memo(function MorTechMascot({
                 x: { duration: legDuration, ease: [0.35, 0.05, 0.65, 0.95] },
               }}
               style={{ width: bubbleLayout.bubbleWidthPx, willChange: 'transform' }}
-              className="pointer-events-none absolute bottom-full left-0 mb-2 rounded-2xl border-2 border-emerald-400 bg-white/97 px-4 py-3 text-[#0B2545] shadow-[0_14px_34px_rgba(11,37,69,0.2),0_0_20px_-6px_rgba(52,211,153,0.4)] backdrop-blur-xl origin-bottom"
+              className="pointer-events-none absolute bottom-full left-0 mb-2 rounded-2xl border-2 border-emerald-400 bg-white/95 px-4 py-3 text-slate-900 shadow-[0_12px_28px_rgba(15,76,129,0.2)] backdrop-blur-md origin-bottom"
             >
               <div className="flex items-start gap-2.5">
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-300 bg-[#ECFDF5]">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50">
                   <MascotBubbleIcon kind={activeMessage.icon} />
                 </div>
 
                 <div className="min-w-0 flex-1 pr-1">
-                  <p className="text-xs font-extrabold tracking-wide text-[#047857]">
+                  <p className="text-xs font-extrabold tracking-wide text-emerald-700">
                     น้องหมอเทค
                   </p>
                   <p
                     data-testid="mortech-mascot-speech-text"
-                    className="mt-0.5 text-lg sm:text-xl font-extrabold leading-snug text-[#0B2545]"
+                    className="mt-0.5 text-lg sm:text-xl font-extrabold leading-snug text-slate-900"
                   >
                     {displayText}
                   </p>
@@ -913,7 +913,7 @@ export const MorTechMascot = memo(function MorTechMascot({
                   onClick={handleCloseSpeech}
                   aria-label="ซ่อนข้อความน้องหมอเทค"
                   title="ซ่อนข้อความ"
-                  className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-300 bg-[#ECFDF5] text-[#0B2545] hover:bg-[#D1FAE5] transition-colors cursor-pointer"
+                  className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-950 transition-colors cursor-pointer"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>

@@ -21,10 +21,10 @@ interface BurstParticleSpec {
 }
 
 const BURST_PALETTES: Record<'rep' | 'combo' | 'victory' | 'unlock', readonly string[]> = {
-  rep: ['#34d399', '#6ee7b7', '#0f3460', '#a7f3d0', '#10b981'],
-  combo: ['#10b981', '#6ee7b7', '#0b2545', '#34d399', '#134074'],
-  victory: ['#34d399', '#6ee7b7', '#0f3460', '#10b981', '#a7f3d0', '#134074'],
-  unlock: ['#0f3460', '#34d399', '#6ee7b7', '#10b981', '#a7f3d0'],
+  rep: ['#0f4c81', '#0284c7', '#38bdf8', '#7dd3fc', '#1d4ed8'],
+  combo: ['#0b2545', '#0284c7', '#0ea5e9', '#38bdf8', '#93c5fd'],
+  victory: ['#0b2545', '#0f4c81', '#0284c7', '#0ea5e9', '#38bdf8', '#bae6fd'],
+  unlock: ['#0284c7', '#0f4c81', '#38bdf8', '#7dd3fc', '#1d4ed8'],
 };
 
 function buildBurstParticles(variant: 'rep' | 'combo' | 'victory' | 'unlock'): BurstParticleSpec[] {
@@ -117,9 +117,9 @@ export interface FloatingScorePopupProps {
 }
 
 const POPUP_TONE_CLASSES: Record<'emerald' | 'gold' | 'sky' | 'rose', string> = {
-  emerald: 'border-emerald-200 bg-gradient-to-r from-[#6EE7B7] to-[#34D399] text-[#0B2545] shadow-emerald-400/35',
-  gold: 'border-emerald-300 bg-gradient-to-r from-[#0F3460] to-[#134074] text-white shadow-[#0B2545]/35',
-  sky: 'border-emerald-200 bg-gradient-to-r from-[#0B2545] to-[#0F4C81] text-white shadow-[#0B2545]/35',
+  emerald: 'border-sky-200 bg-gradient-to-r from-[#0B2545] to-[#0284C7] text-white shadow-sky-500/35',
+  gold: 'border-sky-200 bg-gradient-to-r from-[#0F4C81] to-[#0EA5E9] text-white shadow-sky-500/40',
+  sky: 'border-sky-200 bg-gradient-to-r from-[#0B2545] to-[#0284C7] text-white shadow-sky-500/35',
   rose: 'border-rose-200 bg-gradient-to-r from-rose-500 to-red-500 text-white shadow-rose-500/35',
 };
 
@@ -167,8 +167,8 @@ export const GameComboBadge: React.FC<GameComboBadgeProps> = ({
       data-testid="game-combo-badge"
       className={`game-combo-pop game-badge-shimmer relative overflow-hidden inline-flex items-center gap-1 rounded-full border-2 font-black whitespace-nowrap shadow-sm ${
         isHot
-          ? 'border-[#6EE7B7] bg-gradient-to-r from-[#0B2545] via-[#0F3460] to-[#134074] text-white'
-          : 'border-emerald-300 bg-gradient-to-r from-[#A7F3D0] to-[#6EE7B7] text-[#0B2545]'
+          ? 'border-sky-200 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] text-white'
+          : 'border-sky-200 bg-gradient-to-r from-[#0284C7] to-[#38BDF8] text-white'
       } ${compact ? 'px-2 py-0.5 text-[10px]' : 'px-3 py-1 text-xs'} ${className}`}
     >
       <svg
@@ -192,15 +192,14 @@ export interface GameXpProgressBarProps {
   label?: string;
   badgeText?: string;
   tone?: 'emerald' | 'blue' | 'gold';
-  surface?: 'light' | 'dark';
   showMilestones?: boolean;
   className?: string;
 }
 
 const XP_BAR_GRADIENTS: Record<'emerald' | 'blue' | 'gold', string> = {
-  emerald: 'from-[#0F3460] via-[#10B981] to-[#6EE7B7]',
-  blue: 'from-[#0B2545] via-[#134074] to-[#34D399]',
-  gold: 'from-[#0F3460] via-[#34D399] to-[#86EFAC]',
+  emerald: 'from-[#0B2545] via-[#0284C7] to-[#38BDF8]',
+  blue: 'from-[#071E44] via-[#0F4C81] to-[#0EA5E9]',
+  gold: 'from-[#0F4C81] via-[#0284C7] to-[#38BDF8]',
 };
 
 export const GameXpProgressBar: React.FC<GameXpProgressBarProps> = ({
@@ -209,34 +208,20 @@ export const GameXpProgressBar: React.FC<GameXpProgressBarProps> = ({
   label,
   badgeText,
   tone = 'emerald',
-  surface = 'light',
   showMilestones = true,
   className = '',
 }) => {
   const safeMax = Math.max(1, max);
   const pct = Math.max(0, Math.min(100, Math.round((value / safeMax) * 100)));
-  const isDark = surface === 'dark';
 
   return (
     <div data-testid="game-xp-progress-bar" className={`w-full space-y-1.5 ${className}`}>
       {(label || badgeText) && (
-        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold">
-          {label ? (
-            <span className={`truncate font-display ${isDark ? 'text-cyan-100' : 'text-[#0F4C81]'}`}>
-              {label}
-            </span>
-          ) : (
-            <span />
-          )}
+        <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+          {label ? <span className="text-[#0F4C81] truncate">{label}</span> : <span />}
           {badgeText ? (
-            <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] sm:text-xs font-black shrink-0 tabular-nums ${
-                isDark
-                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-              }`}
-            >
-              <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-amber-400" fill="currentColor" aria-hidden="true">
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-black text-[#0F4C81] shrink-0 tabular-nums">
+              <svg viewBox="0 0 16 16" className="h-3 w-3 text-[#0284C7]" fill="currentColor" aria-hidden="true">
                 <path d="M8 1.2 9.9 5.5 14.6 6 11 9.1 12.1 13.8 8 11.3 3.9 13.8 5 9.1 1.4 6 6.1 5.5 Z" />
               </svg>
               <span>{badgeText}</span>
@@ -245,20 +230,12 @@ export const GameXpProgressBar: React.FC<GameXpProgressBarProps> = ({
         </div>
       )}
 
-      <div
-        className={`relative h-4 w-full overflow-hidden rounded-full border shadow-inner ${
-          isDark
-            ? 'border-cyan-400/35 bg-slate-950/85'
-            : 'border-sky-200/90 bg-slate-100'
-        }`}
-      >
+      <div className="relative h-3.5 w-full overflow-hidden rounded-full border border-sky-200/90 bg-slate-100 shadow-inner">
         <div
-          className={`game-progress-stripes relative h-full rounded-full bg-gradient-to-r ${XP_BAR_GRADIENTS[tone]} transition-[width] duration-300 ease-out ${
-            isDark ? 'shadow-[0_0_16px_rgba(52,211,153,0.75)]' : ''
-          }`}
+          className={`game-progress-stripes relative h-full rounded-full bg-gradient-to-r ${XP_BAR_GRADIENTS[tone]} transition-[width] duration-300 ease-out`}
           style={{ width: `${pct}%` }}
         >
-          <span className="pointer-events-none absolute inset-x-0 top-0 h-1.5 rounded-full bg-white/40" />
+          <span className="pointer-events-none absolute inset-x-0 top-0 h-1.5 rounded-full bg-white/35" />
         </div>
 
         {showMilestones && (
@@ -268,10 +245,8 @@ export const GameXpProgressBar: React.FC<GameXpProgressBarProps> = ({
                 key={tick}
                 className={`h-2 w-2 rounded-full border transition-transform duration-300 ${
                   pct >= tick
-                    ? 'border-white bg-amber-300 scale-110 shadow-[0_0_8px_rgba(251,191,36,0.9)]'
-                    : isDark
-                      ? 'border-cyan-400/40 bg-slate-800/90'
-                      : 'border-slate-300 bg-white/80'
+                    ? 'border-white bg-amber-300 scale-110 shadow-xs'
+                    : 'border-slate-300 bg-white/80'
                 }`}
               />
             ))}
@@ -438,169 +413,6 @@ export const GameStarRating: React.FC<GameStarRatingProps> = ({
         );
       })}
     </div>
-  );
-};
-
-/* ============================================================================
- * COSMIC ARCADE WORLD PRIMITIVES (Ambient Backdrop, Viewfinder HUD, Rank Crest)
- * ============================================================================ */
-
-const AMBIENT_CRYSTALS = [
-  { id: 'c1', top: '9%', left: '6%', size: 18, color: '#34d399', delay: '0s', shape: 'diamond' as const },
-  { id: 'c2', top: '16%', right: '8%', size: 22, color: '#0f3460', delay: '1.1s', shape: 'star' as const },
-  { id: 'c3', top: '44%', left: '3%', size: 14, color: '#6ee7b7', delay: '2.2s', shape: 'star' as const },
-  { id: 'c4', top: '62%', right: '5%', size: 20, color: '#10b981', delay: '0.7s', shape: 'diamond' as const },
-  { id: 'c5', top: '82%', left: '12%', size: 16, color: '#0f3460', delay: '1.8s', shape: 'ring' as const },
-  { id: 'c6', top: '86%', right: '14%', size: 15, color: '#34d399', delay: '2.9s', shape: 'star' as const },
-];
-
-export const ArcadeAmbientBackdrop: React.FC<{
-  intensity?: 'subtle' | 'vibrant';
-  className?: string;
-}> = ({ intensity = 'vibrant', className = '' }) => {
-  const isVibrant = intensity === 'vibrant';
-
-  return (
-    <div
-      aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 overflow-hidden select-none ${className}`}
-    >
-      <div
-        className={`arcade-cyber-grid absolute inset-0 ${isVibrant ? 'opacity-65' : 'opacity-35'}`}
-      />
-      <div
-        className={`arcade-orb-drift absolute -top-24 -left-24 rounded-full blur-3xl ${
-          isVibrant ? 'h-96 w-96 bg-emerald-300/35' : 'h-72 w-72 bg-emerald-200/25'
-        }`}
-      />
-      <div
-        className={`arcade-orb-drift-alt absolute top-1/4 -right-24 rounded-full blur-3xl ${
-          isVibrant ? 'h-96 w-96 bg-emerald-200/40' : 'h-72 w-72 bg-emerald-200/22'
-        }`}
-      />
-      <div
-        className={`arcade-orb-drift absolute -bottom-28 left-1/3 rounded-full blur-3xl ${
-          isVibrant ? 'h-96 w-96 bg-[#0F3460]/12' : 'h-72 w-72 bg-[#0F3460]/8'
-        }`}
-      />
-
-      {isVibrant &&
-        AMBIENT_CRYSTALS.map((c) => (
-          <svg
-            key={c.id}
-            viewBox="0 0 24 24"
-            width={c.size}
-            height={c.size}
-            className="arcade-crystal-float absolute"
-            style={{
-              top: c.top,
-              left: 'left' in c ? c.left : undefined,
-              right: 'right' in c ? c.right : undefined,
-              animationDelay: c.delay,
-            }}
-          >
-            {c.shape === 'star' && (
-              <path
-                d="M12 1.5 L14.6 9.4 L22.5 12 L14.6 14.6 L12 22.5 L9.4 14.6 L1.5 12 L9.4 9.4 Z"
-                fill={c.color}
-                fillOpacity="0.65"
-              />
-            )}
-            {c.shape === 'diamond' && (
-              <polygon
-                points="12,2 21,12 12,22 3,12"
-                fill="none"
-                stroke={c.color}
-                strokeWidth="2"
-                strokeOpacity="0.7"
-              />
-            )}
-            {c.shape === 'ring' && (
-              <circle
-                cx="12"
-                cy="12"
-                r="7.5"
-                fill="none"
-                stroke={c.color}
-                strokeWidth="2"
-                strokeOpacity="0.6"
-              />
-            )}
-          </svg>
-        ))}
-    </div>
-  );
-};
-
-export interface ArcadeCornerBracketsProps {
-  tone?: 'cyan' | 'emerald' | 'amber' | 'rose' | 'violet';
-  size?: 'sm' | 'md' | 'lg';
-}
-
-const BRACKET_TONES: Record<'cyan' | 'emerald' | 'amber' | 'rose' | 'violet', string> = {
-  cyan: 'border-[#6EE7B7] shadow-[0_0_12px_rgba(110,231,183,0.75)]',
-  emerald: 'border-[#34D399] shadow-[0_0_14px_rgba(52,211,153,0.8)]',
-  amber: 'border-[#A7F3D0] shadow-[0_0_12px_rgba(167,243,208,0.75)]',
-  rose: 'border-rose-400/90 shadow-[0_0_12px_rgba(251,113,133,0.75)]',
-  violet: 'border-[#86EFAC] shadow-[0_0_12px_rgba(134,239,172,0.75)]',
-};
-
-const BRACKET_SIZES: Record<'sm' | 'md' | 'lg', string> = {
-  sm: 'h-4 w-4 border-[2.5px]',
-  md: 'h-6 w-6 border-[3px]',
-  lg: 'h-8 w-8 border-[3.5px]',
-};
-
-export const ArcadeCornerBrackets: React.FC<ArcadeCornerBracketsProps> = ({
-  tone = 'cyan',
-  size = 'md',
-}) => {
-  const toneCls = BRACKET_TONES[tone];
-  const sizeCls = BRACKET_SIZES[size];
-
-  return (
-    <span aria-hidden="true" className="pointer-events-none absolute inset-2.5 z-20">
-      <span className={`absolute top-0 left-0 rounded-tl-xl border-r-0 border-b-0 ${sizeCls} ${toneCls}`} />
-      <span className={`absolute top-0 right-0 rounded-tr-xl border-l-0 border-b-0 ${sizeCls} ${toneCls}`} />
-      <span className={`absolute bottom-0 left-0 rounded-bl-xl border-r-0 border-t-0 ${sizeCls} ${toneCls}`} />
-      <span className={`absolute bottom-0 right-0 rounded-br-xl border-l-0 border-t-0 ${sizeCls} ${toneCls}`} />
-    </span>
-  );
-};
-
-export interface ArcadePlayerHudBadgeProps {
-  level: number;
-  xp: number;
-  labelTh?: string;
-  compact?: boolean;
-  className?: string;
-}
-
-export const ArcadePlayerHudBadge: React.FC<ArcadePlayerHudBadgeProps> = ({
-  level,
-  xp,
-  labelTh = 'นักฟื้นฟู',
-  compact = false,
-  className = '',
-}) => {
-  const safeLevel = Math.max(1, Math.round(level));
-  const safeXp = Math.max(0, Math.round(xp));
-
-  return (
-    <span
-      data-testid="arcade-player-hud-badge"
-      className={`game-badge-shimmer relative overflow-hidden inline-flex items-center gap-2 rounded-full border-2 border-[#6EE7B7] bg-gradient-to-r from-[#0B2545] to-[#134074] text-white shadow-sm ${
-        compact ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm'
-      } font-black whitespace-nowrap ${className}`}
-    >
-      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#6EE7B7] text-[11px] font-black text-[#0B2545] shadow-xs">
-        {safeLevel}
-      </span>
-      <span className="font-display tracking-tight">LV.{safeLevel} {labelTh}</span>
-      <span className="rounded-full bg-white/15 border border-[#A7F3D0]/50 px-2 py-0.5 text-[11px] font-mono text-[#D1FAE5] tabular-nums">
-        {safeXp.toLocaleString()} XP
-      </span>
-    </span>
   );
 };
 

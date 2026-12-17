@@ -1162,7 +1162,7 @@ export function WelcomeFaceScanModal({
                       setCheckingIn(false);
                     }
                   }}
-                  className="w-full whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-xl bg-emerald-600 font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                  className="btn-azure-primary w-full whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-xl font-extrabold text-white disabled:opacity-50 cursor-pointer"
                 >
                   {checkingIn ? sm.savingBtn : sm.checkInTodayBtn}
                 </button>
@@ -1178,7 +1178,7 @@ export function WelcomeFaceScanModal({
                     onClose();
                     onOpenNewEnrollment();
                   }}
-                  className="shrink-0 rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white"
+                  className="btn-azure-sky shrink-0 rounded-xl px-3 py-1.5 font-bold text-white cursor-pointer"
                 >
                   + ลงทะเบียนใหม่
                 </button>
@@ -1194,16 +1194,16 @@ export function WelcomeFaceScanModal({
               onClose();
               onOpenNewEnrollment();
             }}
-            className="whitespace-nowrap h-10 px-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 font-bold text-slate-700 hover:bg-slate-50"
+            className="btn-azure-white whitespace-nowrap h-10 px-4 inline-flex items-center justify-center gap-1.5 rounded-xl font-bold cursor-pointer"
           >
-            <UserPlus className="h-4 w-4 shrink-0" />
+            <UserPlus className="h-4 w-4 text-[#0284C7] shrink-0" />
             {sm.enrollNewPatientBtn}
           </button>
           <button
             type="button"
             disabled={scanning}
             onClick={() => void handleScanFrame()}
-            className="whitespace-nowrap h-10 px-5 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 font-extrabold text-white shadow hover:opacity-95 disabled:opacity-50"
+            className="btn-azure-primary btn-azure-glow whitespace-nowrap h-10 px-5 inline-flex items-center justify-center gap-1.5 rounded-xl font-extrabold text-white disabled:opacity-50 cursor-pointer"
           >
             <ScanFace className="h-4 w-4 shrink-0" />
             {scanning ? sm.scanningFaceBtn : sm.startFaceMatchBtn}

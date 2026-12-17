@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B2545" />
+    <meta name="theme-color" content="#0B3A66" />
     <meta property="og:title" content="หมอเทค Dr.Tech.Care — ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ" />
     <meta property="og:image" content="/logo-full-white.png" />
     <title>หมอเทค Dr.Tech.Care — ระบบฟื้นฟูกายภาพบำบัดผู้สูงอายุอัจฉริยะ</title>
@@ -12,193 +12,16 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preload" href="/logo-icon.png" as="image" />
-    <link rel="preload" href="/assets/standby-hand-left.png" as="image" />
     <link rel="preload" href="/wasm/drtech_clinical_wasm.wasm" as="fetch" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+SC:wght@400;500;700&family=Prompt:wght@500;600;700;800;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+SC:wght@400;500;700&family=Prompt:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <style>
-      html,
-      body,
-      #root {
-        min-height: 100dvh;
-        margin: 0;
-      }
-      @keyframes drtechBootSpin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      @keyframes drtechBootPulse {
-        0%,
-        100% {
-          opacity: 0.72;
-          transform: scale(0.98);
-        }
-        50% {
-          opacity: 1;
-          transform: scale(1.03);
-        }
-      }
-      #drtech-boot-splash {
-        min-height: 100dvh;
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 20px;
-        padding: 24px;
-        box-sizing: border-box;
-        color: #0b2545;
-        font-family: 'Prompt', 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
-        text-align: center;
-        background:
-          radial-gradient(circle at 14% 14%, rgba(134, 239, 172, 0.45) 0%, transparent 44%),
-          radial-gradient(circle at 86% 18%, rgba(110, 231, 183, 0.36) 0%, transparent 42%),
-          radial-gradient(circle at 50% 90%, rgba(15, 52, 96, 0.1) 0%, transparent 48%),
-          linear-gradient(155deg, #ffffff 0%, #f1fcf6 46%, #dcfce7 84%, #ebf3fb 100%);
-      }
-      #drtech-boot-card {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 16px;
-        padding: 34px 36px;
-        border-radius: 30px;
-        border: 2px solid #86efac;
-        background: rgba(255, 255, 255, 0.96);
-        box-shadow: 0 24px 60px -18px rgba(11, 37, 69, 0.2), 0 0 32px -12px rgba(52, 211, 153, 0.35);
-        max-width: 430px;
-        width: 100%;
-      }
-      #drtech-boot-ring {
-        position: relative;
-        width: 96px;
-        height: 96px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      #drtech-boot-ring::before {
-        content: '';
-        position: absolute;
-        inset: -8px;
-        border-radius: 9999px;
-        border: 3.5px solid #d1fae5;
-        border-top-color: #0f3460;
-        border-right-color: #34d399;
-        animation: drtechBootSpin 1.15s linear infinite;
-      }
-      #drtech-boot-logo {
-        width: 76px;
-        height: 76px;
-        border-radius: 20px;
-        animation: drtechBootPulse 2.2s ease-in-out infinite;
-      }
-      #drtech-boot-title {
-        font-size: 20px;
-        font-weight: 800;
-        color: #0b2545;
-        margin: 0;
-      }
-      #drtech-boot-sub {
-        font-size: 12px;
-        font-weight: 800;
-        color: #047857;
-        background: #ecfdf5;
-        border: 1.5px solid #a7f3d0;
-        padding: 4px 14px;
-        border-radius: 9999px;
-        letter-spacing: 0.08em;
-        margin: 0;
-      }
-      #drtech-boot-recovery {
-        display: none;
-        flex-direction: column;
-        align-items: center;
-        gap: 10px;
-        margin-top: 6px;
-        padding-top: 14px;
-        border-top: 1.5px solid #d1fae5;
-        width: 100%;
-      }
-      #drtech-boot-recovery-msg {
-        font-size: 13px;
-        font-weight: 700;
-        color: #0f3460;
-        margin: 0;
-        line-height: 1.45;
-      }
-      #drtech-boot-reload-btn {
-        cursor: pointer;
-        border: 2px solid #86efac;
-        border-radius: 16px;
-        padding: 10px 24px;
-        font-size: 15px;
-        font-weight: 800;
-        color: #ffffff;
-        background: linear-gradient(180deg, #134074 0%, #0b2545 100%);
-        box-shadow: 0 4px 0 #06152b;
-      }
-    </style>
   </head>
-  <body class="arcade-arena-bg text-[#0B2545] antialiased selection:bg-[#A7F3D0] selection:text-[#0B2545]">
-    <div id="root">
-      <div id="drtech-boot-splash" role="status" aria-live="polite">
-        <div id="drtech-boot-card">
-          <div id="drtech-boot-ring">
-            <img id="drtech-boot-logo" src="/logo-icon.png" alt="หมอเทค Dr.Tech.Care" />
-          </div>
-          <p id="drtech-boot-title">กำลังเปิดระบบ หมอเทค Dr.Tech.Care...</p>
-          <p id="drtech-boot-sub">AI REHAB ARENA • RUST SIMD128 ENGINE</p>
-          <div id="drtech-boot-recovery">
-            <p id="drtech-boot-recovery-msg">
-              การโหลดระบบใช้เวลานานกว่าปกติ หรือมีอัปเดตเวอร์ชันใหม่ กรุณากดรีโหลดหน้าเว็บ
-            </p>
-            <button id="drtech-boot-reload-btn" type="button" onclick="window.location.reload()">
-              รีโหลดหน้าเว็บ
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <script>
-      (function () {
-        var shown = false;
-        function revealRecovery(detail) {
-          if (shown) return;
-          var splash = document.getElementById('drtech-boot-splash');
-          var box = document.getElementById('drtech-boot-recovery');
-          var msg = document.getElementById('drtech-boot-recovery-msg');
-          if (!splash || !box) return;
-          shown = true;
-          box.style.display = 'flex';
-          if (detail && msg) {
-            msg.textContent = 'ไม่สามารถโหลดส่วนประกอบของเว็บได้ (' + String(detail).slice(0, 120) + ') กรุณากดรีโหลดหน้าเว็บ';
-          }
-        }
-        window.addEventListener('error', function (ev) {
-          if (document.getElementById('drtech-boot-splash')) {
-            revealRecovery(ev && ev.message ? ev.message : 'Script load error');
-          }
-        });
-        window.addEventListener('unhandledrejection', function (ev) {
-          if (document.getElementById('drtech-boot-splash')) {
-            var reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : 'Module error';
-            revealRecovery(reason);
-          }
-        });
-        window.setTimeout(function () {
-          if (document.getElementById('drtech-boot-splash')) {
-            revealRecovery('');
-          }
-        }, 10000);
-      })();
-    </script>
+  <body class="clinical-mist-bg text-[#0B2545] antialiased selection:bg-sky-200 selection:text-[#0B2545]">
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

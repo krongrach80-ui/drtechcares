@@ -362,40 +362,39 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
       data-testid="exercises-modpacks-workspace"
       className="w-full max-w-6xl mx-auto space-y-5 pb-6 flex-1 min-h-0 flex flex-col"
     >
-      {/* 1. AI Pose Engine Status & Primary Test Launch Bar (Deep Navy, Light Green & White) */}
-      <section className="arcade-navy-panel shrink-0 relative overflow-hidden rounded-2xl border-2 border-[#6EE7B7]/65 px-5 py-4 text-white flex flex-wrap items-center justify-between gap-4">
-        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
+      {/* 1. AI Pose Engine Status & Primary Test Launch Bar */}
+      <section className="rounded-2xl border-2 border-sky-200/90 bg-white px-5 py-4 shadow-[0_6px_22px_-12px_rgba(11,37,69,0.16)] flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
           <div
-            className={`w-11 h-11 rounded-xl border-2 flex items-center justify-center shrink-0 transition-colors ${
+            className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
               aiActive
-                ? 'bg-[#6EE7B7]/20 border-[#86EFAC] text-[#A7F3D0]'
-                : 'bg-amber-500/20 border-amber-300 text-amber-200'
+                ? 'bg-sky-50 border-sky-200 text-[#0284C7]'
+                : 'bg-amber-50 border-amber-200 text-amber-600'
             }`}
           >
             {aiActive ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-[#86EFAC]">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0F4C81]/70">
                 {copy.engineLabel}
               </span>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-black ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-extrabold ${
                   aiActive
-                    ? 'border-[#86EFAC] bg-[#6EE7B7]/20 text-[#ECFDF5]'
-                    : 'border-amber-300 bg-amber-500/25 text-amber-100'
+                    ? 'border-sky-200 bg-sky-50 text-[#0F4C81]'
+                    : 'border-amber-200 bg-amber-50 text-amber-800'
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                    aiActive ? 'bg-[#6EE7B7] animate-status-halo' : 'bg-amber-300'
+                    aiActive ? 'bg-[#0EA5E9] animate-status-halo' : 'bg-amber-500'
                   }`}
                 />
                 <span>{aiActive ? copy.activePill : copy.lockedPill}</span>
               </span>
             </div>
-            <p className="text-xs sm:text-[13px] text-[#D1FAE5] mt-1 leading-snug">
+            <p className="text-xs sm:text-[13px] text-slate-500 mt-1 leading-snug">
               {aiActive ? copy.activeDesc : copy.lockedDesc}
             </p>
           </div>
@@ -407,23 +406,23 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
             disabled={!isAdmin || submitting}
             title={!isAdmin ? 'ADMIN ONLY' : undefined}
             onClick={() => void onToggleAiPose()}
-            className={`h-10 px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.99] ${
+            className={`h-10 px-4 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
               aiActive
-                ? 'btn-arcade-navy-glass'
-                : 'btn-arcade-emerald'
+                ? 'btn-azure-navy text-white'
+                : 'btn-azure-sky text-white'
             }`}
           >
             {aiActive ? <Lock className="w-3.5 h-3.5 shrink-0" /> : <Unlock className="w-3.5 h-3.5 shrink-0" />}
             <span>{aiActive ? copy.lockBtn : copy.unlockBtn}</span>
           </button>
 
-          <div className="hidden xl:block h-7 w-px bg-white/20 mx-0.5" aria-hidden="true" />
+          <div className="hidden xl:block h-7 w-px bg-sky-200 mx-0.5" aria-hidden="true" />
 
           <button
             type="button"
             onClick={() => onLaunchPoseTest()}
             data-testid="tab4-pose-test-btn"
-            className="btn-arcade-emerald btn-primary-sheen h-10 px-4 rounded-xl text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-azure-primary btn-azure-glow h-10 px-4 rounded-xl text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <PlayCircle className="w-4 h-4 shrink-0" />
             <span>{copy.testAllBtn}</span>
@@ -433,16 +432,16 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
             type="button"
             onClick={onOpenCardGame}
             data-testid="tab4-card-game-btn"
-            className="btn-arcade-glass h-10 px-4 rounded-xl text-xs sm:text-sm font-black inline-flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-azure-sky h-10 px-4 rounded-xl text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ClipboardList className="w-4 h-4 shrink-0 text-[#0F3460]" />
+            <ClipboardList className="w-4 h-4 shrink-0" />
             <span>{copy.cardGameBtn}</span>
           </button>
         </div>
       </section>
 
       {/* 2. Clean Underline Sub-Tabs + Helper Hint */}
-      <div className="border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b border-sky-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-6" role="tablist">
           <button
             type="button"
@@ -452,16 +451,16 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
             onClick={() => setSubTab('exercises')}
             className={`pb-3 -mb-px border-b-2 inline-flex items-center gap-2 text-sm font-extrabold transition cursor-pointer ${
               subTab === 'exercises'
-                ? 'border-[#00A86B] text-[#00A86B]'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-[#0284C7] text-[#0B2545]'
+                : 'border-transparent text-slate-500 hover:text-[#0F4C81]'
             }`}
           >
-            <Activity className="w-4 h-4 shrink-0" />
+            <Activity className="w-4 h-4 shrink-0 text-[#0284C7]" />
             <span>{copy.tabExercises}</span>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
                 subTab === 'exercises'
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+                  ? 'bg-sky-50 text-[#0F4C81] border border-sky-200'
                   : 'bg-slate-100 text-slate-500'
               }`}
             >
@@ -477,16 +476,16 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
             onClick={() => setSubTab('modpacks')}
             className={`pb-3 -mb-px border-b-2 inline-flex items-center gap-2 text-sm font-extrabold transition cursor-pointer ${
               subTab === 'modpacks'
-                ? 'border-[#00A86B] text-[#00A86B]'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+                ? 'border-[#0284C7] text-[#0B2545]'
+                : 'border-transparent text-slate-500 hover:text-[#0F4C81]'
             }`}
           >
-            <Gamepad2 className="w-4 h-4 shrink-0" />
+            <Gamepad2 className="w-4 h-4 shrink-0 text-[#0284C7]" />
             <span>{copy.tabModpacks}</span>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
                 subTab === 'modpacks'
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+                  ? 'bg-sky-50 text-[#0F4C81] border border-sky-200'
                   : 'bg-slate-100 text-slate-500'
               }`}
             >
@@ -526,14 +525,14 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                   onChange={(e) => setExerciseSearch(e.target.value)}
                   data-testid="exercise-library-search-input"
                   placeholder={copy.searchExPlaceholder}
-                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-9 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-[#00A86B] focus:ring-2 focus:ring-emerald-500/15 focus:outline-none transition"
+                  className="w-full h-10 rounded-xl border border-sky-200 bg-sky-50/40 pl-10 pr-9 text-sm text-[#0B2545] placeholder:text-slate-400 focus:bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-sky-400/20 focus:outline-none transition"
                 />
                 {exerciseSearch && (
                   <button
                     type="button"
                     onClick={() => setExerciseSearch('')}
                     aria-label="Clear search"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-[#0B2545] hover:bg-sky-50 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -546,9 +545,9 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                   disabled={submitting}
                   onClick={() => void onSyncCanonicalExercises()}
                   data-testid="sync-canonical-exercises-btn"
-                  className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-xs transition cursor-pointer disabled:opacity-50"
+                  className="btn-azure-white h-10 px-4 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <RefreshCw className={`w-4 h-4 text-sky-600 ${submitting ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-4 h-4 text-[#0284C7] ${submitting ? 'animate-spin' : ''}`} />
                   <span>{copy.syncBtn}</span>
                 </button>
 
@@ -556,7 +555,7 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                   type="button"
                   onClick={() => setAddExerciseModalOpen(true)}
                   data-testid="open-add-exercise-modal-btn"
-                  className="h-10 px-4 rounded-xl bg-[#00A86B] hover:bg-[#059669] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer active:scale-[0.99]"
+                  className="btn-azure-primary h-10 px-4 rounded-xl text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
                   <span>{copy.addExBtn}</span>
@@ -564,7 +563,7 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-sky-100">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-slate-400 mr-0.5">
                   {copy.bodyPartLabel}
@@ -583,8 +582,8 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                       onClick={() => setBodyPartFilter(filterKey)}
                       className={`rounded-full px-3.5 py-1 text-xs transition cursor-pointer ${
                         active
-                          ? 'bg-[#00A86B] text-white font-extrabold shadow-xs'
-                          : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-bold'
+                          ? 'btn-azure-primary text-white font-extrabold'
+                          : 'bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-[#0F4C81] font-bold'
                       }`}
                     >
                       {label}
@@ -622,27 +621,27 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                 <div
                   key={ex.id}
                   data-testid={`exercise-row-${ex.code || ex.id}`}
-                  className="rounded-2xl border border-slate-200/90 hover:border-emerald-300 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  className="rounded-2xl border border-sky-200/90 hover:border-[#0EA5E9] bg-white px-5 py-4 shadow-[0_2px_8px_rgba(11,37,69,0.04)] hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 game-card-surface"
                 >
                   <div className="flex items-start gap-4 min-w-0 flex-1">
-                    <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200/70 text-slate-500 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 text-[#0F4C81] text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                       {index}
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {meta.prefix && (
-                          <span className="text-xs sm:text-sm font-extrabold text-slate-500">
+                          <span className="text-xs sm:text-sm font-extrabold text-[#0284C7]">
                             {meta.prefix}
                           </span>
                         )}
-                        <h3 className="text-sm sm:text-[15px] font-black text-slate-900 leading-snug">
+                        <h3 className="text-sm sm:text-[15px] font-black text-[#0B2545] leading-snug">
                           {meta.title}
                         </h3>
-                        <span className="rounded-md bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700">
+                        <span className="rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-extrabold text-[#0B3A66]">
                           {meta.sideLabel}
                         </span>
-                        <span className="rounded-md bg-sky-50 border border-sky-200/80 px-2 py-0.5 text-[11px] font-bold text-sky-700">
+                        <span className="rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[11px] font-bold text-[#0284C7]">
                           {meta.bodyPartLabel[lang]}
                         </span>
                       </div>
@@ -653,7 +652,7 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                       </p>
 
                       <div className="mt-2">
-                        <span className="inline-block rounded-md bg-slate-100 border border-slate-200/70 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-500 tracking-wide">
+                        <span className="inline-block rounded-md bg-sky-50/70 border border-sky-200/70 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#0F4C81] tracking-wide">
                           {ex.code}
                         </span>
                       </div>
@@ -667,9 +666,9 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                       data-testid={`exercise-card-pose-test-${ex.code || ex.id}`}
                       title={copy.testCamTitle}
                       aria-label={`${copy.testCamTitle}: ${meta.title}`}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-4 py-2 text-xs sm:text-[13px] font-extrabold text-emerald-700 transition cursor-pointer active:scale-[0.98]"
+                      className="btn-azure-soft inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs sm:text-[13px] font-extrabold cursor-pointer"
                     >
-                      <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                      <Play className="w-3.5 h-3.5 fill-current text-[#0284C7] shrink-0" />
                       <span>{copy.testCamBtn}</span>
                     </button>
 
@@ -722,14 +721,14 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                 type="button"
                 onClick={() => setAddModpackModalOpen(true)}
                 data-testid="open-add-modpack-modal-btn"
-                className="h-10 px-4 rounded-xl bg-[#00A86B] hover:bg-[#059669] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer active:scale-[0.99]"
+                className="btn-azure-primary h-10 px-4 rounded-xl text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4 shrink-0" />
                 <span>{copy.addMpBtn}</span>
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-sky-100">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-slate-400 mr-0.5">
                   {copy.categoryLabel}
@@ -739,8 +738,8 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                   onClick={() => setModpackCategoryFilter('all')}
                   className={`rounded-full px-3.5 py-1 text-xs transition cursor-pointer ${
                     modpackCategoryFilter === 'all'
-                      ? 'bg-[#00A86B] text-white font-extrabold shadow-xs'
-                      : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-bold'
+                      ? 'btn-azure-primary text-white font-extrabold'
+                      : 'bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-[#0F4C81] font-bold'
                   }`}
                 >
                   {BODY_PART_LABELS.all[lang]} ({modpacks.length})
@@ -754,8 +753,8 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                       onClick={() => setModpackCategoryFilter(cat)}
                       className={`rounded-full px-3.5 py-1 text-xs transition cursor-pointer ${
                         active
-                          ? 'bg-[#00A86B] text-white font-extrabold shadow-xs'
-                          : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-bold'
+                          ? 'btn-azure-primary text-white font-extrabold'
+                          : 'bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-[#0F4C81] font-bold'
                       }`}
                     >
                       {cat}
@@ -821,9 +820,9 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                     <button
                       type="button"
                       onClick={onOpenCardGame}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-4 py-2 text-xs sm:text-[13px] font-extrabold text-sky-700 transition cursor-pointer active:scale-[0.98]"
+                      className="btn-azure-soft inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs sm:text-[13px] font-extrabold cursor-pointer"
                     >
-                      <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                      <Play className="w-3.5 h-3.5 fill-current text-[#0284C7] shrink-0" />
                       <span>{copy.playMpBtn}</span>
                     </button>
 
@@ -952,7 +951,7 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                 <button
                   type="submit"
                   disabled={submitting || !exNameTh.trim()}
-                  className="h-10 px-5 rounded-xl bg-[#00A86B] hover:bg-[#059669] text-white text-xs sm:text-sm font-extrabold shadow-sm disabled:opacity-50 cursor-pointer"
+                  className="btn-azure-primary h-10 px-5 rounded-xl text-white text-xs sm:text-sm font-extrabold disabled:opacity-50 cursor-pointer"
                 >
                   {copy.saveExBtn}
                 </button>
@@ -1048,7 +1047,7 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                 <button
                   type="submit"
                   disabled={submitting || !mpName.trim()}
-                  className="h-10 px-5 rounded-xl bg-[#00A86B] hover:bg-[#059669] text-white text-xs sm:text-sm font-extrabold shadow-sm disabled:opacity-50 cursor-pointer"
+                  className="btn-azure-primary h-10 px-5 rounded-xl text-white text-xs sm:text-sm font-extrabold disabled:opacity-50 cursor-pointer"
                 >
                   {copy.saveMpBtn}
                 </button>

@@ -20,7 +20,6 @@ import {
   KineticAuthStatusBadge,
 } from './components/KineticAuthStatusBadge';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
-import { ArcadeAmbientBackdrop } from './components/GameJuiceEffects';
 import { playGameSfx } from './lib/gameUiSfx';
 
 export type StaffLoginAnimStatus = 'idle' | 'checking' | 'success' | 'not_found';
@@ -83,18 +82,18 @@ interface StaffLoginModalOrPageProps {
 }
 
 const SUCCESS_FIREWORK_RAYS: ReadonlyArray<{ deg: string; color: string; delay: string }> = [
-  { deg: '0deg', color: '#10b981', delay: '1040ms' },
-  { deg: '30deg', color: '#0ea5e9', delay: '1070ms' },
-  { deg: '60deg', color: '#14b8a6', delay: '1050ms' },
-  { deg: '90deg', color: '#f59e0b', delay: '1080ms' },
-  { deg: '120deg', color: '#10b981', delay: '1060ms' },
-  { deg: '150deg', color: '#0284c7', delay: '1090ms' },
-  { deg: '180deg', color: '#10b981', delay: '1045ms' },
-  { deg: '210deg', color: '#38bdf8', delay: '1075ms' },
-  { deg: '240deg', color: '#14b8a6', delay: '1055ms' },
-  { deg: '270deg', color: '#f59e0b', delay: '1085ms' },
-  { deg: '300deg', color: '#10b981', delay: '1065ms' },
-  { deg: '330deg', color: '#0ea5e9', delay: '1095ms' },
+  { deg: '0deg', color: '#0284c7', delay: '1040ms' },
+  { deg: '30deg', color: '#38bdf8', delay: '1070ms' },
+  { deg: '60deg', color: '#0f4c81', delay: '1050ms' },
+  { deg: '90deg', color: '#0ea5e9', delay: '1080ms' },
+  { deg: '120deg', color: '#1d4ed8', delay: '1060ms' },
+  { deg: '150deg', color: '#38bdf8', delay: '1090ms' },
+  { deg: '180deg', color: '#0284c7', delay: '1045ms' },
+  { deg: '210deg', color: '#7dd3fc', delay: '1075ms' },
+  { deg: '240deg', color: '#0f4c81', delay: '1055ms' },
+  { deg: '270deg', color: '#0ea5e9', delay: '1085ms' },
+  { deg: '300deg', color: '#1d4ed8', delay: '1065ms' },
+  { deg: '330deg', color: '#38bdf8', delay: '1095ms' },
 ];
 
 const SUCCESS_CONFETTI_PIECES: ReadonlyArray<{
@@ -106,29 +105,29 @@ const SUCCESS_CONFETTI_PIECES: ReadonlyArray<{
   shape: 'pill' | 'diamond' | 'ring' | 'dot';
 }> = [
   // Wave 1: Initial joyful pop on check draw
-  { cx: '-156px', cy: '-128px', crot: '-135deg', cdelay: '180ms', color: '#10b981', shape: 'pill' },
+  { cx: '-156px', cy: '-128px', crot: '-135deg', cdelay: '180ms', color: '#0f4c81', shape: 'pill' },
   { cx: '-96px', cy: '-162px', crot: '95deg', cdelay: '220ms', color: '#0ea5e9', shape: 'diamond' },
-  { cx: '0px', cy: '-174px', crot: '140deg', cdelay: '200ms', color: '#f59e0b', shape: 'pill' },
-  { cx: '104px', cy: '-158px', crot: '-115deg', cdelay: '240ms', color: '#14b8a6', shape: 'diamond' },
-  { cx: '162px', cy: '-122px', crot: '135deg', cdelay: '190ms', color: '#38bdf8', shape: 'pill' },
-  { cx: '184px', cy: '-38px', crot: '-90deg', cdelay: '280ms', color: '#34d399', shape: 'ring' },
-  { cx: '172px', cy: '58px', crot: '125deg', cdelay: '310ms', color: '#0284c7', shape: 'pill' },
-  { cx: '118px', cy: '128px', crot: '-145deg', cdelay: '340ms', color: '#fbbf24', shape: 'diamond' },
-  { cx: '-122px', cy: '124px', crot: '155deg', cdelay: '330ms', color: '#10b981', shape: 'diamond' },
+  { cx: '0px', cy: '-174px', crot: '140deg', cdelay: '200ms', color: '#38bdf8', shape: 'pill' },
+  { cx: '104px', cy: '-158px', crot: '-115deg', cdelay: '240ms', color: '#1d4ed8', shape: 'diamond' },
+  { cx: '162px', cy: '-122px', crot: '135deg', cdelay: '190ms', color: '#7dd3fc', shape: 'pill' },
+  { cx: '184px', cy: '-38px', crot: '-90deg', cdelay: '280ms', color: '#0284c7', shape: 'ring' },
+  { cx: '172px', cy: '58px', crot: '125deg', cdelay: '310ms', color: '#0b2545', shape: 'pill' },
+  { cx: '118px', cy: '128px', crot: '-145deg', cdelay: '340ms', color: '#38bdf8', shape: 'diamond' },
+  { cx: '-122px', cy: '124px', crot: '155deg', cdelay: '330ms', color: '#0284c7', shape: 'diamond' },
   { cx: '-174px', cy: '54px', crot: '-110deg', cdelay: '300ms', color: '#0ea5e9', shape: 'pill' },
-  { cx: '-184px', cy: '-42px', crot: '85deg', cdelay: '270ms', color: '#2dd4bf', shape: 'ring' },
-  { cx: '0px', cy: '148px', crot: '180deg', cdelay: '370ms', color: '#14b8a6', shape: 'pill' },
+  { cx: '-184px', cy: '-42px', crot: '85deg', cdelay: '270ms', color: '#7dd3fc', shape: 'ring' },
+  { cx: '0px', cy: '148px', crot: '180deg', cdelay: '370ms', color: '#1d4ed8', shape: 'pill' },
   // Wave 2: Grand finale celebration burst right when the outer ring locks
   { cx: '-196px', cy: '-92px', crot: '165deg', cdelay: '1080ms', color: '#0ea5e9', shape: 'pill' },
-  { cx: '-136px', cy: '-178px', crot: '-125deg', cdelay: '1100ms', color: '#f59e0b', shape: 'ring' },
-  { cx: '-46px', cy: '-188px', crot: '85deg', cdelay: '1120ms', color: '#10b981', shape: 'diamond' },
-  { cx: '52px', cy: '-186px', crot: '-95deg', cdelay: '1110ms', color: '#38bdf8', shape: 'diamond' },
-  { cx: '142px', cy: '-174px', crot: '145deg', cdelay: '1090ms', color: '#10b981', shape: 'ring' },
-  { cx: '202px', cy: '-84px', crot: '-150deg', cdelay: '1130ms', color: '#fbbf24', shape: 'pill' },
-  { cx: '206px', cy: '18px', crot: '120deg', cdelay: '1140ms', color: '#14b8a6', shape: 'dot' },
+  { cx: '-136px', cy: '-178px', crot: '-125deg', cdelay: '1100ms', color: '#0f4c81', shape: 'ring' },
+  { cx: '-46px', cy: '-188px', crot: '85deg', cdelay: '1120ms', color: '#38bdf8', shape: 'diamond' },
+  { cx: '52px', cy: '-186px', crot: '-95deg', cdelay: '1110ms', color: '#7dd3fc', shape: 'diamond' },
+  { cx: '142px', cy: '-174px', crot: '145deg', cdelay: '1090ms', color: '#0284c7', shape: 'ring' },
+  { cx: '202px', cy: '-84px', crot: '-150deg', cdelay: '1130ms', color: '#1d4ed8', shape: 'pill' },
+  { cx: '206px', cy: '18px', crot: '120deg', cdelay: '1140ms', color: '#38bdf8', shape: 'dot' },
   { cx: '152px', cy: '116px', crot: '-130deg', cdelay: '1150ms', color: '#0ea5e9', shape: 'pill' },
-  { cx: '-156px', cy: '114px', crot: '130deg', cdelay: '1145ms', color: '#34d399', shape: 'pill' },
-  { cx: '-206px', cy: '16px', crot: '-120deg', cdelay: '1135ms', color: '#f59e0b', shape: 'dot' },
+  { cx: '-156px', cy: '114px', crot: '130deg', cdelay: '1145ms', color: '#0f4c81', shape: 'pill' },
+  { cx: '-206px', cy: '16px', crot: '-120deg', cdelay: '1135ms', color: '#7dd3fc', shape: 'dot' },
 ];
 
 const WELCOME_CONFETTI_PIECES: ReadonlyArray<{
@@ -139,18 +138,18 @@ const WELCOME_CONFETTI_PIECES: ReadonlyArray<{
   color: string;
   shape: 'pill' | 'diamond' | 'ring' | 'dot';
 }> = [
-  { cx: '-168px', cy: '-116px', crot: '-120deg', cdelay: '120ms', color: '#0F4C81', shape: 'pill' },
-  { cx: '-104px', cy: '-154px', crot: '105deg', cdelay: '160ms', color: '#10b981', shape: 'diamond' },
+  { cx: '-168px', cy: '-116px', crot: '-120deg', cdelay: '120ms', color: '#0B2545', shape: 'pill' },
+  { cx: '-104px', cy: '-154px', crot: '105deg', cdelay: '160ms', color: '#0284c7', shape: 'diamond' },
   { cx: '0px', cy: '-166px', crot: '145deg', cdelay: '140ms', color: '#0ea5e9', shape: 'ring' },
-  { cx: '108px', cy: '-150px', crot: '-105deg', cdelay: '170ms', color: '#14b8a6', shape: 'diamond' },
-  { cx: '170px', cy: '-112px', crot: '125deg', cdelay: '130ms', color: '#f59e0b', shape: 'pill' },
-  { cx: '188px', cy: '-16px', crot: '-85deg', cdelay: '210ms', color: '#38bdf8', shape: 'dot' },
-  { cx: '154px', cy: '94px', crot: '135deg', cdelay: '240ms', color: '#10b981', shape: 'pill' },
+  { cx: '108px', cy: '-150px', crot: '-105deg', cdelay: '170ms', color: '#38bdf8', shape: 'diamond' },
+  { cx: '170px', cy: '-112px', crot: '125deg', cdelay: '130ms', color: '#0F4C81', shape: 'pill' },
+  { cx: '188px', cy: '-16px', crot: '-85deg', cdelay: '210ms', color: '#7dd3fc', shape: 'dot' },
+  { cx: '154px', cy: '94px', crot: '135deg', cdelay: '240ms', color: '#1d4ed8', shape: 'pill' },
   { cx: '-154px', cy: '94px', crot: '-135deg', cdelay: '230ms', color: '#0284c7', shape: 'pill' },
-  { cx: '-188px', cy: '-18px', crot: '85deg', cdelay: '200ms', color: '#34d399', shape: 'dot' },
-  { cx: '-64px', cy: '-138px', crot: '-70deg', cdelay: '270ms', color: '#fbbf24', shape: 'dot' },
+  { cx: '-188px', cy: '-18px', crot: '85deg', cdelay: '200ms', color: '#38bdf8', shape: 'dot' },
+  { cx: '-64px', cy: '-138px', crot: '-70deg', cdelay: '270ms', color: '#0F4C81', shape: 'dot' },
   { cx: '66px', cy: '-136px', crot: '70deg', cdelay: '280ms', color: '#0ea5e9', shape: 'dot' },
-  { cx: '136px', cy: '-66px', crot: '160deg', cdelay: '250ms', color: '#10b981', shape: 'ring' },
+  { cx: '136px', cy: '-66px', crot: '160deg', cdelay: '250ms', color: '#7dd3fc', shape: 'ring' },
 ];
 
 const SUCCESS_TWINKLE_STARS: ReadonlyArray<{
@@ -159,12 +158,12 @@ const SUCCESS_TWINKLE_STARS: ReadonlyArray<{
   color: string;
   delay: string;
 }> = [
-  { className: 'top-8 left-10', sizeClass: 'w-6 h-6', color: '#10b981', delay: '0ms' },
+  { className: 'top-8 left-10', sizeClass: 'w-6 h-6', color: '#0284c7', delay: '0ms' },
   { className: 'top-12 right-12', sizeClass: 'w-5 h-5', color: '#0ea5e9', delay: '380ms' },
-  { className: 'bottom-16 left-14', sizeClass: 'w-4 h-4', color: '#f59e0b', delay: '720ms' },
-  { className: 'bottom-14 right-14', sizeClass: 'w-6 h-6', color: '#14b8a6', delay: '520ms' },
-  { className: 'top-1/2 left-7 -translate-y-1/2', sizeClass: 'w-4 h-4', color: '#38bdf8', delay: '900ms' },
-  { className: 'top-1/2 right-7 -translate-y-1/2', sizeClass: 'w-5 h-5', color: '#34d399', delay: '260ms' },
+  { className: 'bottom-16 left-14', sizeClass: 'w-4 h-4', color: '#0f4c81', delay: '720ms' },
+  { className: 'bottom-14 right-14', sizeClass: 'w-6 h-6', color: '#38bdf8', delay: '520ms' },
+  { className: 'top-1/2 left-7 -translate-y-1/2', sizeClass: 'w-4 h-4', color: '#7dd3fc', delay: '900ms' },
+  { className: 'top-1/2 right-7 -translate-y-1/2', sizeClass: 'w-5 h-5', color: '#1d4ed8', delay: '260ms' },
 ];
 
 const LANG_OPTIONS: { code: ClinicalLang; prefix: string; label: string }[] = [
@@ -541,8 +540,8 @@ export function StaffLoginModalOrPage({
   const isCheckingOrSuccess = loading || loginAnimStatus === 'checking' || loginAnimStatus === 'success';
 
   const wrapperClass = asModal
-    ? 'fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-[#040a1d]/82 backdrop-blur-md animate-backdrop-fade'
-    : 'arcade-arena-bg animate-view-enter relative min-h-screen overflow-hidden flex items-center justify-center p-2 sm:p-4';
+    ? 'fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-[#071E44]/45 backdrop-blur-md animate-backdrop-fade'
+    : 'animate-view-enter min-h-screen flex items-center justify-center p-2 sm:p-4 bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE]';
 
   return (
     <div
@@ -551,16 +550,14 @@ export function StaffLoginModalOrPage({
         if (asModal && !isCheckingOrSuccess && e.target === e.currentTarget) handleReturn();
       }}
     >
-      {!asModal && loginAnimStatus !== 'success' && <ArcadeAmbientBackdrop intensity="vibrant" />}
       {loginAnimStatus === 'success' ? (
         <div
           data-testid="staff-login-success-stage"
           style={{
-            boxShadow: '0 28px 72px -18px rgba(6, 182, 212, 0.45)',
+            boxShadow: '0 28px 72px -18px rgba(15, 23, 42, 0.22)',
           }}
-          className="relative z-10 w-full max-w-lg sm:max-w-xl min-h-[430px] sm:min-h-[480px] rounded-[36px] border-[3px] border-cyan-400/75 bg-white px-8 py-12 shadow-2xl overflow-hidden flex flex-col items-center justify-center animate-popup-spring"
+          className="relative w-full max-w-lg sm:max-w-xl min-h-[430px] sm:min-h-[480px] rounded-[36px] border border-slate-200/90 bg-white px-8 py-12 shadow-2xl overflow-hidden flex flex-col items-center justify-center animate-popup-spring"
         >
-          <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
           {/* Twinkling 4-Point Crisp Vector Sparkles on Pure Flat White */}
           {SUCCESS_TWINKLE_STARS.map((star, idx) => (
             <svg
@@ -590,9 +587,9 @@ export function StaffLoginModalOrPage({
                 className="pointer-events-none absolute top-[96px] sm:top-[112px] left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
               >
                 {/* 3 Crisp Staggered Expanding Sonar Rings */}
-                <div className="auth-success-shockwave-1 absolute h-44 w-44 sm:h-52 sm:w-52 rounded-full border-2 border-emerald-400/60" />
-                <div className="auth-success-shockwave-2 absolute h-44 w-44 sm:h-52 sm:w-52 rounded-full border-2 border-sky-400/55" />
-                <div className="auth-success-shockwave-3 absolute h-44 w-44 sm:h-52 sm:w-52 rounded-full border-2 border-teal-300/50" />
+                <div className="auth-success-shockwave-1 absolute h-44 w-44 sm:h-52 sm:w-52 rounded-full border-2 border-sky-400/65" />
+                <div className="auth-success-shockwave-2 absolute h-44 w-44 sm:h-52 sm:w-52 rounded-full border-2 border-[#0284C7]/55" />
+                <div className="auth-success-shockwave-3 absolute h-44 w-44 sm:h-52 sm:w-52 rounded-full border-2 border-[#0F4C81]/45" />
 
                 {/* 12 Radial Starburst Firework Rays on Ring Closure */}
                 {SUCCESS_FIREWORK_RAYS.map((ray, idx) => (
@@ -617,13 +614,13 @@ export function StaffLoginModalOrPage({
                     cx="130"
                     cy="130"
                     r="108"
-                    stroke="rgba(16, 185, 129, 0.24)"
+                    stroke="rgba(2, 132, 199, 0.28)"
                     strokeWidth="2"
                     strokeDasharray="10 14"
                   />
-                  <circle cx="130" cy="22" r="6" fill="#10b981" />
+                  <circle cx="130" cy="22" r="6" fill="#0F4C81" />
                   <circle cx="224" cy="184" r="5" fill="#0ea5e9" />
-                  <circle cx="36" cy="184" r="4.5" fill="#f59e0b" />
+                  <circle cx="36" cy="184" r="4.5" fill="#38bdf8" />
                 </svg>
 
                 <svg
@@ -635,12 +632,12 @@ export function StaffLoginModalOrPage({
                     cx="130"
                     cy="130"
                     r="116"
-                    stroke="rgba(14, 165, 233, 0.2)"
+                    stroke="rgba(14, 165, 233, 0.24)"
                     strokeWidth="1.5"
                     strokeDasharray="4 16"
                   />
-                  <circle cx="246" cy="130" r="4" fill="#14b8a6" />
-                  <circle cx="14" cy="130" r="4" fill="#38bdf8" />
+                  <circle cx="246" cy="130" r="4" fill="#0284c7" />
+                  <circle cx="14" cy="130" r="4" fill="#7dd3fc" />
                 </svg>
 
                 {/* 22-Piece Two-Wave Geometric Vector Confetti */}
@@ -693,11 +690,11 @@ export function StaffLoginModalOrPage({
               <div className="relative flex items-center justify-center mb-6">
                 <div
                   aria-hidden="true"
-                  className="auth-success-shockwave-1 pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-emerald-400/55"
+                  className="auth-success-shockwave-1 pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-[#0284C7]/55"
                 />
                 <div
                   aria-hidden="true"
-                  className="auth-success-shockwave-2 pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-sky-400/50"
+                  className="auth-success-shockwave-2 pointer-events-none absolute h-32 w-32 sm:h-36 sm:w-36 rounded-full border-2 border-sky-400/55"
                 />
 
                 <div
@@ -746,7 +743,7 @@ export function StaffLoginModalOrPage({
               <div className="auth-welcome-text">
                 <h2
                   data-testid="staff-welcome-project-name"
-                  className="text-4xl sm:text-5xl font-black tracking-tight bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#059669] bg-clip-text text-transparent leading-tight"
+                  className="text-4xl sm:text-5xl font-black tracking-tight bg-gradient-to-r from-[#0B2545] via-[#0F4C81] to-[#0EA5E9] bg-clip-text text-transparent leading-tight"
                   style={{ fontFamily: "'Prompt', 'Inter', 'IBM Plex Sans Thai', sans-serif" }}
                 >
                   Dr.Tech.Care
@@ -756,21 +753,21 @@ export function StaffLoginModalOrPage({
               {/* Center Expanding Gradient Hairline Divider */}
               <div
                 aria-hidden="true"
-                className="auth-welcome-divider my-4 h-1 w-28 rounded-full bg-gradient-to-r from-[#0F4C81] via-[#0ea5e9] to-[#10b981]"
+                className="auth-welcome-divider my-4 h-1 w-28 rounded-full bg-gradient-to-r from-[#0B2545] via-[#0284C7] to-[#38BDF8]"
               />
 
               {/* Warm Staff Welcome Headline */}
               <p
                 data-testid="staff-welcome-headline"
-                className="auth-welcome-subtext text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight"
+                className="auth-welcome-subtext text-xl sm:text-2xl font-extrabold text-[#0B2545] tracking-tight"
                 style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
               >
                 ยินดีต้อนรับสู่บุคลากรของเรา
               </p>
 
               {authenticatedStaff?.fullName && (
-                <div className="auth-welcome-subtext mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1 text-xs sm:text-sm font-extrabold text-emerald-800">
-                  <BadgeCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                <div className="auth-welcome-subtext mt-3 inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-4 py-1 text-xs sm:text-sm font-extrabold text-[#0F4C81]">
+                  <BadgeCheck className="h-4 w-4 text-[#0284C7] shrink-0" />
                   <span>{authenticatedStaff.fullName}</span>
                 </div>
               )}
@@ -778,26 +775,25 @@ export function StaffLoginModalOrPage({
               {/* Sleek Portal Entry Progress Bar */}
               <div
                 aria-hidden="true"
-                className="mt-7 h-1.5 w-44 sm:w-52 overflow-hidden rounded-full bg-slate-100"
+                className="mt-7 h-1.5 w-44 sm:w-52 overflow-hidden rounded-full bg-sky-100"
               >
-                <div className="auth-welcome-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#0F4C81] via-[#0ea5e9] to-[#10b981] game-progress-stripes" />
+                <div className="auth-welcome-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#0B2545] via-[#0284C7] to-[#38BDF8] game-progress-stripes" />
               </div>
             </div>
           )}
         </div>
       ) : (
       <div
-        style={{ boxShadow: '0 26px 64px -18px rgba(11, 37, 69, 0.22)' }}
-        className="arcade-glass-panel relative z-10 w-full max-w-lg sm:max-w-xl rounded-[32px] border-[2.5px] border-emerald-400 overflow-hidden max-h-[96dvh] overflow-y-auto text-[#0B2545] animate-popup-spring"
+        style={{ boxShadow: '0 28px 64px -16px rgba(11, 37, 69, 0.32)' }}
+        className="w-full max-w-lg sm:max-w-xl bg-white rounded-3xl border-2 border-sky-200 overflow-hidden shadow-2xl relative max-h-[92dvh] overflow-y-auto animate-popup-spring"
       >
-        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
         {/* Top-Right Language Switcher */}
         <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex justify-end px-6 pt-4 sm:p-0">
           <div
-            className="inline-flex items-center gap-1 rounded-xl bg-[#ECFDF5] border border-emerald-300 px-1.5 py-1 shadow-xs"
+            className="inline-flex items-center gap-1 rounded-xl bg-sky-50/80 border border-sky-200 px-1.5 py-1 shadow-xs"
             data-testid="staff-login-language-switcher"
           >
-            <Globe className="w-3.5 h-3.5 text-[#0F3460] ml-1 mr-0.5 shrink-0" />
+            <Globe className="w-3.5 h-3.5 text-[#0284C7] ml-1 mr-0.5 shrink-0" />
             {LANG_OPTIONS.map((opt) => {
               const active = lang === opt.code;
               return (
@@ -805,13 +801,13 @@ export function StaffLoginModalOrPage({
                   key={opt.code}
                   type="button"
                   onClick={() => setLang(opt.code)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-black transition cursor-pointer flex items-center gap-1 ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
                     active
-                      ? 'bg-[#0B2545] text-[#A7F3D0] shadow-xs'
-                      : 'text-[#0B2545]/80 hover:bg-emerald-100 hover:text-[#0B2545]'
+                      ? 'bg-[#0F4C81] text-white shadow-xs'
+                      : 'text-[#0F4C81]/75 hover:bg-white hover:text-[#0B2545]'
                   }`}
                 >
-                  <span className="text-[10px] opacity-80">{opt.prefix}</span>
+                  <span className="text-[10px] opacity-85">{opt.prefix}</span>
                   <span>{opt.label}</span>
                 </button>
               );
@@ -820,28 +816,26 @@ export function StaffLoginModalOrPage({
         </div>
 
         {/* Header Section */}
-        <div className="pt-6 sm:pt-7 pb-2.5 px-6 sm:px-9 text-center flex flex-col items-center">
-          <div className="animate-card-enter mb-3 inline-flex items-center justify-center rounded-3xl bg-white px-5 py-2.5 shadow-sm ring-2 ring-emerald-200">
-            <DrTechCareLogo
-              key={mode}
-              variant="full"
-              data-testid="staff-login-brand-logo"
-              className="h-20 sm:h-24 w-auto"
-            />
-          </div>
+        <div className="pt-6 sm:pt-8 pb-3 px-6 sm:px-10 text-center flex flex-col items-center">
+          <DrTechCareLogo
+            key={mode}
+            variant="full"
+            data-testid="staff-login-brand-logo"
+            className="animate-card-enter h-24 sm:h-28 w-auto mb-3 drop-shadow-sm"
+          />
 
-          <span className="inline-block px-3.5 py-1 rounded-full bg-[#ECFDF5] border border-emerald-300 text-[#047857] text-xs font-black tracking-wide mb-2">
+          <span className="inline-block px-3.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-[#0F4C81] text-xs font-extrabold tracking-wide mb-2.5">
             {isRegistrationMode ? copy.registrationBadge : copy.badge}
           </span>
 
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#0B2545] tracking-normal">
+          <h1 className="text-2xl sm:text-3xl font-black text-[#0B2545] tracking-normal">
             {mode === 'register'
               ? copy.registerTitle
               : isRegistrationMode
                 ? copy.registrationTitle
                 : copy.title}
           </h1>
-          <p className="text-sm sm:text-base text-[#0F3460]/80 mt-1.5 leading-relaxed max-w-md mx-auto font-medium">
+          <p className="text-sm sm:text-base text-slate-600 mt-2 leading-relaxed max-w-md mx-auto">
             {mode === 'register'
               ? copy.registerSubtitle
               : isRegistrationMode
@@ -850,31 +844,31 @@ export function StaffLoginModalOrPage({
           </p>
 
           {/* Login / Register Mode Toggle */}
-          <div className="mt-4 w-full grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#ECFDF5] border-2 border-emerald-200">
+          <div className="mt-4 w-full grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-sky-50/90 border border-sky-200">
             <button
               type="button"
               data-testid="staff-mode-login"
               onClick={() => switchMode('login')}
-              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-[#0B2545] text-white shadow-sm'
-                  : 'text-[#0B2545]/80 hover:text-[#0B2545] hover:bg-white/80'
+                  ? 'btn-azure-primary text-white'
+                  : 'text-[#0F4C81] hover:bg-white/80 hover:text-[#0B2545]'
               }`}
             >
-              <Shield className={`w-4 h-4 shrink-0 ${mode === 'login' ? 'text-[#86EFAC]' : 'text-[#047857]'}`} />
+              <Shield className="w-4 h-4 shrink-0" />
               <span className="truncate">{copy.tabLogin}</span>
             </button>
             <button
               type="button"
               data-testid="staff-mode-register"
               onClick={() => switchMode('register')}
-              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-[#0B2545] text-white shadow-sm'
-                  : 'text-[#0B2545]/80 hover:text-[#0B2545] hover:bg-white/80'
+                  ? 'btn-azure-primary text-white'
+                  : 'text-[#0F4C81] hover:bg-white/80 hover:text-[#0B2545]'
               }`}
             >
-              <UserPlus className={`w-4 h-4 shrink-0 ${mode === 'register' ? 'text-[#86EFAC]' : 'text-[#047857]'}`} />
+              <UserPlus className="w-4 h-4 shrink-0" />
               <span className="truncate">{copy.tabRegister}</span>
             </button>
           </div>
@@ -882,7 +876,7 @@ export function StaffLoginModalOrPage({
 
         {/* Not Found Animated Panel */}
         {loginAnimStatus === 'not_found' && (
-              <div className="mx-6 sm:mx-10 mt-3 rounded-2xl bg-white p-2">
+              <div className="mx-6 sm:mx-10 mt-3">
                 <KineticAuthStatusBadge
                   status="not_found"
                   id="staff-login-error"
@@ -906,7 +900,7 @@ export function StaffLoginModalOrPage({
               <div
                 id="staff-login-error"
                 data-testid="staff-login-error"
-                className="mx-6 sm:mx-10 mt-2 p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-800 text-sm flex items-center gap-2.5 font-bold animate-toast-in animate-gentle-shake"
+                className="mx-6 sm:mx-10 mt-2 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2.5 font-medium animate-toast-in animate-gentle-shake"
               >
                 <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
                 <span>{error}</span>
@@ -914,11 +908,11 @@ export function StaffLoginModalOrPage({
             )}
 
             {/* Form Body */}
-            <form key={mode} onSubmit={handleSubmit} className="p-6 sm:p-9 sm:pt-4 space-y-4 animate-panel-switch">
+            <form key={mode} onSubmit={handleSubmit} className="p-6 sm:p-10 sm:pt-5 space-y-4 animate-panel-switch">
           {mode === 'register' && (
             <>
               <div>
-                <label className="block text-sm font-bold text-[#0B2545] mb-1.5">
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">
                   {copy.roleLabel}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -926,10 +920,10 @@ export function StaffLoginModalOrPage({
                     type="button"
                     data-testid="staff-register-role-pt"
                     onClick={() => setRegRole('pt')}
-                    className={`h-11 px-3 rounded-xl border-2 text-xs sm:text-sm font-black transition cursor-pointer ${
+                    className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
                       regRole === 'pt'
-                        ? 'bg-[#D1FAE5] border-emerald-400 text-[#0B2545] shadow-xs'
-                        : 'bg-white border-emerald-200 text-[#0F3460]/80 hover:border-emerald-400'
+                        ? 'btn-azure-soft text-[#0B2545]'
+                        : 'btn-azure-white text-[#0F4C81]'
                     }`}
                   >
                     {copy.rolePt}
@@ -938,10 +932,10 @@ export function StaffLoginModalOrPage({
                     type="button"
                     data-testid="staff-register-role-admin"
                     onClick={() => setRegRole('super_admin')}
-                    className={`h-11 px-3 rounded-xl border-2 text-xs sm:text-sm font-black transition cursor-pointer ${
+                    className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
                       regRole === 'super_admin'
-                        ? 'bg-[#D1FAE5] border-emerald-400 text-[#0B2545] shadow-xs'
-                        : 'bg-white border-emerald-200 text-[#0F3460]/80 hover:border-emerald-400'
+                        ? 'btn-azure-soft text-[#0B2545]'
+                        : 'btn-azure-white text-[#0F4C81]'
                     }`}
                   >
                     {copy.roleAdmin}
@@ -952,12 +946,12 @@ export function StaffLoginModalOrPage({
               <div>
                 <label
                   htmlFor="staff-register-fullname"
-                  className="block text-sm font-bold text-[#0B2545] mb-1.5"
+                  className="block text-sm font-semibold text-slate-700 mb-1.5"
                 >
                   {copy.fullNameLabel}
                 </label>
                 <div className="relative flex items-center">
-                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#047857] z-10 flex items-center justify-center w-5 h-5">
+                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
                     <User className="w-5 h-5" />
                   </div>
                   <input
@@ -969,7 +963,7 @@ export function StaffLoginModalOrPage({
                     placeholder={copy.fullNamePlaceholder}
                     value={regFullName}
                     onChange={(e) => setRegFullName(e.target.value)}
-                    className="w-full h-12 pl-11 pr-4 py-2.5 bg-white border-2 border-emerald-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0F3460] focus:ring-4 focus:ring-emerald-200/70 transition"
+                    className="w-full h-12 pl-11 pr-4 py-2.5 bg-sky-50/40 border border-sky-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7] focus:ring-4 focus:ring-sky-400/20 transition shadow-xs"
                   />
                 </div>
               </div>
@@ -979,12 +973,12 @@ export function StaffLoginModalOrPage({
           <div>
             <label
               htmlFor="staff-login-username"
-              className="block text-sm sm:text-base font-bold text-[#0B2545] mb-2"
+              className="block text-sm sm:text-base font-semibold text-slate-700 mb-2"
             >
               {copy.usernameLabel}
             </label>
             <div className="relative flex items-center">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#047857] z-10 flex items-center justify-center w-5 h-5">
+              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
                 <User className="w-5 h-5" />
               </div>
               <input
@@ -1005,7 +999,7 @@ export function StaffLoginModalOrPage({
                     setError(null);
                   }
                 }}
-                className="w-full h-13 pl-11 pr-4 py-3 bg-white border-2 border-emerald-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0F3460] focus:ring-4 focus:ring-emerald-200/70 transition disabled:opacity-60"
+                className="w-full h-13 pl-11 pr-4 py-3 bg-sky-50/40 border border-sky-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7] focus:ring-4 focus:ring-sky-400/20 transition shadow-xs disabled:opacity-60"
               />
             </div>
           </div>
@@ -1013,12 +1007,12 @@ export function StaffLoginModalOrPage({
           <div>
             <label
               htmlFor="staff-login-password"
-              className="block text-sm sm:text-base font-bold text-[#0B2545] mb-2"
+              className="block text-sm sm:text-base font-semibold text-slate-700 mb-2"
             >
               {copy.passwordLabel}
             </label>
             <div className="relative flex items-center">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#047857] z-10 flex items-center justify-center w-5 h-5">
+              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
                 <Lock className="w-5 h-5" />
               </div>
               <input
@@ -1039,7 +1033,7 @@ export function StaffLoginModalOrPage({
                     setError(null);
                   }
                 }}
-                className="w-full h-13 pl-11 pr-4 py-3 bg-white border-2 border-emerald-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0F3460] focus:ring-4 focus:ring-emerald-200/70 transition disabled:opacity-60"
+                className="w-full h-13 pl-11 pr-4 py-3 bg-sky-50/40 border border-sky-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7] focus:ring-4 focus:ring-sky-400/20 transition shadow-xs disabled:opacity-60"
               />
             </div>
           </div>
@@ -1049,12 +1043,12 @@ export function StaffLoginModalOrPage({
               <div>
                 <label
                   htmlFor="staff-register-phone"
-                  className="block text-xs sm:text-sm font-bold text-[#0B2545] mb-1.5"
+                  className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
                 >
                   {copy.phoneLabel}
                 </label>
                 <div className="relative flex items-center">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#047857] z-10">
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
                     <Phone className="w-4 h-4" />
                   </div>
                   <input
@@ -1068,7 +1062,7 @@ export function StaffLoginModalOrPage({
                     placeholder={copy.phonePlaceholder}
                     value={regPhone}
                     onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    className="w-full h-11 pl-9 pr-3 bg-white border-2 border-emerald-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:outline-none focus:border-[#0F3460]"
+                    className="w-full h-11 pl-9 pr-3 bg-sky-50/40 border border-sky-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7]"
                   />
                 </div>
               </div>
@@ -1076,12 +1070,12 @@ export function StaffLoginModalOrPage({
               <div>
                 <label
                   htmlFor="staff-register-specialty"
-                  className="block text-xs sm:text-sm font-bold text-[#0B2545] mb-1.5"
+                  className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
                 >
                   {copy.specialtyLabel}
                 </label>
                 <div className="relative flex items-center">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#047857] z-10">
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
                     <Briefcase className="w-4 h-4" />
                   </div>
                   <input
@@ -1092,7 +1086,7 @@ export function StaffLoginModalOrPage({
                     placeholder={copy.specialtyPlaceholder}
                     value={regSpecialty}
                     onChange={(e) => setRegSpecialty(e.target.value)}
-                    className="w-full h-11 pl-9 pr-3 bg-white border-2 border-emerald-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:outline-none focus:border-[#0F3460]"
+                    className="w-full h-11 pl-9 pr-3 bg-sky-50/40 border border-sky-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7]"
                   />
                 </div>
               </div>
@@ -1101,12 +1095,12 @@ export function StaffLoginModalOrPage({
                 <div className="sm:col-span-2">
                   <label
                     htmlFor="staff-register-license"
-                    className="block text-xs sm:text-sm font-bold text-[#0B2545] mb-1.5"
+                    className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
                   >
                     {copy.licenseLabel}
                   </label>
                   <div className="relative flex items-center">
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#047857] z-10">
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
                       <BadgeCheck className="w-4 h-4" />
                     </div>
                     <input
@@ -1117,7 +1111,7 @@ export function StaffLoginModalOrPage({
                       placeholder={copy.licensePlaceholder}
                       value={regLicenseNo}
                       onChange={(e) => setRegLicenseNo(e.target.value)}
-                      className="w-full h-11 pl-9 pr-3 bg-white border-2 border-emerald-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:outline-none focus:border-[#0F3460]"
+                      className="w-full h-11 pl-9 pr-3 bg-sky-50/40 border border-sky-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7]"
                     />
                   </div>
                 </div>
@@ -1127,8 +1121,8 @@ export function StaffLoginModalOrPage({
 
           {/* Automatic Role Notice */}
           {mode === 'login' && (
-            <div className="p-3.5 rounded-2xl bg-[#ECFDF5] border border-emerald-300 text-[#0B2545] text-xs sm:text-sm flex items-start gap-3 font-semibold">
-              <Info className="w-5 h-5 shrink-0 mt-0.5 text-[#047857]" />
+            <div className="p-4 rounded-2xl bg-sky-50/90 border border-sky-200 text-[#0B3A66] text-xs sm:text-sm flex items-start gap-3">
+              <Info className="w-5 h-5 shrink-0 mt-0.5 text-[#0284C7]" />
               <span className="leading-relaxed">{copy.roleNotice}</span>
             </div>
           )}
@@ -1139,14 +1133,14 @@ export function StaffLoginModalOrPage({
             data-testid="staff-login-submit-btn"
             type="submit"
             disabled={isCheckingOrSuccess}
-            className="btn-arcade-cyan btn-primary-sheen w-full h-13 py-3.5 px-6 rounded-2xl font-display font-black text-base sm:text-lg transition flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="btn-primary-sheen btn-azure-primary btn-azure-glow w-full h-13 py-3.5 px-6 rounded-2xl text-white font-bold text-base sm:text-lg flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isCheckingOrSuccess ? (
               <>
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
-                  className="w-5 h-5 animate-spin text-[#86EFAC] shrink-0"
+                  className="w-5 h-5 animate-spin text-white shrink-0"
                   aria-hidden="true"
                 >
                   <circle
@@ -1169,9 +1163,9 @@ export function StaffLoginModalOrPage({
             ) : (
               <>
                 {mode === 'register' ? (
-                  <UserPlus className="w-5 h-5 shrink-0 text-[#86EFAC]" />
+                  <UserPlus className="w-5 h-5 shrink-0" />
                 ) : (
-                  <ArrowRight className="w-5 h-5 shrink-0 text-[#86EFAC]" />
+                  <ArrowRight className="w-5 h-5 shrink-0" />
                 )}
                 <span>
                   {mode === 'register'
@@ -1192,15 +1186,15 @@ export function StaffLoginModalOrPage({
             data-testid="staff-login-return-kiosk-btn"
             type="button"
             onClick={handleReturn}
-            className="btn-arcade-glass btn-game-3d-white w-full h-12 px-4 rounded-2xl text-sm sm:text-base font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-azure-white w-full h-12 px-4 rounded-2xl text-sm sm:text-base font-bold flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0 text-[#0F3460]" />
+            <ArrowLeft className="w-4 h-4 shrink-0 text-[#0284C7]" />
             <span>{copy.returnToPatientMain}</span>
           </button>
         </form>
 
         {/* Bottom Security Notice */}
-        <div className="py-3 px-8 bg-[#ECFDF5] border-t border-emerald-200 text-center text-xs text-[#0F3460]/80 font-bold">
+        <div className="py-3.5 px-8 bg-sky-50/70 border-t border-sky-100 text-center text-xs text-[#0F4C81]/80 font-semibold">
           {copy.securityNotice}
         </div>
       </div>

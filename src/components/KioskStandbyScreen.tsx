@@ -4,6 +4,10 @@ import { MotionConfig, motion } from 'framer-motion';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import { selectClinicalCameraDeviceId } from '@drtechcares/face-client';
 import { Check } from 'lucide-react';
+import {
+  getCachedPoseLandmarker,
+  getNextMonotonicPoseDetectTs,
+} from '../lib/biometricVisionCache';
 import { wasmComputeFrameMotionGate } from '../lib/rustBiometricsWasm';
 import { playGameSfx } from '../lib/gameUiSfx';
 import { MorTechMascot } from './MorTechMascot';
@@ -453,16 +457,14 @@ function StandbyBiometricHandGuideSvg({
       } ${className}`}
       style={{
         filter: isLit
-          ? 'drop-shadow(0 0 24px rgba(110, 231, 183, 0.92))'
-          : 'drop-shadow(0 12px 24px rgba(3, 30, 68, 0.42))',
+          ? 'drop-shadow(0 0 26px rgba(125, 211, 252, 0.96))'
+          : 'drop-shadow(0 12px 24px rgba(4, 24, 58, 0.44))',
       }}
     >
       <div className={side === 'right' ? 'relative h-full w-full -scale-x-100' : 'relative h-full w-full'}>
         <img
           src={STANDBY_HAND_LEFT_ASSET_SRC}
           alt=""
-          loading="eager"
-          decoding="sync"
           draggable={false}
           className="pointer-events-none h-full w-full select-none object-contain"
         />
@@ -489,7 +491,7 @@ function StandbyBiometricHandGuideSvg({
             style={{
               transform: 'scaleY(0)',
               background:
-                'linear-gradient(0deg, rgba(16, 185, 129, 0.68) 0%, rgba(52, 211, 153, 0.78) 55%, rgba(167, 243, 208, 0.88) 100%)',
+                'linear-gradient(0deg, rgba(2, 132, 199, 0.78) 0%, rgba(56, 189, 248, 0.88) 55%, rgba(224, 242, 254, 0.96) 100%)',
             }}
           />
         </div>
@@ -532,24 +534,27 @@ export function KioskBrandIntroOverlay({
         onClick={() => {
           if (canSkip) onSkip?.();
         }}
-        className={`standby-intro-overlay arcade-navy-panel fixed inset-0 z-50 flex flex-col items-center justify-start pt-6 sm:pt-8 lg:justify-center lg:pt-4 overflow-hidden px-4 sm:px-6 pb-8 text-center text-white select-none transition-all duration-400 ease-out ${
+        className={`standby-intro-overlay fixed inset-0 z-50 flex flex-col items-center justify-start pt-6 sm:pt-10 lg:justify-center lg:pt-4 overflow-hidden px-4 sm:px-6 pb-16 text-center text-white select-none transition-all duration-400 ease-out ${
           isExiting ? 'opacity-0 scale-[1.03]' : 'opacity-100 scale-100'
         }`}
+        style={{
+          background:
+            'radial-gradient(circle at 50% 38%, #0ea5e9 0%, #0b4a8b 44%, #061d46 100%)',
+        }}
       >
-        <div className="arcade-energy-rail pointer-events-none absolute inset-x-0 top-0 h-1.5 z-20" aria-hidden="true" />
         {/* Ambient Glowing Aurora Orbs */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-[440px] w-[440px] rounded-full opacity-45 blur-3xl"
           style={{
-            background: 'radial-gradient(circle, rgba(45, 212, 191, 0.55) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, rgba(186, 230, 253, 0.58) 0%, transparent 70%)',
           }}
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-32 left-1/2 -translate-x-1/2 h-[460px] w-[460px] rounded-full opacity-40 blur-3xl"
+          className="pointer-events-none absolute -bottom-32 left-1/2 -translate-x-1/2 h-[460px] w-[460px] rounded-full opacity-42 blur-3xl"
           style={{
-            background: 'radial-gradient(circle, rgba(56, 189, 248, 0.5) 0%, transparent 72%)',
+            background: 'radial-gradient(circle, rgba(56, 189, 248, 0.56) 0%, transparent 72%)',
           }}
         />
 
@@ -560,18 +565,18 @@ export function KioskBrandIntroOverlay({
             {/* Expanding Holographic Halo Rings Around the Giant 3D Otter */}
             <div
               aria-hidden="true"
-              className="standby-intro-ring-1 pointer-events-none absolute h-[min(86vw,54vh,640px)] w-[min(86vw,54vh,640px)] rounded-full border-2 border-cyan-200/50"
+              className="standby-intro-ring-1 pointer-events-none absolute h-[min(86vw,54vh,640px)] w-[min(86vw,54vh,640px)] rounded-full border-2 border-sky-200/55"
             />
             <div
               aria-hidden="true"
-              className="standby-intro-ring-2 pointer-events-none absolute h-[min(86vw,54vh,640px)] w-[min(86vw,54vh,640px)] rounded-full border-2 border-emerald-300/40"
+              className="standby-intro-ring-2 pointer-events-none absolute h-[min(86vw,54vh,640px)] w-[min(86vw,54vh,640px)] rounded-full border-2 border-white/45"
             />
             <div
               aria-hidden="true"
               className="pointer-events-none absolute h-[min(92vw,58vh,700px)] w-[min(92vw,58vh,700px)] rounded-full opacity-65 blur-2xl"
               style={{
                 background:
-                  'radial-gradient(circle, rgba(52, 211, 153, 0.38) 0%, rgba(56, 189, 248, 0.2) 52%, transparent 74%)',
+                  'radial-gradient(circle, rgba(186, 230, 253, 0.42) 0%, rgba(56, 189, 248, 0.24) 52%, transparent 74%)',
               }}
             />
 
@@ -595,11 +600,11 @@ export function KioskBrandIntroOverlay({
               >
                 <path
                   d="M16 2 L19.8 12.2 L30 16 L19.8 19.8 L16 30 L12.2 19.8 L2 16 L12.2 12.2 Z"
-                  fill="#FCD34D"
+                  fill="#FFFFFF"
                 />
               </motion.svg>
 
-              {/* Top-right floating glowing emerald heart */}
+              {/* Top-right floating glowing sky heart */}
               <motion.svg
                 viewBox="0 0 32 32"
                 className="absolute top-[10%] right-[4%] h-6 w-6 sm:h-7 sm:w-7"
@@ -613,7 +618,7 @@ export function KioskBrandIntroOverlay({
               >
                 <path
                   d="M16 28 C16 28 4 20.4 4 11.8 C4 7.8 7.1 4.8 11 4.8 C13.2 4.8 15.1 5.9 16 7.6 C16.9 5.9 18.8 4.8 21 4.8 C24.9 4.8 28 7.8 28 11.8 C28 20.4 16 28 16 28 Z"
-                  fill="#34D399"
+                  fill="#7DD3FC"
                 />
               </motion.svg>
 
@@ -629,11 +634,11 @@ export function KioskBrandIntroOverlay({
                 }}
                 transition={{ duration: 2.8, delay: 0.6, repeat: Infinity, ease: 'easeInOut' }}
               >
-                <rect x="11" y="3" width="6" height="22" rx="3" fill="#67E8F9" />
-                <rect x="3" y="11" width="22" height="6" rx="3" fill="#67E8F9" />
+                <rect x="11" y="3" width="6" height="22" rx="3" fill="#E0F2FE" />
+                <rect x="3" y="11" width="22" height="6" rx="3" fill="#E0F2FE" />
               </motion.svg>
 
-              {/* Mid-right sparkling cyan star */}
+              {/* Mid-right sparkling sky star */}
               <motion.svg
                 viewBox="0 0 28 28"
                 className="absolute top-[40%] right-0 h-5 w-5 sm:h-6 sm:w-6"
@@ -647,11 +652,11 @@ export function KioskBrandIntroOverlay({
               >
                 <path
                   d="M14 2 L17.1 10.9 L26 14 L17.1 17.1 L14 26 L10.9 17.1 L2 14 L10.9 10.9 Z"
-                  fill="#A5F3FC"
+                  fill="#BAE6FD"
                 />
               </motion.svg>
 
-              {/* Lower-left emerald confetti diamond */}
+              {/* Lower-left ice-blue confetti diamond */}
               <motion.svg
                 viewBox="0 0 24 24"
                 className="absolute bottom-[18%] left-[7%] h-4 w-4 sm:h-5 sm:w-5"
@@ -662,10 +667,10 @@ export function KioskBrandIntroOverlay({
                 }}
                 transition={{ duration: 2.6, delay: 0.2, repeat: Infinity, ease: 'easeInOut' }}
               >
-                <polygon points="12,2 22,12 12,22 2,12" fill="#6EE7B7" />
+                <polygon points="12,2 22,12 12,22 2,12" fill="#38BDF8" />
               </motion.svg>
 
-              {/* Lower-right floating mint heart */}
+              {/* Lower-right floating white-sky heart */}
               <motion.svg
                 viewBox="0 0 28 28"
                 className="absolute bottom-[16%] right-[6%] h-5 w-5 sm:h-6 sm:w-6"
@@ -678,7 +683,7 @@ export function KioskBrandIntroOverlay({
               >
                 <path
                   d="M14 24.5 C14 24.5 3.5 17.8 3.5 10.3 C3.5 6.8 6.2 4.2 9.6 4.2 C11.6 4.2 13.2 5.2 14 6.7 C14.8 5.2 16.4 4.2 18.4 4.2 C21.8 4.2 24.5 6.8 24.5 10.3 C24.5 17.8 14 24.5 14 24.5 Z"
-                  fill="#A7F3D0"
+                  fill="#E0F2FE"
                 />
               </motion.svg>
             </div>
@@ -700,18 +705,18 @@ export function KioskBrandIntroOverlay({
               >
                 <path
                   d="M28 16 C18 24 18 44 28 52"
-                  stroke="#6EE7B7"
+                  stroke="#BAE6FD"
                   strokeWidth="3.2"
                   strokeLinecap="round"
                   fill="none"
                 />
                 <path
                   d="M18 8 C5 20 5 48 18 60"
-                  stroke="#A5F3FC"
+                  stroke="#FFFFFF"
                   strokeWidth="2.8"
                   strokeLinecap="round"
                   fill="none"
-                  opacity="0.78"
+                  opacity="0.82"
                 />
               </motion.svg>
 
@@ -726,18 +731,18 @@ export function KioskBrandIntroOverlay({
               >
                 <path
                   d="M8 16 C18 24 18 44 8 52"
-                  stroke="#6EE7B7"
+                  stroke="#BAE6FD"
                   strokeWidth="3.2"
                   strokeLinecap="round"
                   fill="none"
                 />
                 <path
                   d="M18 8 C31 20 31 48 18 60"
-                  stroke="#A5F3FC"
+                  stroke="#FFFFFF"
                   strokeWidth="2.8"
                   strokeLinecap="round"
                   fill="none"
-                  opacity="0.78"
+                  opacity="0.82"
                 />
               </motion.svg>
             </div>
@@ -752,14 +757,14 @@ export function KioskBrandIntroOverlay({
               className="relative z-10 flex items-end justify-center w-[min(88vw,46vh,720px)] aspect-[318/420]"
               style={{ perspective: 950, willChange: 'transform, opacity' }}
             >
-              {/* Holographic Neon Spotlight Pedestal + Synced Shadow */}
+              {/* Holographic Sky-White Spotlight Pedestal + Synced Shadow */}
               <motion.div
                 aria-hidden="true"
-                className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 h-9 sm:h-11 w-[76%] rounded-full border border-emerald-200/55"
+                className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 h-9 sm:h-11 w-[76%] rounded-full border border-sky-200/65"
                 style={{
                   background:
-                    'radial-gradient(ellipse at center, rgba(110, 231, 183, 0.42) 0%, rgba(56, 189, 248, 0.16) 58%, transparent 78%)',
-                  boxShadow: '0 0 24px rgba(52, 211, 153, 0.42)',
+                    'radial-gradient(ellipse at center, rgba(186, 230, 253, 0.48) 0%, rgba(56, 189, 248, 0.22) 58%, transparent 78%)',
+                  boxShadow: '0 0 26px rgba(56, 189, 248, 0.48)',
                   willChange: 'transform, opacity',
                 }}
                 animate={{
@@ -774,7 +779,7 @@ export function KioskBrandIntroOverlay({
                 className="relative h-full w-full pointer-events-none"
                 style={{
                   filter:
-                    'drop-shadow(0 20px 30px rgba(3, 28, 66, 0.54)) drop-shadow(0 0 24px rgba(52, 211, 153, 0.36))',
+                    'drop-shadow(0 20px 30px rgba(4, 24, 58, 0.56)) drop-shadow(0 0 24px rgba(125, 211, 252, 0.42))',
                 }}
               >
                 <DoctorOtterLiveRig
@@ -810,16 +815,16 @@ export function KioskBrandIntroOverlay({
               </h1>
             </div>
 
-            <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-cyan-200/35 bg-white/14 px-5 py-1.5 backdrop-blur-md">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7]" />
-              <span className="text-sm sm:text-base font-extrabold tracking-[0.18em] text-cyan-50 uppercase">
+            <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-sky-200/45 bg-white/16 px-5 py-1.5 backdrop-blur-md">
+              <span className="h-2.5 w-2.5 rounded-full bg-sky-300 shadow-[0_0_10px_#7dd3fc]" />
+              <span className="text-sm sm:text-base font-extrabold tracking-[0.18em] text-sky-50 uppercase">
                 {welcome.badgeLabel}
               </span>
             </div>
 
             <div
               aria-hidden="true"
-              className="mt-3.5 h-0.5 w-40 sm:w-52 rounded-full bg-gradient-to-r from-transparent via-cyan-200/80 to-transparent"
+              className="mt-3.5 h-0.5 w-40 sm:w-52 rounded-full bg-gradient-to-r from-transparent via-sky-200/90 to-transparent"
             />
           </div>
 
@@ -834,7 +839,7 @@ export function KioskBrandIntroOverlay({
             </p>
             <p
               data-testid="kiosk-intro-welcome-subline"
-              className="text-lg sm:text-2xl md:text-3xl font-bold text-cyan-100/95"
+              className="text-lg sm:text-2xl md:text-3xl font-bold text-sky-100/95"
               style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
             >
               {welcome.subline}
@@ -848,7 +853,7 @@ export function KioskBrandIntroOverlay({
               {[0, 140, 280, 180, 80].map((delayMs, idx) => (
                 <span
                   key={idx}
-                  className="standby-intro-voice-bar w-1.5 rounded-full bg-gradient-to-t from-cyan-300 to-emerald-200"
+                  className="standby-intro-voice-bar w-1.5 rounded-full bg-gradient-to-t from-sky-300 to-white"
                   style={{
                     height: idx === 2 ? '24px' : idx === 1 || idx === 3 ? '18px' : '12px',
                     animationDelay: `${delayMs}ms`,
@@ -857,22 +862,21 @@ export function KioskBrandIntroOverlay({
               ))}
             </div>
           </div>
-          {/* Subtle Optional Skip Pill — Clean Flex Flow (Zero Overlap on Any Aspect Ratio) */}
-          {canSkip && onSkip && (
-            <div className="mt-4 sm:mt-5 flex justify-center">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSkip();
-                }}
-                className="btn-arcade-emerald relative z-20 rounded-full px-8 py-3.5 text-base sm:text-xl font-black cursor-pointer shadow-lg"
-              >
-                {welcome.skipLabel}
-              </button>
-            </div>
-          )}
         </div>
+
+        {/* Subtle Optional Skip Pill */}
+        {canSkip && onSkip && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSkip();
+            }}
+            className="btn-azure-glass absolute bottom-5 sm:bottom-7 z-20 rounded-full px-7 py-3 text-base sm:text-xl font-black text-white cursor-pointer"
+          >
+            {welcome.skipLabel}
+          </button>
+        )}
       </div>
     </MotionConfig>
   );
@@ -924,23 +928,25 @@ export function KioskStandbyView({
       data-no-lift="true"
       onClick={(e) => onWake(e)}
       aria-label={copy.ariaWake}
-      className={`arcade-navy-panel animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-start gap-2 sm:gap-4 px-4 sm:px-6 pt-3 sm:pt-5 pb-4 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
+      className={`animate-view-enter standby-gpu-layer min-h-screen w-full relative overflow-hidden flex flex-col items-center justify-start gap-2 sm:gap-4 px-4 sm:px-6 pt-3 sm:pt-5 pb-4 select-none cursor-pointer text-white transition-all duration-300 ease-out ${
         isWaking ? 'opacity-0 scale-[1.035]' : 'opacity-100 scale-100'
       }`}
+      style={{
+        background: 'linear-gradient(115deg, #061D44 0%, #0B3A75 38%, #0284C7 74%, #38BDF8 100%)',
+      }}
     >
-      <div className="arcade-energy-rail pointer-events-none absolute inset-x-0 top-0 h-1.5 z-20" aria-hidden="true" />
-      {/* Ambient Radial Soft Mint Lighting */}
+      {/* Ambient Radial Soft Lighting */}
       <div
         ref={motionRefs?.orbTopRef}
         aria-hidden="true"
-        className="standby-gpu-layer pointer-events-none absolute -top-24 -right-24 w-[440px] h-[440px] rounded-full opacity-35 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #38bdf8 0%, transparent 72%)' }}
+        className="standby-gpu-layer pointer-events-none absolute -top-24 -right-24 w-[440px] h-[440px] rounded-full opacity-40 blur-3xl"
+        style={{ background: 'radial-gradient(circle, #7dd3fc 0%, transparent 72%)' }}
       />
       <div
         ref={motionRefs?.orbBottomRef}
         aria-hidden="true"
-        className="standby-gpu-layer pointer-events-none absolute -bottom-28 -left-24 w-[480px] h-[480px] rounded-full opacity-30 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #2dd4bf 0%, transparent 72%)' }}
+        className="standby-gpu-layer pointer-events-none absolute -bottom-28 -left-24 w-[480px] h-[480px] rounded-full opacity-35 blur-3xl"
+        style={{ background: 'radial-gradient(circle, #bae6fd 0%, transparent 72%)' }}
       />
 
       {/* Live 60FPS Fluid Silk Ribbons + Bokeh Micro-Particles Canvas */}
@@ -961,8 +967,8 @@ export function KioskStandbyView({
         <defs>
           <linearGradient id="standbySilkGradA" x1="0" y1="0" x2="1200" y2="540" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#93c5fd" />
-            <stop offset="50%" stopColor="#e0f2fe" />
-            <stop offset="100%" stopColor="#99f6e4" />
+            <stop offset="50%" stopColor="#ffffff" />
+            <stop offset="100%" stopColor="#7dd3fc" />
           </linearGradient>
         </defs>
         {DEFAULT_PRIMARY_SILK_WAVES.map((w) => (
@@ -1122,7 +1128,7 @@ export function KioskStandbyView({
           data-testid="standby-top-raise-headline"
           className={`text-3xl sm:text-4xl md:text-5xl font-black tracking-wide leading-snug transition-colors duration-200 ${
             activeGesture.isHolding
-              ? 'text-emerald-200 drop-shadow-[0_0_16px_rgba(110,231,183,0.75)]'
+              ? 'text-sky-100 drop-shadow-[0_0_18px_rgba(186,230,253,0.92)]'
               : 'text-white drop-shadow-[0_3px_14px_rgba(3,28,66,0.5)]'
           }`}
           style={{ fontFamily: "'Prompt', 'IBM Plex Sans Thai', sans-serif" }}
@@ -1163,7 +1169,7 @@ export function KioskStandbyView({
           Dr.Tech.Care
         </h1>
 
-        <span className="px-4 py-1.5 rounded-full bg-[#D1FAE5] border-2 border-[#6EE7B7] text-base sm:text-xl font-black text-[#0B2545] shadow-md whitespace-nowrap">
+        <span className="px-4 py-1.5 rounded-full bg-white/18 border border-white/30 backdrop-blur-md text-base sm:text-xl font-bold text-white/95 whitespace-nowrap">
           AI Kiosk
         </span>
       </header>
@@ -1200,11 +1206,11 @@ export function KioskStandbyView({
                 <span
                   className={`inline-flex items-center gap-1.5 text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wide transition-colors duration-200 ${
                     activeGesture.leftRaised
-                      ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
-                      : 'text-cyan-100/90'
+                      ? 'text-white drop-shadow-[0_0_12px_rgba(125,211,252,0.9)]'
+                      : 'text-sky-100/90'
                   }`}
                 >
-                  {activeGesture.leftRaised && <Check className="h-5 w-5 text-emerald-300 stroke-[3]" />}
+                  {activeGesture.leftRaised && <Check className="h-5 w-5 text-sky-200 stroke-[3]" />}
                   <span>{copy.leftHandLabel}</span>
                 </span>
               </div>
@@ -1224,11 +1230,11 @@ export function KioskStandbyView({
                 <span
                   className={`inline-flex items-center gap-1.5 text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wide transition-colors duration-200 ${
                     activeGesture.rightRaised
-                      ? 'text-emerald-200 drop-shadow-[0_0_10px_rgba(110,231,183,0.75)]'
-                      : 'text-cyan-100/90'
+                      ? 'text-white drop-shadow-[0_0_12px_rgba(125,211,252,0.9)]'
+                      : 'text-sky-100/90'
                   }`}
                 >
-                  {activeGesture.rightRaised && <Check className="h-5 w-5 text-emerald-300 stroke-[3]" />}
+                  {activeGesture.rightRaised && <Check className="h-5 w-5 text-sky-200 stroke-[3]" />}
                   <span>{copy.rightHandLabel}</span>
                 </span>
               </div>
@@ -1517,14 +1523,12 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           return;
         }
 
-        const visionCache = await import('../lib/biometricVisionCache');
-        const handle = await visionCache.getCachedPoseLandmarker({ numPoses: 1 });
+        const handle = await getCachedPoseLandmarker({ numPoses: 1 });
         if (cancelled || introStartedRef.current) {
           stopStandbyCamera();
           return;
         }
         poseLandmarker = handle.instance;
-        const nextMonotonicPoseTs = visionCache.getNextMonotonicPoseDetectTs;
 
         setGestureUi((prev) =>
           prev.sensorStatus === 'ready' ? prev : { ...prev, sensorStatus: 'ready' },
@@ -1603,7 +1607,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
 
               if (shouldRunPose) {
                 const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-                const res = poseLandmarker.detectForVideo(v, nextMonotonicPoseTs(nowMs));
+                const res = poseLandmarker.detectForVideo(v, getNextMonotonicPoseDetectTs(nowMs));
                 const inferMs =
                   (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
                 lastPoseInferAtMs = nowMs;
@@ -1915,9 +1919,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
         const secondaryCount = isEcoDevice ? 5 : 8;
 
         const primaryGrad = ctx.createLinearGradient(0, bandCenterY - bandHeight, width, bandCenterY + bandHeight);
-        primaryGrad.addColorStop(0, 'rgba(147, 197, 253, 0.25)');
-        primaryGrad.addColorStop(0.5, activeProg > 0.1 ? 'rgba(167, 243, 208, 0.72)' : 'rgba(224, 242, 254, 0.65)');
-        primaryGrad.addColorStop(1, 'rgba(153, 246, 228, 0.36)');
+        primaryGrad.addColorStop(0, 'rgba(147, 197, 253, 0.28)');
+        primaryGrad.addColorStop(0.5, activeProg > 0.1 ? 'rgba(255, 255, 255, 0.85)' : 'rgba(224, 242, 254, 0.72)');
+        primaryGrad.addColorStop(1, 'rgba(125, 211, 252, 0.42)');
 
         ctx.strokeStyle = primaryGrad;
         ctx.lineWidth = 1.25 + activeProg * 0.45;

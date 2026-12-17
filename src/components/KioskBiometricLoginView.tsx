@@ -30,11 +30,7 @@ import {
   BIOMETRIC_INDEX_CHANGED_EVENT,
   computeBoundingBoxFromLandmarks,
 } from '../lib/faceMatcher';
-import {
-  ArcadeAmbientBackdrop,
-  ArcadeCornerBrackets,
-  GameCelebrationBurst,
-} from './GameJuiceEffects';
+import { GameCelebrationBurst } from './GameJuiceEffects';
 import { MorTechMascot } from './MorTechMascot';
 import {
   getKioskStepVoiceScript,
@@ -722,18 +718,17 @@ export function KioskSystemErrorPopup({
   const isRateLimited = reasonCode === 'RATE_LIMITED';
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0B2545]/60 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-backdrop-fade"
+      className="fixed inset-0 z-50 bg-[#0F4C81]/45 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-backdrop-fade"
       data-testid="kiosk-system-error-modal"
     >
-      <div className="arcade-glass-panel relative overflow-hidden w-[94vw] max-w-3xl rounded-[32px] border-[3px] border-emerald-400 p-7 sm:p-10 md:p-12 text-center text-[#0B2545] animate-popup-spring">
-        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
-        <div className="mx-auto mb-5 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-3xl border-2 border-emerald-300 bg-[#ECFDF5] text-[#0B2545] shadow-sm">
-          <AlertTriangle className="h-11 w-11 sm:h-12 sm:w-12 text-[#0F3460]" />
+      <div className="w-[94vw] max-w-3xl rounded-[32px] bg-white border-[3px] border-amber-400/75 shadow-2xl p-7 sm:p-10 md:p-12 text-center animate-popup-spring">
+        <div className="mx-auto mb-5 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-3xl border-2 border-amber-300 bg-amber-50 text-amber-600 shadow-sm">
+          <AlertTriangle className="h-11 w-11 sm:h-12 sm:w-12" />
         </div>
-        <h2 className="font-display text-3xl sm:text-4xl font-black text-[#0B2545] leading-tight">
+        <h2 className="text-3xl sm:text-4xl font-black text-amber-800 leading-tight">
           {isRateLimited ? 'กรุณารอสักครู่ก่อนสแกนใหม่' : 'ระบบตรวจสอบขัดข้องชั่วคราว'}
         </h2>
-        <p className="text-xl sm:text-2xl font-bold text-[#0F3460]/85 mt-3 leading-snug">
+        <p className="text-xl sm:text-2xl font-bold text-slate-700 mt-3 leading-snug">
           {isRateLimited
             ? 'มีการลองสแกนไม่ผ่านหลายครั้งเกินกำหนด กรุณารอสักครู่แล้วลองใหม่ หรือเรียกเจ้าหน้าที่ช่วยเหลือ'
             : 'ระบบตรวจสอบขัดข้องชั่วคราว กรุณาลองใหม่หรือเรียกเจ้าหน้าที่'}
@@ -744,7 +739,7 @@ export function KioskSystemErrorPopup({
             type="button"
             data-testid="system-error-rescan-btn"
             onClick={onRescan}
-            className="btn-arcade-emerald btn-tactile btn-primary-sheen font-black text-xl sm:text-2xl px-8 py-5 sm:py-6 rounded-2xl flex-1 inline-flex items-center justify-center gap-3 cursor-pointer"
+            className="btn-azure-primary btn-azure-glow text-white font-black text-xl sm:text-2xl px-8 py-5 sm:py-6 rounded-2xl flex-1 inline-flex items-center justify-center gap-3 cursor-pointer"
           >
             <RefreshCw className="w-6 h-6 sm:w-7 sm:h-7 shrink-0" />
             <span>ลองสแกนใหม่อีกครั้ง</span>
@@ -753,9 +748,9 @@ export function KioskSystemErrorPopup({
             type="button"
             data-testid="system-error-pin-btn"
             onClick={onUsePin}
-            className="btn-arcade-cyan btn-tactile font-extrabold text-xl sm:text-2xl px-7 py-5 sm:py-6 rounded-2xl inline-flex items-center justify-center gap-2.5 cursor-pointer"
+            className="btn-azure-white font-extrabold text-xl sm:text-2xl px-7 py-5 sm:py-6 rounded-2xl inline-flex items-center justify-center gap-2.5 cursor-pointer"
           >
-            <KeyRound className="w-6 h-6 text-[#86EFAC] shrink-0" />
+            <KeyRound className="w-6 h-6 text-[#0284C7] shrink-0" />
             <span>ใช้รหัส PIN 4 หลัก</span>
           </button>
         </div>
@@ -765,9 +760,9 @@ export function KioskSystemErrorPopup({
             type="button"
             data-testid="system-error-call-staff-btn"
             onClick={onCallStaff}
-            className="btn-arcade-gold btn-tactile inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-lg sm:text-xl font-black cursor-pointer"
+            className="btn-azure-soft inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-lg sm:text-xl font-extrabold cursor-pointer"
           >
-            <Bell className="w-5 h-5 shrink-0" />
+            <Bell className="w-5 h-5 text-[#0284C7] shrink-0" />
             <span>เรียกเจ้าหน้าที่ช่วยเหลือ</span>
           </button>
         </div>
@@ -866,24 +861,20 @@ export function UnregisteredFaceSignupPopup({
 }: UnregisteredFaceSignupPopupProps) {
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0B2545]/60 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-backdrop-fade"
+      className="fixed inset-0 z-50 bg-[#0F4C81]/45 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-backdrop-fade"
       data-testid="unregistered-face-signup-modal"
     >
-      <div className="arcade-glass-panel relative overflow-hidden w-[94vw] max-w-2xl rounded-[32px] border-[3px] border-emerald-400 p-6 sm:p-8 text-center text-[#0B2545] animate-popup-spring">
-        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
+      <div className="w-[94vw] max-w-2xl rounded-[28px] bg-white border-2 border-rose-200/90 shadow-2xl p-6 sm:p-8 text-center animate-popup-spring">
         <div
           data-testid="kiosk-not-found-feedback-panel"
-          className="rounded-3xl border-2 border-emerald-200 bg-gradient-to-br from-[#F0FDF7] via-white to-[#E8F4FD] p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left"
+          className="rounded-3xl border border-rose-200/80 bg-rose-50/60 p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left"
         >
           <NotFoundPeekabooOtterStage key={`not-found-otter-${scanKey}`} isSpeaking={isSpeaking} />
           <div className="min-w-0 flex-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0F3460]/30 bg-[#0B2545] px-3.5 py-1 text-xs font-black uppercase tracking-wider text-[#A7F3D0] mb-2">
-              NEW PATIENT REGISTRATION
-            </span>
-            <h2 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-[#0B2545] leading-snug">
+            <h2 className="text-2xl sm:text-[26px] font-bold tracking-tight text-rose-700 leading-snug">
               ไม่พบบัญชีผู้ป่วยในระบบ
             </h2>
-            <p className="text-base sm:text-lg font-bold text-[#0F3460]/85 mt-2 leading-relaxed">
+            <p className="text-base sm:text-lg font-medium text-slate-600 mt-2 leading-relaxed">
               ยังไม่ได้ลงทะเบียนในระบบ
               <br />
               กรุณาสมัครบัญชีใหม่ก่อนเริ่มฝึก
@@ -896,7 +887,7 @@ export function UnregisteredFaceSignupPopup({
             type="button"
             data-testid="unregistered-signup-btn"
             onClick={onRegisterNewPatient}
-            className="btn-arcade-emerald btn-tactile btn-primary-sheen font-black text-lg sm:text-xl px-6 py-4 rounded-2xl flex-1 inline-flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap"
+            className="btn-azure-primary btn-azure-glow text-white font-bold text-lg sm:text-xl px-6 py-4 rounded-2xl flex-1 inline-flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap"
           >
             <UserPlus className="w-6 h-6 shrink-0" />
             <span>สมัครบัญชีใหม่</span>
@@ -905,9 +896,9 @@ export function UnregisteredFaceSignupPopup({
             type="button"
             data-testid="unregistered-rescan-btn"
             onClick={onRescan}
-            className="btn-arcade-cyan btn-tactile font-black text-lg sm:text-xl px-6 py-4 rounded-2xl inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            className="btn-azure-white font-bold text-lg sm:text-xl px-6 py-4 rounded-2xl inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
           >
-            <RefreshCw className="w-5 h-5 text-[#86EFAC] shrink-0" />
+            <RefreshCw className="w-5 h-5 shrink-0 text-[#0284C7]" />
             <span>สแกนใหม่</span>
           </button>
         </div>
@@ -917,9 +908,9 @@ export function UnregisteredFaceSignupPopup({
             type="button"
             data-testid="unregistered-call-staff-btn"
             onClick={onCallStaff}
-            className="btn-arcade-gold btn-tactile inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-base sm:text-lg font-black cursor-pointer whitespace-nowrap"
+            className="btn-azure-soft inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-base sm:text-lg font-bold cursor-pointer whitespace-nowrap"
           >
-            <Bell className="w-4 h-4 shrink-0" />
+            <Bell className="w-4 h-4 text-[#0284C7] shrink-0" />
             <span>เรียกเจ้าหน้าที่</span>
           </button>
         </div>
@@ -2021,13 +2012,12 @@ export function KioskVerifiedConfirmationCard({
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B2545]/65 backdrop-blur-lg flex items-center justify-center p-3 sm:p-6 animate-backdrop-fade">
-      <div className="arcade-glass-panel relative w-[95vw] max-w-4xl max-h-[95dvh] overflow-y-auto rounded-[40px] border-[3px] border-emerald-400 px-6 py-6 sm:px-10 sm:py-8 md:px-12 md:py-10 text-center text-[#0B2545] animate-popup-spring">
-        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
+    <div className="fixed inset-0 z-50 bg-[#071E44]/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-backdrop-fade">
+      <div className="w-[95vw] max-w-4xl max-h-[95dvh] overflow-y-auto rounded-[40px] bg-white border-[4px] border-sky-300 shadow-[0_28px_72px_-16px_rgba(7,30,68,0.45)] px-6 py-6 sm:px-10 sm:py-8 md:px-12 md:py-10 text-center animate-popup-spring">
         {/* 3-Language Selector Bar & Senior Voice Toggle inside Verified Patient Modal */}
         <div className="mb-4 flex flex-col items-center gap-3">
           <div
-            className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-emerald-200 bg-[#F0FDF7] p-1.5"
+            className="inline-flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-sky-200 bg-sky-50/90 p-1.5"
             data-testid="verified-modal-language-switcher"
           >
             {LANG_OPTIONS.map((opt) => {
@@ -2039,8 +2029,8 @@ export function KioskVerifiedConfirmationCard({
                   onClick={() => onSelectLang(opt.code)}
                   className={`rounded-xl px-4 sm:px-6 py-2 sm:py-2.5 text-base sm:text-xl font-black transition cursor-pointer ${
                     active
-                      ? 'bg-[#0B2545] text-[#A7F3D0] shadow-sm'
-                      : 'text-[#0B2545] hover:bg-emerald-100'
+                      ? 'btn-azure-primary text-white shadow-md'
+                      : 'text-[#0F4C81] hover:bg-white'
                   }`}
                 >
                   {opt.numberedLabel}
@@ -2054,16 +2044,16 @@ export function KioskVerifiedConfirmationCard({
             onClick={onToggleVoiceMute}
             aria-pressed={voiceMuted}
             data-testid="verified-modal-voice-mute-toggle"
-            className={`inline-flex items-center justify-center gap-3 rounded-2xl border-2 px-6 sm:px-8 py-3 sm:py-3.5 text-lg sm:text-2xl font-black transition-all cursor-pointer active:scale-95 ${
+            className={`inline-flex items-center justify-center gap-3 rounded-2xl px-6 sm:px-8 py-3 sm:py-3.5 text-lg sm:text-2xl font-black cursor-pointer ${
               voiceMuted
-                ? 'btn-arcade-gold'
-                : 'btn-arcade-emerald'
+                ? 'btn-azure-white border-amber-300 bg-amber-50 text-amber-950'
+                : 'btn-azure-soft text-[#0B2545]'
             }`}
           >
             {voiceMuted ? (
-              <VolumeX className="h-6 w-6 sm:h-7 sm:w-7 shrink-0" />
+              <VolumeX className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 text-amber-700" />
             ) : (
-              <Volume2 className="h-6 w-6 sm:h-7 sm:w-7 shrink-0" />
+              <Volume2 className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 text-[#0284C7]" />
             )}
             <span>{getSeniorVoiceToggleLabel(lang, voiceMuted)}</span>
           </button>
@@ -2080,7 +2070,7 @@ export function KioskVerifiedConfirmationCard({
             popFromBurrow
             isSpeaking={!isWelcomeSpeechDone && !voiceMuted}
             size="lg"
-            className="scale-110 sm:scale-125 my-1 drop-shadow-[0_12px_24px_rgba(11,37,69,0.2)]"
+            className="scale-110 sm:scale-125 my-1"
           />
           <KineticAuthStatusBadge
             key={`kiosk-success-${verifiedModalPayload.patient.id}-${scanGeneration}`}
@@ -2089,19 +2079,18 @@ export function KioskVerifiedConfirmationCard({
             subtitle={`${verifiedModalPayload.patient.fullName} • ${modalCopy.confidenceBadge}`}
           />
         </div>
-        <h2 className="font-display text-4xl sm:text-5xl md:text-6xl font-black text-[#0B2545] leading-tight mt-1">
+        <h2 className="text-4xl sm:text-5xl md:text-6xl font-black text-slate-900 leading-tight mt-1">
           {verifiedModalPayload.patient.fullName}
         </h2>
-        <p className="inline-flex items-center justify-center rounded-full border-2 border-emerald-300 bg-[#ECFDF5] px-5 py-1.5 text-lg sm:text-2xl font-extrabold text-[#0B2545] mt-3 font-mono">
+        <p className="text-xl sm:text-2xl md:text-3xl font-extrabold text-slate-600 mt-2 font-mono">
           {modalCopy.hnAndNextAppointment}
         </p>
 
         {/* Wide 16:9 Upper-Body Camera Preview with Rust WASM Auto-Zoom Locking onto Verified Owner */}
         <div
           data-testid="kiosk-confirm-camera-stage"
-          className="mt-5 relative mx-auto aspect-video w-full overflow-hidden rounded-3xl bg-[#0B2545] border-[3px] border-[#0F3460] shadow-[0_18px_38px_-12px_rgba(11,37,69,0.35)]"
+          className="mt-5 relative mx-auto aspect-video w-full overflow-hidden rounded-3xl bg-[#071E44] border-[3px] border-sky-400 shadow-inner"
         >
-          <ArcadeCornerBrackets tone={ownerGuardBanner ? 'rose' : 'emerald'} size="lg" />
           <div
             ref={confirmAutoZoomStageRef}
             data-testid="kiosk-confirm-auto-zoom-stage"
@@ -2123,20 +2112,20 @@ export function KioskVerifiedConfirmationCard({
             />
           </div>
           {!twoHandCameraReady && (
-            <div className="absolute inset-0 flex items-center justify-center bg-slate-950/90 text-xl sm:text-2xl font-black text-cyan-200 px-5">
+            <div className="absolute inset-0 flex items-center justify-center bg-white/90 text-xl sm:text-2xl font-black text-[#0F4C81] px-5">
               {modalCopy.openingCamera}
             </div>
           )}
-          <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 pointer-events-none z-20">
+          <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 pointer-events-none">
             {!isWelcomeSpeechDone ? (
               <>
-                <span className="px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg bg-cyan-600/95 text-white border-2 border-cyan-200/80 truncate">
+                <span className="px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg bg-sky-600/95 text-white border-2 border-sky-200/80 truncate">
                   {modalCopy.speechCornerBadge}
                 </span>
                 {confirmAutoZoomFactor >= 1.15 ? (
                   <span
                     data-testid="kiosk-confirm-auto-zoom-badge"
-                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-950/90 text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
+                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-900/90 text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
                   >
                     <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                     <span>
@@ -2162,7 +2151,7 @@ export function KioskVerifiedConfirmationCard({
                     </span>
                   </span>
                 ) : null}
-                <span className="px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg bg-cyan-600/95 text-white border-2 border-cyan-200/80 truncate">
+                <span className="px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg bg-sky-600/95 text-white border-2 border-sky-200/80 truncate">
                   {modalCopy.speechCornerBadge}
                 </span>
               </>
@@ -2172,8 +2161,8 @@ export function KioskVerifiedConfirmationCard({
                   data-testid="kiosk-left-hand-badge"
                   className={`px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg transition-colors duration-150 ${
                     leftHandUpState
-                      ? 'bg-emerald-600 text-white border-2 border-emerald-200 shadow-[0_0_18px_rgba(52,211,153,0.75)]'
-                      : 'bg-slate-800/80 text-white border-2 border-cyan-400/50'
+                      ? 'bg-emerald-600 text-white border-2 border-emerald-200'
+                      : 'bg-slate-800/80 text-white border-2 border-white/30'
                   }`}
                 >
                   {leftHandUpState ? 'ยกมือซ้ายแล้ว' : 'รอมือซ้าย'}
@@ -2181,7 +2170,7 @@ export function KioskVerifiedConfirmationCard({
                 {confirmAutoZoomFactor >= 1.15 ? (
                   <span
                     data-testid="kiosk-confirm-auto-zoom-badge"
-                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-950/90 text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
+                    className="px-3 sm:px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-black shadow-lg bg-slate-900/90 text-emerald-200 border border-emerald-400/75 inline-flex items-center gap-1.5 shrink-0"
                   >
                     <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                     <span>
@@ -2211,8 +2200,8 @@ export function KioskVerifiedConfirmationCard({
                   data-testid="kiosk-right-hand-badge"
                   className={`px-4 sm:px-5 py-2 rounded-full text-sm sm:text-xl font-black shadow-lg transition-colors duration-150 ${
                     rightHandUpState
-                      ? 'bg-emerald-600 text-white border-2 border-emerald-200 shadow-[0_0_18px_rgba(52,211,153,0.75)]'
-                      : 'bg-slate-800/80 text-white border-2 border-cyan-400/50'
+                      ? 'bg-emerald-600 text-white border-2 border-emerald-200'
+                      : 'bg-slate-800/80 text-white border-2 border-white/30'
                   }`}
                 >
                   {rightHandUpState ? 'ยกมือขวาแล้ว' : 'รอมือขวา'}
@@ -2220,7 +2209,7 @@ export function KioskVerifiedConfirmationCard({
               </>
             )}
           </div>
-          <div className="absolute inset-x-3 bottom-3 flex items-center justify-center pointer-events-none z-20">
+          <div className="absolute inset-x-3 bottom-3 flex items-center justify-center pointer-events-none">
             {ownerGuardBanner ? (
               <span
                 key={`guard-${ownerGuardBanner.status}`}
@@ -2228,7 +2217,7 @@ export function KioskVerifiedConfirmationCard({
                   ownerGuardBanner.status === 'IMPOSTOR_FACE' ||
                   ownerGuardBanner.status === 'INTRUDER_HAND'
                     ? 'bg-rose-600/95 text-white border-rose-200'
-                    : 'bg-amber-500/95 text-slate-950 border-amber-200'
+                    : 'bg-amber-500/95 text-white border-amber-200'
                 }`}
               >
                 {ownerGuardBanner.text}
@@ -2238,8 +2227,8 @@ export function KioskVerifiedConfirmationCard({
                 key="pill-speech"
                 className={`px-5 sm:px-6 py-2 sm:py-2.5 rounded-full text-sm sm:text-xl font-black border-2 shadow-xl ${
                   raisedDuringSpeech
-                    ? 'bg-amber-500/95 text-slate-950 border-amber-200'
-                    : 'bg-cyan-600/95 text-white border-cyan-200'
+                    ? 'bg-amber-500/95 text-white border-amber-200'
+                    : 'bg-sky-600/95 text-white border-sky-200'
                 }`}
               >
                 {raisedDuringSpeech ? modalCopy.speechEarlyRaiseBanner : modalCopy.speechListenBanner}
@@ -2248,7 +2237,7 @@ export function KioskVerifiedConfirmationCard({
               <span
                 key="pill-holding"
                 ref={confirmPillLabelRef}
-                className="px-5 sm:px-6 py-2 sm:py-2.5 rounded-full text-sm sm:text-xl font-black border-2 shadow-[0_0_24px_rgba(16,185,129,0.75)] bg-emerald-500 text-slate-950 border-emerald-200"
+                className="px-5 sm:px-6 py-2 sm:py-2.5 rounded-full text-sm sm:text-xl font-black border-2 shadow-xl bg-emerald-600/95 text-white border-emerald-200"
               >
                 {modalCopy.gestureDetectedPill}
               </span>
@@ -2257,10 +2246,10 @@ export function KioskVerifiedConfirmationCard({
                 key="pill-ready"
                 className={`px-5 sm:px-6 py-2 sm:py-2.5 rounded-full text-base sm:text-xl font-black border-2 shadow-xl ${
                   leftHandUpState || rightHandUpState
-                    ? 'bg-emerald-500 text-slate-950 border-emerald-200'
+                    ? 'bg-emerald-600/95 text-white border-emerald-200'
                     : !twoHandDetectorReady
-                      ? 'bg-slate-950/90 text-cyan-200 border-cyan-400/70'
-                      : 'bg-emerald-500 text-slate-950 border-emerald-200'
+                      ? 'bg-white/95 text-[#0F4C81] border-emerald-300'
+                      : 'bg-emerald-600/95 text-white border-emerald-200'
                 }`}
               >
                 {leftHandUpState !== rightHandUpState
@@ -2273,23 +2262,23 @@ export function KioskVerifiedConfirmationCard({
           </div>
         </div>
 
-        {/* Dedicated Mint-Navy Progress Bar (locked at 0% until welcome voice completes + Owner 1:1 Lock passes) */}
+        {/* Dedicated 4-Second Loading Bar (locked at 0% until welcome voice completes + Owner 1:1 Lock passes) */}
         <div
-          className={`mt-5 rounded-3xl border-2 p-4 sm:p-5 text-left ${
+          className={`mt-5 rounded-3xl border-[3px] p-4 sm:p-5 text-left ${
             ownerGuardBanner
               ? ownerGuardBanner.status === 'IMPOSTOR_FACE' ||
                 ownerGuardBanner.status === 'INTRUDER_HAND'
-                ? 'border-rose-400 bg-rose-50'
-                : 'border-amber-400 bg-amber-50'
+                ? 'border-rose-300 bg-rose-50/90'
+                : 'border-amber-300 bg-amber-50/85'
               : !isWelcomeSpeechDone
                 ? raisedDuringSpeech
-                  ? 'border-amber-400 bg-amber-50'
-                  : 'border-[#0F3460]/25 bg-[#F2F7FC]'
-                : 'border-emerald-400 bg-[#ECFDF5] shadow-sm'
+                  ? 'border-amber-200 bg-amber-50/75'
+                  : 'border-slate-200 bg-slate-50/90'
+                : 'border-emerald-300 bg-emerald-50/75'
           }`}
         >
           <div
-            className={`flex items-center justify-between gap-3 text-base sm:text-2xl font-black mb-3 font-display ${
+            className={`flex items-center justify-between gap-3 text-base sm:text-2xl font-black mb-3 ${
               ownerGuardBanner
                 ? ownerGuardBanner.status === 'IMPOSTOR_FACE' ||
                   ownerGuardBanner.status === 'INTRUDER_HAND'
@@ -2298,8 +2287,8 @@ export function KioskVerifiedConfirmationCard({
                 : !isWelcomeSpeechDone
                   ? raisedDuringSpeech
                     ? 'text-amber-900'
-                    : 'text-[#0B2545]'
-                  : 'text-[#0B2545]'
+                    : 'text-slate-700'
+                  : 'text-emerald-950'
             }`}
           >
             <span className="truncate">
@@ -2326,25 +2315,25 @@ export function KioskVerifiedConfirmationCard({
                     ? 'text-rose-700'
                     : 'text-amber-800'
                   : !isWelcomeSpeechDone
-                    ? 'text-[#0F3460]/60'
-                    : 'text-[#047857]'
+                    ? 'text-slate-500'
+                    : 'text-emerald-700'
               }`}
             >
               {progressText}
             </span>
           </div>
-          <div className="h-7 sm:h-8 w-full overflow-hidden rounded-full bg-white border-2 border-emerald-300 p-0.5 shadow-inner">
+          <div className="h-7 sm:h-8 w-full overflow-hidden rounded-full bg-sky-100 border-2 border-sky-200 shadow-inner">
             <div
               ref={confirmProgressFillRef}
               data-testid="kiosk-hold-progress-fill"
-              className={`game-progress-stripes h-full w-full origin-left rounded-full ${
+              className={`h-full w-full origin-left rounded-full ${
                 ownerGuardBanner
                   ? 'bg-rose-500'
                   : !isWelcomeSpeechDone
-                    ? 'bg-slate-300'
+                    ? 'bg-slate-400'
                     : twoHandDetected || leftHandUpState || rightHandUpState
-                      ? 'bg-gradient-to-r from-[#0F3460] via-[#10B981] to-[#6EE7B7]'
-                      : 'bg-gradient-to-r from-[#0F3460] to-[#34D399]'
+                      ? 'bg-gradient-to-r from-[#0B2545] via-[#0284C7] to-[#38BDF8]'
+                      : 'bg-[#0284C7]'
               }`}
               style={{ transform: `scaleX(${clampedProgress.toFixed(4)})`, willChange: 'transform' }}
             />
@@ -2356,11 +2345,11 @@ export function KioskVerifiedConfirmationCard({
             type="button"
             data-testid="kiosk-confirm-start-btn"
             onClick={onProceedToExercise}
-            className="btn-arcade-emerald btn-tactile btn-primary-sheen relative overflow-hidden w-full py-6 sm:py-7 px-8 rounded-3xl font-display font-black text-2xl sm:text-3xl cursor-pointer"
+            className="btn-azure-primary btn-azure-glow w-full py-6 sm:py-7 px-8 rounded-3xl text-white font-black text-2xl sm:text-3xl cursor-pointer"
           >
             <span
               ref={confirmBtnFillRef}
-              className="pointer-events-none absolute inset-0 w-full origin-left bg-[#0B2545]/15"
+              className="pointer-events-none absolute inset-0 w-full origin-left bg-white/25"
               style={{ transform: `scaleX(${clampedProgress.toFixed(4)})`, willChange: 'transform' }}
             />
             <span className="relative z-10 flex items-center justify-center gap-2">
@@ -2380,24 +2369,30 @@ export function KioskVerifiedConfirmationCard({
             data-testid="kiosk-confirm-back-btn"
             data-back-hand-side={backHandSide}
             onClick={onBack ?? onRejectWrongMatch}
-            className={`btn-arcade-glass btn-tactile relative overflow-hidden w-full py-4 sm:py-5 px-6 rounded-2xl text-lg sm:text-2xl font-extrabold flex items-center justify-center gap-2.5 cursor-pointer transition-colors ${
+            className={`btn-azure-white w-full py-4 sm:py-5 px-6 rounded-2xl text-lg sm:text-2xl font-extrabold flex items-center justify-center gap-2.5 cursor-pointer ${
               backSideHoldingNow
-                ? 'border-[#0F3460] bg-[#D1FAE5] text-[#0B2545]'
-                : 'text-[#0B2545]'
+                ? 'border-[#0284C7] bg-sky-50 text-[#0B2545]'
+                : ''
             }`}
           >
             <span
               ref={confirmBackBtnFillRef}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 w-full origin-left bg-[#6EE7B7]/45"
+              className={`pointer-events-none absolute inset-0 w-full origin-left ${
+                backHandSide === 'left' ? 'bg-sky-300/45' : 'bg-amber-300/45'
+              }`}
               style={{ transform: 'scaleX(0)', willChange: 'transform' }}
             />
             <span className="relative z-10 flex flex-wrap items-center justify-center gap-2.5">
-              <ArrowLeft className="w-6 h-6 shrink-0 text-[#0F3460]" />
+              <ArrowLeft className="w-6 h-6 shrink-0" />
               <span>{modalCopy.backBtn}</span>
               <span
                 data-testid="kiosk-confirm-back-hand-badge"
-                className="rounded-xl border border-emerald-400 bg-[#ECFDF5] px-3 py-1 text-xs sm:text-base font-black text-[#0B2545]"
+                className={`rounded-xl border px-3 py-1 text-xs sm:text-base font-black ${
+                  backHandSide === 'left'
+                    ? 'border-sky-300 bg-sky-100 text-sky-900'
+                    : 'border-amber-300 bg-amber-100 text-amber-900'
+                }`}
               >
                 <span>{getVerifiedBackHandBadgeLabel(backHandSide, lang)}</span>
                 <span ref={confirmBackBtnPctRef} className="font-mono empty:hidden" />
@@ -2407,7 +2402,7 @@ export function KioskVerifiedConfirmationCard({
           <button
             type="button"
             onClick={onRejectWrongMatch}
-            className="text-lg sm:text-xl font-bold text-[#0F3460]/80 hover:text-[#0B2545] underline py-2 cursor-pointer"
+            className="text-lg sm:text-xl font-bold text-slate-600 hover:text-slate-900 underline py-2 cursor-pointer"
           >
             {modalCopy.notMeBtn}
           </button>
@@ -7667,30 +7662,27 @@ export function KioskBiometricLoginView({
   }, []);
 
   return (
-    <div className="arcade-arena-bg animate-view-enter relative min-h-screen flex flex-col text-[#0B2545] font-sans select-none overflow-x-hidden">
-      <ArcadeAmbientBackdrop intensity="vibrant" />
-
-      {/* Top Deep-Navy Brand Header + Crisp White 3-Action Bar */}
-      <header className="relative w-full z-40 shadow-[0_12px_32px_-12px_rgba(11,37,69,0.2)]">
-        <div className="arcade-navy-panel relative w-full px-3 sm:px-5 py-2.5 text-white border-b border-[#6EE7B7]/40">
-          <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
+    <div className="animate-view-enter min-h-screen flex flex-col bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] text-[#0B2545] font-sans select-none overflow-x-hidden">
+      {/* Top Clinical Deep Navy - Sky Blue Header Bar */}
+      <header className="w-full px-3 sm:px-5 py-2.5 bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] border-b-2 border-sky-200/45 shadow-lg text-white z-40">
+        <div className="w-full flex flex-col gap-2">
           {/* Row 1: Brand Identity (Left) + Voice/Standby/Clock & Language Switcher (Right) */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 w-full">
             {/* Left Brand Identity — Never crushed or overlapped */}
             <div className="flex items-center gap-3 shrink-0 min-w-0 max-w-full">
-              <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white p-0.5 flex items-center justify-center ring-2 ring-[#86EFAC] shadow-md shrink-0 overflow-hidden">
+              <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white/16 p-0.5 flex items-center justify-center ring-2 ring-sky-200/60 shadow-md shrink-0 overflow-hidden">
                 <DrTechCareLogo variant="icon" className="w-full h-full" />
               </div>
               <div className="leading-snug min-w-0">
                 <div className="flex items-center gap-2.5">
-                  <span className="font-display text-2xl sm:text-3xl font-black tracking-tight text-white whitespace-nowrap">
+                  <span className="text-2xl sm:text-3xl font-black tracking-tight text-white whitespace-nowrap">
                     Dr.Tech.Care
                   </span>
-                  <span className="game-badge-shimmer relative overflow-hidden text-xs sm:text-sm font-black px-3 py-0.5 rounded-full bg-[#D1FAE5] border border-[#6EE7B7] text-[#0B2545] whitespace-nowrap shrink-0">
+                  <span className="text-sm sm:text-base font-black px-3 py-0.5 rounded-full bg-white/20 border border-sky-200/50 text-white whitespace-nowrap shrink-0">
                     AI Kiosk
                   </span>
                 </div>
-                <p className="text-sm sm:text-base font-bold text-[#D1FAE5] whitespace-nowrap truncate max-w-[320px] sm:max-w-[540px]">
+                <p className="text-sm sm:text-lg font-bold text-sky-100 whitespace-nowrap truncate max-w-[320px] sm:max-w-[540px]">
                   {c.subtitle} • {kioskId}
                 </p>
               </div>
@@ -7703,14 +7695,16 @@ export function KioskBiometricLoginView({
                 onClick={handleToggleVoiceMute}
                 aria-pressed={voiceMuted}
                 data-testid="kiosk-login-voice-mute-toggle"
-                className={`h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-black transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
-                  voiceMuted ? 'btn-arcade-gold' : 'btn-arcade-emerald'
+                className={`h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-black cursor-pointer whitespace-nowrap ${
+                  voiceMuted
+                    ? 'btn-azure-white border-amber-300 bg-amber-50 text-amber-950'
+                    : 'btn-azure-white text-[#0B2545]'
                 }`}
               >
                 {voiceMuted ? (
-                  <VolumeX className="h-5 w-5 sm:h-6 sm:w-6 shrink-0" />
+                  <VolumeX className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-amber-700" />
                 ) : (
-                  <Volume2 className="h-5 w-5 sm:h-6 sm:w-6 shrink-0" />
+                  <Volume2 className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-[#0284C7]" />
                 )}
                 <span>{getSeniorVoiceToggleLabel(lang, voiceMuted)}</span>
               </button>
@@ -7724,24 +7718,24 @@ export function KioskBiometricLoginView({
                     cancelAllKioskVoiceSpeech(modalAudioRef.current);
                     onReturnToStandby();
                   }}
-                  className="btn-arcade-navy-glass h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-extrabold transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                  className="btn-azure-glass h-11 sm:h-12 inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 text-base sm:text-lg font-extrabold text-white cursor-pointer whitespace-nowrap"
                 >
-                  <Moon className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-[#86EFAC]" />
+                  <Moon className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 text-sky-200" />
                   <span>{lang === 'en' ? 'Standby' : lang === 'cn' ? '待机' : 'พักหน้าจอ'}</span>
                 </button>
               )}
 
               {/* Cloud Online + Clock Pill */}
-              <div className="hidden sm:inline-flex h-11 sm:h-12 px-4 items-center gap-2 rounded-2xl arcade-hud-pill text-base font-bold text-[#D1FAE5] whitespace-nowrap">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#6EE7B7] animate-status-halo shrink-0 shadow-[0_0_10px_#6ee7b7]" />
+              <div className="hidden sm:inline-flex h-11 sm:h-12 px-4 items-center gap-2 rounded-2xl bg-white/15 border border-sky-200/40 text-base font-bold text-white whitespace-nowrap backdrop-blur-xs">
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-300 animate-status-halo shrink-0 shadow-[0_0_8px_#7dd3fc]" />
                 <span>{edgeConnected ? 'Cloud + Edge 3D' : 'Cloud Online'}</span>
-                <span className="text-[#86EFAC]/60">•</span>
+                <span className="text-sky-200/70">•</span>
                 <span className="font-mono tabular-nums font-black text-white">{clockText}</span>
               </div>
 
               {/* Language Switcher */}
               <div
-                className="flex items-center gap-1 rounded-2xl bg-white/12 border border-[#A7F3D0]/50 p-1 shrink-0"
+                className="flex items-center gap-1 rounded-2xl bg-white/15 border border-sky-200/40 p-1 shrink-0 backdrop-blur-xs"
                 data-testid="language-switcher"
               >
                 {LANG_OPTIONS.map((opt) => {
@@ -7753,8 +7747,8 @@ export function KioskBiometricLoginView({
                       onClick={() => handleSelectLang(opt.code)}
                       className={`h-9 sm:h-10 px-3 sm:px-3.5 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xl text-sm sm:text-base font-black transition-all cursor-pointer ${
                         active
-                          ? 'bg-[#D1FAE5] text-[#0B2545] shadow-sm'
-                          : 'text-white/90 hover:bg-white/15 hover:text-white'
+                          ? 'bg-white text-[#0B2545] shadow-md'
+                          : 'text-white/90 hover:bg-white/20 hover:text-white'
                       }`}
                     >
                       <span className="opacity-85">{opt.prefix}</span>
@@ -7765,65 +7759,69 @@ export function KioskBiometricLoginView({
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Crisp Pure White Action Dock with Light-Green / White-Mint / Deep-Navy 3D Buttons */}
-        <div className="w-full bg-white/95 backdrop-blur-xl border-b-2 border-[#A7F3D0] px-3 sm:px-5 py-2.5">
-          <div className="grid grid-cols-3 gap-2.5 w-full">
-            {/* Button 1: Register New Patient (Light Green) */}
+          {/* Row 2: 3 Distinct Non-Duplicate Animated Action Buttons (White - Glass - Sky) */}
+          <div className="grid grid-cols-3 gap-2.5 w-full pt-2 border-t border-sky-200/30">
+            {/* Button 1: Register New Patient (Pure White + Navy Text + Sky Shimmer) */}
             <button
               type="button"
               id="header-open-new-patient-btn"
               data-testid="header-open-new-patient-btn"
               onClick={onOpenStaffRegister}
-              className="btn-arcade-emerald btn-primary-sheen h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl font-display text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
+              className="btn-azure-white h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
             >
-              <UserPlus className="w-5 h-5 sm:w-7 sm:h-7 shrink-0" />
+              <UserPlus className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-[#0284C7]" />
               <span className="truncate">{c.registerNewPatient}</span>
             </button>
 
-            {/* Button 2: Call Staff (White-Mint + Deep Navy) */}
+            {/* Button 2: Call Staff (Frosted Sky Glass) */}
             <button
               type="button"
               id="header-call-staff-btn"
               data-testid="header-call-staff-btn"
               onClick={handleCallStaff}
-              className="btn-arcade-gold h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl font-display text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
+              className="btn-azure-glass h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-white text-base sm:text-xl md:text-2xl font-extrabold whitespace-nowrap cursor-pointer min-w-0"
             >
-              <Bell className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-[#047857]" />
+              <Bell className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-sky-200" />
               <span className="truncate">{c.callStaff}</span>
             </button>
 
-            {/* Button 3: Staff Login (Deep Royal Navy) */}
+            {/* Button 3: Staff Login (Luminous Sky Blue + Auto Glow Sheen) */}
             <button
               type="button"
               id="header-open-staff-login-btn"
               data-testid="open-staff-login-btn"
               onClick={onOpenStaffLogin}
-              className="btn-arcade-cyan h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl font-display text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
+              className="btn-azure-sky btn-azure-glow h-13 sm:h-15 w-full inline-flex items-center justify-center gap-2 px-3 sm:px-5 rounded-2xl text-white text-base sm:text-xl md:text-2xl font-black whitespace-nowrap cursor-pointer min-w-0"
             >
-              <KeyRound className="w-5 h-5 sm:w-7 sm:h-7 shrink-0 text-[#86EFAC]" />
+              <KeyRound className="w-5 h-5 sm:w-7 sm:h-7 text-white shrink-0" />
               <span className="truncate">{c.staffLogin}</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content Stage — Full-Width Pure White Frame with Deep Navy Camera Viewport */}
-      <main className="flex-1 w-full mx-auto my-2 px-2.5 sm:px-4 flex flex-col relative min-h-0 z-10">
+      {/* Main Content Stage — Full-Width Edge-to-Edge Camera Frame */}
+      <main className="flex-1 w-full mx-auto my-1.5 px-2 sm:px-3 flex flex-col relative min-h-0">
+        {/* Subtle outer sky-blue corner brackets */}
+        <div className="pointer-events-none absolute top-1 left-1 w-5 h-5 border-t-2 border-l-2 border-sky-400/60 rounded-tl-md" />
+        <div className="pointer-events-none absolute top-1 right-1 w-5 h-5 border-t-2 border-r-2 border-sky-400/60 rounded-tr-md" />
+        <div className="pointer-events-none absolute bottom-1 left-1 w-5 h-5 border-b-2 border-l-2 border-sky-400/60 rounded-bl-md" />
+        <div className="pointer-events-none absolute bottom-1 right-1 w-5 h-5 border-b-2 border-r-2 border-sky-400/60 rounded-br-md" />
+
         {toastMsg && (
-          <div className="mb-2.5 w-full rounded-2xl border-2 border-[#0F3460] bg-[#ECFDF5] px-5 py-3.5 text-base sm:text-xl font-black text-[#0B2545] shadow-md flex items-center justify-between animate-toast-in">
+          <div className="mb-2.5 w-full rounded-2xl border-2 border-sky-300 bg-sky-50 px-5 py-3.5 text-base sm:text-xl font-black text-[#0B2545] shadow-md flex items-center justify-between animate-toast-in">
             <span>{toastMsg}</span>
-            <button type="button" onClick={() => setToastMsg(null)} className="text-[#0F3460] hover:text-[#047857]">
-              <X className="w-5 h-5" />
+            <button type="button" onClick={() => setToastMsg(null)} className="text-[#0F4C81] hover:text-[#0B2545]">
+              <X className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* Crisp White Center Kiosk Stage (Full Available Space) */}
-        <div className="arcade-glass-panel w-full flex-1 flex flex-col justify-between rounded-[26px] p-2.5 sm:p-3 relative z-10 min-h-0">
-          {/* Deep Navy Camera Viewport with Light-Green Corner Brackets */}
-          <div className="relative flex-1 w-full h-full min-h-[460px] sm:min-h-[580px] rounded-2xl bg-[#071A38] overflow-hidden border-[3px] border-[#0F3460] shadow-[inset_0_0_36px_rgba(11,37,69,0.55)]">
+        {/* White Center Kiosk Card (Full Available Space) */}
+        <div className="w-full flex-1 flex flex-col justify-between bg-white rounded-2xl border-2 border-sky-200/85 shadow-xl shadow-[#0B2545]/10 p-1.5 sm:p-2 relative z-10 min-h-0">
+          {/* Crisp White-Sky Camera Viewport */}
+          <div className="relative flex-1 w-full h-full min-h-[460px] sm:min-h-[600px] rounded-xl bg-gradient-to-br from-sky-100 via-[#F0F9FF] to-white overflow-hidden border border-sky-200">
             {!cameraPaused && !staffModalOpen ? (
               <>
                 {/* GPU-Composited Rust WASM v8.0 Auto-Zoom Stage (keeps video + 3D TrueDepth mesh 100% locked) */}
@@ -7856,8 +7854,11 @@ export function KioskBiometricLoginView({
                   />
                 </div>
 
-                {/* Glowing Holographic Viewfinder Corner Brackets */}
-                <ArcadeCornerBrackets tone={isFaceDetected ? 'emerald' : 'cyan'} size="lg" />
+                {/* 4 Inner Cyan Corner Brackets */}
+                <div className="pointer-events-none absolute top-4 left-4 w-6 h-6 border-t-2 border-l-2 border-cyan-400 rounded-tl-sm z-10" />
+                <div className="pointer-events-none absolute top-4 right-4 w-6 h-6 border-t-2 border-r-2 border-cyan-400 rounded-tr-sm z-10" />
+                <div className="pointer-events-none absolute bottom-4 left-4 w-6 h-6 border-b-2 border-l-2 border-cyan-400 rounded-bl-sm z-10" />
+                <div className="pointer-events-none absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-cyan-400 rounded-br-sm z-10" />
 
                 {/* Top-Left Camera Controls */}
                 <div className="absolute top-3.5 left-3.5 z-20 flex flex-wrap items-center gap-2">
@@ -7865,13 +7866,13 @@ export function KioskBiometricLoginView({
                     <button
                       type="button"
                       onClick={handleCycleCamera}
-                      className="px-3.5 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 border-2 border-cyan-400/55 text-cyan-100 text-sm sm:text-base font-extrabold flex items-center gap-1.5 shadow-md backdrop-blur-md cursor-pointer"
+                      className="btn-azure-white px-3.5 py-2 rounded-xl text-sm sm:text-base font-extrabold flex items-center gap-1.5 cursor-pointer"
                       title={
                         availableCameras.find((d) => d.deviceId === (activeCameraId ?? selectedCameraId))?.label ||
                         'สลับกล้อง'
                       }
                     >
-                      <Camera className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
+                      <Camera className="w-4 h-4 sm:w-5 sm:h-5 text-[#0284C7]" />
                       <span>
                         กล้อง {(availableCameras.findIndex((d) => d.deviceId === (activeCameraId ?? selectedCameraId)) + 1) || 1}/
                         {availableCameras.length}
@@ -7887,10 +7888,10 @@ export function KioskBiometricLoginView({
                       probeWindowRef.current = [];
                       setRotationDeg((prev) => (((prev + 90) % 360) as 0 | 90 | 180 | 270));
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-slate-950/85 hover:bg-slate-900 border-2 border-cyan-400/55 text-cyan-100 text-sm sm:text-base font-extrabold flex items-center gap-1.5 shadow-md backdrop-blur-md cursor-pointer"
+                    className="btn-azure-white px-3.5 py-2 rounded-xl text-sm sm:text-base font-extrabold flex items-center gap-1.5 cursor-pointer"
                     title="หมุนภาพกล้อง"
                   >
-                    <RotateCw className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-300" />
+                    <RotateCw className="w-4 h-4 sm:w-5 sm:h-5 text-[#0284C7]" />
                     <span>{rotationDeg}°</span>
                   </button>
                   <button
@@ -7901,10 +7902,10 @@ export function KioskBiometricLoginView({
                       farBurstFramesRef.current = [];
                       setMirrored((m) => !m);
                     }}
-                    className={`p-2 rounded-xl border-2 transition cursor-pointer shadow-md backdrop-blur-md ${
+                    className={`p-2 rounded-xl cursor-pointer ${
                       mirrored
-                        ? 'bg-emerald-500/90 border-emerald-300 text-slate-950'
-                        : 'bg-slate-950/85 border-cyan-400/55 text-cyan-100'
+                        ? 'btn-azure-sky text-white'
+                        : 'btn-azure-white text-[#0F4C81]'
                     }`}
                     title="สลับกระจกซ้าย-ขวา"
                   >
@@ -7913,22 +7914,22 @@ export function KioskBiometricLoginView({
                   <button
                     type="button"
                     onClick={() => setShowCalibHud((v) => !v)}
-                    className={`px-3.5 py-2 rounded-xl border-2 text-sm sm:text-base font-extrabold flex items-center gap-1.5 transition cursor-pointer shadow-md backdrop-blur-md ${
+                    className={`px-3.5 py-2 rounded-xl text-sm sm:text-base font-extrabold flex items-center gap-1.5 cursor-pointer ${
                       showCalibHud
-                        ? 'bg-cyan-500 border-cyan-200 text-slate-950'
-                        : 'bg-slate-950/85 hover:bg-slate-900 border-cyan-400/55 text-cyan-100'
+                        ? 'btn-azure-primary text-white'
+                        : 'btn-azure-white text-[#0F4C81]'
                     }`}
                     title="โหมดสอบเทียบชีวมาตร (Calibration HUD)"
                   >
-                    <Sparkles className={`w-4 h-4 sm:w-5 sm:h-5 ${showCalibHud ? 'text-slate-950' : 'text-cyan-300'}`} />
+                    <Sparkles className={`w-4 h-4 sm:w-5 sm:h-5 ${showCalibHud ? 'text-white' : 'text-[#0284C7]'}`} />
                     <span>Calib</span>
                   </button>
                   {autoZoomHudFactor >= 1.15 ? (
                     <div
                       data-testid="kiosk-auto-zoom-badge"
-                      className="px-3.5 py-2 rounded-xl bg-emerald-500/90 border-2 border-emerald-200 text-slate-950 text-sm sm:text-base font-black flex items-center gap-1.5 shadow-[0_0_16px_rgba(52,211,153,0.6)]"
+                      className="px-3.5 py-2 rounded-xl bg-[#0284C7]/95 border-2 border-sky-300 text-white text-sm sm:text-base font-black flex items-center gap-1.5 shadow-sm"
                     >
-                      <span className="h-2 w-2 rounded-full bg-slate-950 animate-pulse" />
+                      <span className="h-2 w-2 rounded-full bg-sky-200 animate-pulse" />
                       <span>
                         {autoFocusHud.mode !== 'software' ? 'โฟกัสอัตโนมัติ • ' : ''}
                         ซูมอัตโนมัติ {autoZoomHudFactor.toFixed(1)}x
@@ -7937,17 +7938,17 @@ export function KioskBiometricLoginView({
                   ) : autoFocusHud.farSearch ? (
                     <div
                       data-testid="kiosk-far-search-badge"
-                      className="px-3.5 py-2 rounded-xl bg-cyan-500/90 border-2 border-cyan-200 text-slate-950 text-sm sm:text-base font-black flex items-center gap-1.5 shadow-[0_0_16px_rgba(34,211,238,0.6)]"
+                      className="px-3.5 py-2 rounded-xl bg-[#0F4C81]/95 border-2 border-sky-300 text-white text-sm sm:text-base font-black flex items-center gap-1.5 shadow-sm"
                     >
-                      <span className="h-2 w-2 rounded-full bg-slate-950 animate-pulse" />
+                      <span className="h-2 w-2 rounded-full bg-sky-200 animate-pulse" />
                       <span>ค้นหาใบหน้าระยะไกล • Auto-Zoom</span>
                     </div>
                   ) : (
                     <div
                       data-testid="kiosk-auto-focus-badge"
-                      className="px-3 py-2 rounded-xl bg-slate-950/85 border-2 border-emerald-400/55 text-emerald-200 text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-md backdrop-blur-md"
+                      className="px-3 py-2 rounded-xl bg-white/95 border-2 border-sky-200 text-[#0F4C81] text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-sm"
                     >
-                      <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                      <span className="h-2 w-2 rounded-full bg-[#0EA5E9]" />
                       <span>Auto-Focus &amp; Zoom พร้อม</span>
                     </div>
                   )}
@@ -7957,7 +7958,7 @@ export function KioskBiometricLoginView({
                 <button
                   type="button"
                   onClick={() => setCameraPaused(true)}
-                  className="absolute top-3.5 right-3.5 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-950/85 hover:bg-rose-600 border-2 border-cyan-400/55 text-cyan-100 hover:text-white flex items-center justify-center transition cursor-pointer shadow-md backdrop-blur-md"
+                  className="absolute top-3.5 right-3.5 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/95 hover:bg-rose-600 border-2 border-sky-200 text-[#0F4C81] hover:text-white flex items-center justify-center transition cursor-pointer shadow-sm"
                   title="หยุดสแกน / ปิดกล้อง"
                 >
                   <X className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -8269,8 +8270,8 @@ export function KioskBiometricLoginView({
                 {/* Single Idle Alignment Pill (shown only when no face box is present yet) */}
                 {!isFaceDetected && (
                   <div className="pointer-events-none absolute bottom-5 inset-x-0 flex justify-center z-20 px-4">
-                    <div className="px-7 py-4 rounded-full bg-slate-950/90 border-[3px] border-cyan-400/80 text-cyan-50 text-xl sm:text-2xl md:text-3xl font-black font-display flex items-center gap-3 shadow-[0_0_32px_rgba(34,211,238,0.45)] backdrop-blur-md max-w-full truncate">
-                      <span className="w-4 h-4 rounded-full bg-cyan-400 animate-pulse shrink-0 shadow-[0_0_12px_#22d3ee]" />
+                    <div className="px-7 py-4 rounded-full bg-white/95 border-[3px] border-sky-300 text-[#0F4C81] text-xl sm:text-2xl md:text-3xl font-black flex items-center gap-3 shadow-xl max-w-full truncate">
+                      <span className="w-4 h-4 rounded-full bg-[#0284C7] shrink-0" />
                       <span className="truncate">{bottomPillText}</span>
                     </div>
                   </div>
@@ -8278,19 +8279,17 @@ export function KioskBiometricLoginView({
               </>
             ) : (
               /* Camera Paused / Fallback Overlay inside Viewport */
-              <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-8 text-center text-white bg-gradient-to-br from-[#071634] via-[#0a214a] to-[#061229]">
-                <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-3xl border-2 border-cyan-400/50 bg-cyan-500/15 shadow-[0_0_30px_rgba(34,211,238,0.35)]">
-                  <CameraOff className="w-12 h-12 text-cyan-300" />
-                </div>
-                <h3 className="font-display text-3xl sm:text-4xl font-black text-white">{c.cameraPausedTitle}</h3>
-                <p className="text-lg sm:text-2xl font-bold text-cyan-100/85 mt-3 max-w-2xl">
+              <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-8 text-center text-[#0B2545] bg-gradient-to-br from-sky-100/75 via-white to-[#E0F2FE]">
+                <CameraOff className="w-20 h-20 text-[#0284C7] mb-5" />
+                <h3 className="text-3xl sm:text-4xl font-black text-[#0B2545]">{c.cameraPausedTitle}</h3>
+                <p className="text-lg sm:text-2xl font-bold text-slate-600 mt-3 max-w-2xl">
                   {cameraError ? `${c.cameraPausedDesc} (${cameraError})` : c.cameraPausedDesc}
                 </p>
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
                   <button
                     type="button"
                     onClick={handleRestartScan}
-                    className="btn-arcade-emerald px-7 py-4 rounded-2xl text-lg sm:text-2xl font-black font-display flex items-center gap-2.5 cursor-pointer"
+                    className="btn-azure-primary btn-azure-glow px-7 py-4 rounded-2xl text-white text-lg sm:text-2xl font-black flex items-center gap-2.5 cursor-pointer"
                   >
                     <RefreshCw className="w-6 h-6" />
                     <span>{c.resumeCameraBtn}</span>
@@ -8302,9 +8301,9 @@ export function KioskBiometricLoginView({
                       setPinError(null);
                       setShowPinModal(true);
                     }}
-                    className="btn-arcade-gold px-7 py-4 rounded-2xl text-lg sm:text-2xl font-black font-display flex items-center gap-2.5 cursor-pointer"
+                    className="btn-azure-white px-7 py-4 rounded-2xl text-lg sm:text-2xl font-black flex items-center gap-2.5 cursor-pointer"
                   >
-                    <KeyRound className="w-6 h-6" />
+                    <KeyRound className="w-6 h-6 text-[#0284C7]" />
                     <span>{c.usePinFallbackBtn}</span>
                   </button>
                 </div>
@@ -8312,21 +8311,21 @@ export function KioskBiometricLoginView({
             )}
           </div>
 
-          {/* Patient-Safe Biometric Status Bar (Deep Navy + Soft Mint Accent) */}
+          {/* Patient-Safe Biometric Status Bar (never exposes candidate scores or raw internal error codes) */}
           <div
             data-testid="kiosk-biometric-debug-hud"
-            className="mt-2.5 rounded-2xl border-2 border-[#6EE7B7] bg-[#0B2545] px-5 py-3 text-base sm:text-lg font-mono text-white shadow-sm flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
+            className="mt-2.5 rounded-2xl border-2 border-sky-200 bg-gradient-to-r from-[#071E44] via-[#0B2D5C] to-[#0F4C81] px-5 py-3 text-base sm:text-lg font-mono text-sky-50 shadow-md flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
           >
             <div className="flex items-center gap-2.5">
               <span
                 className={`inline-block h-3 w-3 rounded-full ${
-                  supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-300' : 'bg-[#6EE7B7]'
+                  supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-400' : 'bg-sky-300 shadow-[0_0_8px_#7dd3fc]'
                 }`}
               />
               <span
                 data-testid="kiosk-supabase-sync-label"
                 className={`font-black ${
-                  supabaseSyncError && !supabaseSyncedFromCloud ? 'text-amber-200' : 'text-[#A7F3D0]'
+                  supabaseSyncError && !supabaseSyncedFromCloud ? 'text-amber-300' : 'text-sky-200'
                 }`}
               >
                 {liveDebugHud?.syncedFromSupabase || supabaseSyncedFromCloud
@@ -8337,47 +8336,47 @@ export function KioskBiometricLoginView({
                   : `คลังใบหน้า: ${liveDebugHud?.validAccounts ?? dbAccountCount} บัญชี`}
               </span>
               {(liveDebugHud?.legacyAccounts ?? legacyAccountCount) > 0 && (
-                <span className="text-[#D1FAE5] font-bold">
+                <span className="text-amber-300 font-bold">
                   (บัญชีเก่ารออัปเดต {liveDebugHud?.legacyAccounts ?? legacyAccountCount})
                 </span>
               )}
             </div>
-            <div className="text-white/95 font-bold truncate max-w-full">
+            <div className="text-sky-100 font-bold truncate max-w-full">
               {scanStage === 'system_error' ? (
-                <span className="text-amber-200 font-black">
+                <span className="text-amber-300 font-black">
                   ระบบตรวจสอบขัดข้องชั่วคราว กรุณาลองใหม่หรือเรียกเจ้าหน้าที่
                 </span>
               ) : liveDebugHud?.topName ? (
                 <>
                   ยืนยันเจ้าของบัญชี:{' '}
-                  <span className="font-black text-[#86EFAC]">{liveDebugHud.topName}</span>{' '}
+                  <span className="font-black text-sky-200">{liveDebugHud.topName}</span>{' '}
                   ({unifiedScanProgress.clampedCount}/{unifiedScanProgress.required})
                 </>
               ) : ambiguousCloseHint ? (
-                <span className="text-[#D1FAE5]">
+                <span className="text-amber-200">
                   พบใบหน้าใกล้เคียงหลายคน — กรุณามองตรงเข้าหากล้องและขยับเข้าใกล้ขึ้นเล็กน้อย
                 </span>
               ) : (liveDebugHud?.validAccounts ?? dbAccountCount) === 0 ? (
-                <span className="text-[#D1FAE5]">
+                <span className="text-amber-200">
                   ยังไม่มีข้อมูลใบหน้าในคลัง (กรุณาลงทะเบียนคนไข้ใหม่ก่อนใช้งาน)
                 </span>
               ) : unifiedScanProgress.clampedCount > 0 ? (
-                <span className="text-[#A7F3D0]" data-testid="kiosk-bottom-scan-counter">
+                <span className="text-sky-200" data-testid="kiosk-bottom-scan-counter">
                   {unifiedScanProgress.counterLabel}
                 </span>
               ) : liveDebugHud?.hasEvaluatedMatch ? (
-                <span className="text-rose-200 font-black">
+                <span className="text-rose-300 font-black">
                   ไม่พบบัญชีที่ตรงกับใบหน้านี้ (กรุณาลงทะเบียนคนไข้ใหม่ก่อนใช้งาน)
                 </span>
               ) : (
-                <span className="text-white/90" data-testid="kiosk-bottom-scan-counter">
+                <span className="text-sky-100/95" data-testid="kiosk-bottom-scan-counter">
                   {unifiedScanProgress.counterLabel}
                 </span>
               )}
             </div>
           </div>
 
-          {/* Single Non-Duplicate Bottom Action Row */}
+          {/* Single Non-Duplicate Bottom Action Row (hidden when paused fallback already displays Resume + PIN) */}
           {!cameraPaused && (
             <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
               <button
@@ -8385,7 +8384,7 @@ export function KioskBiometricLoginView({
                 id="kiosk-scan-face-btn"
                 data-testid="kiosk-scan-face-btn"
                 onClick={handleRestartScan}
-                className="btn-arcade-emerald btn-primary-sheen btn-game-3d-emerald w-full py-5 px-6 rounded-3xl font-display font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center gap-3 cursor-pointer"
+                className="btn-primary-sheen btn-azure-primary btn-azure-glow w-full py-5 px-6 rounded-3xl text-white font-black text-xl sm:text-2xl md:text-3xl flex items-center justify-center gap-3 cursor-pointer"
               >
                 <RefreshCw className={`w-6 h-6 sm:w-7 sm:h-7 ${scanStage === 'verifying' ? 'animate-spin' : ''}`} />
                 <span>{scanStage === 'verifying' ? c.verifying : c.rescanBtn}</span>
@@ -8400,37 +8399,36 @@ export function KioskBiometricLoginView({
                   setPinError(null);
                   setShowPinModal(true);
                 }}
-                className="btn-arcade-cyan w-full py-5 px-6 rounded-3xl font-display text-xl sm:text-2xl md:text-3xl font-black flex items-center justify-center gap-3 cursor-pointer"
+                className="btn-azure-white w-full py-5 px-6 rounded-3xl text-xl sm:text-2xl md:text-3xl font-black flex items-center justify-center gap-3 cursor-pointer"
               >
-                <KeyRound className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 text-[#86EFAC]" />
+                <KeyRound className="w-6 h-6 sm:w-7 sm:h-7 text-[#0284C7] shrink-0" />
                 <span>{c.pinBtn}</span>
               </button>
             </div>
           )}
 
           {/* Card Footer */}
-          <div className="mt-2.5 pt-2.5 border-t border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-base sm:text-lg text-[#0B2545] shrink-0">
+          <div className="mt-2.5 pt-2 border-t border-sky-100 flex flex-wrap items-center justify-between gap-2 text-base sm:text-lg text-[#0F4C81] shrink-0">
             <div className="flex items-center gap-2 font-bold">
-              <ShieldCheck className="w-5 h-5 text-[#047857]" />
+              <ShieldCheck className="w-5 h-5 text-[#0284C7]" />
               <span>{c.footerBio}</span>
             </div>
             <button
               type="button"
               onClick={() => setShowAboutModal(true)}
-              className="btn-arcade-glass px-4 py-2 rounded-full text-base sm:text-lg font-extrabold flex items-center gap-1.5 cursor-pointer transition"
+              className="btn-azure-soft px-4 py-2 rounded-full text-base sm:text-lg font-extrabold flex items-center gap-1.5 cursor-pointer"
             >
-              <Info className="w-5 h-5 text-[#0F3460]" />
+              <Info className="w-5 h-5 text-[#0284C7]" />
               <span>{c.aboutSystem}</span>
             </button>
           </div>
         </div>
       </main>
 
-      {/* 4-Digit PIN Login Modal (Pure White + Light Green + Deep Navy Keypad) */}
+      {/* 4-Digit PIN Login Modal */}
       {showPinModal && (
-        <div className="fixed inset-0 z-50 bg-[#0B2545]/60 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
-          <div className="arcade-glass-panel relative overflow-hidden w-[94vw] max-w-2xl rounded-[36px] border-[3px] border-emerald-400 p-7 sm:p-10 text-center text-[#0B2545] animate-popup-spring">
-            <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
+        <div className="fixed inset-0 z-50 bg-[#071E44]/50 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
+          <div className="w-[94vw] max-w-2xl rounded-[36px] bg-white border-[3px] border-sky-300 p-7 sm:p-10 text-center shadow-2xl relative animate-popup-spring">
             <button
               type="button"
               onClick={() => {
@@ -8440,15 +8438,15 @@ export function KioskBiometricLoginView({
                 }
                 setShowPinModal(false);
               }}
-              className="absolute top-5 right-5 p-3 rounded-full text-[#0B2545] hover:text-white bg-emerald-50 hover:bg-rose-500 border border-emerald-300 cursor-pointer transition"
+              className="btn-azure-soft absolute top-5 right-5 p-3 rounded-full cursor-pointer"
             >
               <X className="w-7 h-7" />
             </button>
-            <div className="w-20 h-20 rounded-3xl bg-[#0B2545] border-2 border-[#6EE7B7] text-[#86EFAC] flex items-center justify-center mx-auto mb-4 shadow-md">
-              <KeyRound className="w-10 h-10" />
+            <div className="w-20 h-20 rounded-3xl bg-sky-50 border-2 border-sky-200 text-[#0284C7] flex items-center justify-center mx-auto mb-4">
+              <KeyRound className="w-10 h-10 text-[#0284C7]" />
             </div>
-            <h3 className="font-display text-3xl sm:text-4xl font-black text-[#0B2545]">{c.pinModalTitle}</h3>
-            <p className="text-lg sm:text-xl font-bold text-[#0F3460]/80 mt-1.5">{c.pinModalDesc}</p>
+            <h3 className="text-3xl sm:text-4xl font-black text-[#0B2545]">{c.pinModalTitle}</h3>
+            <p className="text-lg sm:text-xl font-bold text-slate-500 mt-1.5">{c.pinModalDesc}</p>
 
             <div className="flex justify-center gap-5 my-7">
               {[0, 1, 2, 3].map((idx) => (
@@ -8456,15 +8454,15 @@ export function KioskBiometricLoginView({
                   key={idx}
                   className={`w-7 h-7 rounded-full border-[3px] transition-all ${
                     idx < pinDigits.length
-                      ? 'bg-[#0B2545] border-[#6EE7B7] scale-120 shadow-md'
-                      : 'border-emerald-300 bg-white'
+                      ? 'bg-[#0284C7] border-[#0284C7] scale-115 shadow-md shadow-sky-400/50'
+                      : 'border-sky-200 bg-transparent'
                   }`}
                 />
               ))}
             </div>
 
             {pinError && (
-              <div className="mb-5 rounded-2xl bg-rose-50 border-2 border-rose-400 px-5 py-3 text-lg sm:text-xl font-black text-rose-800 animate-toast-in animate-gentle-shake">
+              <div className="mb-5 rounded-2xl bg-rose-50 border-2 border-rose-200 px-5 py-3 text-lg sm:text-xl font-black text-rose-700 animate-toast-in animate-gentle-shake">
                 {pinError}
               </div>
             )}
@@ -8475,7 +8473,7 @@ export function KioskBiometricLoginView({
                   key={digit}
                   type="button"
                   onClick={() => pressPinKey(digit)}
-                  className="btn-arcade-glass h-20 sm:h-24 rounded-2xl font-display font-black text-3xl sm:text-4xl text-[#0B2545] cursor-pointer"
+                  className="btn-azure-white h-20 sm:h-24 rounded-2xl font-black text-3xl sm:text-4xl cursor-pointer"
                 >
                   {digit}
                 </button>
@@ -8490,14 +8488,14 @@ export function KioskBiometricLoginView({
                   setPinDigits('');
                   setPinError(null);
                 }}
-                className="btn-arcade-gold h-20 sm:h-24 rounded-2xl font-black text-xl sm:text-2xl cursor-pointer"
+                className="btn-azure-soft h-20 sm:h-24 rounded-2xl font-black text-xl sm:text-2xl cursor-pointer"
               >
                 {c.pinClearBtn}
               </button>
               <button
                 type="button"
                 onClick={() => pressPinKey('0')}
-                className="btn-arcade-glass h-20 sm:h-24 rounded-2xl font-display font-black text-3xl sm:text-4xl text-[#0B2545] cursor-pointer"
+                className="btn-azure-white h-20 sm:h-24 rounded-2xl font-black text-3xl sm:text-4xl cursor-pointer"
               >
                 0
               </button>
@@ -8510,7 +8508,7 @@ export function KioskBiometricLoginView({
                   }
                   setPinDigits((d) => d.slice(0, -1));
                 }}
-                className="btn-arcade-cyan h-20 sm:h-24 rounded-2xl font-black text-2xl sm:text-3xl cursor-pointer"
+                className="btn-azure-soft h-20 sm:h-24 rounded-2xl font-black text-2xl sm:text-3xl cursor-pointer"
               >
                 ⌫
               </button>
@@ -8604,26 +8602,25 @@ export function KioskBiometricLoginView({
         </>
       )}
 
-      {/* About System Modal (White + Light Green + Deep Navy) */}
+      {/* About System Modal */}
       {showAboutModal && (
-        <div className="fixed inset-0 z-50 bg-[#0B2545]/60 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
-          <div className="arcade-glass-panel relative overflow-hidden w-[94vw] max-w-2xl rounded-[36px] border-[3px] border-emerald-400 p-8 sm:p-10 text-[#0B2545] animate-popup-spring">
-            <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
+        <div className="fixed inset-0 z-50 bg-[#071E44]/50 backdrop-blur-md flex items-center justify-center p-4 animate-backdrop-fade">
+          <div className="w-[94vw] max-w-2xl rounded-[36px] bg-white border-[3px] border-sky-300 p-8 sm:p-10 shadow-2xl relative animate-popup-spring">
             <button
               type="button"
               onClick={() => setShowAboutModal(false)}
-              className="absolute top-5 right-5 p-3 rounded-full text-[#0B2545] hover:text-white bg-emerald-50 hover:bg-rose-500 border border-emerald-300 cursor-pointer transition"
+              className="btn-azure-soft absolute top-5 right-5 p-3 rounded-full cursor-pointer"
             >
               <X className="w-6 h-6" />
             </button>
             <div className="flex items-center gap-4 mb-5">
-              <DrTechCareLogo variant="icon" className="w-16 h-16 drop-shadow-sm" />
+              <DrTechCareLogo variant="icon" className="w-16 h-16 drop-shadow-md" />
               <div>
-                <h3 className="font-display text-2xl sm:text-3xl font-black text-[#0B2545]">หมอเทค Dr.Tech.Care AI Kiosk</h3>
-                <p className="text-base sm:text-lg font-bold text-[#047857]">Clinical Biometrics &amp; Smart Rehab</p>
+                <h3 className="text-2xl sm:text-3xl font-black text-[#0B2545]">หมอเทค Dr.Tech.Care AI Kiosk</h3>
+                <p className="text-base sm:text-lg font-bold text-[#0284C7]">Clinical Biometrics &amp; Rehab Platform</p>
               </div>
             </div>
-            <div className="space-y-3 text-base sm:text-xl font-semibold text-[#0F3460] leading-relaxed">
+            <div className="space-y-3 text-base sm:text-xl font-semibold text-slate-700 leading-relaxed">
               <p>{c.aboutBullet1}</p>
               <p>
                 {c.aboutBullet2Prefix}
@@ -8640,7 +8637,7 @@ export function KioskBiometricLoginView({
                     setShowAboutModal(false);
                     onOpenTelemetrySimulator();
                   }}
-                  className="btn-arcade-emerald w-full py-4 sm:py-5 px-6 rounded-2xl text-lg sm:text-2xl font-black font-display cursor-pointer"
+                  className="btn-azure-primary btn-azure-glow w-full py-4 sm:py-5 px-6 rounded-2xl text-white text-lg sm:text-2xl font-black cursor-pointer"
                 >
                   {c.aboutTelemetryBtn}
                 </button>
@@ -8648,7 +8645,7 @@ export function KioskBiometricLoginView({
               <button
                 type="button"
                 onClick={() => setShowAboutModal(false)}
-                className="btn-arcade-cyan w-full py-4 sm:py-5 px-6 rounded-2xl text-lg sm:text-2xl font-black font-display cursor-pointer"
+                className="btn-azure-white w-full py-4 sm:py-5 px-6 rounded-2xl text-lg sm:text-2xl font-black cursor-pointer"
               >
                 {c.aboutCloseBtn}
               </button>

@@ -2860,24 +2860,23 @@ export function ClinicalStaffPortalShell({
       : totalScheduledAppointmentDays;
 
   return (
-    <div className="arcade-command-deck-bg h-screen w-full max-w-full overflow-hidden flex text-[#0B2545]">
-      {/* Deep Royal Navy Clinical Sidebar with Light-Green Active Pills & Pure White Typography */}
+    <div className="h-screen w-full max-w-full overflow-hidden flex bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] text-[#0B2545]">
+      {/* Clinical Deep Navy - Sky Blue Left Sidebar */}
       <aside
-        className={`${sidebarCollapsed ? 'w-16 shrink-0' : 'w-56 shrink-0'
-          } arcade-navy-panel relative h-full text-white flex flex-col justify-between border-r-2 border-[#6EE7B7]/45 transition-all duration-200 select-none shadow-[6px_0_28px_rgba(11,37,69,0.22)]`}
+        className={`${sidebarCollapsed ? 'w-16 shrink-0' : 'w-52 shrink-0'
+          } h-full bg-gradient-to-b from-[#071E44] via-[#0F4C81] to-[#0284C7] text-white flex flex-col justify-between border-r border-sky-200/40 transition-all duration-200 select-none shadow-xl`}
       >
-        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pt-1">
-          <div className="flex h-14 items-center justify-between gap-1.5 px-3 border-b border-white/15">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="flex h-14 items-center justify-between gap-1.5 px-3 border-b border-sky-200/25">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white p-0.5 ring-2 ring-[#86EFAC] shadow-sm overflow-hidden">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 p-0.5 ring-1 ring-sky-200/45 shadow-sm overflow-hidden">
                 <DrTechCareLogo variant="icon" className="h-full w-full" />
               </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0">
-                  <div className="font-display text-[13px] font-black tracking-tight text-white truncate">หมอเทค Dr.Tech.Care</div>
-                  <div className="inline-flex items-center gap-1 rounded-full bg-[#D1FAE5] border border-[#6EE7B7] px-2 py-0.5 text-[9.5px] font-black text-[#0B2545] whitespace-nowrap">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#10B981] shrink-0" />
+                  <div className="text-[13px] font-black tracking-tight text-white truncate">หมอเทค Dr.Tech.Care</div>
+                  <div className="inline-flex items-center gap-1 rounded-full bg-white/20 px-1.5 py-0.5 text-[9.5px] font-bold text-white whitespace-nowrap">
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-300 shrink-0" />
                     <span className="truncate">{isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}</span>
                   </div>
                 </div>
@@ -2886,7 +2885,7 @@ export function ClinicalStaffPortalShell({
             <button
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
-              className="rounded-lg p-1 text-[#A7F3D0] hover:bg-white/15 hover:text-white cursor-pointer shrink-0"
+              className="rounded-lg p-1 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer shrink-0"
               title={locale.sidebar.collapseTitle}
             >
               <Monitor className="h-3.5 w-3.5" />
@@ -2924,24 +2923,22 @@ export function ClinicalStaffPortalShell({
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   className={`relative w-full h-9 flex items-center justify-between gap-2 rounded-xl px-2.5 text-left whitespace-nowrap overflow-hidden text-ellipsis transition cursor-pointer ${isActive
-                      ? 'bg-gradient-to-r from-[#A7F3D0] via-[#6EE7B7] to-[#34D399] text-[#0B2545] font-black shadow-md'
-                      : 'text-white/85 hover:bg-white/12 hover:text-white'
+                      ? 'btn-azure-white text-[#0B2545] font-extrabold'
+                      : 'text-white/90 hover:bg-white/16 hover:text-white'
                     }`}
                 >
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#0B2545]"
+                      className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-gradient-to-b from-[#0B2545] to-[#0EA5E9]"
                     />
                   )}
                   <span className="flex items-center gap-2 min-w-0 overflow-hidden">
-                    <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-[#0B2545]' : 'text-[#86EFAC]'}`} />
+                    <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-[#0284C7]' : 'text-sky-200'}`} />
                     {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </span>
                   {!sidebarCollapsed && item.badge ? (
-                    <span className={`flex h-4 min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-black ${
-                      isActive ? 'bg-[#0B2545] text-[#A7F3D0]' : 'bg-[#6EE7B7] text-[#0B2545]'
-                    }`}>
+                    <span className="flex h-4 min-w-[18px] shrink-0 items-center justify-center rounded-full bg-sky-200 px-1 text-[10px] font-black text-[#0B2545]">
                       {item.badge}
                     </span>
                   ) : null}
@@ -2957,21 +2954,21 @@ export function ClinicalStaffPortalShell({
                 type="button"
                 onClick={() => setActiveTab('profile')}
                 className={`w-full rounded-xl border p-2 text-left transition cursor-pointer ${activeTab === 'profile'
-                    ? 'border-[#86EFAC] bg-white/18 shadow-sm'
-                    : 'border-white/20 bg-white/10 hover:border-[#86EFAC]/70 hover:bg-white/15'
+                    ? 'border-white/75 bg-white/25 shadow-sm'
+                    : 'border-sky-200/30 bg-white/14 hover:border-white/55 hover:bg-white/22'
                   }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <img
                     src={myProfile.avatarUrl}
                     alt={myProfile.fullName}
-                    className="h-9 w-9 shrink-0 rounded-lg object-cover border-2 border-[#86EFAC] bg-white"
+                    className="h-9 w-9 shrink-0 rounded-lg object-cover border border-white/60 bg-white"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-black text-white truncate">{myProfile.fullName}</div>
-                    <div className="flex items-center justify-between gap-1 text-[10px] text-[#A7F3D0] font-mono">
+                    <div className="text-[11px] font-extrabold text-white truncate">{myProfile.fullName}</div>
+                    <div className="flex items-center justify-between gap-1 text-[10px] text-sky-100 font-mono">
                       <span className="truncate">{myProfile.phone || locale.profile.noPhone}</span>
-                      <span className="text-[9.5px] font-sans font-bold text-white underline shrink-0">
+                      <span className="text-[9.5px] font-sans font-bold text-white/95 underline shrink-0">
                         {locale.profile.sidebarEditHint}
                       </span>
                     </div>
@@ -2985,7 +2982,7 @@ export function ClinicalStaffPortalShell({
                 type="button"
                 onClick={() => setActiveTab('profile')}
                 title={`${myProfile.fullName} • ${myProfile.phone || locale.profile.noPhone}`}
-                className="rounded-lg p-0.5 border border-[#86EFAC]/60 bg-white/15 hover:border-[#86EFAC] cursor-pointer"
+                className="rounded-lg p-0.5 border border-white/30 bg-white/15 hover:border-white/70 cursor-pointer"
               >
                 <img
                   src={myProfile.avatarUrl}
@@ -2997,12 +2994,12 @@ export function ClinicalStaffPortalShell({
           )}
         </div>
 
-        <div className="p-2 space-y-1.5 border-t border-white/15 bg-[#081A33]/65 text-[11px]">
+        <div className="p-2 space-y-1.5 border-t border-sky-200/25 text-[11px]">
           <button
             type="button"
             onClick={() => handleLaunchPoseTest()}
             data-testid="sidebar-pose-test-btn"
-            className="btn-arcade-emerald btn-primary-sheen btn-game-3d-emerald w-full h-9 flex items-center justify-center gap-1.5 rounded-xl px-2 font-black whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer transition"
+            className="btn-azure-sky btn-azure-glow w-full h-8 flex items-center justify-center gap-1.5 rounded-lg text-white px-2 font-extrabold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
           >
             <Activity className="h-3.5 w-3.5 shrink-0" />
             {!sidebarCollapsed && <span className="truncate">ทดลองท่าทางกายภาพ (15 ท่า)</span>}
@@ -3011,21 +3008,21 @@ export function ClinicalStaffPortalShell({
           <button
             type="button"
             onClick={() => setCardGameModalOpen(true)}
-            className="btn-arcade-gold w-full h-9 flex items-center justify-center gap-1.5 rounded-xl px-2 font-black whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
+            className="btn-azure-white w-full h-8 flex items-center justify-center gap-1.5 rounded-lg px-2 font-extrabold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
           >
-            <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
+            <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-[#0284C7]" />
             {!sidebarCollapsed && <span className="truncate">{locale.actions.cardGame}</span>}
           </button>
 
           {!sidebarCollapsed && (
-            <div className="flex h-7 items-center justify-between rounded-lg border border-white/15 bg-white/10 px-2.5 text-[10px] whitespace-nowrap">
-              <span className="text-white/85 truncate">{locale.sidebar.dbCloud}</span>
+            <div className="flex h-7 items-center justify-between rounded-lg border border-sky-200/30 bg-white/12 px-2.5 text-[10px] whitespace-nowrap">
+              <span className="text-white/90 truncate">{locale.sidebar.dbCloud}</span>
               <span
-                className={`inline-flex items-center gap-1 font-bold shrink-0 ${cloudHealth.dbConnected ? 'text-[#A7F3D0]' : 'text-rose-300'
+                className={`inline-flex items-center gap-1 font-bold shrink-0 ${cloudHealth.dbConnected ? 'text-sky-200' : 'text-rose-200'
                   }`}
               >
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${cloudHealth.dbConnected ? 'bg-[#6EE7B7] animate-status-halo' : 'bg-rose-400'
+                  className={`h-1.5 w-1.5 rounded-full ${cloudHealth.dbConnected ? 'bg-sky-300 animate-status-halo' : 'bg-rose-300'
                     }`}
                 />
                 {cloudHealth.dbConnected ? locale.sidebar.dbNormal : locale.sidebar.dbOffline}
@@ -3039,9 +3036,9 @@ export function ClinicalStaffPortalShell({
                 type="button"
                 onClick={onReturnToKiosk}
                 title={locale.actions.returnKiosk}
-                className="btn-arcade-navy-glass w-full h-8 flex items-center justify-center gap-1 rounded-lg px-2 font-bold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
+                className="btn-azure-glass w-full h-8 flex items-center justify-center gap-1 rounded-lg px-2 font-bold text-white whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
               >
-                <Monitor className="h-3.5 w-3.5 shrink-0 text-[#86EFAC]" />
+                <Monitor className="h-3.5 w-3.5 shrink-0" />
                 {!sidebarCollapsed && <span className="truncate">{locale.actions.kioskBtn}</span>}
               </button>
             )}
@@ -3050,7 +3047,7 @@ export function ClinicalStaffPortalShell({
               type="button"
               onClick={() => void onLogout()}
               title={locale.actions.logout}
-              className="btn-arcade-rose w-full h-8 flex items-center justify-center gap-1 rounded-lg px-2 font-bold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
+              className="w-full h-8 flex items-center justify-center gap-1 rounded-lg border border-rose-200/45 bg-rose-500/30 px-2 font-bold text-white hover:bg-rose-500/45 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
               {!sidebarCollapsed && <span className="truncate">{locale.actions.logout}</span>}
@@ -3061,28 +3058,25 @@ export function ClinicalStaffPortalShell({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-        {/* Top Clean Pure-White + Light-Green Accent Header Bar */}
+        {/* Top White Header — Refined Clinical Minimal Style for Exercises & Modpacks Tab */}
         {activeTab === 'exercises' ? (
-          <header className="relative shrink-0 bg-white/95 backdrop-blur-md border-b-2 border-[#A7F3D0] px-4 sm:px-6 py-3 text-[#0B2545] flex flex-wrap items-center justify-between gap-3 shadow-xs">
-            <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
+          <header className="shrink-0 bg-white/95 backdrop-blur-xs border-b border-sky-200/90 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="rounded-xl bg-[#ECFDF5] p-0.5 ring-2 ring-emerald-300 shrink-0">
-                <DrTechCareLogo variant="icon" className="w-9 h-9" />
-              </div>
+              <DrTechCareLogo variant="icon" className="w-10 h-10 drop-shadow-xs" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h1 className="font-display text-base sm:text-lg font-black text-[#0B2545] leading-tight truncate">
+                  <h1 className="text-base sm:text-lg font-black text-[#0B2545] leading-tight truncate">
                     {lang === 'en'
                       ? 'Rehab Exercises & Minigames'
                       : lang === 'cn'
                         ? '康复动作与小游戏'
                         : 'ท่ากายภาพ & มินิเกม'}
                   </h1>
-                  <span className="hidden sm:inline-flex items-center rounded-full border border-emerald-300 bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-black text-[#047857] shrink-0">
+                  <span className="hidden sm:inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-[#0F4C81] shrink-0">
                     Dr.Tech.Care
                   </span>
                 </div>
-                <p className="text-xs text-[#0F3460]/75 truncate mt-0.5 font-medium">
+                <p className="text-xs text-slate-500 truncate mt-0.5">
                   {lang === 'en'
                     ? 'Manage clinical rehab exercise library, cognitive minigame decks, and AI camera pose tests'
                     : lang === 'cn'
@@ -3094,9 +3088,9 @@ export function ClinicalStaffPortalShell({
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               {/* Group 1: Rust Auto + Cloud Online */}
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-[#F4FBF8] px-2.5 h-8 shrink-0">
-                <RustTurboBadge compact className="hidden md:inline-flex !border-0 !bg-transparent !px-0 !py-0 !shadow-none !text-[#0B2545]" />
-                <span className="hidden md:inline-block h-3.5 w-px bg-emerald-300" />
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50/80 px-2.5 h-8 shrink-0">
+                <RustTurboBadge compact className="hidden md:inline-flex !border-0 !bg-transparent !px-0 !py-0 !shadow-none" />
+                <span className="hidden md:inline-block h-3.5 w-px bg-sky-200" />
                 <button
                   type="button"
                   onClick={() => void pingCloudHealth(true)}
@@ -3106,41 +3100,41 @@ export function ClinicalStaffPortalShell({
                       : 'Cloud Health'
                   }
                   className={`inline-flex items-center gap-1.5 font-bold cursor-pointer transition ${
-                    cloudHealth.online ? 'text-[#047857] hover:text-[#0B2545]' : 'text-rose-600'
+                    cloudHealth.online ? 'text-[#0F4C81] hover:text-[#0284C7]' : 'text-rose-700'
                   }`}
                 >
                   <span
                     className={`h-2 w-2 rounded-full shrink-0 ${
-                      cloudHealth.online ? 'bg-[#10B981] animate-status-halo' : 'bg-rose-500'
+                      cloudHealth.online ? 'bg-[#0EA5E9] animate-status-halo' : 'bg-rose-500'
                     }`}
                   />
                   <span>{cloudHealth.online ? locale.actions.cloudConnected : locale.actions.cloudOffline}</span>
                 </button>
               </div>
 
-              {/* Group 2: Segmented Quick Tools */}
-              <div className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-[#ECFDF5] p-0.5 shrink-0">
+              {/* Group 2: Segmented Quick Tools (Face | Check-in | Test Pose | Kiosk) */}
+              <div className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50/75 p-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setWelcomeFaceModalOpen(true)}
-                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0B2545] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
+                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0F4C81] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
                 >
-                  <ScanFace className="h-3.5 w-3.5 text-[#047857] shrink-0" />
+                  <ScanFace className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
                   <span>{locale.actions.welcomeScan}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setQuickCheckinModalOpen(true)}
-                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0B2545] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
+                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0F4C81] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
                 >
-                  <Zap className="h-3.5 w-3.5 text-[#0F3460] shrink-0" />
+                  <Zap className="h-3.5 w-3.5 text-[#0EA5E9] shrink-0" />
                   <span>{locale.actions.quickCheckin}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleLaunchPoseTest()}
                   data-testid="header-pose-test-btn"
-                  className="h-7 px-3 inline-flex items-center gap-1.5 rounded-full bg-[#0B2545] text-[#A7F3D0] font-black shadow-xs hover:bg-[#134074] transition cursor-pointer whitespace-nowrap"
+                  className="btn-azure-primary h-7 px-3 inline-flex items-center gap-1.5 rounded-full font-extrabold text-white cursor-pointer whitespace-nowrap"
                 >
                   <Activity className="h-3.5 w-3.5 shrink-0" />
                   <span>ทดลองท่ากายภาพ</span>
@@ -3149,16 +3143,16 @@ export function ClinicalStaffPortalShell({
                   <button
                     type="button"
                     onClick={onReturnToKiosk}
-                    className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0B2545] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
+                    className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full text-[#0F4C81] hover:bg-white font-bold transition cursor-pointer whitespace-nowrap"
                   >
-                    <Monitor className="h-3.5 w-3.5 text-[#0F3460] shrink-0" />
+                    <Monitor className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
                     <span>{locale.actions.kioskBtn}</span>
                   </button>
                 )}
               </div>
 
               {/* Group 3: Compact Language Toggle */}
-              <div className="flex items-center rounded-full border border-emerald-300 bg-[#ECFDF5] p-0.5 font-bold shrink-0">
+              <div className="flex items-center rounded-full border border-sky-200 bg-sky-50/80 p-0.5 font-bold shrink-0">
                 {(['cn', 'th', 'en'] as const).map((code) => (
                   <button
                     key={code}
@@ -3166,8 +3160,8 @@ export function ClinicalStaffPortalShell({
                     onClick={() => setLang(code)}
                     className={`px-2 h-7 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[11px] transition cursor-pointer ${
                       lang === code
-                        ? 'bg-[#0B2545] text-[#A7F3D0] font-black'
-                        : 'text-[#0B2545]/80 hover:text-[#0B2545]'
+                        ? 'bg-[#0F4C81] text-white shadow-xs font-extrabold'
+                        : 'text-[#0F4C81]/75 hover:text-[#0B2545]'
                     }`}
                   >
                     {code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}
@@ -3177,26 +3171,22 @@ export function ClinicalStaffPortalShell({
             </div>
           </header>
         ) : (
-          <header className="relative shrink-0 bg-white/95 backdrop-blur-md border-b-2 border-[#A7F3D0] px-4 py-2.5 text-[#0B2545] flex flex-wrap items-center justify-between gap-2 shadow-xs">
-            <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
-            <h1 className="font-display text-sm sm:text-base font-black text-[#0B2545] leading-tight truncate">
+          <header className="shrink-0 bg-white/95 backdrop-blur-xs border-b border-sky-200/90 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+            <h1 className="text-sm sm:text-base font-black text-[#0B2545] leading-tight truncate">
               {currentHeader.title}
             </h1>
 
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <RustTurboBadge compact className="hidden md:inline-flex" />
               {/* Compact Language Toggle */}
-              <div className="flex items-center rounded-full border border-emerald-300 bg-[#ECFDF5] p-0.5 font-bold shrink-0">
+              <div className="flex items-center rounded-full border border-sky-200 bg-sky-50/80 p-0.5 font-bold shrink-0">
                 {(['cn', 'th', 'en'] as const).map((code) => (
                   <button
                     key={code}
                     type="button"
                     onClick={() => setLang(code)}
-                    className={`px-2 h-6 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[10.5px] transition cursor-pointer ${
-                      lang === code
-                        ? 'bg-[#0B2545] text-[#A7F3D0] font-black'
-                        : 'text-[#0B2545]/80 hover:text-[#0B2545]'
-                    }`}
+                    className={`px-2 h-6 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[10.5px] transition cursor-pointer ${lang === code ? 'bg-[#0F4C81] text-white shadow-xs font-extrabold' : 'text-[#0F4C81]/75 hover:text-[#0B2545]'
+                      }`}
                   >
                     {code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}
                   </button>
@@ -3212,14 +3202,14 @@ export function ClinicalStaffPortalShell({
                     : 'Cloud Health'
                 }
                 className={`whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full border px-2.5 font-bold cursor-pointer transition shrink-0 ${cloudHealth.online
-                    ? 'border-emerald-300 bg-[#ECFDF5] text-[#047857] hover:bg-[#D1FAE5]'
-                    : 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                    ? 'border-sky-200 bg-sky-50 text-[#0F4C81] hover:bg-sky-100'
+                    : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
                   }`}
               >
                 {cloudHealth.online ? (
                   <>
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#10B981] animate-status-halo shrink-0" />
-                    <Wifi className="h-3 w-3 shrink-0 text-[#047857]" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#0EA5E9] animate-status-halo shrink-0" />
+                    <Wifi className="h-3 w-3 shrink-0 text-[#0284C7]" />
                   </>
                 ) : (
                   <WifiOff className="h-3 w-3 shrink-0" />
@@ -3230,7 +3220,7 @@ export function ClinicalStaffPortalShell({
               <button
                 type="button"
                 onClick={() => setWelcomeFaceModalOpen(true)}
-                className="btn-arcade-emerald btn-primary-sheen btn-game-3d-emerald whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-black cursor-pointer shrink-0"
+                className="btn-azure-sky whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-bold text-white cursor-pointer shrink-0"
               >
                 <ScanFace className="h-3 w-3 shrink-0" />
                 <span>{locale.actions.welcomeScan}</span>
@@ -3239,9 +3229,9 @@ export function ClinicalStaffPortalShell({
               <button
                 type="button"
                 onClick={() => setQuickCheckinModalOpen(true)}
-                className="btn-arcade-gold whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-black cursor-pointer shrink-0"
+                className="btn-azure-soft whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-bold cursor-pointer shrink-0"
               >
-                <Zap className="h-3 w-3 shrink-0 text-[#047857]" />
+                <Zap className="h-3 w-3 text-[#0284C7] shrink-0" />
                 <span>{locale.actions.quickCheckin}</span>
               </button>
 
@@ -3249,9 +3239,9 @@ export function ClinicalStaffPortalShell({
                 type="button"
                 onClick={() => handleLaunchPoseTest()}
                 data-testid="header-pose-test-btn"
-                className="btn-arcade-cyan btn-primary-sheen btn-game-3d-emerald whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-black cursor-pointer shrink-0 transition"
+                className="btn-azure-primary whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-3 font-extrabold text-white cursor-pointer shrink-0"
               >
-                <Activity className="h-3 w-3 shrink-0 text-[#86EFAC]" />
+                <Activity className="h-3 w-3 shrink-0" />
                 <span>ทดลองท่ากายภาพ</span>
               </button>
 
@@ -3259,9 +3249,9 @@ export function ClinicalStaffPortalShell({
                 <button
                   type="button"
                   onClick={onReturnToKiosk}
-                  className="btn-arcade-glass whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-bold cursor-pointer shrink-0"
+                  className="btn-azure-white whitespace-nowrap h-7 inline-flex items-center justify-center gap-1 rounded-full px-2.5 font-bold cursor-pointer shrink-0"
                 >
-                  <Monitor className="h-3 w-3 shrink-0 text-[#0F3460]" />
+                  <Monitor className="h-3 w-3 text-[#0284C7] shrink-0" />
                   <span>{locale.actions.kioskBtn}</span>
                 </button>
               )}
@@ -3272,14 +3262,14 @@ export function ClinicalStaffPortalShell({
         {/* Single-Screen Workspace Body */}
         <main
           className={`flex-1 min-w-0 min-h-0 overflow-x-hidden overflow-y-auto flex flex-col gap-2.5 ${
-            activeTab === 'exercises' ? 'p-4 sm:p-6' : 'p-2.5 sm:p-3'
+            activeTab === 'exercises' ? 'bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] p-4 sm:p-6' : 'p-2.5 sm:p-3'
           }`}
         >
           {bannerMessage && (
             <div
               key={bannerMessage.text}
               className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-bold flex items-center justify-between shadow-xs animate-toast-in ${bannerMessage.kind === 'success'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  ? 'border-sky-200 bg-sky-50 text-[#0F4C81]'
                   : 'border-rose-200 bg-rose-50 text-rose-800 animate-gentle-shake'
                 }`}
             >
@@ -3335,7 +3325,7 @@ export function ClinicalStaffPortalShell({
                     <button
                       type="button"
                       onClick={() => setAddStaffModalOpen(true)}
-                      className="whitespace-nowrap h-9 px-3 inline-flex items-center justify-center gap-1 shrink-0 rounded-xl bg-emerald-600 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-500 cursor-pointer"
+                      className="btn-azure-primary whitespace-nowrap h-9 px-3.5 inline-flex items-center justify-center gap-1 shrink-0 rounded-xl text-xs font-extrabold text-white cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5 shrink-0" />
                       {locale.staff.addBtn.replace(/^\+\s*/, '')}
@@ -3374,8 +3364,8 @@ export function ClinicalStaffPortalShell({
                             </td>
                             <td className="px-2 py-2">
                               {u.role === 'super_admin' && (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#0F3460]/30 bg-[#EBF3FB] px-2 py-0.5 text-[10.5px] font-bold text-[#0B2545]">
-                                  <Shield className="h-3 w-3 shrink-0 text-[#0F3460]" /> {locale.staff.roleAdmin}
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10.5px] font-bold text-purple-700">
+                                  <Shield className="h-3 w-3 shrink-0" /> {locale.staff.roleAdmin}
                                 </span>
                               )}
                               {u.role === 'pt' && (
@@ -3600,10 +3590,10 @@ export function ClinicalStaffPortalShell({
                       data-testid="admin-refresh-patients-btn"
                       disabled={patientsSyncing || loading}
                       onClick={() => void syncPatientsFromSupabase({ showSuccessToast: true })}
-                      className="btn-tactile whitespace-nowrap h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl border border-sky-200 bg-white text-[11px] font-bold text-sky-700 hover:bg-sky-50 disabled:opacity-60 cursor-pointer shrink-0"
+                      className="btn-azure-white whitespace-nowrap h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl text-[11px] font-bold disabled:opacity-60 cursor-pointer shrink-0"
                       title={locale.staff.refreshTitle}
                     >
-                      <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${patientsSyncing || loading ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={`h-3.5 w-3.5 text-[#0284C7] shrink-0 ${patientsSyncing || loading ? 'animate-spin' : ''}`} />
                       <span>รีเฟรชข้อมูล</span>
                     </button>
                     <button
@@ -3612,7 +3602,7 @@ export function ClinicalStaffPortalShell({
                         setEnrollTargetPatient(null);
                         setEnrollModalOpen(true);
                       }}
-                      className="btn-tactile whitespace-nowrap h-8 px-3 inline-flex items-center justify-center gap-1 shrink-0 rounded-xl bg-emerald-600 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-500 cursor-pointer"
+                      className="btn-azure-primary whitespace-nowrap h-8 px-3.5 inline-flex items-center justify-center gap-1 shrink-0 rounded-xl text-[11px] font-extrabold text-white cursor-pointer"
                     >
                       <UserPlus className="h-3.5 w-3.5 shrink-0" />
                       {locale.patients.addBtn}
@@ -3651,7 +3641,7 @@ export function ClinicalStaffPortalShell({
                     <button
                       type="button"
                       onClick={() => void syncPatientsFromSupabase({ showSuccessToast: true })}
-                      className="btn-tactile whitespace-nowrap h-7 px-3 inline-flex items-center justify-center shrink-0 rounded-lg bg-emerald-600 text-[11px] font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                      className="btn-azure-sky whitespace-nowrap h-7 px-3 inline-flex items-center justify-center shrink-0 rounded-lg text-[11px] font-bold text-white cursor-pointer"
                     >
                       {locale.patients.searchBtn}
                     </button>
@@ -3758,7 +3748,7 @@ export function ClinicalStaffPortalShell({
                                       setSelectedAssessmentPatientId(p.id);
                                       setActiveTab('assessments');
                                     }}
-                                    className="btn-tactile whitespace-nowrap inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                                    className="btn-azure-sky whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold text-white cursor-pointer"
                                   >
                                     <ClipboardList className="h-3 w-3 shrink-0" />
                                     <span>ประเมิน 0-6</span>
@@ -3766,7 +3756,7 @@ export function ClinicalStaffPortalShell({
                                   <button
                                     type="button"
                                     onClick={() => setPatientModalState({ patientId: p.id, tab: 'profile' })}
-                                    className="whitespace-nowrap inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-blue-500 cursor-pointer"
+                                    className="btn-azure-primary whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold text-white cursor-pointer"
                                   >
                                     <FileText className="h-3 w-3 shrink-0" />
                                     {locale.patients.emrBtn}
@@ -3778,18 +3768,18 @@ export function ClinicalStaffPortalShell({
                                       setEnrollModalOpen(true);
                                     }}
                                     title="สแกนอัปเดตใบหน้าใหม่ (Re-enroll Face)"
-                                    className={`whitespace-nowrap inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-bold cursor-pointer ${verified
-                                        ? 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
-                                        : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                    className={`whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold cursor-pointer ${verified
+                                        ? 'btn-azure-soft'
+                                        : 'btn-azure-white'
                                       }`}
                                   >
-                                    <ScanFace className="h-3 w-3 shrink-0" />
+                                    <ScanFace className="h-3 w-3 text-[#0284C7] shrink-0" />
                                     <span>{verified ? locale.patients.updateFaceBtn : locale.patients.scanFaceBtn}</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setPatientModalState({ patientId: p.id, tab: 'history' })}
-                                    className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                    className="btn-azure-white whitespace-nowrap rounded-lg px-2 py-1 text-[10.5px] font-bold cursor-pointer"
                                   >
                                     {locale.patients.historyBtn}
                                   </button>
@@ -4147,9 +4137,9 @@ export function ClinicalStaffPortalShell({
                     <button
                       type="button"
                       onClick={() => setWeeklyEditorOpen((v) => !v)}
-                      className="whitespace-nowrap h-11 px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 text-sm sm:text-base font-extrabold text-emerald-700 hover:bg-emerald-100 cursor-pointer shrink-0 transition"
+                      className="btn-azure-soft whitespace-nowrap h-11 px-4 inline-flex items-center justify-center gap-2 rounded-xl text-sm sm:text-base font-extrabold cursor-pointer shrink-0"
                     >
-                      <SlidersHorizontal className="h-4.5 w-4.5 shrink-0" />
+                      <SlidersHorizontal className="h-4.5 w-4.5 text-[#0284C7] shrink-0" />
                       {locale.schedules.weeklyPlanBtn}
                     </button>
                     <button
@@ -4158,7 +4148,7 @@ export function ClinicalStaffPortalShell({
                         setSelectedCalendarDateIso(formatLocalIsoDate());
                         setScheduleModalMode('create');
                       }}
-                      className="whitespace-nowrap h-11 px-5 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 text-sm sm:text-base font-black text-white shadow-sm hover:opacity-95 cursor-pointer shrink-0 transition"
+                      className="btn-azure-primary btn-azure-glow whitespace-nowrap h-11 px-5 inline-flex items-center justify-center gap-2 rounded-xl text-sm sm:text-base font-black text-white cursor-pointer shrink-0"
                     >
                       <Plus className="h-5 w-5 shrink-0" />
                       {locale.schedules.createScheduleBtn.replace(/^\+\s*/, '')}
@@ -4167,11 +4157,11 @@ export function ClinicalStaffPortalShell({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-sm sm:text-base font-extrabold">
+                  <div className="inline-flex rounded-xl border border-sky-200 bg-white p-1 text-sm sm:text-base font-extrabold">
                     <button
                       type="button"
                       onClick={() => setScheduleSubTab('individual')}
-                      className={`whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-lg transition cursor-pointer ${scheduleSubTab === 'individual' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:text-slate-800'
+                      className={`whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-lg transition cursor-pointer ${scheduleSubTab === 'individual' ? 'btn-azure-primary text-white' : 'text-[#0F4C81] hover:bg-sky-50'
                         }`}
                     >
                       {locale.schedules.subIndividual}
@@ -4179,7 +4169,7 @@ export function ClinicalStaffPortalShell({
                     <button
                       type="button"
                       onClick={() => setScheduleSubTab('all')}
-                      className={`whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-lg transition cursor-pointer ${scheduleSubTab === 'all' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:text-slate-800'
+                      className={`whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-lg transition cursor-pointer ${scheduleSubTab === 'all' ? 'btn-azure-primary text-white' : 'text-[#0F4C81] hover:bg-sky-50'
                         }`}
                     >
                       {locale.schedules.subAll} ({totalScheduledAppointmentDays})
@@ -5683,7 +5673,7 @@ export function ClinicalStaffPortalShell({
                         <button
                           type="submit"
                           disabled={submitting}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                          className="btn-azure-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer"
                         >
                           <Save className="h-3.5 w-3.5 shrink-0" />
                           <span>{submitting ? locale.profile.savingBtn : locale.profile.saveBtn}</span>
@@ -6077,7 +6067,7 @@ export function ClinicalStaffPortalShell({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-emerald-600 px-4 py-2 font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  className="btn-azure-primary rounded-xl px-4 py-2 font-extrabold text-white disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'กำลังบันทึก...' : 'สร้างบัญชีเจ้าหน้าที่'}
                 </button>
@@ -6164,7 +6154,7 @@ export function ClinicalStaffPortalShell({
                           setSubmitting(false);
                         }
                       }}
-                      className="rounded-xl bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                      className="btn-azure-sky rounded-xl px-3.5 py-2 font-bold text-white cursor-pointer"
                     >
                       มอบหมาย
                     </button>
@@ -6295,7 +6285,7 @@ export function ClinicalStaffPortalShell({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-emerald-600 px-4 py-2 font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                  className="btn-azure-primary rounded-xl px-4 py-2 font-extrabold text-white disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}
                 </button>
@@ -6360,7 +6350,7 @@ export function ClinicalStaffPortalShell({
                           setSubmitting(false);
                         }
                       }}
-                      className="rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                      className="btn-azure-sky rounded-xl px-3 py-1.5 font-bold text-white cursor-pointer"
                     >
                       เช็คอินวันนี้
                     </button>
@@ -6420,7 +6410,7 @@ export function ClinicalStaffPortalShell({
                 >
                   ยกเลิก
                 </button>
-                <button type="submit" className="rounded-xl bg-emerald-600 px-4 py-2 font-extrabold text-white">
+                <button type="submit" className="btn-azure-primary rounded-xl px-4 py-2 font-extrabold text-white cursor-pointer">
                   สร้าง Pairing Token
                 </button>
               </div>

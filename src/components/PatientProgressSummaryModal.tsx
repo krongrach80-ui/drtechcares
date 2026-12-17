@@ -578,28 +578,27 @@ export function PatientProgressSummaryModal({
     <div
       data-testid="patient-progress-summary-card"
       data-printable-clinical-report="true"
-      className="arcade-light-deck relative w-full max-w-4xl lg:max-w-[920px] max-h-[93dvh] flex flex-col rounded-[32px] border-[3px] border-[#6EE7B7] bg-white shadow-[0_24px_72px_-12px_rgba(11,37,69,0.28)] overflow-hidden text-left animate-popup-spring print:max-h-none print:max-w-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible"
+      className="w-full max-w-4xl lg:max-w-[920px] max-h-[93dvh] flex flex-col rounded-[32px] border-2 border-sky-200 bg-white shadow-2xl overflow-hidden text-left animate-popup-spring print:max-h-none print:max-w-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible"
     >
-      <div className="arcade-energy-rail h-1.5 w-full shrink-0 print:hidden" aria-hidden="true" />
-      {/* 1. Deep Royal Navy & Light Green Header Banner + Read Aloud Summary Button */}
-      <div className="arcade-navy-panel shrink-0 px-5 sm:px-8 pt-5 pb-4 sm:pt-6 sm:pb-5 border-b-2 border-[#6EE7B7]/60 text-white flex items-start justify-between gap-3 sm:gap-4 print:bg-emerald-50 print:text-slate-900 print:border-emerald-200">
+      {/* 1. Crisp Sky-White Header Banner + Read Aloud Summary Button */}
+      <div className="shrink-0 bg-gradient-to-r from-[#E0F2FE] via-[#F0F9FF] to-white px-5 sm:px-8 pt-5 pb-4 sm:pt-6 sm:pb-5 border-b border-sky-200 flex items-start justify-between gap-3 sm:gap-4">
         <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
-          <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-[#6EE7B7]/20 border-2 border-[#86EFAC]/80 text-[#A7F3D0] flex items-center justify-center shrink-0 shadow-sm print:bg-emerald-100 print:text-emerald-800 print:border-emerald-300">
+          <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-sky-100 border border-sky-300 text-[#0F4C81] flex items-center justify-center shrink-0 shadow-2xs">
             <Calendar className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
           <div className="space-y-1 min-w-0">
-            <h2 className="font-display text-xl sm:text-2xl md:text-[28px] font-black text-white leading-tight print:text-slate-900">
+            <h2 className="text-xl sm:text-2xl md:text-[28px] font-black text-[#0B2545] leading-tight">
               สรุปผลการฝึกของคุณ (Progress Summary)
             </h2>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-base font-bold text-[#D1FAE5] print:text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-base font-bold text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <Calendar className="h-4 w-4 text-[#86EFAC] shrink-0 print:text-emerald-700" />
+                <Calendar className="h-4 w-4 text-[#0284C7] shrink-0" />
                 <span>{report.periodRangeTh}</span>
               </span>
               {report.patientName && (
                 <>
-                  <span className="text-[#6EE7B7]/70">•</span>
-                  <span className="font-extrabold text-white print:text-slate-800">
+                  <span className="text-slate-400">•</span>
+                  <span className="font-extrabold text-[#0B2545]">
                     {report.patientName}
                     {report.patientHn ? ` (${report.patientHn})` : ''}
                   </span>
@@ -616,8 +615,10 @@ export function PatientProgressSummaryModal({
             data-hand-gesture={activeHandSession && readAloudGesture ? readAloudGesture : undefined}
             onClick={handleToggleReadAloud}
             title={isSpeaking ? 'หยุดเสียงอ่านสรุป' : 'ฟังเสียงสรุปผลการฝึก'}
-            className={`relative overflow-hidden inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-black cursor-pointer transition-all ${
-              isSpeaking ? 'btn-arcade-emerald' : 'btn-arcade-navy-glass'
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-extrabold cursor-pointer ${
+              isSpeaking
+                ? 'btn-azure-sky text-white'
+                : 'btn-azure-primary text-white'
             } ${
               isGestureHighlighted(readAloudGesture) && readAloudGesture
                 ? getTouchlessGestureCopy(readAloudGesture, lang).activeRingClass
@@ -629,11 +630,11 @@ export function PatientProgressSummaryModal({
                 gesture={readAloudGesture}
                 layerKey={handLayerKey}
                 session={activeHandSession}
-                onDark={!isSpeaking}
+                onDark
               />
             )}
             <span className="relative z-10 inline-flex items-center gap-2">
-              {isSpeaking ? <VolumeX className="h-5 w-5 shrink-0" /> : <Volume2 className="h-5 w-5 shrink-0 text-[#86EFAC]" />}
+              {isSpeaking ? <VolumeX className="h-5 w-5 shrink-0" /> : <Volume2 className="h-5 w-5 shrink-0" />}
               <span>{isSpeaking ? 'หยุดฟัง' : 'ฟังเสียงสรุป'}</span>
               {activeHandSession && readAloudGesture && (
                 <TouchlessGestureBadge
@@ -641,7 +642,7 @@ export function PatientProgressSummaryModal({
                   layerKey={handLayerKey}
                   session={activeHandSession}
                   lang={lang}
-                  onDark={!isSpeaking}
+                  onDark
                   compact
                 />
               )}
@@ -652,7 +653,7 @@ export function PatientProgressSummaryModal({
               type="button"
               onClick={handleCloseModal}
               aria-label="ปิดหน้าต่างสรุปผล"
-              className="rounded-2xl p-2 bg-white/10 border border-[#86EFAC]/50 text-[#ECFDF5] hover:bg-rose-600 hover:text-white cursor-pointer transition-colors"
+              className="rounded-2xl p-2 text-slate-500 hover:bg-emerald-100/80 hover:text-slate-800 cursor-pointer transition-colors"
             >
               <X className="h-6 w-6" />
             </button>
@@ -820,23 +821,23 @@ export function PatientProgressSummaryModal({
           </div>
 
           {/* Card 4: Brain Minigame Performance */}
-          <div className="rounded-3xl border-2 border-[#A7F3D0] bg-white p-5 shadow-2xs flex flex-col justify-between gap-2.5">
+          <div className="rounded-3xl border-2 border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between gap-2.5">
             <div className="flex items-center gap-3">
-              <span className="h-10 w-10 rounded-full bg-[#ECFDF5] border border-[#6EE7B7] text-[#0F3460] flex items-center justify-center shrink-0">
+              <span className="h-10 w-10 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
                 <Brain className="h-5 w-5" />
               </span>
-              <span className="text-base sm:text-lg font-extrabold text-[#0B2545]">เกมฝึกสมอง</span>
+              <span className="text-base sm:text-lg font-extrabold text-slate-700">เกมฝึกสมอง</span>
             </div>
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               {report.minigameComparison.played &&
               report.minigameComparison.currentCorrect !== null &&
               report.minigameComparison.currentTotal !== null ? (
                 <>
-                  <span className="text-3xl sm:text-4xl font-black text-[#0B2545] tabular-nums leading-tight">
+                  <span className="text-3xl sm:text-4xl font-black text-violet-700 tabular-nums leading-tight">
                     {report.minigameComparison.currentCorrect} / {report.minigameComparison.currentTotal} ข้อ
                   </span>
                   {minigameDeltaText && (
-                    <span className="text-base sm:text-lg font-black text-[#047857]">
+                    <span className="text-base sm:text-lg font-black text-violet-700">
                       {minigameDeltaText}
                     </span>
                   )}
@@ -1026,23 +1027,23 @@ export function PatientProgressSummaryModal({
             {repDetailedBars.length > 0 && (
               <div
                 data-testid="summary-per-rep-rom-breakdown"
-                className="rounded-2xl border border-emerald-200/80 bg-emerald-50/55 px-4 py-3.5 space-y-2.5"
+                className="rounded-2xl border border-sky-200 bg-sky-50/70 px-4 py-3.5 space-y-2.5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black text-emerald-900">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black text-[#0B2545]">
                   <span>รายละเอียดองศาจริงรายครั้ง (คำนวณคะแนนเฉลี่ยจากแต่ละครั้งที่ทำได้)</span>
-                  <span className="text-emerald-700">ซิงก์จากกล้องกายภาพจริง</span>
+                  <span className="text-[#0284C7]">ซิงก์จากกล้องกายภาพจริง</span>
                 </div>
                 <div className="space-y-2">
                   {repDetailedBars.map((bar) => (
                     <div
                       key={`rep-detail-${bar.exerciseCode}`}
-                      className="rounded-xl bg-white/95 border border-emerald-100 px-3.5 py-2.5 flex flex-col gap-1.5"
+                      className="rounded-xl bg-white/95 border border-sky-100 px-3.5 py-2.5 flex flex-col gap-1.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-black text-slate-900">
+                        <span className="text-sm font-black text-[#0B2545]">
                           {bar.shortLabelTh.startsWith('ท่า') ? bar.shortLabelTh : `ท่า${bar.shortLabelTh}`}
                         </span>
-                        <span className="text-xs sm:text-sm font-black text-emerald-700 tabular-nums">
+                        <span className="text-xs sm:text-sm font-black text-[#0284C7] tabular-nums">
                           เฉลี่ย {bar.currentRomDeg.toFixed(1)}° / เป้า {Math.round(bar.targetRomDeg)}°
                           {typeof bar.detailedScoreOutOf10 === 'number'
                             ? ` • ${bar.detailedScoreOutOf10.toFixed(1)} / 10 คะแนน`
@@ -1053,7 +1054,7 @@ export function PatientProgressSummaryModal({
                         {(bar.repAnglesDeg ?? []).map((deg, rIdx) => (
                           <span
                             key={`${bar.exerciseCode}-rep-${rIdx + 1}`}
-                            className="inline-flex items-center rounded-lg border border-teal-200 bg-teal-50/80 px-2.5 py-0.5 text-xs font-extrabold text-teal-900 tabular-nums"
+                            className="inline-flex items-center rounded-lg border border-sky-200 bg-sky-50/85 px-2.5 py-0.5 text-xs font-extrabold text-[#0F4C81] tabular-nums"
                           >
                             ครั้งที่ {rIdx + 1}: {deg.toFixed(1)}°
                           </span>
@@ -1068,13 +1069,13 @@ export function PatientProgressSummaryModal({
         )}
 
         {/* 5. Personalized Advice Banner (Clinician & Nong MorTech) */}
-        <div className="rounded-3xl border-2 border-emerald-200/80 bg-gradient-to-r from-[#E4F8EF] via-[#ECFDF5] to-[#E5F7F5] px-5 sm:px-6 py-4 sm:py-5 space-y-2">
+        <div className="rounded-3xl border-2 border-sky-200 bg-gradient-to-r from-[#E0F2FE] via-[#F0F9FF] to-white px-5 sm:px-6 py-4 sm:py-5 space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-base sm:text-lg font-black text-[#0F4C5C]">
-              <Sparkles className="h-5 w-5 text-emerald-700 shrink-0" />
+            <div className="flex items-center gap-2 text-base sm:text-lg font-black text-[#0B2545]">
+              <Sparkles className="h-5 w-5 text-[#0284C7] shrink-0" />
               <span>คำแนะนำจากนักกายภาพและน้องหมอเทค</span>
             </div>
-            <Brain className="h-6 w-6 text-teal-600/80 shrink-0" />
+            <Brain className="h-6 w-6 text-[#0284C7] shrink-0" />
           </div>
           <p
             data-testid="summary-modal-recommendation"
@@ -1086,7 +1087,7 @@ export function PatientProgressSummaryModal({
       </div>
 
       {/* 6. Full-Width 2-Column Touchless Hand-Raise / Tactile Footer Buttons */}
-      <div className="shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t-2 border-[#A7F3D0] bg-[#F4FCF8] space-y-3 print:hidden">
+      <div className="shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t border-sky-100 bg-white space-y-3 print:hidden">
         {activeHandSession && (
           <TouchlessHandStatusBanner
             session={activeHandSession}
@@ -1102,7 +1103,7 @@ export function PatientProgressSummaryModal({
             data-testid="summary-modal-print-btn"
             data-hand-gesture={activeHandSession && printGesture ? printGesture : undefined}
             onClick={handlePrint}
-            className={`relative overflow-hidden btn-arcade-glass btn-tactile w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-5 py-3.5 text-base sm:text-lg font-extrabold cursor-pointer transition-all ${
+            className={`btn-azure-white w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-5 py-3.5 text-base sm:text-lg font-extrabold cursor-pointer ${
               isGestureHighlighted(printGesture) && printGesture
                 ? getTouchlessGestureCopy(printGesture, lang).activeRingClass
                 : ''
@@ -1113,11 +1114,10 @@ export function PatientProgressSummaryModal({
                 gesture={printGesture}
                 layerKey={handLayerKey}
                 session={activeHandSession}
-                onDark={false}
               />
             )}
             <span className="relative z-10 inline-flex flex-wrap items-center justify-center gap-2.5">
-              <Printer className="h-5 w-5 text-[#0F3460] shrink-0" />
+              <Printer className="h-5 w-5 text-[#0284C7] shrink-0" />
               <span>พิมพ์ใบสรุป</span>
               {activeHandSession && printGesture && (
                 <TouchlessGestureBadge
@@ -1125,7 +1125,6 @@ export function PatientProgressSummaryModal({
                   layerKey={handLayerKey}
                   session={activeHandSession}
                   lang={lang}
-                  onDark={false}
                   compact
                 />
               )}
@@ -1137,7 +1136,7 @@ export function PatientProgressSummaryModal({
               data-testid="summary-modal-close-btn"
               data-hand-gesture={activeHandSession && closeGesture ? closeGesture : undefined}
               onClick={handleCloseModal}
-              className={`relative overflow-hidden btn-arcade-emerald btn-tactile w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-6 py-3.5 text-base sm:text-lg font-black font-display cursor-pointer transition-all ${
+              className={`btn-azure-primary btn-azure-glow w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-6 py-3.5 text-base sm:text-lg font-black text-white cursor-pointer ${
                 isGestureHighlighted(closeGesture) && closeGesture
                   ? getTouchlessGestureCopy(closeGesture, lang).activeRingClass
                   : ''
@@ -1148,7 +1147,7 @@ export function PatientProgressSummaryModal({
                   gesture={closeGesture}
                   layerKey={handLayerKey}
                   session={activeHandSession}
-                  onDark={false}
+                  onDark
                 />
               )}
               <span className="relative z-10 inline-flex flex-wrap items-center justify-center gap-2.5">
@@ -1159,7 +1158,7 @@ export function PatientProgressSummaryModal({
                     layerKey={handLayerKey}
                     session={activeHandSession}
                     lang={lang}
-                    onDark={false}
+                    onDark
                     compact
                   />
                 )}
@@ -1181,7 +1180,7 @@ export function PatientProgressSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="สรุปผลการฝึกของคุณ"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040a1d]/80 p-3 sm:p-6 md:p-8 backdrop-blur-md print:static print:inset-auto print:bg-white print:p-0 print:block"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6 md:p-8 backdrop-blur-[3px] print:static print:inset-auto print:bg-white print:p-0 print:block"
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) {
           stopVoice();

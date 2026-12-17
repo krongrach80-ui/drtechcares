@@ -83,7 +83,6 @@ import {
 } from '../lib/biometricVisionCache';
 import { MorTechMascot } from './MorTechMascot';
 import {
-  ArcadeCornerBrackets,
   FloatingScorePopup,
   GameCelebrationBurst,
   GameComboBadge,
@@ -6310,30 +6309,27 @@ export function SmartRehabKioskUI({
 
   return (
     <div
-      className={`arcade-arena-bg ${
+      className={`${
         embeddedInViewport
           ? 'flex-1 min-h-0 h-full max-h-full'
           : 'h-[100dvh] max-h-[100dvh]'
-      } w-full overflow-hidden text-[#0B2545] flex flex-col justify-between p-2 md:p-2.5 gap-1.5 md:gap-2 select-none`}
+      } w-full overflow-hidden bg-gradient-to-b from-white via-[#F0F9FF] to-[#E0F2FE] text-[#0B2545] flex flex-col justify-between p-2 md:p-2.5 gap-1.5 md:gap-2 select-none`}
     >
-      {/* ZONE 1: Crisp White, Light Green & Deep Navy Command Header */}
+      {/* ZONE 1: Large Readable Header & Controls */}
       <header
         data-testid={isPoseTestMode ? 'pose-test-switcher-bar' : undefined}
-        className="arcade-glass-panel relative overflow-hidden shrink-0 rounded-2xl px-3.5 py-2 flex flex-col gap-2"
+        className="shrink-0 bg-white border-2 border-sky-200 rounded-2xl px-3.5 py-2 shadow-sm flex flex-col gap-2"
       >
-        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
         {/* Row 1: Brand, Status Pill, Quick Reset, Return/Navigation */}
         <div className="flex items-center justify-between gap-2.5 flex-nowrap">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="rounded-xl bg-[#0B2545] p-0.5 ring-2 ring-[#6EE7B7] shadow-sm shrink-0">
-              <DrTechCareLogo variant="icon" className="h-8 w-8" />
-            </div>
+            <DrTechCareLogo variant="icon" className="h-9 w-9 drop-shadow-xs" />
             <div className="flex items-baseline gap-2.5 min-w-0 truncate">
-              <h1 className="font-display font-black text-[#0B2545] text-base sm:text-lg md:text-xl truncate">
+              <h1 className="font-black text-[#0B2545] text-base sm:text-lg md:text-xl truncate">
                 หมอเทค Dr.Tech.Care • {isPoseTestMode ? 'โหมดทดสอบท่าทาง' : 'Smart Rehab Kiosk'}
               </h1>
               {patientRevealed && patient && (
-                <span className={isPoseTestMode ? 'sr-only' : 'hidden sm:inline text-sm md:text-base font-extrabold text-[#047857] truncate'}>
+                <span className={isPoseTestMode ? 'sr-only' : 'hidden sm:inline text-sm md:text-base font-extrabold text-[#0284C7] truncate'}>
                   {patient.name} ({patient.hn || patient.id})
                 </span>
               )}
@@ -6351,13 +6347,13 @@ export function SmartRehabKioskUI({
               }
               className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 font-extrabold text-xs sm:text-sm md:text-base whitespace-nowrap ${
                 isOnlineReady
-                  ? 'bg-[#ECFDF5] border-[#34D399] text-[#047857] shadow-xs'
-                  : 'bg-amber-50 border-amber-300 text-amber-800'
+                  ? 'bg-sky-50 border-sky-300 text-[#0F4C81]'
+                  : 'bg-amber-50 border-amber-400 text-amber-800'
               }`}
             >
               <span
                 className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${
-                  isOnlineReady ? 'bg-emerald-500 animate-status-halo shadow-[0_0_8px_#10b981]' : 'bg-amber-500'
+                  isOnlineReady ? 'bg-[#0EA5E9] animate-status-halo' : 'bg-amber-500'
                 }`}
               />
               <span>{isOnlineReady ? 'ออนไลน์' : isDemoMode ? 'จำลอง' : 'พักกล้อง'}</span>
@@ -6371,9 +6367,9 @@ export function SmartRehabKioskUI({
                 resetDemoSession();
                 setBriefingReplayNonce((n) => n + 1);
               }}
-              className="btn-arcade-glass inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm md:text-base px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+              className="btn-azure-soft inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm md:text-base px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
             >
-              <RotateCcw className="w-4 h-4 shrink-0 text-[#0F3460]" />
+              <RotateCcw className="w-4 h-4 shrink-0 text-[#0284C7]" />
               <span>รีเซ็ต (0/{selectedExercise.target_reps})</span>
             </button>
 
@@ -6381,9 +6377,9 @@ export function SmartRehabKioskUI({
               <button
                 type="button"
                 onClick={onBackToOverview}
-                className="btn-arcade-glass hidden sm:inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm md:text-base px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                className="btn-azure-white hidden sm:inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm md:text-base px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
               >
-                <ArrowLeft className="w-4 h-4 shrink-0 text-[#0F3460]" />
+                <ArrowLeft className="w-4 h-4 shrink-0 text-[#0284C7]" />
                 <span>รายการวันนี้</span>
               </button>
             )}
@@ -6392,7 +6388,7 @@ export function SmartRehabKioskUI({
               <button
                 type="button"
                 onClick={onSkipToMinigame}
-                className="btn-arcade-violet hidden md:inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                className="btn-azure-sky hidden md:inline-flex items-center gap-1.5 font-extrabold text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
               >
                 <Gamepad2 className="w-4 h-4 shrink-0" />
                 <span>มินิเกม</span>
@@ -6404,7 +6400,7 @@ export function SmartRehabKioskUI({
                 type="button"
                 data-testid="rehab-header-emergency-stop-btn"
                 onClick={() => handleEmergencyStopClick()}
-                className="btn-arcade-rose inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-4 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                className="btn-game-3d-rose inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs sm:text-sm md:text-base px-4 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
               >
                 <AlertOctagon className="w-4 h-4 shrink-0" />
                 <span>หยุดฉุกเฉิน</span>
@@ -6415,7 +6411,7 @@ export function SmartRehabKioskUI({
               <button
                 type="button"
                 onClick={onBackToAdminPortal}
-                className="btn-arcade-cyan inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                className="btn-azure-primary inline-flex items-center gap-1.5 text-white font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>กลับหน้า Admin Portal</span>
@@ -6424,7 +6420,7 @@ export function SmartRehabKioskUI({
               <button
                 type="button"
                 onClick={onSwitchAccount}
-                className="btn-arcade-cyan inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                className="btn-azure-primary inline-flex items-center gap-1.5 text-white font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>ออกจากระบบ</span>
@@ -6433,7 +6429,7 @@ export function SmartRehabKioskUI({
               <button
                 type="button"
                 onClick={onOpenStaffPortal}
-                className="btn-arcade-cyan inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                className="btn-azure-primary inline-flex items-center gap-1.5 text-white font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>กลับหน้า Admin Portal</span>
@@ -6459,10 +6455,10 @@ export function SmartRehabKioskUI({
                 if (nextRx) setSelectedExercise(nextRx);
               }
             }}
-            className="flex-1 min-w-[200px] bg-white border-2 border-[#6EE7B7] text-[#0B2545] font-black text-sm sm:text-base md:text-lg rounded-xl px-3.5 py-1.5 focus:border-[#0F3460] focus:outline-none cursor-pointer shadow-2xs"
+            className="flex-1 min-w-[200px] bg-sky-50/60 border-2 border-sky-200 text-[#0B2545] font-black text-sm sm:text-base md:text-lg rounded-xl px-3.5 py-1.5 focus:border-[#0284C7] focus:bg-white focus:outline-none cursor-pointer"
           >
             {exerciseOptions.map((opt, idx) => (
-              <option key={opt.exercise_id} value={opt.exercise_id} className="bg-white text-[#0B2545]">
+              <option key={opt.exercise_id} value={opt.exercise_id}>
                 {completedIds.includes(opt.exercise_id) && !isPoseTestMode ? '[ครบ]' : `${idx + 1}.`} {opt.name_th}
               </option>
             ))}
@@ -6478,9 +6474,9 @@ export function SmartRehabKioskUI({
                 setSelectedExercise(exerciseOptions[prevIdx]);
               }
             }}
-            className="btn-arcade-glass inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl shrink-0 cursor-pointer whitespace-nowrap"
+            className="btn-azure-soft inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl shrink-0 cursor-pointer whitespace-nowrap"
           >
-            <SkipBack className="w-4 h-4 shrink-0 text-[#0F3460]" />
+            <SkipBack className="w-4 h-4 shrink-0 text-[#0284C7]" />
             <span>ก่อนหน้า</span>
           </button>
 
@@ -6494,10 +6490,10 @@ export function SmartRehabKioskUI({
                 setSelectedExercise(exerciseOptions[nextIdx]);
               }
             }}
-            className="btn-arcade-glass inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl shrink-0 cursor-pointer whitespace-nowrap"
+            className="btn-azure-soft inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl shrink-0 cursor-pointer whitespace-nowrap"
           >
             <span>ถัดไป</span>
-            <SkipForward className="w-4 h-4 shrink-0 text-[#0F3460]" />
+            <SkipForward className="w-4 h-4 shrink-0 text-[#0284C7]" />
           </button>
 
           {isPoseTestMode ? (
@@ -6522,8 +6518,8 @@ export function SmartRehabKioskUI({
                     onClick={() => handleSwitchPoseTestSide(pill.code)}
                     className={`cursor-pointer whitespace-nowrap rounded-xl ${
                       isActive
-                        ? 'btn-arcade-emerald font-black text-xs sm:text-sm md:text-base px-4 py-1.5'
-                        : 'btn-arcade-glass font-extrabold text-xs sm:text-sm md:text-base px-3.5 py-1.5'
+                        ? 'btn-azure-primary text-white font-black text-xs sm:text-sm md:text-base px-4 py-1.5'
+                        : 'btn-azure-white font-extrabold text-xs sm:text-sm md:text-base px-3.5 py-1.5'
                     }`}
                   >
                     {pill.label}
@@ -6533,7 +6529,7 @@ export function SmartRehabKioskUI({
             </div>
           ) : (
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="bg-[#D1FAE5] border-2 border-[#34D399] text-[#0B2545] font-black text-xs sm:text-sm md:text-base px-4 py-1.5 rounded-xl shadow-xs whitespace-nowrap">
+              <span className="bg-gradient-to-r from-[#0B2545] to-[#0284C7] border-2 border-sky-300 text-white font-black text-xs sm:text-sm md:text-base px-4 py-1.5 rounded-xl shadow-sm whitespace-nowrap">
                 {targetSideLabel}
               </span>
               {nextUncompletedExercise && (
@@ -6543,7 +6539,7 @@ export function SmartRehabKioskUI({
                     markCurrentExerciseCompleted();
                     setSelectedExercise(nextUncompletedExercise);
                   }}
-                  className="btn-arcade-cyan inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                  className="btn-azure-sky inline-flex items-center gap-1.5 text-white font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   <span>ไปท่าถัดไป</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
@@ -6556,7 +6552,7 @@ export function SmartRehabKioskUI({
                     markCurrentExerciseCompleted();
                     onAllExercisesCompleted();
                   }}
-                  className="btn-arcade-emerald inline-flex items-center gap-1.5 font-extrabold text-xs md:text-sm px-3 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
+                  className="btn-azure-primary btn-azure-glow inline-flex items-center gap-1.5 text-white font-extrabold text-xs md:text-sm px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
                   <span>เข้าสู่มินิเกม</span>
@@ -6572,7 +6568,7 @@ export function SmartRehabKioskUI({
       {!isDemoMode && !isEdgeDirectCamera && cameraError && (
         <div
           role="alert"
-          className="shrink-0 flex items-center justify-between gap-2 rounded-xl border-2 border-rose-300 bg-rose-50 px-3.5 py-1.5 text-rose-900 shadow-sm animate-toast-in animate-gentle-shake"
+          className="shrink-0 flex items-center justify-between gap-2 rounded-xl border-2 border-rose-300 bg-rose-50 px-3 py-1.5 text-rose-900 shadow-xs animate-toast-in animate-gentle-shake"
         >
           <div className="flex min-w-0 items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
@@ -6587,7 +6583,7 @@ export function SmartRehabKioskUI({
               setLivePoseActive(false);
               window.setTimeout(() => setLivePoseActive(true), 120);
             }}
-            className="btn-arcade-rose inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-extrabold shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1 text-xs font-extrabold text-white hover:bg-rose-500 shrink-0 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>ลองเปิดกล้องใหม่</span>
@@ -6596,32 +6592,31 @@ export function SmartRehabKioskUI({
       )}
 
       {allExercisesCompleted && onAllExercisesCompleted && (
-        <div className="arcade-navy-panel relative shrink-0 flex items-center justify-between gap-2 rounded-xl border-2 border-[#6EE7B7] px-3.5 py-2 shadow-md animate-toast-in">
+        <div className="relative shrink-0 flex items-center justify-between gap-2 rounded-xl border-2 border-sky-300 bg-gradient-to-r from-sky-50 via-white to-blue-50 px-3 py-1.5 shadow-sm animate-toast-in">
           <GameCelebrationBurst triggerKey={`all-done-${completedIds.length}`} variant="victory" />
           <div className="flex items-center gap-2 min-w-0">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#6EE7B7]" />
-            <p className="font-display text-xs md:text-base font-black text-white truncate">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0284C7]" />
+            <p className="text-xs md:text-sm font-extrabold text-[#0B2545] truncate">
               ทำท่ากายภาพครบทั้งหมด {exerciseOptions.length} ท่าแล้ว! ยอดเยี่ยมมาก
             </p>
           </div>
           <button
             type="button"
             onClick={onAllExercisesCompleted}
-            className="btn-arcade-emerald btn-primary-sheen btn-game-3d-emerald inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs sm:text-sm font-black shrink-0 cursor-pointer"
+            className="btn-azure-primary btn-azure-glow inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold text-white shrink-0 cursor-pointer"
           >
-            <Gamepad2 className="h-4 w-4" />
+            <Gamepad2 className="h-3.5 w-3.5" />
             <span>เข้าสู่มินิเกม</span>
-            <ArrowRight className="h-4 w-4 shrink-0" />
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
           </button>
         </div>
       )}
 
-      {/* ZONE 2: Giant Full-Width Deep-Navy Camera Viewport (Takes 100% of remaining 100dvh vertical space) */}
+      {/* ZONE 2: Giant Full-Width Flexible Camera Viewport (Takes 100% of remaining 100dvh vertical space) */}
       <section
         aria-label="หน้าจอกล้องวิเคราะห์ท่าทางสด"
-        className="flex-1 min-h-0 relative w-full rounded-2xl overflow-hidden border-[3px] border-[#0F3460] bg-[#071A38] shadow-[0_14px_34px_-12px_rgba(11,37,69,0.38)] [&>div]:!aspect-auto [&>div]:!h-full [&>div]:!w-full [&>div]:!min-h-0 [&>div]:!rounded-none [&>div]:!border-0 [&>div]:!bg-transparent [&>div]:!shadow-none [&>div>div:nth-child(2)]:hidden"
+        className="flex-1 min-h-0 relative w-full rounded-2xl overflow-hidden border-2 border-sky-300 bg-[#071E44] shadow-md [&>div]:!aspect-auto [&>div]:!h-full [&>div]:!w-full [&>div]:!min-h-0 [&>div]:!rounded-none [&>div]:!border-0 [&>div]:!bg-transparent [&>div]:!shadow-none [&>div>div:nth-child(2)]:hidden"
       >
-        <ArcadeCornerBrackets tone={wrongFormLowerLock?.locked ? 'rose' : 'emerald'} size="lg" />
         <SkeletonCanvas
           payload={payload}
           exercise={selectedExercise}
@@ -6821,9 +6816,9 @@ export function SmartRehabKioskUI({
             )}
 
           {/* Top-Left Compact Standing Distance Badge + Rust ByteTrack Bystander Shield */}
-          <div className="pointer-events-none absolute top-3.5 left-3.5 z-20 flex flex-col items-start gap-1.5">
-            <div className="inline-flex items-center gap-1.5 bg-[#0B2545]/92 border-2 border-[#6EE7B7] text-[#D1FAE5] font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full shadow-md backdrop-blur-md">
-              <Ruler className="w-3.5 h-3.5 text-[#6EE7B7] shrink-0" />
+          <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-col items-start gap-1.5">
+            <div className="inline-flex items-center gap-1.5 bg-white/95 border-2 border-emerald-500 text-emerald-900 font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full shadow">
+              <Ruler className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>{distanceLabel}</span>
             </div>
             {!isEmergency &&
@@ -6832,9 +6827,9 @@ export function SmartRehabKioskUI({
                 <div
                   role="status"
                   data-testid="rust-bytetrack-bystander-shield"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#6EE7B7] bg-[#0B2545]/92 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-[#ECFDF5] shadow-lg backdrop-blur-sm"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/80 bg-emerald-950/88 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-emerald-100 shadow-lg backdrop-blur-sm"
                 >
-                  <Shield className="h-3.5 w-3.5 shrink-0 text-[#6EE7B7]" />
+                  <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                   <span>
                     {byteTrackShieldStatus.isCoasting
                       ? `Rust ByteTrack: รอคนไข้ผ่านสิ่งกีดขวาง (ตัดคนเดินผ่าน ${byteTrackShieldStatus.bystandersIgnored} คน)`
@@ -6848,9 +6843,9 @@ export function SmartRehabKioskUI({
                 <div
                   role="status"
                   data-testid="rust-clinical-motion-cue"
-                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#6EE7B7] bg-white/95 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-[#0B2545] shadow-lg backdrop-blur-sm max-w-[340px]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-slate-950/88 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-amber-200 shadow-lg backdrop-blur-sm max-w-[340px]"
                 >
-                  <Activity className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                  <Activity className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                   <span className="truncate">{passiveClinicalMotionCue.labelTh}</span>
                 </div>
               )}
@@ -6871,38 +6866,38 @@ export function SmartRehabKioskUI({
             trunkTiltDeg={telemetry_analysis.trunk_tilt_deg ?? 0}
           />
 
-          {/* Top-Center GIANT Deep Navy & Light Green Arm Callout Banner */}
+          {/* Top-Center GIANT Elderly Arm Callout Banner */}
           <div
             data-testid="kiosk-giant-arm-banner"
-            className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20"
+            className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20"
           >
             <div
-              className={`inline-flex items-center gap-2.5 rounded-2xl border-[3px] border-[#86EFAC] px-5 sm:px-7 py-1.5 sm:py-2 text-white shadow-[0_10px_28px_-6px_rgba(11,37,69,0.55)] whitespace-nowrap ${
+              className={`inline-flex items-center gap-2.5 rounded-2xl border-[3px] border-white px-5 sm:px-7 py-1.5 sm:py-2 text-white shadow-2xl whitespace-nowrap ${
                 elderlyLimbCue.direction === 'left'
-                  ? 'bg-gradient-to-r from-[#0B2545] via-[#0F3460] to-[#134074]'
+                  ? 'bg-gradient-to-r from-indigo-700 via-blue-600 to-sky-500'
                   : elderlyLimbCue.direction === 'both'
-                    ? 'bg-gradient-to-r from-[#0B2545] via-[#065F46] to-[#10B981]'
-                    : 'bg-gradient-to-r from-[#0F3460] via-[#0D5C54] to-[#10B981]'
+                    ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600'
+                    : 'bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#059669]'
               }`}
             >
               {elderlyLimbCue.direction === 'left' && (
-                <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-[#86EFAC]" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M30 18H6" />
                   <path d="M16 8L6 18l10 10" />
                 </svg>
               )}
               {elderlyLimbCue.direction === 'both' && (
-                <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-[#A7F3D0]" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M13 8L5 18l8 10" />
                   <path d="M23 8l8 10-8 10" />
                   <path d="M7 18h22" />
                 </svg>
               )}
-              <span className="font-display text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-none drop-shadow-sm">
+              <span className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-none drop-shadow-xs">
                 {elderlyLimbCue.headlineTh}
               </span>
               {elderlyLimbCue.direction === 'right' && (
-                <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-[#86EFAC]" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 36 36" className="w-7 h-7 sm:w-9 sm:h-9 shrink-0 text-amber-300" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M6 18h24" />
                   <path d="M20 8l10 10-10 10" />
                 </svg>
@@ -6910,21 +6905,21 @@ export function SmartRehabKioskUI({
             </div>
           </div>
 
-          {/* Top-Right Oversized Pure White & Deep Navy ROM Speedometer */}
-          <div className="pointer-events-none absolute top-3.5 right-3.5 z-20 flex flex-col items-end gap-1">
+          {/* Top-Right Oversized Live Angle Readout */}
+          <div className="pointer-events-none absolute top-3 right-3 z-20 flex flex-col items-end gap-1">
             <span className="sr-only">เป้าหมาย: {targetSideLabel}</span>
             <div
               ref={liveAngleBadgeRef}
-              className="bg-white/96 border-[3px] border-[#0F3460] text-[#0B2545] font-black text-3xl sm:text-4xl md:text-5xl px-5 py-2 rounded-2xl shadow-[0_10px_28px_-6px_rgba(11,37,69,0.5)] tabular-mono leading-none backdrop-blur-md"
+              className="bg-white/96 border-[3px] border-blue-600 text-blue-950 font-black text-3xl sm:text-4xl md:text-5xl px-5 py-2 rounded-2xl shadow-lg tabular-mono leading-none"
             >
               {Math.round(activeRom)}° / {effectiveTargetRomDeg}°
             </div>
             <div
               data-testid="kiosk-min-count-rom-badge"
-              className={`rounded-full border-2 px-3 py-0.5 text-xs sm:text-sm font-black shadow-md tabular-mono ${
+              className={`rounded-full border px-3 py-0.5 text-xs sm:text-sm font-extrabold shadow-sm tabular-mono ${
                 activeRom >= minCountRomDeg
-                  ? 'border-[#0B2545] bg-[#6EE7B7] text-[#0B2545]'
-                  : 'border-[#6EE7B7] bg-[#0B2545]/92 text-[#D1FAE5]'
+                  ? 'border-emerald-300 bg-emerald-600/95 text-white'
+                  : 'border-blue-200 bg-white/95 text-blue-800'
               }`}
             >
               {activeRom >= minCountRomDeg
@@ -6933,28 +6928,28 @@ export function SmartRehabKioskUI({
             </div>
           </div>
 
-          {/* Bottom High-Contrast Pure White & Light Green Coaching Banner Inside Camera */}
+          {/* Bottom Coaching Banner Inside Camera (Concise Giant Elderly Font) */}
           <div className="absolute bottom-3 left-3 right-3 z-20">
             <div
               role="status"
               data-testid="kiosk-unified-coaching-banner"
-              className={`rounded-2xl border-[3px] px-5 py-2.5 shadow-xl text-center backdrop-blur-md transition-all duration-200 ${
+              className={`rounded-2xl border-2 px-5 py-2.5 shadow-lg text-center transition-all duration-200 ${
                 unifiedCoachingBanner.tone === 'rose'
-                  ? 'bg-rose-50/96 border-rose-500 text-rose-900 shadow-[0_10px_28px_rgba(225,29,72,0.35)]'
+                  ? 'bg-rose-50/96 border-rose-500 text-rose-900'
                   : unifiedCoachingBanner.tone === 'amber'
-                    ? 'bg-amber-50/96 border-amber-500 text-amber-950 shadow-[0_10px_24px_rgba(217,119,6,0.3)]'
-                    : 'bg-white/96 border-[#34D399] text-[#0B2545] shadow-[0_12px_30px_-8px_rgba(11,37,69,0.4)]'
+                    ? 'bg-amber-50/96 border-amber-500 text-amber-950'
+                    : 'bg-white/96 border-emerald-500 text-blue-950'
               }`}
             >
               <div className="flex flex-wrap items-center justify-center gap-2.5">
                 {(unifiedCoachingBanner.tone === 'rose' || unifiedCoachingBanner.tone === 'amber') ? (
-                  <AlertTriangle className={`w-6 h-6 shrink-0 ${unifiedCoachingBanner.tone === 'rose' ? 'text-rose-600' : 'text-amber-600'}`} />
+                  <AlertTriangle className="w-6 h-6 shrink-0" />
                 ) : isWaitLowerArmUi || holdPct >= 100 ? (
-                  <CheckCircle2 className="w-6 h-6 text-[#059669] shrink-0" />
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
                 ) : (
-                  <Timer className="w-6 h-6 text-[#0F3460] shrink-0" />
+                  <Timer className="w-6 h-6 text-emerald-600 shrink-0" />
                 )}
-                <p className="font-display text-lg sm:text-2xl md:text-3xl font-black leading-tight">
+                <p className="text-lg sm:text-2xl md:text-3xl font-black leading-tight">
                   {unifiedCoachingBanner.tone === 'rose' || unifiedCoachingBanner.tone === 'amber'
                     ? unifiedCoachingBanner.titleTh
                     : isWaitLowerArmUi || holdPct >= 100
@@ -6971,7 +6966,7 @@ export function SmartRehabKioskUI({
                       setReducedRomOverrideDeg(nextDeg);
                       setRehabSafetyAlert(null);
                     }}
-                    className="btn-arcade-cyan rounded-xl px-3.5 py-1.5 text-sm sm:text-base font-extrabold cursor-pointer"
+                    className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-white shadow-xs hover:bg-blue-700 cursor-pointer"
                   >
                     ลดเป้า {unifiedCoachingBanner.suggestedRomDeg}°
                   </button>
@@ -6983,7 +6978,7 @@ export function SmartRehabKioskUI({
                       setRehabSafetyAlert(null);
                       setFatigueRestSec(0);
                     }}
-                    className="btn-arcade-glass rounded-xl px-3.5 py-1.5 text-sm sm:text-base font-extrabold cursor-pointer"
+                    className="rounded-lg border-2 border-blue-400 bg-white px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-blue-900 hover:bg-blue-50 cursor-pointer"
                   >
                     {(unifiedCoachingBanner.fatigueRestSec ?? 0) > 0 ? 'พร้อมฝึกต่อ' : 'รับทราบ'}
                   </button>
@@ -6994,17 +6989,17 @@ export function SmartRehabKioskUI({
         </SkeletonCanvas>
       </section>
 
-      {/* ZONE 3: Pure White, Light Green & Deep Navy Scoreboard Strip */}
+      {/* ZONE 3: Large Full-Width 2-Card Scoreboard Strip (Reps + Hold Timer) */}
       <section
         aria-label="สรุปผลคะแนนการทำกายภาพ"
         className="shrink-0 grid grid-cols-2 gap-2.5"
       >
         {/* Card 1: Completed Reps */}
         <div
-          className={`arcade-glass-panel relative overflow-visible rounded-2xl px-4 py-2.5 flex flex-col justify-center gap-2 transition-all duration-300 ${
+          className={`relative overflow-visible bg-white border-2 rounded-2xl px-4 py-2.5 shadow-xs flex flex-col justify-center gap-2 transition-all duration-300 ${
             isRepCelebration
-              ? 'border-[#10B981] ring-2 ring-[#6EE7B7] shadow-[0_10px_28px_-8px_rgba(16,185,129,0.45)] scale-[1.01]'
-              : 'border-[#86EFAC]'
+              ? 'border-emerald-500 ring-2 ring-emerald-300 shadow-md scale-[1.01]'
+              : 'border-blue-200'
           }`}
         >
           <GameCelebrationBurst
@@ -7025,20 +7020,20 @@ export function SmartRehabKioskUI({
                 animate={{ scale: 1.35, opacity: 0 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.75, ease: 'easeOut' }}
-                className="pointer-events-none absolute inset-0 rounded-2xl border-4 border-[#34D399]"
+                className="pointer-events-none absolute inset-0 rounded-2xl border-4 border-emerald-500"
               />
             )}
           </AnimatePresence>
           <div className="w-full flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <p className="font-display text-[#0F3460] font-black text-sm sm:text-base md:text-lg leading-tight truncate">
+              <p className="text-blue-900 font-black text-sm sm:text-base md:text-lg leading-tight truncate">
                 จำนวนครั้งสำเร็จ
               </p>
               <GameComboBadge count={rep_counter.valid_reps} labelTh="ต่อเนื่อง" compact />
             </div>
             <div
               key={`rep-readout-${rep_counter.valid_reps}`}
-              className={`text-[#0B2545] font-black text-2xl sm:text-3xl md:text-4xl tabular-mono leading-none shrink-0 ${
+              className={`text-blue-700 font-black text-2xl sm:text-3xl md:text-4xl tabular-mono leading-none shrink-0 ${
                 rep_counter.valid_reps > 0 ? 'animate-rep-pop' : ''
               }`}
             >
@@ -7049,12 +7044,12 @@ export function SmartRehabKioskUI({
             {Array.from({ length: Math.min(10, Math.max(1, selectedExercise.target_reps)) }).map((_, idx) => (
               <span
                 key={idx}
-                className={`h-3 sm:h-3.5 flex-1 rounded-full transition-all duration-300 ${
+                className={`h-2.5 sm:h-3 flex-1 rounded-full transition-all duration-300 ${
                   idx < rep_counter.valid_reps
-                    ? `bg-gradient-to-r from-[#0F3460] via-[#10B981] to-[#6EE7B7] shadow-[0_2px_10px_rgba(16,185,129,0.45)] ${
+                    ? `bg-gradient-to-r from-emerald-500 to-teal-400 shadow-xs ${
                         idx === rep_counter.valid_reps - 1 && isRepCelebration ? 'animate-rep-pop' : ''
                       }`
-                    : 'bg-[#ECFDF5] border border-[#A7F3D0]'
+                    : 'bg-sky-100'
                 }`}
               />
             ))}
@@ -7063,34 +7058,34 @@ export function SmartRehabKioskUI({
 
         {/* Card 2: Target Hold Timer */}
         <div
-          className={`arcade-glass-panel rounded-2xl px-4 py-2.5 flex flex-col justify-center gap-2 transition-all duration-300 ${
+          className={`bg-emerald-50/90 border-2 rounded-2xl px-4 py-2.5 shadow-xs flex flex-col justify-center gap-2 transition-all duration-300 ${
             isWaitLowerArmUi || holdPct >= 100
-              ? 'border-[#10B981] ring-2 ring-[#6EE7B7] shadow-[0_10px_28px_-8px_rgba(16,185,129,0.45)]'
-              : 'border-[#86EFAC]'
+              ? 'border-emerald-500 ring-2 ring-emerald-300 shadow-md'
+              : 'border-emerald-400'
           }`}
         >
           <div className="w-full flex items-center justify-between gap-2">
-            <p className="font-display inline-flex items-center gap-1.5 text-[#047857] font-black text-sm sm:text-base md:text-lg leading-tight truncate">
-              <Timer className="w-5 h-5 text-[#10B981] shrink-0" />
+            <p className="inline-flex items-center gap-1.5 text-emerald-950 font-black text-sm sm:text-base md:text-lg leading-tight truncate">
+              <Timer className="w-5 h-5 text-emerald-700 shrink-0" />
               <span className="truncate">ค้างท่าเป้าหมาย</span>
             </p>
-            <div className="text-[#0B2545] font-black text-2xl sm:text-3xl md:text-4xl tabular-mono leading-none flex items-baseline gap-1.5 shrink-0">
+            <div className="text-emerald-700 font-black text-2xl sm:text-3xl md:text-4xl tabular-mono leading-none flex items-baseline gap-1.5 shrink-0">
               <span
                 ref={holdTimerTextRef}
                 data-testid="kiosk-hold-timer-display"
-                className={isWaitLowerArmUi || holdPct >= 100 ? 'animate-rep-pop text-[#059669]' : ''}
+                className={isWaitLowerArmUi || holdPct >= 100 ? 'animate-rep-pop' : ''}
               >
                 {isWaitLowerArmUi || holdPct >= 100
                   ? `${holdTargetSec.toFixed(1)}s (ครบ!)`
                   : `${liveHoldElapsed.toFixed(1)}s`}
               </span>
-              <span className="text-sm sm:text-base md:text-lg font-extrabold text-[#0F3460]/70">
+              <span className="text-sm sm:text-base md:text-lg font-extrabold text-emerald-700/80">
                 / {holdTargetSec.toFixed(1)}s
               </span>
             </div>
           </div>
           <div
-            className={`w-full h-3 sm:h-3.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-full overflow-hidden transition-shadow duration-200 ${
+            className={`w-full h-2.5 sm:h-3 bg-emerald-200 rounded-full overflow-hidden transition-shadow duration-200 ${
               isWaitLowerArmUi || holdPct >= 100 ? 'animate-status-halo' : ''
             }`}
           >
@@ -7098,8 +7093,8 @@ export function SmartRehabKioskUI({
               ref={holdProgressBarRef}
               className={`game-progress-stripes h-full rounded-full transition-[width,background-color] duration-150 ease-linear ${
                 isWaitLowerArmUi || holdPct >= 100
-                  ? 'bg-gradient-to-r from-[#059669] via-[#34D399] to-[#86EFAC]'
-                  : 'bg-gradient-to-r from-[#0F3460] via-[#10B981] to-[#6EE7B7]'
+                  ? 'bg-gradient-to-r from-emerald-500 to-amber-400'
+                  : 'bg-gradient-to-r from-teal-600 to-emerald-500'
               }`}
               style={{
                 width: `${holdPct}%`,
@@ -7110,10 +7105,10 @@ export function SmartRehabKioskUI({
         </div>
       </section>
 
-      {/* ZONE 4: GIANT Nong MorTech 3D Stage + Mission Card + Light Green Checklist Bar */}
+      {/* ZONE 4: GIANT Zoomed Nong MorTech Stage + Oversized Arm Callout + Enlarged Checklist Bar */}
       <section
         aria-label="ขั้นตอนการฝึกและตารางตรวจสอบเช็คลิสต์"
-        className="arcade-glass-panel shrink-0 h-[clamp(270px,38dvh,450px)] rounded-2xl p-2 flex flex-col gap-1.5 overflow-hidden"
+        className="shrink-0 h-[clamp(270px,38dvh,450px)] bg-white border-2 border-sky-100 rounded-2xl p-2 shadow-xs flex flex-col gap-1.5 overflow-hidden"
       >
         <div className="flex-1 min-h-0 grid grid-cols-12 gap-2.5 items-stretch overflow-hidden">
           <Zone4CoachStageAndSteps
@@ -7126,18 +7121,18 @@ export function SmartRehabKioskUI({
           />
         </div>
 
-        {/* Enlarged Single-Row Light-Green & Pure-White Checklist Toggle Bar */}
-        <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl bg-[#F0FDF7] border border-[#A7F3D0] px-3 py-1.5 overflow-x-auto whitespace-nowrap">
+        {/* Enlarged Single-Row Checklist Toggle Bar */}
+        <div className="shrink-0 flex items-center justify-between gap-2 rounded-xl bg-emerald-50/75 border border-emerald-200 px-3 py-1.5 overflow-x-auto whitespace-nowrap">
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs sm:text-sm font-black text-[#0B2545]">ตารางตรวจสอบเช็คลิสต์</span>
+            <span className="text-xs sm:text-sm font-black text-emerald-950">ตารางตรวจสอบเช็คลิสต์</span>
             <button
               type="button"
               onClick={toggleMasterFormAssessment}
               aria-pressed={formRules.enabled}
               className={`rounded-lg px-2.5 py-0.5 text-xs font-black cursor-pointer transition ${
                 formRules.enabled
-                  ? 'bg-[#6EE7B7] text-[#0B2545] border border-[#10B981]'
-                  : 'bg-slate-200 text-slate-600'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-300 text-slate-700'
               }`}
             >
               {formRules.enabled ? 'เปิด' : 'ปิด'}
@@ -7146,7 +7141,7 @@ export function SmartRehabKioskUI({
               <button
                 type="button"
                 onClick={resetAllFormRules}
-                className="rounded-lg bg-[#0F3460] px-2.5 py-0.5 text-xs font-black text-white cursor-pointer"
+                className="rounded-lg bg-blue-600 px-2.5 py-0.5 text-xs font-black text-white cursor-pointer"
               >
                 เปิดหมด
               </button>
@@ -7160,16 +7155,16 @@ export function SmartRehabKioskUI({
                 type="button"
                 onClick={() => toggleSingleFormRule(ruleKey)}
                 aria-pressed={baseItem.ruleActive}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#A7F3D0] hover:border-[#10B981] px-3 py-1 text-xs sm:text-sm font-extrabold cursor-pointer transition shadow-2xs"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-emerald-200 hover:bg-emerald-100/50 px-3 py-1 text-xs sm:text-sm font-extrabold cursor-pointer transition"
               >
                 {!baseItem.ruleActive ? (
                   <Pause className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 ) : baseItem.ok ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 ) : (
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 )}
-                <span className={!baseItem.ruleActive ? 'text-slate-400 line-through' : 'text-[#0B2545]'}>
+                <span className={!baseItem.ruleActive ? 'text-slate-400 line-through' : 'text-slate-800'}>
                   {displayLabel}
                 </span>
                 <span
@@ -7177,8 +7172,8 @@ export function SmartRehabKioskUI({
                     !baseItem.ruleActive
                       ? 'bg-slate-200 text-slate-600'
                       : baseItem.ok
-                        ? 'bg-[#A7F3D0] text-[#0B2545]'
-                        : 'bg-amber-200 text-amber-950'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-amber-500 text-white'
                   }`}
                 >
                   {!baseItem.ruleActive ? 'ปิด' : baseItem.ok ? 'ผ่าน' : baseItem.warnText}
@@ -7189,11 +7184,11 @@ export function SmartRehabKioskUI({
         </div>
       </section>
 
-      {/* ZONE 5: Deep Royal Navy & Light Green AI Voice Coach Console Footer */}
-      <footer className="arcade-navy-panel shrink-0 relative border-2 border-[#6EE7B7]/80 text-white rounded-2xl px-4 py-2 flex items-center justify-between gap-3">
+      {/* ZONE 5: Large Accessible Voice Coach Footer */}
+      <footer className="shrink-0 relative bg-gradient-to-r from-teal-700 via-emerald-700 to-blue-800 text-white rounded-2xl px-4 py-2 flex items-center justify-between gap-3 shadow-sm">
         {/* Left: Compact Mascot + Microphone badge + Live Spoken Subtitle */}
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="hidden sm:flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white border-2 border-[#86EFAC] shadow-sm">
+          <div className="hidden sm:flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95 border border-emerald-200">
             <DrTechCareMascot
               pose={ownerMascotPose}
               isSpeaking={rehabBriefingPhase === 'SPEAKING_BRIEFING' && !voiceMuted}
@@ -7203,9 +7198,9 @@ export function SmartRehabKioskUI({
           </div>
           <span
             aria-hidden="true"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#6EE7B7]/20 border border-[#86EFAC]/60"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15"
           >
-            <Mic className="w-4 h-4 text-[#A7F3D0]" />
+            <Mic className="w-4 h-4 text-white" />
           </span>
           <span className="sr-only">
             {zone5VoiceLang === 'en'
@@ -7214,7 +7209,7 @@ export function SmartRehabKioskUI({
                 ? 'ZH AI VOICE COACH:'
                 : 'THAI AI VOICE COACH:'}
           </span>
-          <p className="font-display text-white font-black text-base sm:text-lg md:text-xl truncate">
+          <p className="text-white font-black text-base sm:text-lg md:text-xl truncate">
             {displayedVoiceSubtitle}
           </p>
         </div>
@@ -7228,8 +7223,8 @@ export function SmartRehabKioskUI({
             data-testid="kiosk-voice-mute-toggle"
             className={`font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer transition whitespace-nowrap inline-flex items-center gap-1.5 ${
               voiceMuted
-                ? 'btn-arcade-gold'
-                : 'btn-arcade-emerald'
+                ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+                : 'bg-white/20 hover:bg-white/30 text-white'
             }`}
           >
             {voiceMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -7248,9 +7243,9 @@ export function SmartRehabKioskUI({
               setBriefingReplayNonce((n) => n + 1);
             }}
             title="ฟังเสียงแนะนำท่านี้ซ้ำ"
-            className="btn-arcade-navy-glass font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl cursor-pointer transition whitespace-nowrap inline-flex items-center gap-1.5"
+            className="bg-white/15 hover:bg-white/25 text-white font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl cursor-pointer transition whitespace-nowrap inline-flex items-center gap-1.5"
           >
-            <RotateCcw className="h-3.5 w-3.5 text-[#86EFAC]" />
+            <RotateCcw className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">ฟังแนะนำซ้ำ</span>
           </button>
 
@@ -7260,8 +7255,8 @@ export function SmartRehabKioskUI({
             aria-pressed={zone5VoiceLang === 'th'}
             className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm md:text-base font-black cursor-pointer transition ${
               zone5VoiceLang === 'th'
-                ? 'bg-gradient-to-r from-[#A7F3D0] to-[#34D399] text-[#0B2545] shadow-sm'
-                : 'bg-white/10 border border-[#6EE7B7]/40 hover:bg-white/20 text-[#D1FAE5]'
+                ? 'bg-white text-teal-900 shadow-xs'
+                : 'bg-teal-900/50 hover:bg-teal-900/80 text-white'
             }`}
           >
             ไทย
@@ -7273,8 +7268,8 @@ export function SmartRehabKioskUI({
             aria-pressed={zone5VoiceLang === 'en'}
             className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm md:text-base font-black cursor-pointer transition ${
               zone5VoiceLang === 'en'
-                ? 'bg-gradient-to-r from-[#A7F3D0] to-[#34D399] text-[#0B2545] shadow-sm'
-                : 'bg-white/10 border border-[#6EE7B7]/40 hover:bg-white/20 text-[#D1FAE5]'
+                ? 'bg-white text-teal-900 shadow-xs'
+                : 'bg-teal-900/50 hover:bg-teal-900/80 text-white'
             }`}
           >
             EN
@@ -7285,9 +7280,9 @@ export function SmartRehabKioskUI({
             onClick={() => setToolsPopoverOpen((prev) => !prev)}
             aria-expanded={toolsPopoverOpen}
             title="ตั้งค่ากล้อง / โหมดจำลอง"
-            className="btn-arcade-navy-glass font-extrabold px-3 py-1.5 rounded-xl text-xs sm:text-sm cursor-pointer transition inline-flex items-center gap-1.5"
+            className="bg-white/15 hover:bg-white/25 text-white font-extrabold px-3 py-1.5 rounded-xl text-xs sm:text-sm cursor-pointer transition inline-flex items-center gap-1.5"
           >
-            <SlidersHorizontal className="h-4 w-4 text-[#86EFAC]" />
+            <SlidersHorizontal className="h-4 w-4" />
             <span className="hidden sm:inline">ตั้งค่า</span>
           </button>
         </div>
@@ -7296,7 +7291,7 @@ export function SmartRehabKioskUI({
 
         {/* Floating Staff Utility & Demo Popover (Zero Impact on 100dvh Layout Height) */}
         {toolsPopoverOpen && (
-          <div className="arcade-light-deck fixed bottom-14 right-3 z-40 w-[min(94vw,680px)] rounded-2xl border-2 border-[#6EE7B7] p-3 text-[#0B2545] shadow-2xl space-y-2.5 animate-popup-spring">
+          <div className="fixed bottom-14 right-3 z-40 w-[min(94vw,680px)] rounded-2xl border-2 border-sky-200 bg-white p-3 text-slate-800 shadow-2xl space-y-2.5 animate-popup-spring">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-950">
                 <SlidersHorizontal className="w-3.5 h-3.5 text-blue-700" />
@@ -7596,13 +7591,13 @@ export function SmartRehabKioskUI({
             aria-live="polite"
             data-testid="rehab-briefing-gate-overlay"
             data-briefing-phase={rehabBriefingPhase}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#071A38]/76 p-4 sm:p-8 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/72 p-4 sm:p-8 backdrop-blur-md"
           >
-            <div className="w-[94vw] max-w-5xl max-h-[92dvh] overflow-y-auto rounded-[40px] border-[5px] border-[#6EE7B7] bg-white px-6 py-8 sm:px-12 sm:py-12 md:px-16 md:py-14 text-center shadow-[0_32px_90px_rgba(7,26,56,0.55)] animate-popup-spring flex flex-col items-center justify-center">
+            <div className="w-[94vw] max-w-5xl max-h-[92dvh] overflow-y-auto rounded-[40px] border-[5px] border-sky-300 bg-white/98 px-6 py-8 sm:px-12 sm:py-12 md:px-16 md:py-14 text-center shadow-[0_32px_90px_rgba(7,30,68,0.52)] animate-popup-spring flex flex-col items-center justify-center">
               {rehabBriefingPhase === 'SPEAKING_BRIEFING' ? (
                 <>
-                  <div className="inline-flex items-center gap-3 rounded-full border-2 border-[#A7F3D0] bg-[#ECFDF5] px-6 py-2.5 text-lg sm:text-2xl font-black text-[#0B2545] shadow-xs">
-                    <Volume2 className="h-6 w-6 sm:h-7 sm:w-7 text-[#059669] shrink-0" />
+                  <div className="inline-flex items-center gap-3 rounded-full border-2 border-sky-200 bg-sky-50 px-6 py-2.5 text-lg sm:text-2xl font-black text-[#0F4C81] shadow-xs">
+                    <Volume2 className="h-6 w-6 sm:h-7 sm:w-7 text-[#0284C7] shrink-0" />
                     <span>
                       {zone5VoiceLang === 'en'
                         ? 'Exercise Briefing — Please listen before starting'
@@ -7622,7 +7617,7 @@ export function SmartRehabKioskUI({
                   <div className="mt-5 flex justify-center">
                     <span
                       data-testid="rehab-briefing-side-pill"
-                      className="inline-flex items-center rounded-full bg-gradient-to-r from-[#0B2545] via-[#0F3460] to-[#10B981] px-8 sm:px-12 py-3 sm:py-4 text-2xl sm:text-4xl md:text-5xl font-black text-white shadow-xl"
+                      className="inline-flex items-center rounded-full bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-8 sm:px-12 py-3 sm:py-4 text-2xl sm:text-4xl md:text-5xl font-black text-white shadow-xl"
                     >
                       {zone5VoiceLang === 'en'
                         ? `Side: ${activeExerciseBriefing.sideLabel}`
@@ -7634,7 +7629,7 @@ export function SmartRehabKioskUI({
 
                   <p
                     data-testid="rehab-briefing-howto-text"
-                    className="mt-6 w-full rounded-3xl border-[3px] border-[#6EE7B7] bg-[#F0FDF7] px-6 py-5 sm:px-10 sm:py-7 text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#0B2545] leading-relaxed shadow-inner"
+                    className="mt-6 w-full rounded-3xl border-[3px] border-sky-200 bg-sky-50/90 px-6 py-5 sm:px-10 sm:py-7 text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#0B2545] leading-relaxed shadow-inner"
                   >
                     {activeExerciseBriefing.howTo}
                   </p>
@@ -7647,15 +7642,15 @@ export function SmartRehabKioskUI({
                       type="button"
                       data-testid="rehab-briefing-skip-btn"
                       onClick={handleSkipBriefingSpeech}
-                      className="relative w-full overflow-hidden rounded-3xl border-[3px] border-[#0F3460] bg-white hover:bg-[#ECFDF5] px-6 py-4 shadow-md cursor-pointer transition active:scale-[0.99]"
+                      className="btn-azure-soft relative w-full overflow-hidden rounded-3xl px-6 py-4 cursor-pointer"
                     >
                       <div
                         data-testid="rehab-briefing-skip-progress-fill"
-                        className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#A7F3D0]/85 via-[#6EE7B7]/85 to-[#34D399]/75 transition-[width] duration-75"
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#0284C7]/45 via-[#38BDF8]/55 to-sky-300/60 transition-[width] duration-75"
                         style={{ width: `${briefingSkipProgressPct}%` }}
                       />
                       <div className="relative z-10 flex items-center justify-center gap-3 text-xl sm:text-2xl font-black text-[#0B2545]">
-                        <Hand className="h-7 w-7 text-[#059669] shrink-0" />
+                        <Hand className="h-7 w-7 text-[#0284C7] shrink-0" />
                         <span>
                           {briefingSkipProgressPct > 0
                             ? zone5VoiceLang === 'en'
@@ -7669,7 +7664,7 @@ export function SmartRehabKioskUI({
                                 ? '举起单手或双手保持片刻，跳过 AI 语音讲解'
                                 : 'ยกมือ 1 ข้าง หรือ 2 ข้างค้างไว้ เพื่อข้ามเสียงพูด AI'}
                         </span>
-                        <SkipForward className="h-6 w-6 text-[#0F3460] shrink-0" />
+                        <SkipForward className="h-6 w-6 text-[#0284C7] shrink-0" />
                       </div>
                     </button>
 
@@ -7682,7 +7677,7 @@ export function SmartRehabKioskUI({
                             : 'รอเจ้าของบัญชีอยู่ในกรอบกล้องคนเดียว จึงจะยกมือข้ามเสียงพูดได้ครับ'}
                       </p>
                     ) : (
-                      <p className="text-base sm:text-xl font-bold text-[#0F3460]/80">
+                      <p className="text-base sm:text-xl font-bold text-slate-600">
                         {zone5VoiceLang === 'en'
                           ? 'Or listen until the end — a 3-second countdown will begin automatically.'
                           : zone5VoiceLang === 'zh'
@@ -7694,7 +7689,7 @@ export function SmartRehabKioskUI({
                 </>
               ) : (
                 <>
-                  <div className="inline-flex items-center gap-3 rounded-full border-2 border-[#6EE7B7] bg-[#ECFDF5] px-7 py-2.5 text-xl sm:text-3xl font-black text-[#0B2545] shadow-xs">
+                  <div className="inline-flex items-center gap-3 rounded-full border-2 border-sky-300 bg-sky-50 px-7 py-2.5 text-xl sm:text-3xl font-black text-[#0B2545] shadow-xs">
                     <span>
                       {zone5VoiceLang === 'en'
                         ? 'Get Ready to Begin'
@@ -7712,7 +7707,7 @@ export function SmartRehabKioskUI({
                   </h2>
 
                   <div className="mt-6 flex justify-center">
-                    <div className="flex h-52 w-52 sm:h-64 sm:w-64 md:h-72 md:w-72 items-center justify-center rounded-full border-[10px] border-[#34D399] bg-gradient-to-br from-[#ECFDF5] via-white to-[#D1FAE5] shadow-[0_24px_65px_rgba(16,185,129,0.28)]">
+                    <div className="flex h-52 w-52 sm:h-64 sm:w-64 md:h-72 md:w-72 items-center justify-center rounded-full border-[10px] border-[#0284C7] bg-gradient-to-br from-sky-50 via-white to-blue-50 shadow-[0_24px_65px_rgba(2,132,199,0.36)]">
                       <span
                         key={briefingCountdownSec}
                         data-testid="rehab-briefing-countdown-number"
@@ -7723,7 +7718,7 @@ export function SmartRehabKioskUI({
                     </div>
                   </div>
 
-                  <p className="mt-6 text-2xl sm:text-4xl md:text-5xl font-black text-[#047857] leading-snug">
+                  <p className="mt-6 text-2xl sm:text-4xl md:text-5xl font-black text-[#0F4C81] leading-snug">
                     {zone5VoiceLang === 'en'
                       ? `Use ${activeExerciseBriefing.sideLabel} — Starting in ${Math.max(1, briefingCountdownSec)}s`
                       : zone5VoiceLang === 'zh'
@@ -7736,7 +7731,7 @@ export function SmartRehabKioskUI({
                       type="button"
                       data-testid="rehab-briefing-unmute-btn"
                       onClick={handleToggleVoiceMute}
-                      className="mt-6 btn-arcade-emerald inline-flex items-center gap-3 rounded-3xl px-8 py-4 text-xl sm:text-2xl font-black shadow-xl cursor-pointer transition"
+                      className="mt-6 inline-flex items-center gap-3 rounded-3xl bg-amber-400 hover:bg-amber-300 px-8 py-4 text-xl sm:text-2xl font-black text-slate-950 shadow-xl cursor-pointer transition"
                     >
                       <Volume2 className="h-7 w-7 shrink-0" />
                       <span>

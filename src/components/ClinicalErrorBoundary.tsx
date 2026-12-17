@@ -7,12 +7,8 @@ interface ClinicalErrorBoundaryState {
   errorMessage: string;
 }
 
-const CHUNK_ERR_RE =
-  /Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk \d+ failed|error loading dynamically imported module/i;
-const CHUNK_RELOAD_GUARD_KEY = 'drtech_chunk_reload_v1';
-
 /**
- * Top-level React error boundary preventing blank/white-screen crashes on Kiosk & Portal routes.
+ * Top-level React error boundary preventing white-screen crashes on Kiosk & Portal routes.
  */
 export class ClinicalErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -38,37 +34,16 @@ export class ClinicalErrorBoundary extends React.Component<
     if (typeof console !== 'undefined' && typeof console.error === 'function') {
       console.error('[ClinicalErrorBoundary]', error, errorInfo.componentStack);
     }
-    const msg = error instanceof Error ? error.message : String(error || '');
-    if (typeof window !== 'undefined' && CHUNK_ERR_RE.test(msg)) {
-      try {
-        if (!window.sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY)) {
-          window.sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
-          window.location.reload();
-        }
-      } catch {
-        // Ignore storage restrictions
-      }
-    }
   }
 
   private handleReload = (): void => {
     if (typeof window !== 'undefined') {
-      try {
-        window.sessionStorage.removeItem(CHUNK_RELOAD_GUARD_KEY);
-      } catch {
-        // Ignore storage restrictions
-      }
       window.location.reload();
     }
   };
 
   private handleGoHome = (): void => {
     if (typeof window !== 'undefined') {
-      try {
-        window.sessionStorage.removeItem(CHUNK_RELOAD_GUARD_KEY);
-      } catch {
-        // Ignore storage restrictions
-      }
       window.location.assign('/');
     }
   };
@@ -81,33 +56,30 @@ export class ClinicalErrorBoundary extends React.Component<
     return (
       <div
         data-testid="clinical-error-boundary"
-        className="arcade-arena-bg animate-view-enter min-h-screen w-full flex items-center justify-center p-6 text-[#0B2545] font-sans"
+        className="animate-view-enter min-h-screen w-full bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] flex items-center justify-center p-6 text-[#0B2545] font-sans"
       >
-        <div className="arcade-glass-panel relative w-full max-w-lg rounded-3xl border-2 border-emerald-300 shadow-2xl p-7 sm:p-9 text-center space-y-5 animate-popup-spring overflow-hidden">
-          <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
+        <div className="w-full max-w-lg rounded-3xl bg-white border-2 border-sky-200 shadow-[0_24px_60px_-16px_rgba(11,37,69,0.2)] p-7 sm:p-9 text-center space-y-5 animate-popup-spring">
           <div className="flex flex-col items-center gap-3">
-            <div className="rounded-3xl bg-white px-5 py-2.5 shadow-sm ring-2 ring-emerald-200">
-              <DrTechCareLogo variant="full" className="h-20 w-auto" />
-            </div>
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-300 text-[#0F3460] flex items-center justify-center shadow-inner">
+            <DrTechCareLogo variant="full" className="h-20 w-auto drop-shadow-xs" />
+            <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-200 text-[#0284C7] flex items-center justify-center shadow-inner">
               <AlertTriangle className="w-6 h-6" />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <span className="inline-block px-3.5 py-1 rounded-full bg-emerald-50 border border-emerald-300 text-[11px] font-extrabold tracking-wide text-[#0F3460]">
+            <span className="inline-block px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-[11px] font-extrabold tracking-wide text-[#0F4C81]">
               DR.TECH.CARE CLINICAL RECOVERY
             </span>
-            <h1 className="font-display text-xl sm:text-2xl font-black text-[#0B2545]">
+            <h1 className="text-xl sm:text-2xl font-black text-[#0B2545]">
               ระบบพบข้อขัดข้องชั่วคราว / Temporary Display Error
             </h1>
-            <p className="text-xs sm:text-sm text-[#0F3460]/80 leading-relaxed font-medium">
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               หน้าจอกำลังกู้คืนสถานะอย่างปลอดภัย ข้อมูลผู้ป่วยและบันทึกกายภาพบำบัดยังคงปลอดภัยในระบบ
             </p>
           </div>
 
           {this.state.errorMessage && (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-left text-xs font-mono text-[#0B2545] break-words">
+            <div className="rounded-2xl border border-sky-200 bg-sky-50/60 px-4 py-3 text-left text-xs font-mono text-[#0F4C81] break-words">
               {this.state.errorMessage}
             </div>
           )}
@@ -116,7 +88,7 @@ export class ClinicalErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={this.handleReload}
-              className="btn-arcade-cyan btn-tactile btn-primary-sheen flex-1 inline-flex items-center justify-center gap-2 rounded-2xl font-extrabold text-sm px-5 py-3.5 cursor-pointer"
+              className="btn-azure-primary btn-azure-glow flex-1 inline-flex items-center justify-center gap-2 rounded-2xl text-white font-extrabold text-sm px-5 py-3.5 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
               <span>รีโหลดหน้าเว็บ</span>
@@ -124,9 +96,9 @@ export class ClinicalErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={this.handleGoHome}
-              className="btn-arcade-glass btn-tactile inline-flex items-center justify-center gap-2 rounded-2xl font-extrabold text-sm px-5 py-3.5 cursor-pointer"
+              className="btn-azure-white inline-flex items-center justify-center gap-2 rounded-2xl font-extrabold text-sm px-5 py-3.5 cursor-pointer"
             >
-              <Home className="w-4 h-4 shrink-0" />
+              <Home className="w-4 h-4 shrink-0 text-[#0284C7]" />
               <span>กลับหน้าหลัก</span>
             </button>
           </div>

@@ -2835,14 +2835,14 @@ export function StaffAssistedEnrollmentModal({
                     playGameSfx('tap');
                     onClose();
                   }}
-                  className="h-11 rounded-xl border-2 border-slate-200 bg-white px-4 text-xs sm:text-sm font-extrabold text-slate-700 btn-game-3d-white hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                  className="btn-azure-white h-11 rounded-xl px-4 text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   form="staff-enroll-step1"
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-[#0F4C81] px-5 text-sm sm:text-base font-black text-white btn-game-3d-emerald btn-primary-sheen hover:opacity-95 whitespace-nowrap cursor-pointer"
+                  className="btn-azure-primary btn-azure-glow inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm sm:text-base font-black text-white whitespace-nowrap cursor-pointer"
                 >
                   <span>ถัดไป: สแกน Face ID 120 เฟรม</span>
                   <ArrowRight className="h-4.5 w-4.5 shrink-0" />
@@ -2877,7 +2877,7 @@ export function StaffAssistedEnrollmentModal({
                   onClick={() => void handleFinalizeEnrollment('verified')}
                   className={`rounded-xl px-5 py-2.5 text-xs font-extrabold transition ${
                     (biometric120Result || allFiveAnglesReady) && !duplicateFaceWarning?.duplicate
-                      ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/30 cursor-pointer'
+                      ? 'btn-azure-primary btn-azure-glow text-white cursor-pointer'
                       : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                   } disabled:opacity-60`}
                 >
@@ -2901,7 +2901,7 @@ export function StaffAssistedEnrollmentModal({
                           [],
                         )
                       }
-                      className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-emerald-600/30 disabled:opacity-60 cursor-pointer"
+                      className="btn-azure-sky rounded-xl px-5 py-2.5 text-xs font-extrabold text-white disabled:opacity-60 cursor-pointer"
                     >
                       {saving
                         ? 'กำลังบันทึกเวชระเบียน...'
@@ -2921,7 +2921,7 @@ export function StaffAssistedEnrollmentModal({
                     onClick={() => void handleProceedFromStep2ToStep3()}
                     className={`rounded-xl px-5 py-2.5 text-xs font-extrabold transition ${
                       (biometric120Result || allFiveAnglesReady) && !duplicateFaceWarning?.duplicate
-                        ? 'bg-gradient-to-r from-sky-600 to-blue-600 hover:opacity-95 text-white shadow-lg shadow-blue-500/25 cursor-pointer'
+                        ? 'btn-azure-primary text-white cursor-pointer'
                         : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                     } disabled:opacity-60`}
                   >
@@ -2975,7 +2975,7 @@ export function StaffAssistedEnrollmentModal({
                   const built = buildPrescriptionSchedules();
                   void handleFinalizeEnrollment('verified', undefined, undefined, built);
                 }}
-                className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed cursor-pointer"
+                className="btn-azure-primary btn-azure-glow rounded-xl px-5 py-2.5 text-xs font-extrabold text-white disabled:bg-slate-200 disabled:bg-none disabled:text-slate-400 disabled:shadow-none disabled:cursor-not-allowed cursor-pointer"
               >
                 {saving
                   ? 'กำลังบันทึกเวชระเบียนและท่ากายภาพ...'
@@ -3001,7 +3001,7 @@ export function StaffAssistedEnrollmentModal({
                   resetFormForNext();
                   onClose();
                 }}
-                className="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white shadow hover:bg-emerald-500"
+                className="btn-azure-primary rounded-xl px-5 py-2.5 text-xs font-extrabold text-white cursor-pointer"
               >
                 เสร็จสิ้น
               </button>
