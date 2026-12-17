@@ -172,6 +172,7 @@ import {
   type LivenessAndPoseReport,
 } from '@drtechcares/face-client';
 import { FacePresenceTracker } from '@drtechcares/kiosk-input';
+import { UiStyleModeToggle } from './UiStyleModeToggle';
 import { POSE_INDEX } from '@drtechcares/pose-engine';
 import {
   STRICT_LOGIN_MAX_PITCH_DEG,
@@ -7732,6 +7733,9 @@ export function KioskBiometricLoginView({
                 </button>
               )}
 
+              {/* 8-Bit <-> Modern UI Mode Toggle */}
+              <UiStyleModeToggle lang={lang} variant="glass" size="md" />
+
               {/* Cloud Online + Clock Pill */}
               <div className="hidden sm:inline-flex h-11 sm:h-12 px-4 items-center gap-2 rounded-2xl bg-white/15 border border-sky-200/40 text-base font-bold text-white whitespace-nowrap backdrop-blur-xs">
                 <span className="relative inline-flex h-3 w-3 shrink-0 items-center justify-center">
@@ -7829,7 +7833,7 @@ export function KioskBiometricLoginView({
         )}
 
         {/* White Center Kiosk Card (Full Available Space) */}
-        <div className="w-full flex-1 flex flex-col justify-between bg-white rounded-2xl border-2 border-sky-200/85 shadow-xl shadow-[#0B2545]/10 p-1.5 sm:p-2 relative z-10 min-h-0">
+        <div className="pixel-window-card w-full flex-1 flex flex-col justify-between bg-white rounded-2xl border-2 border-sky-200/85 shadow-xl shadow-[#0B2545]/10 p-1.5 sm:p-2 relative z-10 min-h-0">
           {/* Crisp White-Sky Camera Viewport */}
           <div className="relative flex-1 w-full h-full min-h-[460px] sm:min-h-[600px] rounded-xl bg-gradient-to-br from-sky-100 via-[#F0F9FF] to-white overflow-hidden border border-sky-200">
             {!cameraPaused && !staffModalOpen ? (
@@ -8288,8 +8292,44 @@ export function KioskBiometricLoginView({
                 )}
               </>
             ) : (
-              /* Camera Paused / Fallback Overlay inside Viewport (60FPS GPU Aurora & Radar Stage) */
-              <div className="absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-8 text-center text-[#0B2545] bg-gradient-to-br from-[#E0F2FE]/80 via-white to-[#DBEAFE]/75">
+              /* Camera Paused / Fallback Overlay inside Viewport (60FPS GPU Aurora & 8-Bit Radar Stage) */
+              <div className="pixel-stage-surface absolute inset-0 overflow-hidden w-full h-full flex flex-col items-center justify-center p-8 text-center text-[#0B2545] bg-gradient-to-br from-[#E0F2FE]/80 via-white to-[#DBEAFE]/75">
+                {/* Floating 8-Bit Pixel Medical Plus Accents (Visible in 8-Bit Mode Only) */}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  className="pixel-only-decor pixel-block-float pointer-events-none absolute top-12 left-10 w-6 h-6 text-[#38BDF8]/75"
+                >
+                  <rect x="6" y="1" width="4" height="14" fill="currentColor" />
+                  <rect x="1" y="6" width="14" height="4" fill="currentColor" />
+                </svg>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  style={{ animationDelay: '0.9s' }}
+                  className="pixel-only-decor pixel-block-float pointer-events-none absolute top-16 right-14 w-5 h-5 text-[#0284C7]/65"
+                >
+                  <rect x="6" y="1" width="4" height="14" fill="currentColor" />
+                  <rect x="1" y="6" width="14" height="4" fill="currentColor" />
+                </svg>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  style={{ animationDelay: '1.6s' }}
+                  className="pixel-only-decor pixel-block-float pointer-events-none absolute bottom-14 left-16 w-4 h-4 text-[#0F4C81]/50"
+                >
+                  <rect x="6" y="1" width="4" height="14" fill="currentColor" />
+                  <rect x="1" y="6" width="14" height="4" fill="currentColor" />
+                </svg>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  style={{ animationDelay: '2.2s' }}
+                  className="pixel-only-decor pixel-block-float pointer-events-none absolute bottom-16 right-12 w-6 h-6 text-[#38BDF8]/70"
+                >
+                  <rect x="6" y="1" width="4" height="14" fill="currentColor" />
+                  <rect x="1" y="6" width="14" height="4" fill="currentColor" />
+                </svg>
                 {/* 60FPS GPU Drifting Sky-Blue Ambient Aurora Orbs */}
                 <div
                   aria-hidden="true"

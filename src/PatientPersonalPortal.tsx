@@ -13,6 +13,7 @@ import {
 import { Activity, Brain, Calendar, KeyRound, LogOut, Sparkles, User } from 'lucide-react';
 import { MorTechMascot } from './components/MorTechMascot';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
+import { UiStyleModeToggle } from './components/UiStyleModeToggle';
 import { convertRehabSessionToAssessment } from './lib/clinicalAssessmentStore';
 import { computeLongitudinalProgressSummary, type PatientClinicalAssessmentRecord } from './types/clinicalAssessment';
 import {
@@ -198,12 +199,15 @@ export function PatientPersonalPortal({ apiClient, currentUser, onLogout }: Pati
             )}
           </div>
         </div>
-        <button
-          onClick={onLogout}
-          className="btn-azure-glass inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
-        >
-          <LogOut className="h-4 w-4" /> ออกจากระบบ
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <UiStyleModeToggle lang="th" variant="glass" size="sm" />
+          <button
+            onClick={onLogout}
+            className="btn-azure-glass inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" /> ออกจากระบบ
+          </button>
+        </div>
       </div>
 
       {notice && (

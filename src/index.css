@@ -1906,6 +1906,350 @@ a[href]:not([data-no-lift="true"]):active {
   will-change: transform;
 }
 
+/* ============================================================================
+ * White - Sky Blue - Deep Navy 8-Bit Pixel UX/UI Mode (Original Crisp Fonts Preserved)
+ * Activated via html[data-ui-style="8bit"] (default), toggleable live to "modern"
+ * Pure 60FPS GPU animations with crisp pixel bevel geometry & arcade press feel
+ * ============================================================================ */
+@keyframes pixelBlockFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes pixelLedBlink {
+  0%,
+  45%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50%,
+  90% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+}
+
+html[data-ui-style="8bit"] body.clinical-mist-bg {
+  background-color: #f0f9ff;
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.16) 1px, transparent 1px),
+    linear-gradient(160deg, #ffffff 0%, #f0f9ff 52%, #dff2fe 100%);
+  background-size: 24px 24px, 24px 24px, 100% 100%;
+}
+
+/* Pixel-blueprint stage surface for Kiosk camera-paused / center areas */
+html[data-ui-style="8bit"] .pixel-stage-surface {
+  background-color: #f5fbff !important;
+  background-image:
+    linear-gradient(to right, rgba(14, 165, 233, 0.13) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 165, 233, 0.13) 1px, transparent 1px),
+    radial-gradient(circle at 50% 42%, rgba(186, 230, 253, 0.34) 0%, transparent 62%),
+    linear-gradient(180deg, #f8fcff 0%, #eaf6ff 100%) !important;
+  background-size: 20px 20px, 20px 20px, 100% 100%, 100% 100% !important;
+}
+
+/* Crisp 8-Bit stepped pixel corners across cards, modals, buttons, inputs & pills */
+html[data-ui-style="8bit"] .rounded-xl,
+html[data-ui-style="8bit"] .rounded-2xl,
+html[data-ui-style="8bit"] .rounded-3xl,
+html[data-ui-style="8bit"] [class*="rounded-["],
+html[data-ui-style="8bit"] button,
+html[data-ui-style="8bit"] [role="button"],
+html[data-ui-style="8bit"] input,
+html[data-ui-style="8bit"] select,
+html[data-ui-style="8bit"] textarea {
+  border-radius: 2px !important;
+}
+
+/* Keep small status beacons & pills crisp pixel squares/pills */
+html[data-ui-style="8bit"] .azure-beacon-ping,
+html[data-ui-style="8bit"] .azure-voice-eq-bar {
+  border-radius: 0 !important;
+}
+
+/* Crisp 8-Bit square radar scanner & emblem frame on center stage */
+html[data-ui-style="8bit"] .azure-radar-ring,
+html[data-ui-style="8bit"] .azure-radar-ring-delay-1,
+html[data-ui-style="8bit"] .azure-radar-ring-delay-2,
+html[data-ui-style="8bit"] .azure-orbit-spin {
+  border-radius: 4px !important;
+}
+
+html[data-ui-style="8bit"] .azure-orb-float {
+  border-radius: 4px !important;
+  border: 3px solid #0f4c81 !important;
+  background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;
+  box-shadow:
+    inset 3px 3px 0 #ffffff,
+    inset -3px -3px 0 #7dd3fc,
+    6px 6px 0 rgba(11, 37, 69, 0.22) !important;
+}
+
+/* Crisp 8-Bit Pixel Sparkle Blocks & Pixel Shockwave on Every Click */
+html[data-ui-style="8bit"] .drtech-click-spark,
+html[data-ui-style="8bit"] .drtech-click-spark-diamond {
+  border-radius: 0 !important;
+  width: 8px;
+  height: 8px;
+  box-shadow:
+    1px 1px 0 rgba(7, 30, 68, 0.45),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+html[data-ui-style="8bit"] .drtech-click-ripple {
+  border-radius: 2px !important;
+}
+
+/* 8-Bit Retro Clinical HUD Header Bar (White-Sky-Navy + Crisp Scanlines & Double Pixel Rim) */
+html[data-ui-style="8bit"] .azure-header-shimmer {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.05) 0px,
+      rgba(255, 255, 255, 0.05) 2px,
+      transparent 2px,
+      transparent 4px
+    ),
+    linear-gradient(90deg, #071e44 0%, #0f4c81 52%, #0284c7 100%) !important;
+  border-bottom: 4px solid #7dd3fc !important;
+  box-shadow:
+    inset 0 2px 0 rgba(224, 242, 254, 0.32),
+    0 4px 0 #071e44 !important;
+}
+
+/* 8-Bit Retro RPG / Arcade Bottom Telemetry Status Bar */
+html[data-ui-style="8bit"] .azure-status-scan {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(56, 189, 248, 0.06) 0px,
+      rgba(56, 189, 248, 0.06) 2px,
+      transparent 2px,
+      transparent 4px
+    ),
+    linear-gradient(90deg, #061838 0%, #0b2d5c 50%, #0f4c81 100%) !important;
+  border: 3px solid #38bdf8 !important;
+  box-shadow:
+    inset 0 0 0 2px #071e44,
+    inset 2px 2px 0 2px rgba(186, 230, 253, 0.25),
+    4px 4px 0 rgba(7, 30, 68, 0.26) !important;
+}
+
+/* 8-Bit Pixel Window Cards & Surfaces */
+html[data-ui-style="8bit"] .glass-card,
+html[data-ui-style="8bit"] .game-card-surface,
+html[data-ui-style="8bit"] .pixel-window-card {
+  background: #ffffff !important;
+  border: 3px solid #0f4c81 !important;
+  box-shadow:
+    inset 3px 3px 0 #ffffff,
+    inset -3px -3px 0 #dbeafe,
+    6px 6px 0 rgba(11, 37, 69, 0.18) !important;
+}
+
+html[data-ui-style="8bit"] .card-hover-lift:hover,
+html[data-ui-style="8bit"] .game-card-surface:hover {
+  box-shadow:
+    inset 3px 3px 0 #ffffff,
+    inset -3px -3px 0 #bae6fd,
+    8px 8px 0 rgba(14, 165, 233, 0.28) !important;
+}
+
+/* 8-Bit Crisp Inputs & Selects */
+html[data-ui-style="8bit"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="8bit"] select,
+html[data-ui-style="8bit"] textarea {
+  border-width: 2.5px !important;
+  border-color: #0f4c81 !important;
+  box-shadow: inset 2px 2px 0 rgba(15, 76, 129, 0.14) !important;
+}
+
+html[data-ui-style="8bit"] input:not([type="checkbox"]):not([type="radio"]):focus,
+html[data-ui-style="8bit"] select:focus,
+html[data-ui-style="8bit"] textarea:focus {
+  border-color: #0284c7 !important;
+  box-shadow:
+    inset 2px 2px 0 rgba(2, 132, 199, 0.16),
+    0 0 0 3px rgba(56, 189, 248, 0.35) !important;
+}
+
+/* 8-Bit Pixel Bevel Signature Buttons (60FPS GPU Magnetic + Arcade Push Feel) */
+html[data-ui-style="8bit"] .btn-azure-primary {
+  border: 3px solid #061836 !important;
+  box-shadow:
+    inset 3px 3px 0 rgba(186, 230, 253, 0.56),
+    inset -3px -3px 0 rgba(4, 18, 41, 0.55),
+    0 5px 0 #061836,
+    5px 5px 0 rgba(7, 30, 68, 0.24) !important;
+}
+
+html[data-ui-style="8bit"] .btn-azure-sky {
+  border: 3px solid #072957 !important;
+  box-shadow:
+    inset 3px 3px 0 rgba(255, 255, 255, 0.65),
+    inset -3px -3px 0 rgba(3, 90, 140, 0.52),
+    0 5px 0 #072957,
+    5px 5px 0 rgba(7, 30, 68, 0.22) !important;
+}
+
+html[data-ui-style="8bit"] .btn-azure-navy {
+  border: 3px solid #38bdf8 !important;
+  box-shadow:
+    inset 3px 3px 0 rgba(125, 211, 252, 0.35),
+    inset -3px -3px 0 rgba(3, 12, 28, 0.68),
+    0 5px 0 #031026,
+    5px 5px 0 rgba(3, 16, 38, 0.3) !important;
+}
+
+html[data-ui-style="8bit"] .btn-azure-white {
+  background: linear-gradient(180deg, #ffffff 0%, #f3f9ff 100%) !important;
+  border: 3px solid #0f4c81 !important;
+  box-shadow:
+    inset 3px 3px 0 #ffffff,
+    inset -3px -3px 0 #bae6fd,
+    0 4px 0 #0f4c81,
+    4px 4px 0 rgba(15, 76, 129, 0.18) !important;
+}
+
+html[data-ui-style="8bit"] .btn-azure-soft {
+  background: linear-gradient(180deg, #f0f9ff 0%, #dbeafe 100%) !important;
+  border: 3px solid #0284c7 !important;
+  box-shadow:
+    inset 3px 3px 0 #ffffff,
+    inset -3px -3px 0 #7dd3fc,
+    0 4px 0 #0369a1,
+    4px 4px 0 rgba(2, 132, 199, 0.2) !important;
+}
+
+html[data-ui-style="8bit"] .btn-azure-glass {
+  background: rgba(11, 45, 92, 0.52) !important;
+  border: 3px solid #bae6fd !important;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.45),
+    inset -2px -2px 0 rgba(4, 18, 41, 0.45),
+    0 4px 0 #061836,
+    4px 4px 0 rgba(4, 18, 41, 0.32) !important;
+}
+
+@media (hover: hover) {
+  html[data-ui-style="8bit"] .btn-azure-primary:not(:disabled):hover {
+    box-shadow:
+      inset 3px 3px 0 rgba(224, 242, 254, 0.72),
+      inset -3px -3px 0 rgba(4, 18, 41, 0.52),
+      0 7px 0 #061836,
+      7px 7px 0 rgba(14, 165, 233, 0.38) !important;
+  }
+
+  html[data-ui-style="8bit"] .btn-azure-sky:not(:disabled):hover {
+    box-shadow:
+      inset 3px 3px 0 rgba(255, 255, 255, 0.78),
+      inset -3px -3px 0 rgba(3, 90, 140, 0.48),
+      0 7px 0 #072957,
+      7px 7px 0 rgba(56, 189, 248, 0.42) !important;
+  }
+
+  html[data-ui-style="8bit"] .btn-azure-navy:not(:disabled):hover {
+    box-shadow:
+      inset 3px 3px 0 rgba(186, 230, 253, 0.5),
+      inset -3px -3px 0 rgba(3, 12, 28, 0.68),
+      0 7px 0 #031026,
+      7px 7px 0 rgba(56, 189, 248, 0.36) !important;
+  }
+
+  html[data-ui-style="8bit"] .btn-azure-white:not(:disabled):hover {
+    background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;
+    border-color: #0284c7 !important;
+    box-shadow:
+      inset 3px 3px 0 #ffffff,
+      inset -3px -3px 0 #7dd3fc,
+      0 6px 0 #0284c7,
+      6px 6px 0 rgba(14, 165, 233, 0.28) !important;
+  }
+
+  html[data-ui-style="8bit"] .btn-azure-soft:not(:disabled):hover {
+    background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%) !important;
+    border-color: #0f4c81 !important;
+    box-shadow:
+      inset 3px 3px 0 #ffffff,
+      inset -3px -3px 0 #38bdf8,
+      0 6px 0 #0f4c81,
+      6px 6px 0 rgba(15, 76, 129, 0.26) !important;
+  }
+
+  html[data-ui-style="8bit"] .btn-azure-glass:not(:disabled):hover {
+    background: rgba(14, 165, 233, 0.36) !important;
+    border-color: #ffffff !important;
+    box-shadow:
+      inset 2px 2px 0 rgba(255, 255, 255, 0.65),
+      inset -2px -2px 0 rgba(4, 18, 41, 0.45),
+      0 6px 0 #061836,
+      6px 6px 0 rgba(56, 189, 248, 0.4) !important;
+  }
+}
+
+html[data-ui-style="8bit"] .btn-azure-primary:not(:disabled):active,
+html[data-ui-style="8bit"] .btn-azure-sky:not(:disabled):active,
+html[data-ui-style="8bit"] .btn-azure-navy:not(:disabled):active {
+  transform: translate3d(0, 4px, 0) scale(0.99) !important;
+  box-shadow:
+    inset 3px 3px 0 rgba(4, 18, 41, 0.48),
+    0 1px 0 #061836 !important;
+}
+
+html[data-ui-style="8bit"] .btn-azure-white:not(:disabled):active,
+html[data-ui-style="8bit"] .btn-azure-soft:not(:disabled):active {
+  transform: translate3d(0, 3px, 0) scale(0.99) !important;
+  box-shadow:
+    inset 3px 3px 0 rgba(15, 76, 129, 0.2),
+    0 1px 0 #0f4c81 !important;
+}
+
+html[data-ui-style="8bit"] .btn-azure-glass:not(:disabled):active {
+  transform: translate3d(0, 3px, 0) scale(0.99) !important;
+  box-shadow:
+    inset 2px 2px 0 rgba(4, 18, 41, 0.45),
+    0 1px 0 #061836 !important;
+}
+
+/* 8-Bit Segmented HP/XP Progress Blocks */
+html[data-ui-style="8bit"] .game-progress-stripes {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.28) 0px,
+      rgba(255, 255, 255, 0.28) 10px,
+      rgba(7, 30, 68, 0.24) 10px,
+      rgba(7, 30, 68, 0.24) 14px
+    );
+  background-size: 28px 100%;
+}
+
+/* Decorative 8-Bit Floating Pixel Crosses (visible only in 8-Bit mode) */
+.pixel-only-decor {
+  display: none;
+}
+
+html[data-ui-style="8bit"] .pixel-only-decor {
+  display: block;
+}
+
+.pixel-block-float {
+  animation: pixelBlockFloat 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pixel-led-blink {
+  animation: pixelLedBlink 1.8s steps(2, end) infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-gentle,
   .animate-status-halo,
@@ -2411,6 +2755,8 @@ a[href]:not([data-no-lift="true"]):active {
   .azure-orb-float,
   .azure-orbit-spin,
   .azure-beacon-ping,
+  .pixel-block-float,
+  .pixel-led-blink,
   .game-mascot-float,
   .game-eye-blink,
   .game-star-twinkle,

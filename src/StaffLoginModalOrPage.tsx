@@ -20,6 +20,7 @@ import {
   KineticAuthStatusBadge,
 } from './components/KineticAuthStatusBadge';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
+import { UiStyleModeToggle } from './components/UiStyleModeToggle';
 import { playGameSfx } from './lib/gameUiSfx';
 
 export type StaffLoginAnimStatus = 'idle' | 'checking' | 'success' | 'not_found';
@@ -787,8 +788,9 @@ export function StaffLoginModalOrPage({
         style={{ boxShadow: '0 28px 64px -16px rgba(11, 37, 69, 0.32)' }}
         className="w-full max-w-lg sm:max-w-xl bg-white rounded-3xl border-2 border-sky-200 overflow-hidden shadow-2xl relative max-h-[92dvh] overflow-y-auto animate-popup-spring"
       >
-        {/* Top-Right Language Switcher */}
-        <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex justify-end px-6 pt-4 sm:p-0">
+        {/* Top-Right Theme Toggle + Language Switcher */}
+        <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex flex-wrap items-center justify-end gap-1.5 px-6 pt-4 sm:p-0">
+          <UiStyleModeToggle lang={lang} variant="light" size="sm" className="!h-8 !px-2.5 !text-[11px]" />
           <div
             className="inline-flex items-center gap-1 rounded-xl bg-sky-50/80 border border-sky-200 px-1.5 py-1 shadow-xs"
             data-testid="staff-login-language-switcher"

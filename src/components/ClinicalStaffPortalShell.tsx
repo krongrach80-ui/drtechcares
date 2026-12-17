@@ -79,6 +79,7 @@ import {
 } from 'lucide-react';
 import { POSE_TEST_PATIENT, buildAll15ClinicalExercisePrescriptions } from '../hooks/useKioskSocket';
 import { DrTechCareLogo } from './DrTechCareLogo';
+import { UiStyleModeToggle } from './UiStyleModeToggle';
 import { PatientClinicalRecordPanel } from './PatientClinicalRecordPanel';
 import { ExercisesAndModpacksWorkspace } from './ExercisesAndModpacksWorkspace';
 import { RustTurboBadge } from './RustTurboBadge';
@@ -3087,6 +3088,7 @@ export function ClinicalStaffPortalShell({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
+              <UiStyleModeToggle lang={lang} variant="light" size="sm" />
               {/* Group 1: Rust Auto + Cloud Online */}
               <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50/80 px-2.5 h-8 shrink-0">
                 <RustTurboBadge compact className="hidden md:inline-flex !border-0 !bg-transparent !px-0 !py-0 !shadow-none" />
@@ -3177,6 +3179,7 @@ export function ClinicalStaffPortalShell({
             </h1>
 
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <UiStyleModeToggle lang={lang} variant="light" size="sm" className="!h-7 !px-2.5 !text-[11px]" />
               <RustTurboBadge compact className="hidden md:inline-flex" />
               {/* Compact Language Toggle */}
               <div className="flex items-center rounded-full border border-sky-200 bg-sky-50/80 p-0.5 font-bold shrink-0">
