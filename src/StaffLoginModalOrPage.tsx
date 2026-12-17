@@ -20,6 +20,7 @@ import {
   KineticAuthStatusBadge,
 } from './components/KineticAuthStatusBadge';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
+import { ArcadeAmbientBackdrop } from './components/GameJuiceEffects';
 import { playGameSfx } from './lib/gameUiSfx';
 
 export type StaffLoginAnimStatus = 'idle' | 'checking' | 'success' | 'not_found';
@@ -540,8 +541,8 @@ export function StaffLoginModalOrPage({
   const isCheckingOrSuccess = loading || loginAnimStatus === 'checking' || loginAnimStatus === 'success';
 
   const wrapperClass = asModal
-    ? 'fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-[#0F4C81]/35 backdrop-blur-md animate-backdrop-fade'
-    : 'animate-view-enter min-h-screen flex items-center justify-center p-2 sm:p-4 bg-gradient-to-br from-[#EAF8F5] via-[#EFF6FF] to-white';
+    ? 'fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-[#040a1d]/82 backdrop-blur-md animate-backdrop-fade'
+    : 'arcade-arena-bg animate-view-enter relative min-h-screen overflow-hidden flex items-center justify-center p-2 sm:p-4';
 
   return (
     <div
@@ -550,14 +551,16 @@ export function StaffLoginModalOrPage({
         if (asModal && !isCheckingOrSuccess && e.target === e.currentTarget) handleReturn();
       }}
     >
+      {!asModal && loginAnimStatus !== 'success' && <ArcadeAmbientBackdrop intensity="vibrant" />}
       {loginAnimStatus === 'success' ? (
         <div
           data-testid="staff-login-success-stage"
           style={{
-            boxShadow: '0 28px 72px -18px rgba(15, 23, 42, 0.22)',
+            boxShadow: '0 28px 72px -18px rgba(6, 182, 212, 0.45)',
           }}
-          className="relative w-full max-w-lg sm:max-w-xl min-h-[430px] sm:min-h-[480px] rounded-[36px] border border-slate-200/90 bg-white px-8 py-12 shadow-2xl overflow-hidden flex flex-col items-center justify-center animate-popup-spring"
+          className="relative z-10 w-full max-w-lg sm:max-w-xl min-h-[430px] sm:min-h-[480px] rounded-[36px] border-[3px] border-cyan-400/75 bg-white px-8 py-12 shadow-2xl overflow-hidden flex flex-col items-center justify-center animate-popup-spring"
         >
+          <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
           {/* Twinkling 4-Point Crisp Vector Sparkles on Pure Flat White */}
           {SUCCESS_TWINKLE_STARS.map((star, idx) => (
             <svg
@@ -784,16 +787,17 @@ export function StaffLoginModalOrPage({
         </div>
       ) : (
       <div
-        style={{ boxShadow: '0 25px 60px -15px rgba(6, 57, 50, 0.35)' }}
-        className="w-full max-w-lg sm:max-w-xl bg-white rounded-3xl border-2 border-emerald-500/25 overflow-hidden shadow-2xl relative max-h-[92dvh] overflow-y-auto animate-popup-spring"
+        style={{ boxShadow: '0 28px 72px -15px rgba(6, 182, 212, 0.42)' }}
+        className="arcade-glass-panel relative z-10 w-full max-w-lg sm:max-w-xl rounded-[32px] border-[2.5px] border-cyan-400/60 overflow-hidden max-h-[92dvh] overflow-y-auto text-white animate-popup-spring"
       >
+        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
         {/* Top-Right Language Switcher */}
         <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex justify-end px-6 pt-4 sm:p-0">
           <div
-            className="inline-flex items-center gap-1 rounded-xl bg-white border border-slate-200/90 px-1.5 py-1 shadow-xs"
+            className="inline-flex items-center gap-1 rounded-xl bg-slate-950/80 border border-cyan-400/40 px-1.5 py-1 shadow-sm"
             data-testid="staff-login-language-switcher"
           >
-            <Globe className="w-3.5 h-3.5 text-emerald-600 ml-1 mr-0.5 shrink-0" />
+            <Globe className="w-3.5 h-3.5 text-cyan-300 ml-1 mr-0.5 shrink-0" />
             {LANG_OPTIONS.map((opt) => {
               const active = lang === opt.code;
               return (
@@ -801,10 +805,10 @@ export function StaffLoginModalOrPage({
                   key={opt.code}
                   type="button"
                   onClick={() => setLang(opt.code)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-black transition cursor-pointer flex items-center gap-1 ${
                     active
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-xs'
-                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-xs'
+                      : 'text-cyan-100/80 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <span className="text-[10px] opacity-80">{opt.prefix}</span>
@@ -816,26 +820,26 @@ export function StaffLoginModalOrPage({
         </div>
 
         {/* Header Section */}
-        <div className="pt-6 sm:pt-8 pb-3 px-6 sm:px-10 text-center flex flex-col items-center">
+        <div className="pt-7 sm:pt-8 pb-3 px-6 sm:px-10 text-center flex flex-col items-center">
           <DrTechCareLogo
             key={mode}
             variant="full"
             data-testid="staff-login-brand-logo"
-            className="animate-card-enter h-24 sm:h-28 w-auto mb-3 drop-shadow-sm"
+            className="animate-card-enter h-24 sm:h-28 w-auto mb-3 drop-shadow-[0_0_22px_rgba(56,189,248,0.45)]"
           />
 
-          <span className="inline-block px-3.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold tracking-wide mb-2.5">
+          <span className="inline-block px-3.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 text-xs font-black tracking-wide mb-2.5">
             {isRegistrationMode ? copy.registrationBadge : copy.badge}
           </span>
 
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-normal">
+          <h1 className="font-display arcade-title-glow text-2xl sm:text-3xl font-black text-white tracking-normal">
             {mode === 'register'
               ? copy.registerTitle
               : isRegistrationMode
                 ? copy.registrationTitle
                 : copy.title}
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 mt-2 leading-relaxed max-w-md mx-auto">
+          <p className="text-sm sm:text-base text-cyan-100/85 mt-2 leading-relaxed max-w-md mx-auto">
             {mode === 'register'
               ? copy.registerSubtitle
               : isRegistrationMode
@@ -844,15 +848,15 @@ export function StaffLoginModalOrPage({
           </p>
 
           {/* Login / Register Mode Toggle */}
-          <div className="mt-4 w-full grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 border border-slate-200">
+          <div className="mt-4 w-full grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-950/75 border border-cyan-400/35">
             <button
               type="button"
               data-testid="staff-mode-login"
               onClick={() => switchMode('login')}
-              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-white text-emerald-700 shadow-sm border border-emerald-200'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.45)]'
+                  : 'text-cyan-100/80 hover:text-white hover:bg-white/10'
               }`}
             >
               <Shield className="w-4 h-4 shrink-0" />
@@ -862,10 +866,10 @@ export function StaffLoginModalOrPage({
               type="button"
               data-testid="staff-mode-register"
               onClick={() => switchMode('register')}
-              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-white text-emerald-700 shadow-sm border border-emerald-200'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.45)]'
+                  : 'text-cyan-100/80 hover:text-white hover:bg-white/10'
               }`}
             >
               <UserPlus className="w-4 h-4 shrink-0" />
@@ -876,7 +880,7 @@ export function StaffLoginModalOrPage({
 
         {/* Not Found Animated Panel */}
         {loginAnimStatus === 'not_found' && (
-              <div className="mx-6 sm:mx-10 mt-3">
+              <div className="mx-6 sm:mx-10 mt-3 rounded-2xl bg-white p-2">
                 <KineticAuthStatusBadge
                   status="not_found"
                   id="staff-login-error"
@@ -900,9 +904,9 @@ export function StaffLoginModalOrPage({
               <div
                 id="staff-login-error"
                 data-testid="staff-login-error"
-                className="mx-6 sm:mx-10 mt-2 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2.5 font-medium animate-toast-in animate-gentle-shake"
+                className="mx-6 sm:mx-10 mt-2 p-3.5 rounded-2xl bg-rose-950/85 border border-rose-400/75 text-rose-100 text-sm flex items-center gap-2.5 font-bold animate-toast-in animate-gentle-shake"
               >
-                <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
+                <AlertCircle className="w-5 h-5 shrink-0 text-rose-400" />
                 <span>{error}</span>
               </div>
             )}
@@ -912,7 +916,7 @@ export function StaffLoginModalOrPage({
           {mode === 'register' && (
             <>
               <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1.5">
+                <label className="block text-sm font-bold text-cyan-100 mb-1.5">
                   {copy.roleLabel}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -920,10 +924,10 @@ export function StaffLoginModalOrPage({
                     type="button"
                     data-testid="staff-register-role-pt"
                     onClick={() => setRegRole('pt')}
-                    className={`h-11 px-3 rounded-xl border text-xs sm:text-sm font-bold transition cursor-pointer ${
+                    className={`h-11 px-3 rounded-xl border-2 text-xs sm:text-sm font-black transition cursor-pointer ${
                       regRole === 'pt'
-                        ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white'
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-sm'
+                        : 'bg-slate-950/60 border-cyan-400/30 text-cyan-200/80 hover:border-cyan-400/60'
                     }`}
                   >
                     {copy.rolePt}
@@ -932,10 +936,10 @@ export function StaffLoginModalOrPage({
                     type="button"
                     data-testid="staff-register-role-admin"
                     onClick={() => setRegRole('super_admin')}
-                    className={`h-11 px-3 rounded-xl border text-xs sm:text-sm font-bold transition cursor-pointer ${
+                    className={`h-11 px-3 rounded-xl border-2 text-xs sm:text-sm font-black transition cursor-pointer ${
                       regRole === 'super_admin'
-                        ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white'
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-sm'
+                        : 'bg-slate-950/60 border-cyan-400/30 text-cyan-200/80 hover:border-cyan-400/60'
                     }`}
                   >
                     {copy.roleAdmin}
@@ -946,12 +950,12 @@ export function StaffLoginModalOrPage({
               <div>
                 <label
                   htmlFor="staff-register-fullname"
-                  className="block text-sm font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-bold text-cyan-100 mb-1.5"
                 >
                   {copy.fullNameLabel}
                 </label>
                 <div className="relative flex items-center">
-                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
+                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-cyan-300 z-10 flex items-center justify-center w-5 h-5">
                     <User className="w-5 h-5" />
                   </div>
                   <input
@@ -963,7 +967,7 @@ export function StaffLoginModalOrPage({
                     placeholder={copy.fullNamePlaceholder}
                     value={regFullName}
                     onChange={(e) => setRegFullName(e.target.value)}
-                    className="w-full h-12 pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-base text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 transition shadow-xs"
+                    className="w-full h-12 pl-11 pr-4 py-2.5 bg-slate-950/80 border border-cyan-400/40 rounded-2xl text-base text-white placeholder-slate-400 focus:bg-slate-950 focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/20 transition"
                   />
                 </div>
               </div>
@@ -973,12 +977,12 @@ export function StaffLoginModalOrPage({
           <div>
             <label
               htmlFor="staff-login-username"
-              className="block text-sm sm:text-base font-semibold text-slate-700 mb-2"
+              className="block text-sm sm:text-base font-bold text-cyan-100 mb-2"
             >
               {copy.usernameLabel}
             </label>
             <div className="relative flex items-center">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
+              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-cyan-300 z-10 flex items-center justify-center w-5 h-5">
                 <User className="w-5 h-5" />
               </div>
               <input
@@ -999,7 +1003,7 @@ export function StaffLoginModalOrPage({
                     setError(null);
                   }
                 }}
-                className="w-full h-13 pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-base text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 transition shadow-xs disabled:opacity-60"
+                className="w-full h-13 pl-11 pr-4 py-3 bg-slate-950/80 border border-cyan-400/40 rounded-2xl text-base text-white placeholder-slate-400 focus:bg-slate-950 focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/20 transition disabled:opacity-60"
               />
             </div>
           </div>
@@ -1007,12 +1011,12 @@ export function StaffLoginModalOrPage({
           <div>
             <label
               htmlFor="staff-login-password"
-              className="block text-sm sm:text-base font-semibold text-slate-700 mb-2"
+              className="block text-sm sm:text-base font-bold text-cyan-100 mb-2"
             >
               {copy.passwordLabel}
             </label>
             <div className="relative flex items-center">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
+              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-cyan-300 z-10 flex items-center justify-center w-5 h-5">
                 <Lock className="w-5 h-5" />
               </div>
               <input
@@ -1033,7 +1037,7 @@ export function StaffLoginModalOrPage({
                     setError(null);
                   }
                 }}
-                className="w-full h-13 pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-base text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 transition shadow-xs disabled:opacity-60"
+                className="w-full h-13 pl-11 pr-4 py-3 bg-slate-950/80 border border-cyan-400/40 rounded-2xl text-base text-white placeholder-slate-400 focus:bg-slate-950 focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/20 transition disabled:opacity-60"
               />
             </div>
           </div>
@@ -1043,12 +1047,12 @@ export function StaffLoginModalOrPage({
               <div>
                 <label
                   htmlFor="staff-register-phone"
-                  className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
+                  className="block text-xs sm:text-sm font-bold text-cyan-100 mb-1.5"
                 >
                   {copy.phoneLabel}
                 </label>
                 <div className="relative flex items-center">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-cyan-300 z-10">
                     <Phone className="w-4 h-4" />
                   </div>
                   <input
@@ -1062,7 +1066,7 @@ export function StaffLoginModalOrPage({
                     placeholder={copy.phonePlaceholder}
                     value={regPhone}
                     onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    className="w-full h-11 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500"
+                    className="w-full h-11 pl-9 pr-3 bg-slate-950/80 border border-cyan-400/40 rounded-xl text-sm text-white placeholder-slate-400 focus:bg-slate-950 focus:outline-none focus:border-emerald-400"
                   />
                 </div>
               </div>
@@ -1070,12 +1074,12 @@ export function StaffLoginModalOrPage({
               <div>
                 <label
                   htmlFor="staff-register-specialty"
-                  className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
+                  className="block text-xs sm:text-sm font-bold text-cyan-100 mb-1.5"
                 >
                   {copy.specialtyLabel}
                 </label>
                 <div className="relative flex items-center">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-cyan-300 z-10">
                     <Briefcase className="w-4 h-4" />
                   </div>
                   <input
@@ -1086,7 +1090,7 @@ export function StaffLoginModalOrPage({
                     placeholder={copy.specialtyPlaceholder}
                     value={regSpecialty}
                     onChange={(e) => setRegSpecialty(e.target.value)}
-                    className="w-full h-11 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500"
+                    className="w-full h-11 pl-9 pr-3 bg-slate-950/80 border border-cyan-400/40 rounded-xl text-sm text-white placeholder-slate-400 focus:bg-slate-950 focus:outline-none focus:border-emerald-400"
                   />
                 </div>
               </div>
@@ -1095,12 +1099,12 @@ export function StaffLoginModalOrPage({
                 <div className="sm:col-span-2">
                   <label
                     htmlFor="staff-register-license"
-                    className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
+                    className="block text-xs sm:text-sm font-bold text-cyan-100 mb-1.5"
                   >
                     {copy.licenseLabel}
                   </label>
                   <div className="relative flex items-center">
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-cyan-300 z-10">
                       <BadgeCheck className="w-4 h-4" />
                     </div>
                     <input
@@ -1111,7 +1115,7 @@ export function StaffLoginModalOrPage({
                       placeholder={copy.licensePlaceholder}
                       value={regLicenseNo}
                       onChange={(e) => setRegLicenseNo(e.target.value)}
-                      className="w-full h-11 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-emerald-500"
+                      className="w-full h-11 pl-9 pr-3 bg-slate-950/80 border border-cyan-400/40 rounded-xl text-sm text-white placeholder-slate-400 focus:bg-slate-950 focus:outline-none focus:border-emerald-400"
                     />
                   </div>
                 </div>
@@ -1121,8 +1125,8 @@ export function StaffLoginModalOrPage({
 
           {/* Automatic Role Notice */}
           {mode === 'login' && (
-            <div className="p-4 rounded-2xl bg-emerald-50/90 border border-emerald-200/70 text-emerald-900 text-xs sm:text-sm flex items-start gap-3">
-              <Info className="w-5 h-5 shrink-0 mt-0.5 text-emerald-600" />
+            <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/45 text-emerald-100 text-xs sm:text-sm flex items-start gap-3">
+              <Info className="w-5 h-5 shrink-0 mt-0.5 text-emerald-300" />
               <span className="leading-relaxed">{copy.roleNotice}</span>
             </div>
           )}
@@ -1133,7 +1137,7 @@ export function StaffLoginModalOrPage({
             data-testid="staff-login-submit-btn"
             type="submit"
             disabled={isCheckingOrSuccess}
-            className="btn-primary-sheen btn-game-3d-emerald w-full h-13 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-base sm:text-lg transition flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="btn-arcade-emerald btn-primary-sheen btn-game-3d-emerald w-full h-13 py-3.5 px-6 rounded-2xl font-display font-black text-base sm:text-lg transition flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isCheckingOrSuccess ? (
               <>
@@ -1186,15 +1190,15 @@ export function StaffLoginModalOrPage({
             data-testid="staff-login-return-kiosk-btn"
             type="button"
             onClick={handleReturn}
-            className="btn-game-3d-white w-full h-12 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-sm sm:text-base font-semibold transition flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-arcade-glass btn-game-3d-white w-full h-12 px-4 rounded-2xl text-sm sm:text-base font-bold transition flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <ArrowLeft className="w-4 h-4 shrink-0 text-cyan-300" />
             <span>{copy.returnToPatientMain}</span>
           </button>
         </form>
 
         {/* Bottom Security Notice */}
-        <div className="py-3.5 px-8 bg-slate-50 border-t border-slate-100 text-center text-xs text-slate-500 font-medium">
+        <div className="py-3.5 px-8 bg-slate-950/70 border-t border-cyan-400/25 text-center text-xs text-cyan-200/80 font-medium">
           {copy.securityNotice}
         </div>
       </div>

@@ -578,27 +578,28 @@ export function PatientProgressSummaryModal({
     <div
       data-testid="patient-progress-summary-card"
       data-printable-clinical-report="true"
-      className="w-full max-w-4xl lg:max-w-[920px] max-h-[93dvh] flex flex-col rounded-[32px] border-2 border-emerald-100/90 bg-white shadow-2xl overflow-hidden text-left animate-popup-spring print:max-h-none print:max-w-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible"
+      className="arcade-light-deck relative w-full max-w-4xl lg:max-w-[920px] max-h-[93dvh] flex flex-col rounded-[32px] border-[3px] border-cyan-400/70 bg-white shadow-[0_24px_72px_-12px_rgba(6,182,212,0.45)] overflow-hidden text-left animate-popup-spring print:max-h-none print:max-w-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible"
     >
-      {/* 1. Soft Mint Header Banner + Read Aloud Summary Button */}
-      <div className="shrink-0 bg-gradient-to-r from-[#D5F5E7] via-[#E7FAF1] to-[#F3FDF9] px-5 sm:px-8 pt-5 pb-4 sm:pt-6 sm:pb-5 border-b border-emerald-100 flex items-start justify-between gap-3 sm:gap-4">
+      <div className="arcade-energy-rail h-1.5 w-full shrink-0 print:hidden" aria-hidden="true" />
+      {/* 1. Cosmic Command Header Banner + Read Aloud Summary Button */}
+      <div className="shrink-0 bg-gradient-to-r from-[#07193B] via-[#0B2A5B] to-[#083850] px-5 sm:px-8 pt-5 pb-4 sm:pt-6 sm:pb-5 border-b border-cyan-400/35 text-white flex items-start justify-between gap-3 sm:gap-4 print:bg-emerald-50 print:text-slate-900 print:border-emerald-200">
         <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
-          <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-emerald-200/75 text-[#146C53] flex items-center justify-center shrink-0 shadow-2xs">
+          <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-cyan-500/25 border border-cyan-300/60 text-cyan-200 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(34,211,238,0.35)] print:bg-emerald-100 print:text-emerald-800 print:border-emerald-300">
             <Calendar className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
           <div className="space-y-1 min-w-0">
-            <h2 className="text-xl sm:text-2xl md:text-[28px] font-black text-slate-900 leading-tight">
+            <h2 className="font-display text-xl sm:text-2xl md:text-[28px] font-black text-white leading-tight print:text-slate-900">
               สรุปผลการฝึกของคุณ (Progress Summary)
             </h2>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-base font-bold text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:text-base font-bold text-cyan-200 print:text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <Calendar className="h-4 w-4 text-emerald-700/70 shrink-0" />
+                <Calendar className="h-4 w-4 text-emerald-300 shrink-0 print:text-emerald-700" />
                 <span>{report.periodRangeTh}</span>
               </span>
               {report.patientName && (
                 <>
-                  <span className="text-slate-400">•</span>
-                  <span className="font-extrabold text-slate-800">
+                  <span className="text-cyan-400/60">•</span>
+                  <span className="font-extrabold text-white print:text-slate-800">
                     {report.patientName}
                     {report.patientHn ? ` (${report.patientHn})` : ''}
                   </span>
@@ -615,10 +616,8 @@ export function PatientProgressSummaryModal({
             data-hand-gesture={activeHandSession && readAloudGesture ? readAloudGesture : undefined}
             onClick={handleToggleReadAloud}
             title={isSpeaking ? 'หยุดเสียงอ่านสรุป' : 'ฟังเสียงสรุปผลการฝึก'}
-            className={`relative overflow-hidden inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-extrabold cursor-pointer transition-all shadow-sm ${
-              isSpeaking
-                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-[#1F4E79] text-white hover:bg-[#163A5C]'
+            className={`relative overflow-hidden inline-flex items-center gap-2 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-black cursor-pointer transition-all ${
+              isSpeaking ? 'btn-arcade-emerald' : 'btn-arcade-cyan'
             } ${
               isGestureHighlighted(readAloudGesture) && readAloudGesture
                 ? getTouchlessGestureCopy(readAloudGesture, lang).activeRingClass
@@ -653,7 +652,7 @@ export function PatientProgressSummaryModal({
               type="button"
               onClick={handleCloseModal}
               aria-label="ปิดหน้าต่างสรุปผล"
-              className="rounded-2xl p-2 text-slate-500 hover:bg-emerald-100/80 hover:text-slate-800 cursor-pointer transition-colors"
+              className="rounded-2xl p-2 bg-white/10 border border-cyan-400/35 text-cyan-100 hover:bg-rose-500/80 hover:text-white cursor-pointer transition-colors"
             >
               <X className="h-6 w-6" />
             </button>
@@ -1086,8 +1085,8 @@ export function PatientProgressSummaryModal({
         </div>
       </div>
 
-      {/* 6. Full-Width 2-Column Touchless Hand-Raise / Tactile Footer Buttons */}
-      <div className="shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t border-slate-100 bg-white space-y-3 print:hidden">
+      {/* 6. Full-Width 2-Column Touchless Hand-Raise / Tactile Arcade Footer Buttons */}
+      <div className="shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-t border-cyan-400/25 bg-[#071530] space-y-3 print:hidden">
         {activeHandSession && (
           <TouchlessHandStatusBanner
             session={activeHandSession}
@@ -1103,7 +1102,7 @@ export function PatientProgressSummaryModal({
             data-testid="summary-modal-print-btn"
             data-hand-gesture={activeHandSession && printGesture ? printGesture : undefined}
             onClick={handlePrint}
-            className={`relative overflow-hidden btn-tactile w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border-2 border-slate-300 bg-white px-5 py-3.5 text-base sm:text-lg font-extrabold text-slate-800 hover:bg-slate-50 cursor-pointer transition-all ${
+            className={`relative overflow-hidden btn-arcade-glass btn-tactile w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-5 py-3.5 text-base sm:text-lg font-extrabold cursor-pointer transition-all ${
               isGestureHighlighted(printGesture) && printGesture
                 ? getTouchlessGestureCopy(printGesture, lang).activeRingClass
                 : ''
@@ -1114,10 +1113,11 @@ export function PatientProgressSummaryModal({
                 gesture={printGesture}
                 layerKey={handLayerKey}
                 session={activeHandSession}
+                onDark
               />
             )}
             <span className="relative z-10 inline-flex flex-wrap items-center justify-center gap-2.5">
-              <Printer className="h-5 w-5 text-slate-600 shrink-0" />
+              <Printer className="h-5 w-5 text-cyan-300 shrink-0" />
               <span>พิมพ์ใบสรุป</span>
               {activeHandSession && printGesture && (
                 <TouchlessGestureBadge
@@ -1125,6 +1125,7 @@ export function PatientProgressSummaryModal({
                   layerKey={handLayerKey}
                   session={activeHandSession}
                   lang={lang}
+                  onDark
                   compact
                 />
               )}
@@ -1136,7 +1137,7 @@ export function PatientProgressSummaryModal({
               data-testid="summary-modal-close-btn"
               data-hand-gesture={activeHandSession && closeGesture ? closeGesture : undefined}
               onClick={handleCloseModal}
-              className={`relative overflow-hidden btn-tactile w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl bg-[#1A8A6A] hover:bg-[#147056] px-6 py-3.5 text-base sm:text-lg font-black text-white shadow-sm cursor-pointer transition-all ${
+              className={`relative overflow-hidden btn-arcade-emerald btn-tactile w-full inline-flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-6 py-3.5 text-base sm:text-lg font-black font-display cursor-pointer transition-all ${
                 isGestureHighlighted(closeGesture) && closeGesture
                   ? getTouchlessGestureCopy(closeGesture, lang).activeRingClass
                   : ''
@@ -1180,7 +1181,7 @@ export function PatientProgressSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="สรุปผลการฝึกของคุณ"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6 md:p-8 backdrop-blur-[3px] print:static print:inset-auto print:bg-white print:p-0 print:block"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040a1d]/80 p-3 sm:p-6 md:p-8 backdrop-blur-md print:static print:inset-auto print:bg-white print:p-0 print:block"
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) {
           stopVoice();

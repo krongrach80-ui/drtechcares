@@ -3,8 +3,8 @@
 @source "../packages";
 
 @theme {
-  --font-sans: "Inter", "IBM Plex Sans Thai", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: "Inter", "IBM Plex Sans Thai", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "IBM Plex Sans Thai", "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Prompt", "IBM Plex Sans Thai", "Inter", "Noto Sans SC", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -14,9 +14,19 @@
   }
 
   body {
-    font-family: 'Inter', 'IBM Plex Sans Thai', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'IBM Plex Sans Thai', 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
     line-height: 1.5;
   }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 .clinical-mist-bg {
@@ -1684,4 +1694,448 @@ canvas {
 [data-testid="classroom-gradebook-matrix"],
 [data-testid="unified-activity-timeline"] {
   contain: layout style;
+}
+
+/* ============================================================================
+ * COSMIC ARCADE REHAB ARENA — OUT-OF-THIS-WORLD GAME UX/UI DESIGN SYSTEM
+ * GPU-composited transforms & opacity only (ZERO preserve-3d, ZERO emojis).
+ * High-contrast legibility preserved for elderly patients on tall portrait kiosks.
+ * ============================================================================ */
+
+@keyframes arcadeAuroraShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes arcadeOrbDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(26px, -22px, 0) scale(1.08);
+  }
+}
+
+@keyframes arcadeOrbDriftAlt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-24px, 18px, 0) scale(1.06);
+  }
+}
+
+@keyframes arcadeOrbitSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes arcadeOrbitSpinReverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes arcadeFoilSweep {
+  0%,
+  72% {
+    transform: translate3d(-145%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  82% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes arcadeScanSweep {
+  0% {
+    transform: translate3d(0, -10%, 0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(0, 110%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes arcadeCrystalFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(0, -16px, 0) rotate(12deg);
+    opacity: 0.92;
+  }
+}
+
+@keyframes arcadeNeonPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes arcadeGemPop {
+  0% {
+    transform: scale(0.75);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Primary Deep Cosmic Aurora Arena Background */
+.arcade-arena-bg {
+  background-color: #060e24;
+  background-image:
+    radial-gradient(circle at 14% 12%, rgba(56, 189, 248, 0.24) 0%, transparent 42%),
+    radial-gradient(circle at 86% 18%, rgba(16, 185, 129, 0.22) 0%, transparent 40%),
+    radial-gradient(circle at 52% 88%, rgba(139, 92, 246, 0.22) 0%, transparent 48%),
+    radial-gradient(circle at 84% 82%, rgba(245, 158, 11, 0.12) 0%, transparent 36%),
+    linear-gradient(155deg, #050b1d 0%, #0a1738 42%, #07223d 76%, #061229 100%);
+}
+
+/* Command Deck Background for Dense Clinical EHR Tables (High-Contrast Luminous) */
+.arcade-command-deck-bg {
+  background-color: #0b1630;
+  background-image:
+    radial-gradient(circle at 10% 10%, rgba(56, 189, 248, 0.16) 0%, transparent 38%),
+    radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.14) 0%, transparent 36%),
+    radial-gradient(circle at 55% 96%, rgba(99, 102, 241, 0.14) 0%, transparent 42%),
+    linear-gradient(160deg, #071128 0%, #0d1d40 48%, #091834 100%);
+}
+
+/* Subtle Sci-Fi Cyber Grid Overlay */
+.arcade-cyber-grid {
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.085) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.085) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+}
+
+/* Animated Prismatic Top Energy Rail */
+.arcade-energy-rail {
+  background: linear-gradient(90deg, #22d3ee, #34d399, #fbbf24, #a78bfa, #38bdf8, #22d3ee);
+  background-size: 240% 100%;
+  animation: arcadeAuroraShift 5.5s linear infinite;
+}
+
+/* Luminous Dark Cosmic Glass Panel (Primary Kiosk / Arena / Modals) */
+.arcade-glass-panel {
+  background: linear-gradient(165deg, rgba(13, 28, 60, 0.88) 0%, rgba(8, 18, 42, 0.92) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.32);
+  box-shadow:
+    0 22px 54px -18px rgba(2, 6, 23, 0.82),
+    0 0 0 1px rgba(16, 185, 129, 0.1),
+    inset 0 1px 0 rgba(186, 230, 253, 0.24);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+/* Bright Holographic Glass Deck (For ultra-legible tables, forms & print-ready reports) */
+.arcade-light-deck {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(240, 249, 255, 0.95) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.36);
+  box-shadow:
+    0 18px 44px -18px rgba(2, 6, 23, 0.45),
+    0 0 24px -10px rgba(56, 189, 248, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Collectible Holographic Foil Quest/Game Card */
+.arcade-holo-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(150deg, rgba(16, 36, 76, 0.9) 0%, rgba(9, 23, 52, 0.94) 55%, rgba(8, 36, 56, 0.9) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.34);
+  box-shadow:
+    0 14px 36px -14px rgba(2, 6, 23, 0.78),
+    0 0 26px -12px rgba(56, 189, 248, 0.32),
+    inset 0 1px 0 rgba(186, 230, 253, 0.26);
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 200ms ease,
+    box-shadow 240ms ease;
+}
+
+.arcade-holo-card::after {
+  content: '';
+  position: absolute;
+  inset: -12px auto -12px 0;
+  width: 36%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(125, 211, 252, 0.16),
+    rgba(255, 255, 255, 0.26),
+    rgba(52, 211, 153, 0.16),
+    transparent
+  );
+  pointer-events: none;
+  animation: arcadeFoilSweep 6.4s ease-in-out infinite;
+}
+
+@media (hover: hover) {
+  .arcade-holo-card:hover {
+    transform: translate3d(0, -4px, 0);
+    border-color: rgba(52, 211, 153, 0.62);
+    box-shadow:
+      0 20px 44px -14px rgba(2, 6, 23, 0.85),
+      0 0 34px -8px rgba(52, 211, 153, 0.42),
+      inset 0 1px 0 rgba(209, 250, 229, 0.45);
+  }
+}
+
+/* Glowing Holographic Pill & HUD Badges */
+.arcade-hud-pill {
+  background: linear-gradient(135deg, rgba(15, 32, 68, 0.9) 0%, rgba(10, 23, 50, 0.92) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.36);
+  box-shadow:
+    0 8px 20px -10px rgba(2, 6, 23, 0.7),
+    inset 0 1px 0 rgba(186, 230, 253, 0.22);
+}
+
+/* Neon Title Gradient Text */
+.arcade-title-glow {
+  text-shadow: 0 0 24px rgba(56, 189, 248, 0.45);
+}
+
+/* Chunky 3D Glossy Arcade Push-Buttons (High-Contrast Tactile) */
+.btn-arcade-emerald {
+  background: linear-gradient(180deg, #10b981 0%, #059669 52%, #047857 100%);
+  border: 2px solid #6ee7b7;
+  color: #ffffff;
+  box-shadow:
+    0 5px 0 #065f46,
+    0 14px 32px -8px rgba(16, 185, 129, 0.62),
+    inset 0 2px 0 rgba(255, 255, 255, 0.44);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
+}
+
+.btn-arcade-emerald:hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow:
+    0 5px 0 #065f46,
+    0 18px 38px -6px rgba(52, 211, 153, 0.75),
+    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+}
+
+.btn-arcade-emerald:active:not(:disabled) {
+  transform: translate3d(0, 4px, 0) scale(0.985) !important;
+  box-shadow:
+    0 1px 0 #065f46,
+    0 4px 12px -4px rgba(16, 185, 129, 0.55);
+}
+
+.btn-arcade-cyan {
+  background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 52%, #0369a1 100%);
+  border: 2px solid #7dd3fc;
+  color: #ffffff;
+  box-shadow:
+    0 5px 0 #075985,
+    0 14px 32px -8px rgba(14, 165, 233, 0.62),
+    inset 0 2px 0 rgba(255, 255, 255, 0.44);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
+}
+
+.btn-arcade-cyan:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    0 5px 0 #075985,
+    0 18px 38px -6px rgba(56, 189, 248, 0.75),
+    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+}
+
+.btn-arcade-cyan:active:not(:disabled) {
+  transform: translate3d(0, 4px, 0) scale(0.985) !important;
+  box-shadow:
+    0 1px 0 #075985,
+    0 4px 12px -4px rgba(14, 165, 233, 0.52);
+}
+
+.btn-arcade-gold {
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 52%, #d97706 100%);
+  border: 2px solid #fde68a;
+  color: #1c1917;
+  box-shadow:
+    0 5px 0 #92400e,
+    0 14px 32px -8px rgba(245, 158, 11, 0.62),
+    inset 0 2px 0 rgba(255, 255, 255, 0.58);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
+}
+
+.btn-arcade-gold:hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow:
+    0 5px 0 #92400e,
+    0 18px 38px -6px rgba(251, 191, 36, 0.78),
+    inset 0 2px 0 rgba(255, 255, 255, 0.68);
+}
+
+.btn-arcade-gold:active:not(:disabled) {
+  transform: translate3d(0, 4px, 0) scale(0.985) !important;
+  box-shadow:
+    0 1px 0 #92400e,
+    0 4px 12px -4px rgba(245, 158, 11, 0.52);
+}
+
+.btn-arcade-violet {
+  background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 52%, #6d28d9 100%);
+  border: 2px solid #c4b5fd;
+  color: #ffffff;
+  box-shadow:
+    0 5px 0 #4c1d95,
+    0 14px 32px -8px rgba(139, 92, 246, 0.62),
+    inset 0 2px 0 rgba(255, 255, 255, 0.42);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
+}
+
+.btn-arcade-violet:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow:
+    0 5px 0 #4c1d95,
+    0 18px 38px -6px rgba(167, 139, 250, 0.76),
+    inset 0 2px 0 rgba(255, 255, 255, 0.52);
+}
+
+.btn-arcade-violet:active:not(:disabled) {
+  transform: translate3d(0, 4px, 0) scale(0.985) !important;
+  box-shadow:
+    0 1px 0 #4c1d95,
+    0 4px 12px -4px rgba(139, 92, 246, 0.52);
+}
+
+.btn-arcade-rose {
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 52%, #be123c 100%);
+  border: 2px solid #fda4af;
+  color: #ffffff;
+  box-shadow:
+    0 5px 0 #881337,
+    0 14px 32px -8px rgba(244, 63, 94, 0.62),
+    inset 0 2px 0 rgba(255, 255, 255, 0.42);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease, filter 160ms ease;
+}
+
+.btn-arcade-rose:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.btn-arcade-rose:active:not(:disabled) {
+  transform: translate3d(0, 4px, 0) scale(0.985) !important;
+  box-shadow:
+    0 1px 0 #881337,
+    0 4px 12px -4px rgba(244, 63, 94, 0.5);
+}
+
+.btn-arcade-glass {
+  background: linear-gradient(180deg, rgba(22, 46, 94, 0.92) 0%, rgba(12, 28, 62, 0.94) 100%);
+  border: 2px solid rgba(125, 211, 252, 0.42);
+  color: #e0f2fe;
+  box-shadow:
+    0 4px 0 rgba(4, 12, 32, 0.92),
+    0 10px 24px -8px rgba(14, 165, 233, 0.35),
+    inset 0 1px 0 rgba(186, 230, 253, 0.28);
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.btn-arcade-glass:hover:not(:disabled) {
+  border-color: rgba(56, 189, 248, 0.78);
+  box-shadow:
+    0 4px 0 rgba(4, 12, 32, 0.92),
+    0 14px 30px -6px rgba(56, 189, 248, 0.48),
+    inset 0 1px 0 rgba(224, 242, 254, 0.4);
+}
+
+.btn-arcade-glass:active:not(:disabled) {
+  transform: translate3d(0, 3px, 0) scale(0.985) !important;
+  box-shadow: 0 1px 0 rgba(4, 12, 32, 0.92);
+}
+
+/* Utility Animations */
+.arcade-orb-drift {
+  animation: arcadeOrbDrift 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+.arcade-orb-drift-alt {
+  animation: arcadeOrbDriftAlt 13.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.arcade-orbit-spin {
+  animation: arcadeOrbitSpin 18s linear infinite;
+  will-change: transform;
+}
+
+.arcade-orbit-spin-reverse {
+  animation: arcadeOrbitSpinReverse 24s linear infinite;
+  will-change: transform;
+}
+
+.arcade-crystal-float {
+  animation: arcadeCrystalFloat 5.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.arcade-neon-pulse {
+  animation: arcadeNeonPulse 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.arcade-scan-sweep {
+  animation: arcadeScanSweep 3.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.arcade-gem-pop {
+  animation: arcadeGemPop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcade-energy-rail,
+  .arcade-holo-card::after,
+  .arcade-orb-drift,
+  .arcade-orb-drift-alt,
+  .arcade-orbit-spin,
+  .arcade-orbit-spin-reverse,
+  .arcade-crystal-float,
+  .arcade-neon-pulse,
+  .arcade-scan-sweep,
+  .arcade-gem-pop {
+    animation: none !important;
+  }
 }

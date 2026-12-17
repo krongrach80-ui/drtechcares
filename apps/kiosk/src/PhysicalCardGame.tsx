@@ -37,6 +37,7 @@ import { sampleCognitiveCards, type CognitiveCardQuestion } from './PhysicalCard
 import { getCardArtworkInnerSvg } from './PhysicalCardGameIllustrations';
 import { DrTechCareMascot } from '../../../src/components/DrTechCareMascot';
 import {
+  ArcadeCornerBrackets,
   FloatingScorePopup,
   GameCelebrationBurst,
   GameComboBadge,
@@ -983,7 +984,7 @@ function MinigameVoiceBar({
       <div
         role="group"
         aria-label="เลือกภาษาเสียงพากย์มินิเกม"
-        className="inline-flex items-center gap-0.5 rounded-full border border-sky-200 bg-sky-50/70 p-0.5"
+        className="inline-flex items-center gap-0.5 rounded-full border border-cyan-400/45 bg-slate-950/80 p-0.5"
       >
         {MINIGAME_VOICE_LANG_OPTIONS.map((opt) => {
           const active = opt.code === voiceLang;
@@ -993,10 +994,10 @@ function MinigameVoiceBar({
               type="button"
               aria-pressed={active}
               onClick={() => onSelectLang(opt.code)}
-              className={`rounded-full px-2 py-0.5 text-xs font-bold transition-all cursor-pointer ${
+              className={`rounded-full px-2.5 py-0.5 text-xs font-black transition-all cursor-pointer ${
                 active
-                  ? 'bg-[#0284C7] text-white shadow-xs'
-                  : 'text-[#0F4C81] hover:bg-white'
+                  ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-xs'
+                  : 'text-cyan-100 hover:bg-white/10'
               }`}
             >
               {opt.compactLabel}
@@ -1009,9 +1010,9 @@ function MinigameVoiceBar({
         type="button"
         onClick={onReplay}
         disabled={voiceMuted}
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-200 bg-white px-2.5 py-1 text-xs font-bold text-[#0F4C81] transition-colors hover:bg-sky-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-cyan-400/45 bg-slate-900/90 px-2.5 py-1 text-xs font-black text-cyan-100 transition-colors hover:bg-slate-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
       >
-        <RotateCcw className="h-3 w-3 text-[#0284C7]" />
+        <RotateCcw className="h-3 w-3 text-cyan-300" />
         <span>พูดซ้ำ</span>
       </button>
 
@@ -1019,16 +1020,16 @@ function MinigameVoiceBar({
         type="button"
         onClick={onToggleMute}
         aria-pressed={voiceMuted}
-        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-black transition-all active:scale-95 cursor-pointer ${
           voiceMuted
-            ? 'border-amber-300 bg-amber-100 text-amber-950 hover:bg-amber-200'
-            : 'border-emerald-300 bg-emerald-100 text-emerald-950 hover:bg-emerald-200'
+            ? 'border-amber-400/75 bg-amber-400 text-slate-950 hover:bg-amber-300'
+            : 'border-emerald-400/75 bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
         }`}
       >
         {voiceMuted ? (
-          <VolumeX className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+          <VolumeX className="h-3.5 w-3.5 shrink-0" />
         ) : (
-          <Volume2 className={`h-3.5 w-3.5 shrink-0 text-emerald-700 ${isSpeaking ? 'animate-pulse' : ''}`} />
+          <Volume2 className={`h-3.5 w-3.5 shrink-0 text-emerald-300 ${isSpeaking ? 'animate-pulse' : ''}`} />
         )}
         <span>{voiceMuted ? 'เสียง AI: ปิด' : 'เสียง AI: เปิด'}</span>
       </button>
@@ -1171,10 +1172,10 @@ function MinigameSummaryTouchlessClose({
         data-testid="minigame-summary-close-btn"
         data-target-side={targetSide}
         onClick={triggerCloseOnce}
-        className={`mg-summary-btn btn-primary-sheen relative overflow-hidden w-full inline-flex items-center justify-center gap-3 rounded-3xl min-h-[84px] px-6 sm:px-8 py-4 font-black text-white shadow-lg transition cursor-pointer ${
+        className={`mg-summary-btn btn-primary-sheen relative overflow-hidden w-full inline-flex items-center justify-center gap-3 rounded-3xl min-h-[84px] px-6 sm:px-8 py-4 font-display font-black transition cursor-pointer ${
           targetSide === 'left'
-            ? 'bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-sky-500 hover:brightness-105'
-            : 'btn-game-3d-emerald bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105'
+            ? 'btn-arcade-cyan'
+            : 'btn-arcade-emerald btn-game-3d-emerald'
         }`}
       >
         <TouchlessGestureProgressFill
@@ -2646,19 +2647,20 @@ export function PhysicalCardGame({
     });
     const verdictToneBox =
       roundVerdict.tone === 'emerald'
-        ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+        ? 'border-emerald-400/65 bg-emerald-950/60 text-emerald-100'
         : roundVerdict.tone === 'amber'
-          ? 'border-amber-300 bg-amber-50 text-amber-950'
-          : 'border-sky-300 bg-sky-50 text-[#0F4C81]';
+          ? 'border-amber-400/65 bg-amber-950/60 text-amber-100'
+          : 'border-cyan-400/65 bg-cyan-950/60 text-cyan-100';
     const verdictBadgeBox =
       roundVerdict.tone === 'emerald'
-        ? 'bg-emerald-600 text-white'
+        ? 'bg-emerald-400 text-slate-950'
         : roundVerdict.tone === 'amber'
-          ? 'bg-amber-600 text-white'
-          : 'bg-[#0F4C81] text-white';
+          ? 'bg-amber-400 text-slate-950'
+          : 'bg-cyan-400 text-slate-950';
 
     return (
-      <div className="relative w-full flex-1 flex flex-col items-center justify-center rounded-3xl bg-white p-6 sm:p-12 shadow-xl border-2 border-emerald-200 text-center space-y-6 animate-popup-spring">
+      <div className="arcade-glass-panel relative overflow-hidden w-full flex-1 flex flex-col items-center justify-center rounded-3xl p-6 sm:p-10 border-[3px] border-emerald-400/70 text-center text-white space-y-6 animate-popup-spring">
+        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
         <GameCelebrationBurst
           triggerKey={`mg-win-${completedSummary.correct}-${completedSummary.durationSec}`}
           variant="victory"
@@ -2679,6 +2681,7 @@ export function PhysicalCardGame({
             pose={roundVerdict.code === 'TRY_HARDER' ? 'encouraging' : 'celebrating'}
             isSpeaking={isSpeaking}
             size="lg"
+            className="drop-shadow-[0_14px_30px_rgba(52,211,153,0.45)]"
           />
           <GameStarRating earned={earnedStars} total={3} size="lg" />
           <div className="flex flex-wrap items-center justify-center gap-2">
@@ -2689,11 +2692,13 @@ export function PhysicalCardGame({
           </div>
         </div>
         <div>
-          <span className="mg-badge-top inline-flex items-center gap-2.5 rounded-full bg-indigo-50 px-6 py-2.5 font-black text-indigo-700 border border-indigo-200">
-            <Sparkles className="h-6 w-6 shrink-0" /> {patientName}
+          <span className="mg-badge-top inline-flex items-center gap-2.5 rounded-full bg-violet-500/25 px-6 py-2.5 font-black text-violet-100 border border-violet-400/60">
+            <Sparkles className="h-6 w-6 shrink-0 text-amber-300" /> {patientName}
           </span>
-          <h3 className="mg-summary-title mt-4 font-black text-[#0F4C81]">สรุปผลการเล่นเกมการ์ดกายภาพบำบัด</h3>
-          <p className="mg-sub-instruction mt-2 font-bold text-slate-600">
+          <h3 className="font-display arcade-title-glow mg-summary-title mt-4 font-black text-white">
+            สรุปผลการเล่นเกมการ์ดกายภาพบำบัด
+          </h3>
+          <p className="mg-sub-instruction mt-2 font-bold text-cyan-200/90">
             {savingResult
               ? 'กำลังบันทึกคะแนนลงฐานข้อมูล Supabase...'
               : `บันทึกผลการฝึกครบทั้ง ${completedSummary.total} ข้อเรียบร้อยแล้ว`}
@@ -2703,41 +2708,41 @@ export function PhysicalCardGame({
         {/* Synchronized Progress Comparison Verdict Banner */}
         <div
           data-testid="minigame-round-verdict-banner"
-          className={`w-full max-w-4xl rounded-3xl border-2 p-5 sm:p-6 text-left space-y-2 shadow-sm ${verdictToneBox}`}
+          className={`w-full max-w-4xl rounded-3xl border-2 p-5 sm:p-6 text-left space-y-2 shadow-lg ${verdictToneBox}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`inline-flex items-center rounded-full px-4 py-1 text-sm font-black ${verdictBadgeBox}`}>
               {roundVerdict.badgeTh}
             </span>
             {prevRound && (
-              <span className="text-sm font-extrabold opacity-85">
+              <span className="text-sm font-extrabold opacity-90">
                 รอบก่อนหน้า: {prevRound.correct}/{prevRound.total} ({prevRound.accuracyPct}%)
               </span>
             )}
           </div>
-          <p className="text-xl sm:text-2xl font-black leading-snug">
+          <p className="font-display text-xl sm:text-2xl font-black text-white leading-snug">
             {roundVerdict.headlineTh}
           </p>
-          <p className="text-base font-bold opacity-90">{roundVerdict.detailTh}</p>
-          <p className="text-sm font-semibold opacity-80">{roundVerdict.adviceTh}</p>
+          <p className="text-base font-bold opacity-95">{roundVerdict.detailTh}</p>
+          <p className="text-sm font-semibold opacity-85">{roundVerdict.adviceTh}</p>
         </div>
 
         <div className="w-full max-w-5xl grid grid-cols-1 gap-6 sm:grid-cols-3 animate-stagger-children">
-          <div className="game-card-surface rounded-3xl border-2 border-emerald-200 bg-emerald-50 p-6 sm:p-8">
-            <p className="mg-summary-stat-label font-extrabold text-emerald-700">คะแนนที่ได้</p>
-            <p className="mg-summary-stat-val mt-2 font-black text-emerald-900">
+          <div className="arcade-holo-card game-card-surface rounded-3xl border-emerald-400/55 p-6 sm:p-8">
+            <p className="mg-summary-stat-label font-extrabold text-emerald-300">คะแนนที่ได้</p>
+            <p className="mg-summary-stat-val mt-2 font-black text-white tabular-mono">
               {completedSummary.correct} / {completedSummary.total}
             </p>
           </div>
-          <div className="game-card-surface rounded-3xl border-2 border-indigo-200 bg-indigo-50 p-6 sm:p-8">
-            <p className="mg-summary-stat-label font-extrabold text-indigo-700">ความแม่นยำ</p>
-            <p className="mg-summary-stat-val mt-2 font-black text-indigo-900">{completedSummary.accuracyPct}%</p>
+          <div className="arcade-holo-card game-card-surface rounded-3xl border-violet-400/55 p-6 sm:p-8">
+            <p className="mg-summary-stat-label font-extrabold text-violet-300">ความแม่นยำ</p>
+            <p className="mg-summary-stat-val mt-2 font-black text-white tabular-mono">{completedSummary.accuracyPct}%</p>
           </div>
-          <div className="game-card-surface rounded-3xl border-2 border-slate-200 bg-slate-50 p-6 sm:p-8">
-            <p className="mg-summary-stat-label font-extrabold text-slate-600 inline-flex items-center gap-2">
+          <div className="arcade-holo-card game-card-surface rounded-3xl border-cyan-400/55 p-6 sm:p-8">
+            <p className="mg-summary-stat-label font-extrabold text-cyan-300 inline-flex items-center gap-2">
               <Clock className="h-7 w-7 shrink-0" /> เวลาที่ใช้
             </p>
-            <p className="mg-summary-stat-val mt-2 font-black text-slate-900">{completedSummary.durationSec} วินาที</p>
+            <p className="mg-summary-stat-val mt-2 font-black text-white tabular-mono">{completedSummary.durationSec} วินาที</p>
           </div>
         </div>
 
@@ -2746,7 +2751,7 @@ export function PhysicalCardGame({
             <button
               type="button"
               onClick={handleReplay}
-              className="mg-summary-btn btn-game-3d-white inline-flex items-center gap-3 rounded-3xl border-2 border-indigo-200 bg-indigo-50 min-h-[84px] px-10 py-5 font-black text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
+              className="mg-summary-btn btn-arcade-violet btn-game-3d-white inline-flex items-center gap-3 rounded-3xl min-h-[84px] px-10 py-5 font-display font-black transition cursor-pointer"
             >
               <RotateCcw className="h-8 w-8 shrink-0" /> เล่นใหม่อีกครั้ง
             </button>
@@ -2773,15 +2778,16 @@ export function PhysicalCardGame({
   const visualKind = resolveCognitiveCardVisualKind(currentCard);
 
   return (
-    <div className="w-full flex-1 flex flex-col justify-between rounded-2xl bg-white p-2.5 sm:p-4 shadow-xl border border-slate-200 gap-2.5 sm:gap-3">
-      {/* Ultra-Compact Single-Row Control Strip — Large Elderly-Readable Labels */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+    <div className="arcade-glass-panel relative overflow-hidden w-full flex-1 flex flex-col justify-between rounded-3xl p-2.5 sm:p-4 text-white gap-2.5 sm:gap-3">
+      <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
+      {/* Ultra-Compact Single-Row Control Strip — Neon Arcade HUD */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-cyan-400/25 px-3 py-2">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3.5 py-1 text-sm sm:text-base font-extrabold text-indigo-700 shrink-0">
-            <Sparkles className="h-4 w-4 shrink-0" />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/25 border border-violet-400/60 px-3.5 py-1 text-sm sm:text-base font-black text-violet-100 shrink-0">
+            <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
             <span>{t('startCognitiveGameBtn')} • {patientName}</span>
           </span>
-          <span className="text-sm sm:text-base font-bold text-slate-700">
+          <span className="text-sm sm:text-base font-bold text-cyan-100/90">
             ยกมือ 1 ข้างค้าง 0.8 วินาทีเพื่อตอบ (ซ้าย = ไม่ใช่ / ขวา = ใช่) หรือกดปุ่มด้านล่างด้วยมือเดียวได้ทันที
           </span>
         </div>
@@ -2790,7 +2796,7 @@ export function PhysicalCardGame({
           <GameComboBadge count={streak} />
           <span
             key={score}
-            className={`rounded-xl bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#10B981] px-4 py-1.5 text-sm sm:text-base font-black text-white shadow-xs whitespace-nowrap ${
+            className={`rounded-xl bg-gradient-to-r from-cyan-500 via-emerald-500 to-amber-400 px-4 py-1.5 text-sm sm:text-base font-black text-slate-950 shadow-[0_0_18px_-4px_rgba(34,211,238,0.6)] whitespace-nowrap ${
               score > 0 ? 'animate-rep-pop' : ''
             }`}
           >
@@ -2807,22 +2813,23 @@ export function PhysicalCardGame({
         </div>
       </div>
 
-      {/* Smooth Glossy 10-Question XP Progress Bar with Milestone Ticks */}
+      {/* Smooth Glossy Neon XP Progress Bar with Milestone Ticks */}
       <div className="w-full shrink-0 px-1">
         <GameXpProgressBar
           value={index + (feedback ? 1 : 0)}
           max={Math.max(1, cards.length)}
           tone={streak >= 3 ? 'gold' : 'emerald'}
+          surface="dark"
           showMilestones
         />
       </div>
 
-      {/* Main Vertical Stack: Top = Artwork + Giant Question Spotlight, Middle = Camera, Bottom = Answer Buttons */}
+      {/* Main Vertical Stack: Top = Collectible Foil Card + Giant Question Spotlight, Middle = Battle Camera, Bottom = Arcade Pads */}
       <div className="flex-1 flex flex-col justify-between gap-2.5 sm:gap-3 min-h-0">
         {/* Question Card + Giant Elderly-First Question Spotlight Banner */}
         <div
           key={index}
-          className="relative w-full shrink-0 p-2.5 sm:p-3.5 flex flex-col items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-b from-white to-emerald-50/30 border-2 border-indigo-200 text-center shadow-sm game-card-flip-in"
+          className="arcade-holo-card relative w-full shrink-0 p-2.5 sm:p-3.5 flex flex-col items-center justify-center gap-2.5 rounded-3xl border-2 border-violet-400/65 text-center game-card-flip-in"
         >
           <GameCelebrationBurst
             triggerKey={burstKey}
@@ -2835,12 +2842,12 @@ export function PhysicalCardGame({
           />
           <div
             data-testid="minigame-card-visual-frame"
-            className="relative w-full h-[clamp(290px,44dvh,460px)] sm:h-[clamp(330px,48dvh,500px)] md:h-[clamp(360px,50dvh,520px)] rounded-2xl flex items-center justify-center p-1 sm:p-1.5 overflow-hidden border-2 border-indigo-200 bg-gradient-to-br from-amber-50/60 via-white to-sky-50/60 shadow-inner"
+            className="relative w-full h-[clamp(290px,44dvh,460px)] sm:h-[clamp(330px,48dvh,500px)] md:h-[clamp(360px,50dvh,520px)] rounded-2xl flex items-center justify-center p-1 sm:p-1.5 overflow-hidden border-[3px] border-amber-300/75 bg-gradient-to-br from-amber-50 via-white to-sky-50 shadow-[0_0_32px_-10px_rgba(251,191,36,0.45)]"
           >
-            <span className="absolute top-2.5 left-3 z-10 text-xs sm:text-sm font-extrabold tracking-wider uppercase px-3 py-1 rounded-full bg-indigo-50/95 text-indigo-700 border border-indigo-200 shadow-xs backdrop-blur-xs">
+            <span className="absolute top-2.5 left-3 z-10 text-xs sm:text-sm font-black tracking-wider uppercase px-3 py-1 rounded-full bg-slate-950/88 text-cyan-200 border border-cyan-400/60 shadow-sm backdrop-blur-xs">
               {currentCard.category.replace(/_/g, ' ')}
             </span>
-            <span className="absolute top-2.5 right-3 z-10 text-xs sm:text-sm font-extrabold px-3 py-1 rounded-full bg-amber-100/95 text-amber-900 border border-amber-300 shadow-xs backdrop-blur-xs">
+            <span className="absolute top-2.5 right-3 z-10 text-xs sm:text-sm font-black px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 border border-amber-200 shadow-sm">
               {cardNumberBadge}
             </span>
 
@@ -2875,24 +2882,25 @@ export function PhysicalCardGame({
 
           <div
             data-testid="minigame-question-banner"
-            className="w-full bg-amber-50/90 border-2 border-amber-300 rounded-2xl px-4 py-3 md:px-6 md:py-4 shadow-sm text-center"
+            className="w-full bg-gradient-to-r from-amber-400/20 via-yellow-300/18 to-cyan-400/20 border-2 border-amber-300/80 rounded-2xl px-4 py-3 md:px-6 md:py-4 shadow-[0_0_24px_-8px_rgba(251,191,36,0.45)] text-center"
           >
             <h2
               data-testid="minigame-question-title"
-              className={`${questionSizeClass} font-black text-slate-950 tracking-tight break-words drop-shadow-sm`}
+              className={`font-display ${questionSizeClass} font-black text-white tracking-tight break-words arcade-title-glow`}
             >
               {localizedQuestion}
             </h2>
             {voiceLang !== 'th' && (
-              <p className="mt-1.5 text-sm sm:text-base font-bold text-slate-700">
+              <p className="mt-1.5 text-sm sm:text-base font-bold text-amber-200">
                 ไทย: {currentCard.question.th}
               </p>
             )}
           </div>
         </div>
 
-        {/* Middle Card: Full-Size Live Camera Viewport (120Hz Hand Tracking) */}
-        <div className="flex-1 min-h-[280px] sm:min-h-[360px] relative w-full overflow-hidden rounded-3xl bg-gradient-to-br from-sky-100 via-emerald-50 to-white border-4 border-sky-200 shadow-inner">
+        {/* Middle Card: Full-Size Holographic Battle Camera Viewport (120Hz Hand Tracking) */}
+        <div className="flex-1 min-h-[280px] sm:min-h-[360px] relative w-full overflow-hidden rounded-3xl bg-slate-950 border-[3px] border-cyan-400/75 shadow-[0_0_32px_-10px_rgba(34,211,238,0.45)]">
+          <ArcadeCornerBrackets tone={bothHandsWarn ? 'rose' : 'violet'} size="lg" />
           <video ref={videoRef} playsInline muted className="h-full w-full object-cover -scale-x-100" />
           <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
 
@@ -2908,10 +2916,10 @@ export function PhysicalCardGame({
                     data-testid="minigame-answer-status-pill"
                     className={`mg-cam-status inline-flex items-center gap-2 rounded-full px-5 py-2.5 font-black shadow-xl border-2 transition-colors duration-300 ${
                       answerStatusPill.variant === 'warn'
-                        ? 'border-red-200 bg-red-600/95 text-white animate-pulse'
+                        ? 'border-rose-200 bg-rose-600/95 text-white animate-pulse'
                         : answerStatusPill.variant === 'speaking'
-                          ? 'border-indigo-300 bg-indigo-600/95 text-white'
-                          : 'border-emerald-300 bg-emerald-600/95 text-white'
+                          ? 'border-violet-200 bg-violet-600/95 text-white'
+                          : 'border-emerald-200 bg-emerald-500/95 text-slate-950'
                     }`}
                   >
                     {answerStatusPill.text}
@@ -2920,20 +2928,20 @@ export function PhysicalCardGame({
               })()}
 
               {questionPhase === 'READY_TO_ANSWER' && pendingChoice === 'yes' && !bothHandsWarn ? (
-                <span className="mg-cam-status inline-flex items-center gap-2.5 rounded-full bg-emerald-600/95 px-6 py-3 font-black text-white shadow-xl">
-                  <span className="h-4 w-4 rounded-full bg-white animate-pulse shrink-0" />
+                <span className="mg-cam-status inline-flex items-center gap-2.5 rounded-full bg-emerald-500 border-2 border-emerald-200 px-6 py-3 font-black text-slate-950 shadow-[0_0_20px_rgba(52,211,153,0.75)]">
+                  <span className="h-4 w-4 rounded-full bg-slate-950 animate-pulse shrink-0" />
                   <span>ตรวจพบมือขวา (ใช่)... </span>
                   <span ref={badgePctRef}>0%</span>
                 </span>
               ) : questionPhase === 'READY_TO_ANSWER' && pendingChoice === 'no' && !bothHandsWarn ? (
-                <span className="mg-cam-status inline-flex items-center gap-2.5 rounded-full bg-rose-600/95 px-6 py-3 font-black text-white shadow-xl">
+                <span className="mg-cam-status inline-flex items-center gap-2.5 rounded-full bg-rose-600 border-2 border-rose-200 px-6 py-3 font-black text-white shadow-[0_0_20px_rgba(244,63,94,0.75)]">
                   <span className="h-4 w-4 rounded-full bg-white animate-pulse shrink-0" />
                   <span>ตรวจพบมือซ้าย (ไม่ใช่)... </span>
                   <span ref={badgePctRef}>0%</span>
                 </span>
               ) : (
-                <span className="mg-cam-status inline-flex items-center gap-2.5 rounded-full bg-white/95 px-5 py-2.5 font-black text-[#0F4C81] shadow-xl border-2 border-emerald-300">
-                  <span className={`h-4 w-4 rounded-full shrink-0 ${detectorReady ? 'bg-emerald-500' : 'bg-amber-400 animate-pulse'}`} />
+                <span className="mg-cam-status inline-flex items-center gap-2.5 rounded-full bg-slate-950/88 px-5 py-2.5 font-black text-cyan-100 shadow-xl border-2 border-cyan-400/65 backdrop-blur-md">
+                  <span className={`h-4 w-4 rounded-full shrink-0 ${detectorReady ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400 animate-pulse'}`} />
                   {detectorReady ? 'ตรวจจับมือ 21 จุด 2 ข้าง (เกณฑ์ y < 0.58)' : 'กำลังเตรียมระบบตรวจจับมือ...'}
                 </span>
               )}
@@ -2941,37 +2949,39 @@ export function PhysicalCardGame({
           )}
 
           {cameraError && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-gradient-to-br from-sky-50/95 via-white/95 to-emerald-50/95 p-8 text-center">
-              <Hand className="h-24 w-24 mb-5 text-[#0284C7]" />
-              <p className="mg-cam-status max-w-2xl font-black text-[#0F4C81]">{cameraError}</p>
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-gradient-to-br from-[#071634] via-[#0c214a] to-[#061229] p-8 text-center">
+              <Hand className="h-24 w-24 mb-5 text-cyan-300" />
+              <p className="mg-cam-status max-w-2xl font-black text-cyan-100">{cameraError}</p>
             </div>
           )}
 
           {bothHandsWarn && questionPhase !== 'READING_QUESTION' && (
-            <div className="pointer-events-none mg-cam-status absolute inset-x-6 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center gap-3 rounded-3xl bg-red-600/95 border-2 border-white px-7 py-5 font-black text-white shadow-2xl text-center animate-toast-in animate-gentle-shake">
+            <div className="pointer-events-none mg-cam-status absolute inset-x-6 top-1/2 -translate-y-1/2 z-20 flex items-center justify-center gap-3 rounded-3xl bg-rose-600/95 border-2 border-rose-200 px-7 py-5 font-black text-white shadow-2xl text-center animate-toast-in animate-gentle-shake">
               <AlertTriangle className="h-10 w-10 shrink-0" />
               <span className="text-lg sm:text-xl">ห้ามยก 2 มือพร้อมกัน! กรุณาลดมือลง 1 ข้างเพื่อตอบ</span>
             </div>
           )}
 
           {cropWarn && !bothHandsWarn && (
-            <div className="mg-cam-status absolute top-20 inset-x-4 z-10 flex items-center gap-3 rounded-2xl bg-sky-500/95 px-6 py-3.5 font-black text-white shadow-xl animate-toast-in">
+            <div className="mg-cam-status absolute top-20 inset-x-4 z-10 flex items-center gap-3 rounded-2xl bg-cyan-600/95 border border-cyan-200 px-6 py-3.5 font-black text-white shadow-xl animate-toast-in">
               <AlertTriangle className="h-8 w-8 shrink-0" />
               <span>{t('portraitCropWarning')}</span>
             </div>
           )}
 
           {pendingChoice && (
-            <div className="absolute bottom-4 inset-x-4 z-10 rounded-2xl bg-white/95 p-5 sm:p-6 text-[#0F4C81] border-2 border-sky-300 shadow-2xl">
+            <div className="absolute bottom-4 inset-x-4 z-10 rounded-2xl bg-slate-950/92 p-5 sm:p-6 text-white border-2 border-cyan-400/75 shadow-2xl backdrop-blur-md">
               <div className="mg-hold-label flex items-center justify-between font-black mb-2.5">
-                <span>{pendingChoice === 'yes' ? t('minigameRightYes') : t('minigameLeftNo')}</span>
-                <span ref={progressPctRef}>0%</span>
+                <span className="font-display">{pendingChoice === 'yes' ? t('minigameRightYes') : t('minigameLeftNo')}</span>
+                <span ref={progressPctRef} className="font-mono text-cyan-300">0%</span>
               </div>
-              <div className="h-7 sm:h-8 w-full overflow-hidden rounded-full bg-sky-100 border border-sky-200">
+              <div className="h-7 sm:h-8 w-full overflow-hidden rounded-full bg-slate-900 border border-cyan-400/40 p-0.5">
                 <div
                   ref={progressBarFillRef}
-                  className={`h-full w-full origin-left transition-colors duration-150 ${
-                    pendingChoice === 'yes' ? 'bg-emerald-400' : 'bg-rose-500'
+                  className={`game-progress-stripes h-full w-full origin-left rounded-full transition-colors duration-150 ${
+                    pendingChoice === 'yes'
+                      ? 'bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-300'
+                      : 'bg-gradient-to-r from-rose-500 to-pink-400'
                   }`}
                   style={{ transform: 'scaleX(0)' }}
                 />
@@ -2980,21 +2990,21 @@ export function PhysicalCardGame({
           )}
         </div>
 
-        {/* Bottom Controls: Feedback Banner or Giant YES/NO Answer Buttons */}
+        {/* Bottom Controls: Feedback Banner or Giant 3D Arcade Battle Pads (YES/NO) */}
         <div className="shrink-0">
           {feedback ? (
             <div
               key={`feedback-${index}-${feedback.correct ? 'ok' : 'err'}`}
-              className={`mg-feedback-banner min-h-[108px] sm:min-h-[132px] flex items-center justify-center gap-4 rounded-3xl border-4 p-6 font-black text-center animate-toast-in ${
+              className={`mg-feedback-banner min-h-[108px] sm:min-h-[132px] flex items-center justify-center gap-4 rounded-3xl border-[3px] p-6 font-display font-black text-center animate-toast-in ${
                 feedback.correct
-                  ? 'border-emerald-300 bg-emerald-100 text-emerald-950 animate-rep-pop'
-                  : 'border-rose-300 bg-rose-100 text-rose-950 animate-gentle-shake'
+                  ? 'border-emerald-300 bg-gradient-to-r from-emerald-600/95 to-teal-500/95 text-white shadow-[0_0_32px_rgba(52,211,153,0.6)] animate-rep-pop'
+                  : 'border-rose-300 bg-gradient-to-r from-rose-600/95 to-red-600/95 text-white shadow-[0_0_32px_rgba(244,63,94,0.6)] animate-gentle-shake'
               }`}
             >
               {feedback.correct ? (
-                <CheckCircle2 className="h-12 w-12 shrink-0 text-emerald-700" />
+                <CheckCircle2 className="h-12 w-12 shrink-0 text-amber-300" />
               ) : (
-                <XCircle className="h-12 w-12 shrink-0 text-rose-700" />
+                <XCircle className="h-12 w-12 shrink-0 text-rose-100" />
               )}
               <span>{feedback.message}</span>
             </div>
@@ -3007,12 +3017,12 @@ export function PhysicalCardGame({
                 type="button"
                 disabled={questionPhase === 'READING_QUESTION'}
                 onClick={() => submitAnswer('no')}
-                className={`rounded-l-2xl rounded-r-none border-4 border-r-2 py-4 md:py-5 px-5 sm:px-7 text-xl sm:text-2xl md:text-3xl font-extrabold text-rose-700 flex items-center justify-center transition ${
+                className={`rounded-l-2xl rounded-r-none border-[3px] border-r-2 py-4 md:py-5 px-5 sm:px-7 font-display text-xl sm:text-2xl md:text-3xl font-black flex items-center justify-center transition ${
                   questionPhase === 'READING_QUESTION'
-                    ? 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'
+                    ? 'border-slate-700 bg-slate-800/80 text-slate-400 opacity-60 cursor-not-allowed'
                     : pendingChoice === 'no'
-                      ? 'relative z-10 btn-game-3d-rose border-rose-500 bg-rose-100 ring-4 ring-rose-300 cursor-pointer'
-                      : 'btn-game-3d-rose border-rose-300 bg-rose-50 hover:bg-rose-100 cursor-pointer'
+                      ? 'relative z-10 btn-arcade-rose btn-game-3d-rose ring-4 ring-rose-300 cursor-pointer'
+                      : 'btn-arcade-rose btn-game-3d-rose cursor-pointer'
                 }`}
               >
                 <span>{t('minigameLeftNo')}</span>
@@ -3021,12 +3031,12 @@ export function PhysicalCardGame({
                 type="button"
                 disabled={questionPhase === 'READING_QUESTION'}
                 onClick={() => submitAnswer('yes')}
-                className={`rounded-r-2xl rounded-l-none border-4 border-l-2 py-4 md:py-5 px-5 sm:px-7 text-xl sm:text-2xl md:text-3xl font-extrabold text-emerald-700 flex items-center justify-center transition ${
+                className={`rounded-r-2xl rounded-l-none border-[3px] border-l-2 py-4 md:py-5 px-5 sm:px-7 font-display text-xl sm:text-2xl md:text-3xl font-black flex items-center justify-center transition ${
                   questionPhase === 'READING_QUESTION'
-                    ? 'border-slate-200 bg-slate-100 opacity-60 cursor-not-allowed'
+                    ? 'border-slate-700 bg-slate-800/80 text-slate-400 opacity-60 cursor-not-allowed'
                     : pendingChoice === 'yes'
-                      ? 'relative z-10 btn-game-3d-emerald border-emerald-500 bg-emerald-100 ring-4 ring-emerald-300 cursor-pointer'
-                      : 'btn-game-3d-emerald border-emerald-300 bg-emerald-50 hover:bg-emerald-100 cursor-pointer'
+                      ? 'relative z-10 btn-arcade-emerald btn-game-3d-emerald ring-4 ring-emerald-300 cursor-pointer'
+                      : 'btn-arcade-emerald btn-game-3d-emerald cursor-pointer'
                 }`}
               >
                 <span>{t('minigameRightYes')}</span>

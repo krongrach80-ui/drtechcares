@@ -362,39 +362,40 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
       data-testid="exercises-modpacks-workspace"
       className="w-full max-w-6xl mx-auto space-y-5 pb-6 flex-1 min-h-0 flex flex-col"
     >
-      {/* 1. AI Pose Engine Status & Primary Test Launch Bar */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white px-5 py-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-wrap items-center justify-between gap-4">
+      {/* 1. AI Pose Engine Status & Primary Test Launch Bar (Cosmic Arcade Deck) */}
+      <section className="arcade-glass-panel relative overflow-hidden rounded-2xl border-cyan-400/50 px-5 py-4 text-white flex flex-wrap items-center justify-between gap-4">
+        <div className="arcade-energy-rail absolute inset-x-0 top-0 h-1" aria-hidden="true" />
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
           <div
-            className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+            className={`w-11 h-11 rounded-xl border-2 flex items-center justify-center shrink-0 transition-colors ${
               aiActive
-                ? 'bg-emerald-50/90 border-emerald-200 text-[#00A86B]'
-                : 'bg-amber-50 border-amber-200 text-amber-600'
+                ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.4)]'
+                : 'bg-amber-500/20 border-amber-400/70 text-amber-300'
             }`}
           >
             {aiActive ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+              <span className="text-[11px] font-black uppercase tracking-wider text-cyan-300">
                 {copy.engineLabel}
               </span>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-extrabold ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-black ${
                   aiActive
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    : 'border-amber-200 bg-amber-50 text-amber-800'
+                    ? 'border-emerald-400/65 bg-emerald-500/25 text-emerald-200'
+                    : 'border-amber-400/65 bg-amber-500/25 text-amber-200'
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                    aiActive ? 'bg-emerald-500 animate-status-halo' : 'bg-amber-500'
+                    aiActive ? 'bg-emerald-400 animate-status-halo shadow-[0_0_6px_#34d399]' : 'bg-amber-400'
                   }`}
                 />
                 <span>{aiActive ? copy.activePill : copy.lockedPill}</span>
               </span>
             </div>
-            <p className="text-xs sm:text-[13px] text-slate-500 mt-1 leading-snug">
+            <p className="text-xs sm:text-[13px] text-cyan-100/85 mt-1 leading-snug">
               {aiActive ? copy.activeDesc : copy.lockedDesc}
             </p>
           </div>

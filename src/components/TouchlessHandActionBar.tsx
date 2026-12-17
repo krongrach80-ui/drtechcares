@@ -1015,12 +1015,14 @@ export function TouchlessHandStatusBanner({
   session,
   lang = 'th',
   compact = false,
+  surface = 'arcade',
   onReshuffle,
   testId = 'touchless-hand-status-banner',
 }: {
   session: TouchlessHandActionSessionHandle;
   lang?: ClinicalLang;
   compact?: boolean;
+  surface?: 'arcade' | 'light';
   onReshuffle?: () => void;
   testId?: string;
 }) {
@@ -1111,17 +1113,30 @@ export function TouchlessHandStatusBanner({
         : 'ควบคุมไร้สัมผัส: ยกมือ 1 ข้างตามป้ายบนปุ่มค้างไว้ ~1 วินาที หรือแตะปุ่มได้เลยครับ';
   })();
 
+  const isArcade = surface === 'arcade';
   const bannerTone = isHardOwnerDanger
-    ? 'border-rose-400 bg-rose-50/95 text-rose-900'
+    ? isArcade
+      ? 'border-rose-400/80 bg-rose-950/85 text-rose-100 shadow-[0_0_24px_-6px_rgba(244,63,94,0.6)]'
+      : 'border-rose-400 bg-rose-50/95 text-rose-900'
     : session.ownerGuardBlocked
-      ? 'border-amber-300 bg-amber-50/95 text-amber-950'
+      ? isArcade
+        ? 'border-amber-400/75 bg-amber-950/80 text-amber-100 shadow-[0_0_20px_-6px_rgba(245,158,11,0.5)]'
+        : 'border-amber-300 bg-amber-50/95 text-amber-950'
       : session.detectedGesture === 'left'
-        ? 'border-sky-300 bg-sky-50/95 text-sky-950'
+        ? isArcade
+          ? 'border-cyan-400/80 bg-cyan-950/80 text-cyan-50 shadow-[0_0_24px_-6px_rgba(34,211,238,0.55)]'
+          : 'border-sky-300 bg-sky-50/95 text-sky-950'
         : session.detectedGesture === 'right'
-          ? 'border-emerald-300 bg-emerald-50/95 text-emerald-950'
+          ? isArcade
+            ? 'border-emerald-400/80 bg-emerald-950/80 text-emerald-50 shadow-[0_0_24px_-6px_rgba(52,211,153,0.55)]'
+            : 'border-emerald-300 bg-emerald-50/95 text-emerald-950'
           : session.detectedGesture === 'both'
-            ? 'border-amber-300 bg-amber-50/95 text-amber-950'
-            : 'border-teal-200/90 bg-gradient-to-r from-teal-50/90 via-sky-50/90 to-emerald-50/90 text-slate-800';
+            ? isArcade
+              ? 'border-amber-400/80 bg-amber-950/80 text-amber-50 shadow-[0_0_24px_-6px_rgba(251,191,36,0.55)]'
+              : 'border-amber-300 bg-amber-50/95 text-amber-950'
+            : isArcade
+              ? 'border-cyan-400/45 bg-gradient-to-r from-[#0d2047]/92 via-[#09274a]/92 to-[#082c42]/92 text-cyan-50 shadow-[0_12px_32px_-14px_rgba(6,182,212,0.45)]'
+              : 'border-teal-200/90 bg-gradient-to-r from-teal-50/90 via-sky-50/90 to-emerald-50/90 text-slate-800';
 
   return (
     <div
@@ -1129,15 +1144,15 @@ export function TouchlessHandStatusBanner({
       data-owner-guard-status={
         session.ownerGuardBlocked ? (session.ownerGuardStatus ?? 'LOCKED') : undefined
       }
-      className={`flex items-center justify-between gap-3 rounded-2xl border-2 transition-colors ${
-        compact ? 'px-3 py-2' : 'px-4 py-2.5'
+      className={`flex items-center justify-between gap-3 rounded-2xl border-2 backdrop-blur-md transition-colors ${
+        compact ? 'px-3.5 py-2' : 'px-4 py-3'
       } ${bannerTone}`}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
         <div
-          className={`relative shrink-0 overflow-hidden rounded-xl border-2 border-white shadow-sm bg-slate-900 ${
-            compact ? 'h-10 w-16' : 'h-12 w-20'
-          }`}
+          className={`relative shrink-0 overflow-hidden rounded-xl border-2 shadow-sm bg-slate-950 ${
+            isArcade ? 'border-cyan-300/70 shadow-[0_0_12px_rgba(34,211,238,0.35)]' : 'border-white'
+          } ${compact ? 'h-10 w-16' : 'h-12 w-20'}`}
         >
           {session.stream && !session.cameraUnavailable ? (
             <>
@@ -1157,41 +1172,47 @@ export function TouchlessHandStatusBanner({
               )}
             </>
           ) : (
-            <div className="h-full w-full flex items-center justify-center text-slate-400">
+            <div className="h-full w-full flex items-center justify-center text-cyan-300/70">
               <Camera className="h-4 w-4" />
             </div>
           )}
           <span
-            className={`absolute top-1 left-1 h-2 w-2 rounded-full ${
+            className={`absolute top-1 left-1 h-2.5 w-2.5 rounded-full ${
               !session.detectorReady
                 ? 'bg-amber-400 animate-pulse'
                 : session.ownerGuardBlocked
                   ? isHardOwnerDanger
                     ? 'bg-rose-500 animate-pulse'
                     : 'bg-amber-400 animate-pulse'
-                  : 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+                  : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]'
             }`}
           />
         </div>
         <div className="min-w-0 flex-1 text-left">
-          <div className="flex flex-wrap items-center gap-2 text-base sm:text-lg font-black tracking-tight">
+          <div className="flex flex-wrap items-center gap-2 text-base sm:text-lg font-black tracking-tight font-display">
             {!session.ownerGuardBlocked && session.detectedGesture !== 'none' && (
-              <HandGestureIcon gesture={session.detectedGesture} className="h-5 w-5 shrink-0" />
+              <HandGestureIcon gesture={session.detectedGesture} className="h-5 w-5 shrink-0 text-cyan-300" />
             )}
-            <span className={session.ownerGuardBlocked ? 'leading-snug' : 'leading-snug'}>
-              {statusText}
-            </span>
+            <span className="leading-snug">{statusText}</span>
             {verifiedBadgeLabel && (
               <span
                 data-testid="touchless-owner-verified-badge"
-                className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-100/90 px-3 py-0.5 text-xs sm:text-sm font-extrabold text-emerald-900 whitespace-nowrap"
+                className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs sm:text-sm font-extrabold whitespace-nowrap ${
+                  isArcade
+                    ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                    : 'border-emerald-300 bg-emerald-100/90 text-emerald-900'
+                }`}
               >
                 {verifiedBadgeLabel}
               </span>
             )}
           </div>
           {!compact && session.detectorReady && !session.ownerGuardBlocked && (
-            <p className="text-sm sm:text-base font-bold text-slate-600 leading-snug mt-0.5">
+            <p
+              className={`text-sm sm:text-base font-bold leading-snug mt-0.5 ${
+                isArcade ? 'text-cyan-200/85' : 'text-slate-600'
+              }`}
+            >
               รองรับการใช้มือเดียว (ซ้ายหรือขวา) หรือแตะปุ่มบนหน้าจอได้ทันทีครับ
             </p>
           )}
@@ -1203,9 +1224,13 @@ export function TouchlessHandStatusBanner({
           type="button"
           onClick={onReshuffle}
           title="สุ่มท่ายกมือใหม่"
-          className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-300/80 bg-white/90 hover:bg-white px-3.5 py-2 text-sm sm:text-base font-extrabold text-slate-700 cursor-pointer transition-colors"
+          className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border-2 px-3.5 py-2 text-sm sm:text-base font-extrabold cursor-pointer transition-all ${
+            isArcade
+              ? 'btn-arcade-glass text-cyan-100'
+              : 'border-slate-300/80 bg-white/90 hover:bg-white text-slate-700'
+          }`}
         >
-          <RefreshCw className="h-4 w-4 text-teal-600" />
+          <RefreshCw className={`h-4 w-4 ${isArcade ? 'text-cyan-300' : 'text-teal-600'}`} />
           <span className="hidden sm:inline">สุ่มท่ามือ</span>
         </button>
       )}
