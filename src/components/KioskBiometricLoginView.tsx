@@ -7708,178 +7708,27 @@ export function KioskBiometricLoginView({
               </div>
             </div>
 
-            {/* Right Utility Controls */}
-            <div className="flex flex-wrap items-center justify-end gap-2 min-w-0">
+            {/* Right: Staff Login Button */}
+            <div className="flex items-center justify-end shrink-0">
               <button
                 type="button"
-                onClick={handleToggleVoiceMute}
-                aria-pressed={voiceMuted}
-                data-testid="kiosk-login-voice-mute-toggle"
-                className={`azure-btn-stagger-1 h-10 sm:h-11 inline-flex items-center gap-2 rounded-2xl px-3.5 sm:px-4 text-sm sm:text-base font-extrabold cursor-pointer whitespace-nowrap ${
-                  voiceMuted
-                    ? 'btn-azure-white border-amber-300 bg-amber-50 text-amber-950'
-                    : 'btn-azure-soft text-[#071E44]'
-                }`}
+                id="header-open-staff-login-btn"
+                data-testid="open-staff-login-btn"
+                onClick={onOpenStaffLogin}
+                className="btn-azure-primary btn-azure-glow azure-btn-stagger-1 h-11 sm:h-12 rounded-2xl px-4 sm:px-5 inline-flex items-center gap-2.5 text-left text-white cursor-pointer shrink-0"
               >
-                {voiceMuted ? (
-                  <VolumeX className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-amber-700" />
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 shrink-0">
-                    <Volume2 className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-[#0284C7]" />
-                    <span aria-hidden="true" className="inline-flex items-end gap-[2px] h-3.5">
-                      <span className="azure-voice-eq-bar h-2 bg-[#0284C7]" style={{ animationDelay: '0ms' }} />
-                      <span className="azure-voice-eq-bar h-3.5 bg-[#10B981]" style={{ animationDelay: '180ms' }} />
-                      <span className="azure-voice-eq-bar h-2.5 bg-[#34D399]" style={{ animationDelay: '340ms' }} />
-                    </span>
-                  </span>
-                )}
-                <span>{getSeniorVoiceToggleLabel(lang, voiceMuted)}</span>
-              </button>
-
-              {onReturnToStandby && (
-                <button
-                  type="button"
-                  data-testid="kiosk-enter-standby-btn"
-                  onClick={() => {
-                    stepVoiceStopRef.current?.();
-                    cancelAllKioskVoiceSpeech(modalAudioRef.current);
-                    onReturnToStandby();
-                  }}
-                  className="btn-azure-white azure-btn-stagger-2 h-10 sm:h-11 inline-flex items-center gap-1.5 rounded-2xl px-3.5 sm:px-4 text-sm sm:text-base font-extrabold text-[#071E44] cursor-pointer whitespace-nowrap"
-                >
-                  <Moon className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 text-[#0284C7] icon-bounce-hover" />
-                  <span>{lang === 'en' ? 'Standby' : lang === 'cn' ? '待机' : 'พักหน้าจอ'}</span>
-                </button>
-              )}
-
-              {/* Jewel Deep Navy Cloud Online + Clock Capsule */}
-              <div className="azure-navy-capsule hidden sm:inline-flex h-10 sm:h-11 px-3.5 items-center gap-2 rounded-2xl text-sm font-bold text-white whitespace-nowrap">
-                <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center">
-                  <span className="azure-beacon-ping absolute inset-0 rounded-full bg-emerald-300" />
-                  <span className="relative h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_8px_#6ee7b7]" />
+                <span className="azure-icon-medallion-glass flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white">
+                  <KeyRound className="w-4 h-4 icon-arrow-hover" />
                 </span>
-                <span className="text-sky-100">{edgeConnected ? 'Cloud + Edge 3D' : 'Cloud Online'}</span>
-                <span className="text-sky-300/60">•</span>
-                <span className="font-mono tabular-nums font-black text-white">{clockText}</span>
-              </div>
-
-              {/* Apple-Style Segmented Language Control */}
-              <div
-                className="flex items-center gap-1 rounded-2xl bg-sky-100/75 border border-sky-200/90 p-1 shrink-0"
-                data-testid="language-switcher"
-              >
-                {LANG_OPTIONS.map((opt) => {
-                  const active = lang === opt.code;
-                  return (
-                    <button
-                      key={opt.code}
-                      type="button"
-                      onClick={() => handleSelectLang(opt.code)}
-                      className={`h-8 sm:h-9 px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
-                        active
-                          ? 'bg-gradient-to-r from-[#071E44] to-[#0284C7] text-white shadow-md shadow-sky-900/20'
-                          : 'text-[#0F4C81] hover:bg-white hover:text-[#071E44]'
-                      }`}
-                    >
-                      <span className="opacity-80">{opt.prefix}</span>
-                      <span>{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                <span className="text-sm sm:text-base font-black text-white whitespace-nowrap leading-tight">
+                  {c.staffLogin}
+                </span>
+                <ChevronRight className="hidden sm:block w-4 h-4 text-sky-200 shrink-0 icon-arrow-hover" />
+              </button>
             </div>
           </div>
         </div>
       </header>
-
-      {/* Floating Sculpted Bento Quick-Action Dock (3 Distinct Luminous Action Cards) */}
-      <div className="relative z-30 w-full px-2.5 sm:px-4 pt-2.5">
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3 w-full">
-          {/* Card 1: Register New Patient (Porcelain White + Sky Medallion) */}
-          <button
-            type="button"
-            id="header-open-new-patient-btn"
-            data-testid="header-open-new-patient-btn"
-            onClick={onOpenStaffRegister}
-            className="btn-azure-card-white azure-btn-stagger-1 azure-keynote-reveal azure-keynote-delay-1 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
-          >
-            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-              <span className="azure-icon-medallion-mint flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-white">
-                <UserPlus className="w-5 h-5 sm:w-6 sm:h-6 icon-bounce-hover" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-sm sm:text-lg lg:text-xl font-black text-[#071E44] truncate leading-tight">
-                  {c.registerNewPatient}
-                </div>
-                <div className="hidden lg:block text-xs font-semibold text-[#0F4C81]/75 truncate mt-0.5">
-                  {lang === 'en'
-                    ? 'Create patient profile & Face ID'
-                    : lang === 'cn'
-                      ? '创建患者档案与 3D 人脸录入'
-                      : 'สร้างประวัติและบันทึกใบหน้า 3D'}
-                </div>
-              </div>
-            </div>
-            <ChevronRight className="hidden sm:block w-5 h-5 text-[#0284C7] shrink-0 icon-arrow-hover" />
-          </button>
-
-          {/* Card 2: Call Staff (Glacier Sky Card + Deep Navy Medallion) */}
-          <button
-            type="button"
-            id="header-call-staff-btn"
-            data-testid="header-call-staff-btn"
-            onClick={handleCallStaff}
-            className="btn-azure-card-sky azure-btn-stagger-2 azure-keynote-reveal azure-keynote-delay-2 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left cursor-pointer min-w-0"
-          >
-            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-              <span className="azure-icon-medallion-navy flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-sky-200">
-                <Bell className="w-5 h-5 sm:w-6 sm:h-6 icon-bell-hover" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-sm sm:text-lg lg:text-xl font-black text-[#071E44] truncate leading-tight">
-                  {c.callStaff}
-                </div>
-                <div className="hidden lg:block text-xs font-semibold text-[#0F4C81]/80 truncate mt-0.5">
-                  {lang === 'en'
-                    ? 'Instant nurse & PT alert'
-                    : lang === 'cn'
-                      ? '即时通知现场医护协助'
-                      : 'ส่งสัญญาณแจ้งเตือนพยาบาลทันที'}
-                </div>
-              </div>
-            </div>
-            <ChevronRight className="hidden sm:block w-5 h-5 text-[#0F4C81] shrink-0 icon-arrow-hover" />
-          </button>
-
-          {/* Card 3: Staff Login (Signature Deep Navy -> Cerulean Gradient + Glass Medallion) */}
-          <button
-            type="button"
-            id="header-open-staff-login-btn"
-            data-testid="open-staff-login-btn"
-            onClick={onOpenStaffLogin}
-            className="btn-azure-primary btn-azure-glow azure-btn-stagger-3 azure-keynote-reveal azure-keynote-delay-3 w-full rounded-[22px] px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 text-left text-white cursor-pointer min-w-0"
-          >
-            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
-              <span className="azure-icon-medallion-glass flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-2xl text-white">
-                <KeyRound className="w-5 h-5 sm:w-6 sm:h-6 icon-arrow-hover" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-sm sm:text-lg lg:text-xl font-black text-white truncate leading-tight">
-                  {c.staffLogin}
-                </div>
-                <div className="hidden lg:block text-xs font-semibold text-sky-100/90 truncate mt-0.5">
-                  {lang === 'en'
-                    ? 'Doctor & PT clinical workspace'
-                    : lang === 'cn'
-                      ? '医生与物理理疗师工作台'
-                      : 'ระบบจัดการแพทย์และนักกายภาพ'}
-                </div>
-              </div>
-            </div>
-            <ChevronRight className="hidden sm:block w-5 h-5 text-sky-200 shrink-0 icon-arrow-hover" />
-          </button>
-        </div>
-      </div>
 
       {/* Main Content Stage — Sculpted Frosted Glass Biometric Frame */}
       <main className="flex-1 w-full mx-auto py-2.5 px-2.5 sm:px-4 flex flex-col relative z-10 min-h-0">

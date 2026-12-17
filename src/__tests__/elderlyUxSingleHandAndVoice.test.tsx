@@ -186,9 +186,13 @@ describe('Elderly UX Overhaul: Single-Hand Support, Natural Voice Guide, Non-Blo
       path.join(process.cwd(), 'src/components/KioskBiometricLoginView.tsx'),
       'utf8',
     );
-    // Duplicate bottom "สมัครคนไข้ใหม่" button removed; header retains single register + single staff login
+    // Header utility bar and quick-action register/call-staff cards removed; header retains staff login
     expect(loginSrc).not.toContain('id="kiosk-enroll-new-btn"');
-    expect(loginSrc).toContain('id="header-open-new-patient-btn"');
+    expect(loginSrc).not.toContain('id="header-open-new-patient-btn"');
+    expect(loginSrc).not.toContain('id="header-call-staff-btn"');
+    expect(loginSrc).not.toContain('data-testid="kiosk-login-voice-mute-toggle"');
+    expect(loginSrc).not.toContain('data-testid="kiosk-enter-standby-btn"');
+    expect(loginSrc).not.toContain('data-testid="language-switcher"');
     expect(loginSrc).toContain('id="header-open-staff-login-btn"');
     expect(loginSrc).toContain('id="kiosk-scan-face-btn"');
     expect(loginSrc).toContain('id="kiosk-pin-login-btn"');
