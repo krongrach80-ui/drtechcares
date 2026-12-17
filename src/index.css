@@ -2848,6 +2848,65 @@ a[href]:not([data-no-lift="true"]):active {
   }
 }
 
+.admin-os-stage {
+  background:
+    radial-gradient(ellipse 58% 44% at 14% 8%, rgba(186, 230, 253, 0.34) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 44% at 88% 90%, rgba(167, 243, 208, 0.28) 0%, transparent 72%),
+    linear-gradient(155deg, #eaf2fa 0%, #eff6fb 50%, #e7f5f2 100%);
+}
+
+.admin-os-grid-overlay {
+  background-image: radial-gradient(rgba(15, 76, 129, 0.075) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.admin-floating-sidebar {
+  background: linear-gradient(168deg, #061835 0%, #0a2954 52%, #0c416b 100%);
+  border: 1px solid rgba(125, 211, 252, 0.2);
+  box-shadow: 0 22px 48px -18px rgba(6, 24, 56, 0.52);
+}
+
+.admin-bento-card {
+  background: #ffffff;
+  border: 1px solid #d5e6f5;
+  box-shadow:
+    0 10px 26px -18px rgba(7, 30, 68, 0.18),
+    0 2px 6px -4px rgba(15, 76, 129, 0.08);
+  transition: border-color 200ms ease, box-shadow 220ms ease;
+}
+
+@media (hover: hover) {
+  .admin-bento-card:hover {
+    border-color: #38bdf8;
+    box-shadow:
+      0 20px 38px -18px rgba(2, 132, 199, 0.26),
+      0 0 0 1px rgba(125, 211, 252, 0.35);
+  }
+}
+
+@keyframes adminLaserSweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.95;
+    transform-origin: left;
+  }
+  55% {
+    transform: scaleX(1);
+    opacity: 1;
+    transform-origin: left;
+  }
+  100% {
+    transform: scaleX(0);
+    opacity: 0;
+    transform-origin: right;
+  }
+}
+
+.admin-laser-sweep {
+  animation: adminLaserSweep 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn-azure-glow,
   .btn-azure-glow::before,
@@ -2893,7 +2952,8 @@ a[href]:not([data-no-lift="true"]):active {
   .game-age-sync-glow,
   .admin-row-cascade,
   .admin-radar-ring,
-  .admin-ecg-trace {
+  .admin-ecg-trace,
+  .admin-laser-sweep {
     animation: none !important;
   }
 }
