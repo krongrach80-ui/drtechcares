@@ -95,6 +95,9 @@ describe('MorTechMascot (Nong MorTech Sea Otter Companion)', () => {
       expect(html).toContain('data-render-style="3d"');
       if (mode === 'standby') {
         expect(html).toContain('data-idle-pose="waving"');
+        expect(html).toContain('data-anchor="bottom-right"');
+        expect(html).toContain('right-4 sm:right-6');
+        expect(html).not.toContain('fixed bottom-3 left-0');
         expect(html).toContain('data-testid="doctor-otter-live-rig"');
         expect(html).toContain('data-testid="otter-rig-arm-right"');
         expect(html).toContain('data-testid="otter-rig-head"');

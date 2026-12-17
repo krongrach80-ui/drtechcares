@@ -25,6 +25,8 @@ export interface MorTechMascotProps {
   hidden?: boolean;
   /** Whether the speech bubble starts expanded (defaults to true). */
   defaultSpeechVisible?: boolean;
+  /** Positioning mode: patrols along bottom edge or docks cleanly at bottom-right. */
+  anchor?: 'patrol' | 'bottom-right';
   /** Optional extra Tailwind classes appended to the fixed companion container. */
   className?: string;
 }
@@ -673,8 +675,10 @@ export const MorTechMascot = memo(function MorTechMascot({
   customMessage = null,
   hidden = false,
   defaultSpeechVisible = true,
+  anchor,
   className = '',
 }: MorTechMascotProps) {
+  const isBottomRightDocked = anchor === 'bottom-right' || (anchor === undefined && mode === 'standby');
   const messages = useMemo(() => getMorTechMascotMessages(mode, lang), [mode, lang]);
 
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
@@ -738,6 +742,14 @@ export const MorTechMascot = memo(function MorTechMascot({
       }
     };
 
+    if (isBottomRightDocked) {
+      clearPatrolTimer();
+      setPhase('waving');
+      setFacing(1);
+      setMoveDurationSec(0);
+      return;
+    }
+
     if (!bounds.canPatrol) {
       clearPatrolTimer();
       currentXRef.current = bounds.minX;
@@ -791,7 +803,7 @@ export const MorTechMascot = memo(function MorTechMascot({
       cancelled = true;
       clearPatrolTimer();
     };
-  }, [bounds.canPatrol, bounds.maxX, bounds.midX, bounds.minX, bounds.travelDistance, hidden]);
+  }, [bounds.canPatrol, bounds.maxX, bounds.midX, bounds.minX, bounds.travelDistance, hidden, isBottomRightDocked]);
 
   // Gently auto-hide the speech bubble after 8 seconds on screens with interactive controls
   // so it never lingers over content, while keeping the otter avatar tappable to re-open anytime.
@@ -854,11 +866,12 @@ export const MorTechMascot = memo(function MorTechMascot({
       <motion.div
         data-testid="mortech-mascot-companion"
         data-mode={mode}
+        data-anchor={isBottomRightDocked ? 'bottom-right' : 'patrol'}
         data-phase={phase}
         data-facing={facing === 1 ? 'right' : 'left'}
         data-non-blocking="true"
         initial={false}
-        animate={{ x: targetX }}
+        animate={isBottomRightDocked ? undefined : { x: targetX }}
         transition={{
           x: {
             duration: legDuration,
@@ -870,7 +883,11 @@ export const MorTechMascot = memo(function MorTechMascot({
           bottom: safeBottomPx,
           willChange: 'transform',
         }}
-        className={`fixed bottom-3 left-0 z-40 pointer-events-none select-none ${className}`}
+        className={
+          isBottomRightDocked
+            ? `fixed bottom-3 right-4 sm:right-6 z-40 pointer-events-none select-none flex flex-col items-end ${className}`
+            : `fixed bottom-3 left-0 z-40 pointer-events-none select-none ${className}`
+        }
       >
         {/* Context-Aware High-Contrast Speech Bubble (Pointer-Events-None body so buttons behind NEVER get blocked) */}
         <AnimatePresence initial={false}>
@@ -878,17 +895,45 @@ export const MorTechMascot = memo(function MorTechMascot({
             <motion.div
               key={`${mode}-${activeMessage.id}`}
               data-testid="mortech-mascot-speech-bubble"
-              initial={{ opacity: 0, y: 8, scale: 0.94, x: bubbleLayout.relativeLeftPx }}
-              animate={{ opacity: 1, y: 0, scale: 1, x: bubbleLayout.relativeLeftPx }}
-              exit={{ opacity: 0, y: 6, scale: 0.94, x: bubbleLayout.relativeLeftPx }}
-              transition={{
-                opacity: { duration: 0.2, ease: 'easeOut' },
-                y: { duration: 0.22, ease: 'easeOut' },
-                scale: { duration: 0.22, ease: 'easeOut' },
-                x: { duration: legDuration, ease: [0.35, 0.05, 0.65, 0.95] },
-              }}
-              style={{ width: bubbleLayout.bubbleWidthPx, willChange: 'transform' }}
-              className="pointer-events-none absolute bottom-full left-0 mb-2 rounded-2xl border-2 border-emerald-400 bg-white/95 px-4 py-3 text-slate-900 shadow-[0_12px_28px_rgba(15,76,129,0.2)] backdrop-blur-md origin-bottom"
+              initial={
+                isBottomRightDocked
+                  ? { opacity: 0, y: 8, scale: 0.94 }
+                  : { opacity: 0, y: 8, scale: 0.94, x: bubbleLayout.relativeLeftPx }
+              }
+              animate={
+                isBottomRightDocked
+                  ? { opacity: 1, y: 0, scale: 1 }
+                  : { opacity: 1, y: 0, scale: 1, x: bubbleLayout.relativeLeftPx }
+              }
+              exit={
+                isBottomRightDocked
+                  ? { opacity: 0, y: 6, scale: 0.94 }
+                  : { opacity: 0, y: 6, scale: 0.94, x: bubbleLayout.relativeLeftPx }
+              }
+              transition={
+                isBottomRightDocked
+                  ? {
+                      opacity: { duration: 0.2, ease: 'easeOut' },
+                      y: { duration: 0.22, ease: 'easeOut' },
+                      scale: { duration: 0.22, ease: 'easeOut' },
+                    }
+                  : {
+                      opacity: { duration: 0.2, ease: 'easeOut' },
+                      y: { duration: 0.22, ease: 'easeOut' },
+                      scale: { duration: 0.22, ease: 'easeOut' },
+                      x: { duration: legDuration, ease: [0.35, 0.05, 0.65, 0.95] },
+                    }
+              }
+              style={
+                isBottomRightDocked
+                  ? { width: 'min(352px, calc(100vw - 24px))', willChange: 'transform' }
+                  : { width: bubbleLayout.bubbleWidthPx, willChange: 'transform' }
+              }
+              className={
+                isBottomRightDocked
+                  ? 'pointer-events-none absolute bottom-full right-0 mb-2 rounded-2xl border-2 border-emerald-400 bg-white/95 px-4 py-3 text-slate-900 shadow-[0_12px_28px_rgba(15,76,129,0.2)] backdrop-blur-md origin-bottom-right'
+                  : 'pointer-events-none absolute bottom-full left-0 mb-2 rounded-2xl border-2 border-emerald-400 bg-white/95 px-4 py-3 text-slate-900 shadow-[0_12px_28px_rgba(15,76,129,0.2)] backdrop-blur-md origin-bottom'
+              }
             >
               <div className="flex items-start gap-2.5">
                 <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50">
@@ -920,13 +965,20 @@ export const MorTechMascot = memo(function MorTechMascot({
               </div>
 
               {/* Speech Bubble Pointer Tail tracking Nong MorTech's head */}
-              <motion.div
-                aria-hidden="true"
-                initial={false}
-                animate={{ x: bubbleLayout.tailLeftPx - 7 }}
-                transition={{ x: { duration: legDuration, ease: [0.35, 0.05, 0.65, 0.95] } }}
-                className="pointer-events-none absolute -bottom-2 left-0 h-3.5 w-3.5 rotate-45 border-b-2 border-r-2 border-emerald-400 bg-white"
-              />
+              {isBottomRightDocked ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-2 right-9 h-3.5 w-3.5 rotate-45 border-b-2 border-r-2 border-emerald-400 bg-white"
+                />
+              ) : (
+                <motion.div
+                  aria-hidden="true"
+                  initial={false}
+                  animate={{ x: bubbleLayout.tailLeftPx - 7 }}
+                  transition={{ x: { duration: legDuration, ease: [0.35, 0.05, 0.65, 0.95] } }}
+                  className="pointer-events-none absolute -bottom-2 left-0 h-3.5 w-3.5 rotate-45 border-b-2 border-r-2 border-emerald-400 bg-white"
+                />
+              )}
             </motion.div>
           )}
         </AnimatePresence>
