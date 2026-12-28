@@ -479,7 +479,7 @@ describe('Unified Physical Therapy + Minigame Summary & Clinical Verdict Engine'
     expect(html).toContain('ดูเพิ่มเติม (');
     expect(html).toContain('data-testid="classroom-gradebook-matrix"');
     expect(html).toContain('สตรีม');
-    expect(html).toContain('งานของชั้นเรียน');
+    expect(html).toContain('ประเมินการรักษา');
     expect(html).toContain('ผู้คน');
     expect(html).toContain('คะแนน');
     expect(html).toContain('data-testid="classroom-gradebook-patient-name"');

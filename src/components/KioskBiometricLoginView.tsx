@@ -206,16 +206,13 @@ import {
   Camera,
   CameraOff,
   ChevronRight,
-  FlipHorizontal2,
   Hand,
   Info,
   KeyRound,
   Moon,
   RefreshCw,
-  RotateCw,
   ScanFace,
   ShieldCheck,
-  Sparkles,
   UserPlus,
   Volume2,
   VolumeX,
@@ -7780,9 +7777,9 @@ export function KioskBiometricLoginView({
                 <div className="pointer-events-none absolute bottom-4 left-4 w-6 h-6 border-b-2 border-l-2 border-cyan-400 rounded-bl-sm z-10" />
                 <div className="pointer-events-none absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-cyan-400 rounded-br-sm z-10" />
 
-                {/* Top-Left Camera Controls */}
-                <div className="absolute top-3.5 left-3.5 z-20 flex flex-wrap items-center gap-2">
-                  {availableCameras.length >= 2 && (
+                {/* Top-Left Camera Controls (only multi-camera switcher when 2+ cameras exist) */}
+                {availableCameras.length >= 2 && (
+                  <div className="absolute top-3.5 left-3.5 z-20 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={handleCycleCamera}
@@ -7798,81 +7795,8 @@ export function KioskBiometricLoginView({
                         {availableCameras.length}
                       </span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      preferredMirrorModeRef.current = null;
-                      preferredDistanceModeRef.current = null;
-                      farBurstFramesRef.current = [];
-                      probeWindowRef.current = [];
-                      setRotationDeg((prev) => (((prev + 90) % 360) as 0 | 90 | 180 | 270));
-                    }}
-                    className="btn-azure-white px-3.5 py-2 rounded-xl text-sm sm:text-base font-extrabold flex items-center gap-1.5 cursor-pointer"
-                    title="หมุนภาพกล้อง"
-                  >
-                    <RotateCw className="w-4 h-4 sm:w-5 sm:h-5 text-[#0284C7]" />
-                    <span>{rotationDeg}°</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      preferredMirrorModeRef.current = null;
-                      preferredDistanceModeRef.current = null;
-                      farBurstFramesRef.current = [];
-                      setMirrored((m) => !m);
-                    }}
-                    className={`p-2 rounded-xl cursor-pointer ${
-                      mirrored
-                        ? 'btn-azure-sky text-white'
-                        : 'btn-azure-white text-[#0F4C81]'
-                    }`}
-                    title="สลับกระจกซ้าย-ขวา"
-                  >
-                    <FlipHorizontal2 className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowCalibHud((v) => !v)}
-                    className={`px-3.5 py-2 rounded-xl text-sm sm:text-base font-extrabold flex items-center gap-1.5 cursor-pointer ${
-                      showCalibHud
-                        ? 'btn-azure-primary text-white'
-                        : 'btn-azure-white text-[#0F4C81]'
-                    }`}
-                    title="โหมดสอบเทียบชีวมาตร (Calibration HUD)"
-                  >
-                    <Sparkles className={`w-4 h-4 sm:w-5 sm:h-5 ${showCalibHud ? 'text-white' : 'text-[#0284C7]'}`} />
-                    <span>Calib</span>
-                  </button>
-                  {autoZoomHudFactor >= 1.15 ? (
-                    <div
-                      data-testid="kiosk-auto-zoom-badge"
-                      className="px-3.5 py-2 rounded-xl bg-[#0284C7]/95 border-2 border-sky-300 text-white text-sm sm:text-base font-black flex items-center gap-1.5 shadow-sm"
-                    >
-                      <span className="h-2 w-2 rounded-full bg-sky-200 animate-pulse" />
-                      <span>
-                        {autoFocusHud.mode !== 'software' ? 'โฟกัสอัตโนมัติ • ' : ''}
-                        ซูมอัตโนมัติ {autoZoomHudFactor.toFixed(1)}x
-                      </span>
-                    </div>
-                  ) : autoFocusHud.farSearch ? (
-                    <div
-                      data-testid="kiosk-far-search-badge"
-                      className="px-3.5 py-2 rounded-xl bg-[#0F4C81]/95 border-2 border-sky-300 text-white text-sm sm:text-base font-black flex items-center gap-1.5 shadow-sm"
-                    >
-                      <span className="h-2 w-2 rounded-full bg-sky-200 animate-pulse" />
-                      <span>ค้นหาใบหน้าระยะไกล • Auto-Zoom</span>
-                    </div>
-                  ) : (
-                    <div
-                      data-testid="kiosk-auto-focus-badge"
-                      className="px-3 py-2 rounded-xl bg-white/95 border-2 border-sky-200 text-[#0F4C81] text-xs sm:text-sm font-black flex items-center gap-1.5 shadow-sm"
-                    >
-                      <span className="h-2 w-2 rounded-full bg-[#0EA5E9]" />
-                      <span>Auto-Focus &amp; Zoom พร้อม</span>
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Top-Right Close/Pause Camera */}
                 <button

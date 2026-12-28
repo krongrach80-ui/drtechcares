@@ -932,8 +932,9 @@ describe('Rust WebAssembly 3D Pose Biomechanics & 21-pt Hand Engine (Real .wasm 
       'utf8',
     );
     expect(kioskSrc).toContain('RustByteTrackPatientLockHandle');
+    expect(kioskSrc).toContain('byteTrackPatientLock');
+    expect(kioskSrc).not.toContain('rust-bytetrack-bystander-shield');
     expect(kioskSrc).toContain('getCachedPoseLandmarker({ numPoses: 3 })');
-    expect(kioskSrc).toContain('rust-bytetrack-bystander-shield');
     expect(cacheSrc).toContain('getCachedPoseLandmarker({ numPoses: 3 })');
   });
 

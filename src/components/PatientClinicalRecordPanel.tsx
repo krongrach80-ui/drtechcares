@@ -2588,7 +2588,7 @@ export function PatientClinicalRecordPanel({
                 aria-label="เลือกผู้ป่วยรายบุคคล"
                 value={selectedPatient?.id ?? ''}
                 onChange={(e) => onSelectPatientId(e.target.value)}
-                className="mt-0.5 max-w-[200px] sm:max-w-[260px] bg-transparent text-xs sm:text-sm font-black text-slate-900 focus:outline-none truncate cursor-pointer pr-1"
+                className="mt-0.5 max-w-[240px] sm:max-w-[340px] bg-transparent text-xs sm:text-sm font-black text-slate-900 focus:outline-none truncate cursor-pointer pr-1"
               >
                 {patients.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -2608,7 +2608,7 @@ export function PatientClinicalRecordPanel({
             {(
               [
                 { id: 'STREAM', label: 'สตรีม', badge: sortedClassroomPosts.length + filteredUnifiedTimeline.length },
-                { id: 'CLASSWORK', label: 'งานของชั้นเรียน', badge: courseSummariesAll.length },
+                { id: 'CLASSWORK', label: 'ประเมินการรักษา', badge: courseSummariesAll.length },
                 { id: 'PEOPLE', label: 'ผู้คน', badge: patients.length },
                 { id: 'GRADES', label: 'คะแนน', badge: null },
               ] as const
@@ -2658,9 +2658,9 @@ export function PatientClinicalRecordPanel({
               data-testid="ehr-open-patient-summary-btn"
               disabled={!selectedPatient}
               onClick={() => setPatientSummaryModalOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#1A8A6A] hover:bg-[#147056] px-3 h-8.5 text-xs font-extrabold text-white shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-[#1A8A6A] hover:bg-[#147056] px-3.5 min-h-[42px] py-2 text-xs font-extrabold text-white shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
             >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <Sparkles className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">สรุปผลคนไข้</span>
             </button>
             <button
@@ -2668,10 +2668,10 @@ export function PatientClinicalRecordPanel({
               data-testid="ehr-open-pdf-report-btn"
               disabled={!selectedPatient}
               onClick={() => setPdfReportModalOpen(true)}
-              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 h-8.5 text-xs font-extrabold text-slate-800 shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 min-h-[42px] py-2 text-xs font-extrabold text-slate-800 shadow-2xs disabled:opacity-45 cursor-pointer transition-colors"
               title="เปิดและพิมพ์ใบรายงานสรุปผลการฟื้นฟูระดับโรงพยาบาลพร้อม QR Code (PDF)"
             >
-              <Printer className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+              <Printer className="h-4 w-4 text-slate-600 shrink-0" />
               <span>พิมพ์ PDF</span>
             </button>
             <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50/70 p-0.5 gap-0.5">
@@ -2684,9 +2684,9 @@ export function PatientClinicalRecordPanel({
                   void loadPatientCourseContext(selectedPatient);
                 }}
                 title="ซิงก์ข้อมูลล่าสุด"
-                className="inline-flex items-center gap-1 rounded-lg px-2 h-7.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-[#1967D2] disabled:opacity-50 cursor-pointer transition-all"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 min-h-[38px] py-1.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-[#1967D2] disabled:opacity-50 cursor-pointer transition-all"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${syncingCrossFacility ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-4 w-4 ${syncingCrossFacility ? 'animate-spin' : ''}`} />
                 <span className="hidden xl:inline">ซิงก์</span>
               </button>
               <button
@@ -2694,9 +2694,9 @@ export function PatientClinicalRecordPanel({
                 disabled={!selectedPatient || summary.totalVisits === 0}
                 onClick={handleExportCsv}
                 title="ส่งออก CSV"
-                className="inline-flex items-center gap-1 rounded-lg px-2 h-7.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-emerald-700 disabled:opacity-45 cursor-pointer transition-all"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 min-h-[38px] py-1.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-emerald-700 disabled:opacity-45 cursor-pointer transition-all"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-4 w-4" />
                 <span className="hidden xl:inline">CSV</span>
               </button>
               {selectedPatient && onOpenUniversalEhrModal && (
@@ -2704,9 +2704,9 @@ export function PatientClinicalRecordPanel({
                   type="button"
                   onClick={() => onOpenUniversalEhrModal(selectedPatient)}
                   title="เชื่อมโยง EHR ข้ามโรงพยาบาล"
-                  className="inline-flex items-center gap-1 rounded-lg px-2 h-7.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-indigo-700 cursor-pointer transition-all"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 min-h-[38px] py-1.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-indigo-700 cursor-pointer transition-all"
                 >
-                  <Link2 className="h-3.5 w-3.5" />
+                  <Link2 className="h-4 w-4" />
                   <span className="hidden xl:inline">EHR</span>
                 </button>
               )}
@@ -4030,7 +4030,7 @@ export function PatientClinicalRecordPanel({
                     className={`mt-1 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-black text-white shadow-xs cursor-pointer ${activeClassroomTheme.accentBg}`}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>ไปที่งานของชั้นเรียนเพื่อบันทึกประเมิน</span>
+                    <span>ไปที่ประเมินการรักษาเพื่อบันทึกประเมิน</span>
                   </button>
                 </div>
               )}

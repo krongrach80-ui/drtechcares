@@ -2502,7 +2502,7 @@ export function drawLivePoseOverlayOnCanvas(
       const label =
         pIdx === 0
           ? isShieldedBystander
-            ? 'ล็อกคนไข้หลัก (Rust)'
+            ? 'ล็อกคนไข้หลัก'
             : 'คนไข้หลัก'
           : isShieldedBystander
             ? 'ตัดออก (คนเดินผ่าน)'
@@ -6657,9 +6657,7 @@ export function SmartRehabKioskUI({
                     >
                       {effectiveOwnerIdentityStatus === 'UNAUTHORIZED_PERSON'
                         ? `ตรวจพบบุคคลอื่น (ไม่ใช่ ${ownerDisplayName})`
-                        : ownerFaceGuard.occlusionShieldActive
-                          ? `เจ้าของบัญชี: ${ownerDisplayName} • Rust Shield (${Math.round(ownerFaceGuard.similarity * 100)}%)`
-                          : `เจ้าของบัญชี: ${ownerDisplayName} • ยืนยันตัวตนแล้ว (${Math.round(ownerFaceGuard.similarity * 100)}%)`}
+                        : `เจ้าของบัญชี: ${ownerDisplayName} • ยืนยันตัวตนแล้ว (${Math.round(ownerFaceGuard.similarity * 100)}%)`}
                     </div>
                   </div>
                 )}
@@ -6792,27 +6790,11 @@ export function SmartRehabKioskUI({
               </div>
             )}
 
-          {/* Top-Left Rust ByteTrack Bystander Shield (stacked cleanly below BPM badge) */}
-          <div className="pointer-events-none absolute top-[74px] sm:top-[84px] left-3 z-20 flex flex-col items-start gap-1.5">
-            {!isEmergency &&
-              effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
-              byteTrackShieldStatus && (
-                <div
-                  role="status"
-                  data-testid="rust-bytetrack-bystander-shield"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/80 bg-emerald-950/92 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-emerald-100 shadow-lg"
-                >
-                  <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                  <span>
-                    {byteTrackShieldStatus.isCoasting
-                      ? `Rust ByteTrack: รอคนไข้ผ่านสิ่งกีดขวาง (ตัดคนเดินผ่าน ${byteTrackShieldStatus.bystandersIgnored} คน)`
-                      : `Rust ByteTrack ล็อกตัวคนไข้ • ตัดคนเดินผ่าน ${byteTrackShieldStatus.bystandersIgnored} คน`}
-                  </span>
-                </div>
-              )}
-            {!isEmergency &&
-              effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
-              passiveClinicalMotionCue && (
+          {/* Top-Left Passive Clinical Motion Cue (Rust ByteTrack shield runs silently without on-screen Rust banner) */}
+          {!isEmergency &&
+            effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
+            passiveClinicalMotionCue && (
+              <div className="pointer-events-none absolute top-[74px] sm:top-[84px] left-3 z-20 flex flex-col items-start gap-1.5">
                 <div
                   role="status"
                   data-testid="rust-clinical-motion-cue"
@@ -6821,8 +6803,8 @@ export function SmartRehabKioskUI({
                   <Activity className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                   <span className="truncate">{passiveClinicalMotionCue.labelTh}</span>
                 </div>
-              )}
-          </div>
+              </div>
+            )}
 
           <ClinicalAiTelemetryHud
             visible={aiProHudOpen}

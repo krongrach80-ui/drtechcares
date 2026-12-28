@@ -3352,8 +3352,8 @@ export function ClinicalStaffPortalShell({
                     className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[3px] bg-gradient-to-r from-[#0EA5E9] via-[#38BDF8] to-[#34D399]"
                   />
 
-                  {/* LEFT PANE — Flagship Deep Clinical Navy Spotlight Stage + Brand + Profile */}
-                  <div className="relative lg:w-[330px] xl:w-[370px] shrink-0 flex flex-col justify-between gap-5 overflow-hidden bg-gradient-to-br from-[#071E44] via-[#0C2D67] to-[#0B4A6F] text-white p-5 sm:p-6">
+                  {/* LEFT PANE — Flagship Deep Clinical Navy Spotlight Stage + Live Clinic Summary + Profile */}
+                  <div className="relative lg:w-[340px] xl:w-[375px] shrink-0 flex flex-col justify-between gap-5 overflow-hidden bg-gradient-to-br from-[#071E44] via-[#0C2D67] to-[#0B4A6F] text-white p-5 sm:p-6">
                     {/* Ambient Glowing Clinical Orbs */}
                     <div
                       aria-hidden="true"
@@ -3369,18 +3369,18 @@ export function ClinicalStaffPortalShell({
                       initial={{ opacity: 0, y: -12 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.05, duration: 0.3 }}
-                      className="relative flex items-center justify-between gap-3"
+                      className="relative flex items-center justify-between gap-3 pb-4 border-b border-white/12"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="mode-gentle-float flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 ring-2 ring-white/30 shadow-[0_12px_28px_-6px_rgba(14,165,233,0.45)] overflow-hidden">
+                        <div className="mode-gentle-float flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 ring-2 ring-white/30 shadow-[0_12px_28px_-6px_rgba(14,165,233,0.45)] overflow-hidden">
                           <DrTechCareLogo variant="icon" className="h-full w-full" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-lg sm:text-xl font-black text-white leading-tight tracking-tight">
+                          <div className="text-xl sm:text-[22px] font-black text-white leading-tight tracking-tight">
                             หมอเทค Dr.Tech.Care
                           </div>
                           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 border border-emerald-300/35 px-2.5 py-0.5 text-xs font-extrabold text-emerald-200">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 border border-emerald-300/35 px-3 py-0.5 text-xs sm:text-sm font-extrabold text-emerald-200">
                               <span
                                 className={`h-2 w-2 rounded-full ${
                                   cloudHealth.dbConnected ? 'bg-[#34D399] animate-status-halo' : 'bg-rose-400'
@@ -3388,7 +3388,7 @@ export function ClinicalStaffPortalShell({
                               />
                               {cloudHealth.dbConnected ? locale.sidebar.dbNormal : locale.sidebar.dbOffline}
                             </span>
-                            <span className="inline-flex items-center rounded-full bg-sky-400/15 border border-sky-300/35 px-2.5 py-0.5 text-xs font-extrabold text-sky-100">
+                            <span className="inline-flex items-center rounded-full bg-sky-400/15 border border-sky-300/35 px-3 py-0.5 text-xs sm:text-sm font-extrabold text-sky-100">
                               {isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}
                             </span>
                           </div>
@@ -3404,8 +3404,8 @@ export function ClinicalStaffPortalShell({
                       </button>
                     </motion.div>
 
-                    {/* Center Dynamic Live Mode Spotlight (Frosted Glass Card on Deep Navy) */}
-                    <div className="relative hidden lg:flex flex-1 flex-col justify-center">
+                    {/* Center Dynamic Live Mode Spotlight + Clinic Overview Grid */}
+                    <div className="relative hidden lg:flex flex-1 min-h-0 overflow-y-auto flex-col justify-center gap-4 py-1 pr-0.5">
                       <AnimatePresence mode="wait">
                         <motion.div
                           key={`spotlight-${spotlight.key}`}
@@ -3413,7 +3413,7 @@ export function ClinicalStaffPortalShell({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: -10, scale: 0.97 }}
                           transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-                          className="relative rounded-[26px] bg-white/[0.09] backdrop-blur-md border border-white/18 p-5 sm:p-6 shadow-[0_24px_60px_-20px_rgba(2,12,34,0.65)] overflow-hidden"
+                          className="relative rounded-[26px] bg-white/[0.1] backdrop-blur-md border border-white/20 p-5 sm:p-6 shadow-[0_24px_60px_-20px_rgba(2,12,34,0.65)] overflow-hidden"
                         >
                           <div
                             aria-hidden="true"
@@ -3446,7 +3446,7 @@ export function ClinicalStaffPortalShell({
                             </div>
 
                             <span
-                              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold border ${
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs sm:text-sm font-extrabold border ${
                                 spotlight.tone === 'mint'
                                   ? 'bg-emerald-400/15 text-emerald-200 border-emerald-300/35'
                                   : 'bg-sky-400/15 text-sky-100 border-sky-300/35'
@@ -3471,7 +3471,7 @@ export function ClinicalStaffPortalShell({
                             <h3 className="text-2xl xl:text-[28px] font-black tracking-tight text-white leading-snug">
                               {spotlight.title}
                             </h3>
-                            <p className="mt-2 text-sm sm:text-[15px] leading-relaxed font-medium text-sky-100/85">
+                            <p className="mt-2.5 text-sm sm:text-base leading-relaxed font-medium text-sky-100/90">
                               {spotlight.detail}
                             </p>
 
@@ -3483,7 +3483,7 @@ export function ClinicalStaffPortalShell({
                                   : 'bg-sky-400/12 border-sky-300/25'
                               }`}
                             >
-                              <div className="text-xs font-bold tracking-wide text-sky-200/85">
+                              <div className="text-xs sm:text-sm font-bold tracking-wide text-sky-200/85">
                                 {spotlight.statLabel}
                               </div>
                               <div
@@ -3497,6 +3497,44 @@ export function ClinicalStaffPortalShell({
                           </div>
                         </motion.div>
                       </AnimatePresence>
+
+                      {/* Live Clinic Snapshot 2x2 Summary Grid (Balances Vertical Navy Column) */}
+                      <div className="rounded-[24px] bg-white/[0.06] border border-white/14 p-4 space-y-3">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-xs sm:text-sm font-extrabold tracking-wide text-sky-200/90">
+                            {lang === 'en' ? 'Clinic Live Summary' : 'ภาพรวมคลินิกแบบเรียลไทม์'}
+                          </span>
+                          <span className="h-2 w-2 rounded-full bg-[#34D399] animate-pulse" />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="rounded-2xl bg-white/[0.07] border border-white/10 p-3">
+                            <div className="text-xs font-bold text-sky-200/75">บุคลากรคลินิก</div>
+                            <div className="mt-1 text-xl font-black text-white">
+                              {adminKpiMetrics.activeStaff}
+                              <span className="text-sm font-bold text-sky-200/70">/{adminKpiMetrics.totalStaff}</span>
+                            </div>
+                          </div>
+                          <div className="rounded-2xl bg-white/[0.07] border border-white/10 p-3">
+                            <div className="text-xs font-bold text-sky-200/75">คนไข้ในระบบ</div>
+                            <div className="mt-1 text-xl font-black text-[#6EE7B7]">
+                              {adminKpiMetrics.totalPatients} <span className="text-sm font-bold">ราย</span>
+                            </div>
+                          </div>
+                          <div className="rounded-2xl bg-white/[0.07] border border-white/10 p-3">
+                            <div className="text-xs font-bold text-sky-200/75">รอบฝึกสะสม</div>
+                            <div className="mt-1 text-xl font-black text-[#7DD3FC]">
+                              {adminKpiMetrics.totalSessions} <span className="text-sm font-bold">รอบ</span>
+                            </div>
+                          </div>
+                          <div className="rounded-2xl bg-white/[0.07] border border-white/10 p-3">
+                            <div className="text-xs font-bold text-sky-200/75">ตู้ Kiosk</div>
+                            <div className="mt-1 text-xl font-black text-white">
+                              {adminKpiMetrics.onlineKiosks}
+                              <span className="text-sm font-bold text-emerald-300">/{adminKpiMetrics.totalKiosks} ออนไลน์</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
                     </div>
 
                     {/* Bottom Clean Glass Profile & Logout */}
@@ -3504,7 +3542,7 @@ export function ClinicalStaffPortalShell({
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.16, duration: 0.28 }}
-                      className="relative space-y-2.5"
+                      className="relative space-y-3 pt-4 border-t border-white/12"
                     >
                       <button
                         type="button"
@@ -3512,26 +3550,26 @@ export function ClinicalStaffPortalShell({
                           setActiveTab('profile');
                           setModeMenuOpen(false);
                         }}
-                        className="group w-full flex items-center gap-3 rounded-2xl bg-white/10 hover:bg-white/16 border border-white/15 px-3.5 py-3 text-left transition-all cursor-pointer"
+                        className="group w-full flex items-center gap-3.5 rounded-2xl bg-white/10 hover:bg-white/16 border border-white/15 px-4 py-3.5 text-left transition-all cursor-pointer"
                       >
                         <div className="relative shrink-0">
                           <img
                             src={myProfile.avatarUrl}
                             alt={myProfile.fullName}
-                            className="h-11 w-11 rounded-xl object-cover border-2 border-sky-300/60 bg-white transition-transform duration-200 group-hover:scale-105"
+                            className="h-12 w-12 rounded-xl object-cover border-2 border-sky-300/60 bg-white transition-transform duration-200 group-hover:scale-105"
                           />
                           <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#34D399] ring-2 ring-[#0B2C66]" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-base font-black text-white leading-tight truncate">
+                          <div className="text-lg font-black text-white leading-tight truncate">
                             {myProfile.fullName}
                           </div>
-                          <div className="mt-0.5 text-xs font-mono font-bold text-sky-200/80 truncate">
+                          <div className="mt-0.5 text-sm font-mono font-bold text-sky-200/85 truncate">
                             {myProfile.phone || locale.profile.noPhone}
                           </div>
                         </div>
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 text-sky-200 group-hover:bg-[#38BDF8] group-hover:text-[#071E44] transition-colors">
-                          <Pencil className="h-4 w-4" />
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/12 text-sky-200 group-hover:bg-[#38BDF8] group-hover:text-[#071E44] transition-colors">
+                          <Pencil className="h-4.5 w-4.5" />
                         </span>
                       </button>
 
@@ -3544,9 +3582,9 @@ export function ClinicalStaffPortalShell({
                           void onLogout();
                         }}
                         title={locale.actions.logout}
-                        className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/14 hover:bg-rose-500 hover:border-rose-400 text-rose-200 hover:text-white text-base font-black cursor-pointer transition-colors"
+                        className="w-full h-12 sm:h-13 px-4 inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-400/40 bg-rose-500/16 hover:bg-rose-500 hover:border-rose-400 text-rose-100 hover:text-white text-base sm:text-lg font-black cursor-pointer transition-colors"
                       >
-                        <LogOut className="h-4.5 w-4.5 shrink-0" />
+                        <LogOut className="h-5 w-5 shrink-0" />
                         <span>{locale.actions.logout}</span>
                       </motion.button>
                     </motion.div>
@@ -3570,7 +3608,7 @@ export function ClinicalStaffPortalShell({
                                 ? '选择工作模式'
                                 : 'เลือกโหมดการทำงาน'}
                           </h2>
-                          <span className="hidden sm:inline-flex items-center rounded-full bg-[#EFF6FF] border border-[#BFDBFE] px-2.5 py-0.5 text-xs font-extrabold text-[#1D4ED8]">
+                          <span className="hidden sm:inline-flex items-center rounded-full bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-0.5 text-sm font-extrabold text-[#1D4ED8]">
                             1 – {navItems.length}
                           </span>
                         </div>
@@ -3588,15 +3626,15 @@ export function ClinicalStaffPortalShell({
                         onClick={() => setModeMenuOpen(false)}
                         aria-label="ปิดเมนู"
                         title="ปิดเมนู (ESC)"
-                        className="hidden lg:flex h-12 w-12 items-center justify-center rounded-2xl border border-[#DCE8F5] bg-[#F8FBFF] text-[#475569] hover:bg-[#071E44] hover:border-[#071E44] hover:text-white shadow-2xs cursor-pointer shrink-0 transition-colors"
+                        className="hidden lg:flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[#DCE8F5] bg-[#F8FBFF] text-[#475569] hover:bg-[#071E44] hover:border-[#071E44] hover:text-white shadow-2xs cursor-pointer shrink-0 transition-colors"
                       >
                         <X className="h-6 w-6" />
                       </motion.button>
                     </motion.div>
 
-                    {/* Full-Height Stretched 2-Column Bento Cards + Balanced Quick Dock */}
+                    {/* Balanced 2-Column Bento Cards + Symmetrical 3-Column Quick Dock */}
                     <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-7 py-5 sm:py-6 flex flex-col gap-5">
-                      {/* 8 Precision Bento Mode Cards — Auto-Stretch Vertically to Fill Extended Top/Bottom Height */}
+                      {/* 8 Balanced Clinical Bento Cards — 3 Evenly Distributed Zones (Header / Body / Footer) */}
                       <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 auto-rows-fr gap-4 sm:gap-5">
                         {navItems.map((item, idx) => {
                           const Icon = item.icon;
@@ -3626,7 +3664,7 @@ export function ClinicalStaffPortalShell({
                                 selectPortalTab(item.id);
                                 setModeMenuOpen(false);
                               }}
-                              className={`group relative h-full min-h-[126px] rounded-[24px] p-5 sm:p-6 text-left flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer overflow-hidden ${
+                              className={`group relative h-full min-h-[168px] rounded-[24px] p-5 sm:p-6 text-left flex flex-col justify-between gap-3.5 transition-all duration-200 cursor-pointer overflow-hidden ${
                                 isUrgentAlert
                                   ? 'border-2 border-rose-300 bg-gradient-to-br from-rose-50 to-white shadow-[0_10px_24px_-12px_rgba(244,63,94,0.3)]'
                                   : isActive
@@ -3658,10 +3696,10 @@ export function ClinicalStaffPortalShell({
                                 }`}
                               />
 
-                              {/* Bento Row 1: Glowing Icon (Left) + Status/Count Pill & Arrow (Right) */}
+                              {/* Zone 1: Icon + Status Pill + Keycap */}
                               <div className="relative flex items-center justify-between gap-3 w-full">
                                 <div
-                                  className={`flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 group-hover:scale-108 group-hover:-rotate-4 ${
+                                  className={`flex h-14 w-14 sm:h-15 sm:w-15 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 group-hover:scale-108 group-hover:-rotate-4 ${
                                     isUrgentAlert
                                       ? 'bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-md'
                                       : isActive
@@ -3676,43 +3714,42 @@ export function ClinicalStaffPortalShell({
 
                                 <div className="flex items-center gap-2 shrink-0">
                                   {isActive ? (
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 border border-white/30 px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-white whitespace-nowrap">
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 border border-white/30 px-3.5 py-1 text-sm sm:text-base font-extrabold text-white whitespace-nowrap">
                                       <CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5 text-[#6EE7B7]" />
                                       <span>{lang === 'en' ? 'Active' : 'ใช้งานอยู่'}</span>
                                     </span>
                                   ) : (
-                                    <>
-                                      {meta.statBadge && (
-                                        <span
-                                          className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-sm sm:text-base font-extrabold whitespace-nowrap ${
-                                            isUrgentAlert
-                                              ? 'bg-rose-500 text-white'
-                                              : meta.tone === 'mint'
-                                                ? 'bg-[#ECFDF5] text-[#047857] border border-[#B7F2D9]'
-                                                : 'bg-[#EFF6FF] text-[#1D4ED8] border border-[#C8DFFA]'
-                                          }`}
-                                        >
-                                          {meta.statBadge}
-                                        </span>
-                                      )}
+                                    meta.statBadge && (
                                       <span
-                                        className={`flex h-8 w-8 items-center justify-center rounded-full transition-all duration-200 group-hover:translate-x-0.5 ${
-                                          meta.tone === 'mint'
-                                            ? 'bg-[#ECFDF5] text-[#059669] group-hover:bg-[#10B981] group-hover:text-white'
-                                            : 'bg-[#EFF6FF] text-[#2563EB] group-hover:bg-[#2563EB] group-hover:text-white'
+                                        className={`inline-flex items-center rounded-full px-3.5 py-1 text-sm sm:text-base font-extrabold whitespace-nowrap ${
+                                          isUrgentAlert
+                                            ? 'bg-rose-500 text-white'
+                                            : meta.tone === 'mint'
+                                              ? 'bg-[#ECFDF5] text-[#047857] border border-[#B7F2D9]'
+                                              : 'bg-[#EFF6FF] text-[#1D4ED8] border border-[#C8DFFA]'
                                         }`}
                                       >
-                                        <ChevronRight className="h-5 w-5" />
+                                        {meta.statBadge}
                                       </span>
-                                    </>
+                                    )
                                   )}
+                                  <span
+                                    aria-hidden="true"
+                                    className={`hidden sm:inline-flex h-8 min-w-[32px] shrink-0 items-center justify-center rounded-xl px-2 font-mono text-sm font-black ${
+                                      isActive
+                                        ? 'bg-white/16 text-sky-100 border border-white/25'
+                                        : 'bg-[#F1F5F9] text-[#64748B] border border-[#E2E8F0] group-hover:border-[#BFDBFE] group-hover:text-[#2563EB]'
+                                    }`}
+                                  >
+                                    {idx + 1}
+                                  </span>
                                 </div>
                               </div>
 
-                              {/* Bento Row 2: Full-Width Crisp Title + Subtitle + Keycap */}
-                              <div className="relative w-full">
+                              {/* Zone 2: Centered Title + Subtitle + Clinical Detail (Eliminates Empty White Gap!) */}
+                              <div className="relative w-full my-auto py-1 space-y-1.5">
                                 <div
-                                  className={`text-2xl sm:text-[26px] font-black leading-snug tracking-tight transition-colors ${
+                                  className={`text-2xl sm:text-[26px] font-black leading-tight tracking-tight transition-colors ${
                                     isUrgentAlert
                                       ? 'text-rose-800'
                                       : isActive
@@ -3724,41 +3761,62 @@ export function ClinicalStaffPortalShell({
                                 >
                                   {cleanTitle}
                                 </div>
-                                <div className="mt-1.5 flex items-center justify-between gap-2">
-                                  <span
-                                    className={`text-base sm:text-lg font-medium leading-snug ${
-                                      isActive ? 'text-sky-100/90' : 'text-[#64748B]'
-                                    }`}
-                                  >
-                                    {meta.subtitle}
-                                  </span>
-                                  <span
-                                    aria-hidden="true"
-                                    className={`hidden sm:inline-flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-2 font-mono text-sm font-black ${
-                                      isActive
-                                        ? 'bg-white/15 text-sky-100 border border-white/25'
-                                        : 'bg-[#F1F5F9] text-[#94A3B8] border border-[#E2E8F0] group-hover:border-[#BFDBFE] group-hover:text-[#2563EB]'
-                                    }`}
-                                  >
-                                    {idx + 1}
-                                  </span>
+                                <div
+                                  className={`text-sm sm:text-base font-bold leading-snug ${
+                                    isActive ? 'text-sky-100' : meta.tone === 'mint' ? 'text-[#059669]' : 'text-[#2563EB]'
+                                  }`}
+                                >
+                                  {meta.subtitle}
                                 </div>
+                                <p
+                                  className={`text-sm sm:text-[15px] leading-relaxed line-clamp-2 ${
+                                    isActive ? 'text-sky-100/85' : 'text-[#64748B]'
+                                  }`}
+                                >
+                                  {meta.detail}
+                                </p>
+                              </div>
+
+                              {/* Zone 3: Balanced Metric Footer + Action Arrow */}
+                              <div
+                                className={`relative w-full pt-3 border-t flex items-center justify-between gap-2 ${
+                                  isActive ? 'border-white/20' : 'border-slate-100'
+                                }`}
+                              >
+                                <span
+                                  className={`text-sm sm:text-base font-extrabold truncate ${
+                                    isActive ? 'text-[#6EE7B7]' : 'text-[#334155]'
+                                  }`}
+                                >
+                                  {meta.statValue}
+                                </span>
+                                <span
+                                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-200 group-hover:translate-x-0.5 ${
+                                    isActive
+                                      ? 'bg-white/20 text-white'
+                                      : meta.tone === 'mint'
+                                        ? 'bg-[#ECFDF5] text-[#059669] group-hover:bg-[#10B981] group-hover:text-white'
+                                        : 'bg-[#EFF6FF] text-[#2563EB] group-hover:bg-[#2563EB] group-hover:text-white'
+                                  }`}
+                                >
+                                  <ChevronRight className="h-5 w-5" />
+                                </span>
                               </div>
                             </motion.button>
                           );
                         })}
                       </div>
 
-                      {/* Balanced Quick-Launch Dock (Zero Orphan Button!) */}
+                      {/* Balanced Quick-Launch Dock — Symmetrical Vertical-Header Tiles (Zero Cramped Wrapping!) */}
                       <motion.div
                         initial={{ opacity: 0, y: 16 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.24, duration: 0.3 }}
                         className="shrink-0 rounded-[24px] border border-[#DDEAF7] bg-white p-5 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]"
                       >
-                        <div className="px-1 pb-3.5 flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-2 text-lg sm:text-xl font-black text-[#071E44]">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
+                        <div className="px-1 pb-4 flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-black text-[#071E44]">
+                            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#059669]">
                               <Zap className="h-5 w-5" />
                             </span>
                             {lang === 'en' ? 'Quick Launch & Kiosk' : lang === 'cn' ? '快捷测试与终端' : 'โหมดทดสอบ & ตู้ Kiosk'}
@@ -3768,8 +3826,7 @@ export function ClinicalStaffPortalShell({
                           </span>
                         </div>
 
-                        <div className={`grid grid-cols-1 gap-3.5 ${onReturnToKiosk ? 'sm:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2'}`}>
-                          {/* Featured AI Pose Test Action — Spans full row on sm/lg so 2nd row is perfectly balanced 50/50! */}
+                        <div className={`grid grid-cols-1 gap-4 ${onReturnToKiosk ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                           <motion.button
                             type="button"
                             whileHover={{ y: -2, scale: 1.01 }}
@@ -3780,30 +3837,28 @@ export function ClinicalStaffPortalShell({
                               handleLaunchPoseTest();
                             }}
                             data-testid="sidebar-pose-test-btn"
-                            className={`group relative overflow-hidden min-h-[104px] rounded-2xl bg-gradient-to-r from-[#0B2A6B] via-[#1D4ED8] to-[#0284C7] px-5 py-5 text-left text-white shadow-[0_14px_30px_-12px_rgba(29,78,216,0.55)] flex items-center justify-between gap-3 cursor-pointer ${
-                              onReturnToKiosk ? 'sm:col-span-2 xl:col-span-1' : ''
-                            }`}
+                            className="group relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B2A6B] via-[#1D4ED8] to-[#0284C7] p-5 text-left text-white shadow-[0_14px_30px_-12px_rgba(29,78,216,0.55)] flex flex-col justify-between gap-4 cursor-pointer"
                           >
                             <span
                               aria-hidden="true"
                               className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
                             />
-                            <div className="relative flex items-center gap-3.5 min-w-0">
-                              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/16 border border-white/25 transition-transform duration-200 group-hover:scale-110">
+                            <div className="relative flex items-center justify-between gap-3 w-full">
+                              <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-white/16 border border-white/25 transition-transform duration-200 group-hover:scale-110">
                                 <Activity className="h-7 w-7 text-[#6EE7B7]" />
                               </div>
-                              <div className="min-w-0">
-                                <div className="text-xl font-black leading-snug">
-                                  ทดลองท่ากายภาพ (15 ท่า)
-                                </div>
-                                <div className="mt-1 text-base font-medium text-sky-100/90 leading-snug">
-                                  เปิดกล้อง AI ตรวจจับสด
-                                </div>
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-transform duration-200 group-hover:translate-x-1">
+                                <ChevronRight className="h-5 w-5" />
+                              </span>
+                            </div>
+                            <div className="relative min-w-0">
+                              <div className="text-lg sm:text-xl font-black leading-snug">
+                                ทดลองท่ากายภาพ (15 ท่า)
+                              </div>
+                              <div className="mt-1 text-sm sm:text-base font-medium text-sky-100/90 leading-snug">
+                                เปิดกล้อง AI ตรวจจับสด
                               </div>
                             </div>
-                            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-transform duration-200 group-hover:translate-x-1">
-                              <ChevronRight className="h-5 w-5" />
-                            </span>
                           </motion.button>
 
                           <motion.button
@@ -3816,28 +3871,28 @@ export function ClinicalStaffPortalShell({
                               setActiveCardGameModpack(null);
                               setCardGameModalOpen(true);
                             }}
-                            className="group relative overflow-hidden min-h-[104px] rounded-2xl border border-[#A7F3D0] bg-gradient-to-br from-[#ECFDF5] via-[#F0FDF9] to-[#D1FAE5]/75 hover:border-[#10B981] px-5 py-5 text-left flex items-center justify-between gap-3 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(16,185,129,0.35)]"
+                            className="group relative overflow-hidden rounded-2xl border-2 border-[#A7F3D0] bg-gradient-to-br from-[#ECFDF5] via-[#F0FDF9] to-[#D1FAE5]/75 hover:border-[#10B981] p-5 text-left flex flex-col justify-between gap-4 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(16,185,129,0.35)]"
                           >
                             <span
                               aria-hidden="true"
                               className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/75 to-transparent"
                             />
-                            <div className="relative flex items-center gap-3.5 min-w-0">
-                              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#059669] to-[#34D399] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
+                            <div className="relative flex items-center justify-between gap-3 w-full">
+                              <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#059669] to-[#34D399] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
                                 <Gamepad2 className="h-7 w-7" />
                               </div>
-                              <div className="min-w-0">
-                                <div className="text-xl font-black text-[#065F46] leading-snug">
-                                  {locale.actions.cardGame}
-                                </div>
-                                <div className="mt-1 text-base font-semibold text-[#047857]/85 leading-snug">
-                                  มินิเกมฝึกสมองภาพจริง
-                                </div>
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-[#059669] transition-transform duration-200 group-hover:translate-x-1">
+                                <ChevronRight className="h-5 w-5" />
+                              </span>
+                            </div>
+                            <div className="relative min-w-0">
+                              <div className="text-lg sm:text-xl font-black text-[#065F46] leading-snug">
+                                {locale.actions.cardGame}
+                              </div>
+                              <div className="mt-1 text-sm sm:text-base font-semibold text-[#047857]/85 leading-snug">
+                                มินิเกมฝึกสมองภาพจริง
                               </div>
                             </div>
-                            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-[#059669] transition-transform duration-200 group-hover:translate-x-1">
-                              <ChevronRight className="h-5 w-5" />
-                            </span>
                           </motion.button>
 
                           {onReturnToKiosk && (
@@ -3850,28 +3905,28 @@ export function ClinicalStaffPortalShell({
                                 setModeMenuOpen(false);
                                 onReturnToKiosk();
                               }}
-                              className="group relative overflow-hidden min-h-[104px] rounded-2xl border border-[#BFDBFE] bg-gradient-to-br from-[#EFF6FF] via-white to-[#DBEAFE]/65 hover:border-[#2563EB] px-5 py-5 text-left flex items-center justify-between gap-3 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]"
+                              className="group relative overflow-hidden rounded-2xl border-2 border-[#BFDBFE] bg-gradient-to-br from-[#EFF6FF] via-white to-[#DBEAFE]/65 hover:border-[#2563EB] p-5 text-left flex flex-col justify-between gap-4 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]"
                             >
                               <span
                                 aria-hidden="true"
                                 className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/80 to-transparent"
                               />
-                              <div className="relative flex items-center gap-3.5 min-w-0">
-                                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1D4ED8] to-[#38BDF8] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
+                              <div className="relative flex items-center justify-between gap-3 w-full">
+                                <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1D4ED8] to-[#38BDF8] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
                                   <Monitor className="h-7 w-7" />
                                 </div>
-                                <div className="min-w-0">
-                                  <div className="text-xl font-black text-[#071E44] leading-snug">
-                                    {locale.actions.kioskBtn}
-                                  </div>
-                                  <div className="mt-1 text-base font-semibold text-[#1D4ED8]/80 leading-snug">
-                                    สลับกลับไปหน้าตู้คนไข้
-                                  </div>
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-500/12 text-[#2563EB] transition-transform duration-200 group-hover:translate-x-1">
+                                  <ChevronRight className="h-5 w-5" />
+                                </span>
+                              </div>
+                              <div className="relative min-w-0">
+                                <div className="text-lg sm:text-xl font-black text-[#071E44] leading-snug">
+                                  {locale.actions.kioskBtn}
+                                </div>
+                                <div className="mt-1 text-sm sm:text-base font-semibold text-[#1D4ED8]/80 leading-snug">
+                                  สลับกลับไปหน้าตู้คนไข้
                                 </div>
                               </div>
-                              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-500/12 text-[#2563EB] transition-transform duration-200 group-hover:translate-x-1">
-                                <ChevronRight className="h-5 w-5" />
-                              </span>
                             </motion.button>
                           )}
                         </div>
@@ -4041,22 +4096,22 @@ export function ClinicalStaffPortalShell({
 
             <div className="flex items-center gap-2.5">
               {activeTab === 'profile' && (
-                <div className="flex flex-wrap items-center gap-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2.5 text-base">
                   <button
                     type="button"
                     onClick={() => setWelcomeFaceModalOpen(true)}
-                    className="btn-azure-soft whitespace-nowrap h-11 inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 font-extrabold cursor-pointer shrink-0"
+                    className="btn-azure-soft whitespace-nowrap h-12 inline-flex items-center justify-center gap-2 rounded-2xl px-5 font-extrabold cursor-pointer shrink-0"
                   >
-                    <ScanFace className="h-4.5 w-4.5 text-[#0F4C81] shrink-0" />
+                    <ScanFace className="h-5 w-5 text-[#0F4C81] shrink-0" />
                     <span>{locale.actions.welcomeScan}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setQuickCheckinModalOpen(true)}
-                    className="btn-azure-white whitespace-nowrap h-11 inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 font-extrabold cursor-pointer shrink-0"
+                    className="btn-azure-white whitespace-nowrap h-12 inline-flex items-center justify-center gap-2 rounded-2xl px-5 font-extrabold cursor-pointer shrink-0"
                   >
-                    <Zap className="h-4.5 w-4.5 text-[#0284C7] shrink-0" />
+                    <Zap className="h-5 w-5 text-[#0284C7] shrink-0" />
                     <span>{locale.actions.quickCheckin}</span>
                   </button>
                 </div>
@@ -4601,33 +4656,15 @@ export function ClinicalStaffPortalShell({
 
             {/* TAB 2: PATIENTS DIRECTORY */}
             {activeTab === 'patients' && (
-              <div className="space-y-3 flex-1 min-h-0 flex flex-col">
-                <div className="rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span
-                      data-testid="admin-supabase-sync-pill"
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${patientSyncError
-                          ? 'border-rose-200 bg-rose-50 text-rose-700'
-                          : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full shrink-0 ${patientSyncError
-                            ? 'bg-rose-500'
-                            : patientsSyncing
-                              ? 'bg-sky-500 animate-pulse'
-                              : 'bg-emerald-500'
-                          }`}
-                      />
-                      <span>ซิงก์ข้อมูลจาก Supabase: {patients.length} บัญชี</span>
-                    </span>
-
-                    {/* Segmented Clinic Scope Toggle */}
+              <div className="space-y-3.5 flex-1 min-h-0 flex flex-col">
+                <div className="rounded-2xl border-2 border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3 min-w-0">
+                    {/* Segmented Clinic Scope Toggle — Large, Prominent & Easy to Tap */}
                     <div
                       role="tablist"
                       aria-label="ขอบเขตการแสดงรายชื่อผู้ป่วย"
                       data-testid="patient-scope-toggle"
-                      className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 gap-0.5"
+                      className="inline-flex flex-wrap items-center rounded-2xl border-2 border-slate-200 bg-slate-100/90 p-1 gap-1"
                     >
                       {isAdmin && (
                         <button
@@ -4636,8 +4673,8 @@ export function ClinicalStaffPortalShell({
                           aria-selected={patientScopeFilter === 'all'}
                           data-testid="patient-scope-all"
                           onClick={() => setPatientScopeFilter('all')}
-                          className={`btn-tactile relative whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${patientScopeFilter === 'all'
-                              ? 'text-sky-900'
+                          className={`btn-tactile relative whitespace-nowrap h-12 sm:h-13 inline-flex items-center gap-2 rounded-xl px-4 sm:px-5 text-base sm:text-lg font-black transition-colors cursor-pointer ${patientScopeFilter === 'all'
+                              ? 'text-[#071E44]'
                               : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
@@ -4645,12 +4682,12 @@ export function ClinicalStaffPortalShell({
                             <motion.span
                               layoutId="admin-patient-scope-pill"
                               transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                              className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-xs ring-1 ring-sky-200"
+                              className="pointer-events-none absolute inset-0 rounded-xl bg-white shadow-sm ring-2 ring-sky-300"
                             />
                           )}
                           <span className="relative z-10">คนไข้ทั้งหมดในคลินิก (All)</span>
                           <span
-                            className={`relative z-10 rounded-full px-1.5 text-[10px] font-extrabold ${patientScopeFilter === 'all'
+                            className={`relative z-10 rounded-full px-2.5 py-0.5 text-sm sm:text-base font-black ${patientScopeFilter === 'all'
                                 ? 'bg-emerald-100 text-emerald-700'
                                 : 'bg-slate-200 text-slate-600'
                               }`}
@@ -4665,8 +4702,8 @@ export function ClinicalStaffPortalShell({
                         aria-selected={isAdmin ? patientScopeFilter === 'assigned' : true}
                         data-testid="patient-scope-assigned"
                         onClick={() => setPatientScopeFilter('assigned')}
-                        className={`btn-tactile relative whitespace-nowrap inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${(isAdmin ? patientScopeFilter === 'assigned' : true)
-                            ? 'text-sky-900'
+                        className={`btn-tactile relative whitespace-nowrap h-12 sm:h-13 inline-flex items-center gap-2 rounded-xl px-4 sm:px-5 text-base sm:text-lg font-black transition-colors cursor-pointer ${(isAdmin ? patientScopeFilter === 'assigned' : true)
+                            ? 'text-[#071E44]'
                             : 'text-slate-600 hover:text-slate-900'
                           }`}
                       >
@@ -4674,12 +4711,12 @@ export function ClinicalStaffPortalShell({
                           <motion.span
                             layoutId="admin-patient-scope-pill"
                             transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                            className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-xs ring-1 ring-sky-200"
+                            className="pointer-events-none absolute inset-0 rounded-xl bg-white shadow-sm ring-2 ring-sky-300"
                           />
                         )}
                         <span className="relative z-10">คนไข้ในความดูแลของฉัน (Assigned)</span>
                         <span
-                          className={`relative z-10 rounded-full px-1.5 text-[10px] font-extrabold ${(isAdmin ? patientScopeFilter === 'assigned' : true)
+                          className={`relative z-10 rounded-full px-2.5 py-0.5 text-sm sm:text-base font-black ${(isAdmin ? patientScopeFilter === 'assigned' : true)
                               ? 'bg-sky-100 text-sky-700'
                               : 'bg-slate-200 text-slate-600'
                             }`}
@@ -4688,18 +4725,36 @@ export function ClinicalStaffPortalShell({
                         </span>
                       </button>
                     </div>
+
+                    <span
+                      data-testid="admin-supabase-sync-pill"
+                      className={`inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm sm:text-base font-extrabold transition-colors ${patientSyncError
+                          ? 'border-rose-200 bg-rose-50 text-rose-700'
+                          : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        }`}
+                    >
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full shrink-0 ${patientSyncError
+                            ? 'bg-rose-500'
+                            : patientsSyncing
+                              ? 'bg-sky-500 animate-pulse'
+                              : 'bg-emerald-500'
+                          }`}
+                      />
+                      <span>ซิงก์ข้อมูลจาก Supabase: {patients.length} บัญชี</span>
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                     <button
                       type="button"
                       data-testid="admin-refresh-patients-btn"
                       disabled={patientsSyncing || loading}
                       onClick={() => void syncPatientsFromSupabase({ showSuccessToast: true })}
-                      className="btn-azure-white whitespace-nowrap h-8 px-2.5 inline-flex items-center justify-center gap-1 rounded-xl text-[11px] font-bold disabled:opacity-60 cursor-pointer shrink-0"
+                      className="btn-azure-white whitespace-nowrap h-12 sm:h-13 px-4 sm:px-5 inline-flex items-center justify-center gap-2 rounded-2xl text-base sm:text-lg font-extrabold disabled:opacity-60 cursor-pointer shrink-0"
                       title={locale.staff.refreshTitle}
                     >
-                      <RefreshCw className={`h-3.5 w-3.5 text-[#0284C7] shrink-0 ${patientsSyncing || loading ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={`h-5 w-5 text-[#0284C7] shrink-0 ${patientsSyncing || loading ? 'animate-spin' : ''}`} />
                       <span>รีเฟรชข้อมูล</span>
                     </button>
                     <button
@@ -4708,9 +4763,9 @@ export function ClinicalStaffPortalShell({
                         setEnrollTargetPatient(null);
                         setEnrollModalOpen(true);
                       }}
-                      className="btn-azure-primary whitespace-nowrap h-8 px-3.5 inline-flex items-center justify-center gap-1 shrink-0 rounded-xl text-[11px] font-extrabold text-white cursor-pointer"
+                      className="btn-azure-primary whitespace-nowrap h-12 sm:h-13 px-5 sm:px-6 inline-flex items-center justify-center gap-2 shrink-0 rounded-2xl text-base sm:text-lg font-black text-white cursor-pointer"
                     >
-                      <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                      <UserPlus className="h-5 w-5 shrink-0" />
                       {locale.patients.addBtn}
                     </button>
                   </div>
@@ -4720,7 +4775,7 @@ export function ClinicalStaffPortalShell({
                   <div
                     role="alert"
                     data-testid="patient-sync-error-banner"
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 animate-toast-in"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-200 bg-rose-50 px-4 py-3 text-base text-rose-800 animate-toast-in"
                   >
                     <div className="min-w-0 truncate font-bold">
                       ซิงก์ไม่สำเร็จ: <span className="font-mono font-normal">{patientSyncError}</span>
@@ -4728,36 +4783,36 @@ export function ClinicalStaffPortalShell({
                     <button
                       type="button"
                       onClick={() => void syncPatientsFromSupabase({ showSuccessToast: true })}
-                      className="btn-tactile whitespace-nowrap rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+                      className="btn-tactile whitespace-nowrap rounded-xl border-2 border-rose-300 bg-white px-4 py-2 text-sm sm:text-base font-extrabold text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
                     >
                       ลองใหม่
                     </button>
                   </div>
                 )}
 
-                <div className="rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-xs flex flex-wrap items-center gap-2">
-                  <div className="flex flex-1 min-w-[200px] h-9 items-center rounded-xl border border-emerald-200/80 bg-[#F6FBF8] p-1 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 transition-colors">
-                    <Search className="h-3.5 w-3.5 text-slate-400 ml-2 mr-1.5 shrink-0" />
+                <div className="rounded-2xl border-2 border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-xs flex flex-wrap items-center gap-3">
+                  <div className="flex flex-1 min-w-[240px] h-13 items-center rounded-2xl border-2 border-emerald-200/80 bg-[#F6FBF8] p-1.5 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 transition-colors">
+                    <Search className="h-5 w-5 text-slate-400 ml-2.5 mr-2 shrink-0" />
                     <input
                       value={patientSearch}
                       onChange={(e) => setPatientSearch(e.target.value)}
                       placeholder={locale.patients.searchPlaceholder}
-                      className="w-full bg-transparent px-1 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                      className="w-full bg-transparent px-1 text-base sm:text-lg font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none"
                     />
                     {patientSearch && (
                       <button
                         type="button"
                         onClick={() => setPatientSearch('')}
                         aria-label="ล้างคำค้นหาคนไข้"
-                        className="mr-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 cursor-pointer shrink-0"
+                        className="mr-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 cursor-pointer shrink-0"
                       >
-                        <X className="h-3 w-3" />
+                        <X className="h-4 w-4" />
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => void syncPatientsFromSupabase({ showSuccessToast: true })}
-                      className="btn-azure-sky whitespace-nowrap h-7 px-3 inline-flex items-center justify-center shrink-0 rounded-lg text-[11px] font-bold text-white cursor-pointer"
+                      className="btn-azure-sky whitespace-nowrap h-10 px-5 inline-flex items-center justify-center shrink-0 rounded-xl text-base font-extrabold text-white cursor-pointer"
                     >
                       {locale.patients.searchBtn}
                     </button>
@@ -4766,7 +4821,7 @@ export function ClinicalStaffPortalShell({
                   <div
                     role="group"
                     aria-label="กรองสถานะใบหน้าผู้ป่วย"
-                    className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 text-[11px] font-bold shrink-0"
+                    className="inline-flex flex-wrap items-center rounded-2xl border-2 border-slate-200 bg-slate-100/90 p-1 gap-1 text-base font-extrabold shrink-0"
                   >
                     {(
                       [
@@ -4781,15 +4836,15 @@ export function ClinicalStaffPortalShell({
                           key={opt.id}
                           type="button"
                           onClick={() => setPatientFaceFilter(opt.id)}
-                          className={`relative h-8 px-2.5 inline-flex items-center rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
-                            activeOpt ? 'text-white font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
+                          className={`relative h-11 sm:h-12 px-4 inline-flex items-center rounded-xl whitespace-nowrap transition-colors cursor-pointer ${
+                            activeOpt ? 'text-white font-black' : 'text-slate-600 hover:text-[#071E44]'
                           }`}
                         >
                           {activeOpt && (
                             <motion.span
                               layoutId="patient-face-filter-pill"
                               transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                              className={`pointer-events-none absolute inset-0 rounded-lg shadow-2xs ${
+                              className={`pointer-events-none absolute inset-0 rounded-xl shadow-2xs ${
                                 opt.id === 'enrolled'
                                   ? 'bg-gradient-to-r from-[#059669] to-[#10B981]'
                                   : opt.id === 'pending'
@@ -4803,7 +4858,7 @@ export function ClinicalStaffPortalShell({
                       );
                     })}
                   </div>
-                  <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 shrink-0">
+                  <div className="inline-flex items-center rounded-2xl border-2 border-slate-200 bg-slate-100/90 p-1 gap-1 shrink-0">
                     {(
                       [
                         { id: 'cards', Icon: LayoutGrid, label: lang === 'en' ? 'Cards' : lang === 'cn' ? '卡片' : 'การ์ด' },
@@ -4817,7 +4872,7 @@ export function ClinicalStaffPortalShell({
                           type="button"
                           onClick={() => setPatientsViewMode(vm.id)}
                           title={vm.label}
-                          className={`relative h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                          className={`relative h-11 sm:h-12 px-4 inline-flex items-center gap-2 rounded-xl text-base font-extrabold transition-colors cursor-pointer ${
                             activeVm ? 'text-[#071E44]' : 'text-slate-500 hover:text-slate-800'
                           }`}
                         >
@@ -4825,10 +4880,10 @@ export function ClinicalStaffPortalShell({
                             <motion.span
                               layoutId="patients-view-mode-pill"
                               transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                              className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-xs ring-1 ring-sky-200"
+                              className="pointer-events-none absolute inset-0 rounded-xl bg-white shadow-xs ring-2 ring-sky-200"
                             />
                           )}
-                          <vm.Icon className="relative z-10 h-3.5 w-3.5" />
+                          <vm.Icon className="relative z-10 h-5 w-5" />
                           <span className="relative z-10 hidden sm:inline">{vm.label}</span>
                         </button>
                       );
@@ -4955,24 +5010,24 @@ export function ClinicalStaffPortalShell({
                                   </div>
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2.5">
                                   <button
                                     type="button"
                                     onClick={() => {
                                       setSelectedAssessmentPatientId(p.id);
                                       selectPortalTab('assessments');
                                     }}
-                                    className="btn-azure-sky whitespace-nowrap h-11 inline-flex items-center gap-1.5 rounded-xl px-4 text-sm sm:text-base font-extrabold text-white cursor-pointer"
+                                    className="btn-azure-sky whitespace-nowrap h-12 inline-flex items-center gap-2 rounded-xl px-4 sm:px-5 text-base font-extrabold text-white cursor-pointer"
                                   >
-                                    <ClipboardList className="h-4.5 w-4.5 shrink-0" />
+                                    <ClipboardList className="h-5 w-5 shrink-0" />
                                     <span>ประเมิน 0-6</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setPatientModalState({ patientId: p.id, tab: 'profile' })}
-                                    className="btn-azure-primary whitespace-nowrap h-11 inline-flex items-center gap-1.5 rounded-xl px-4 text-sm sm:text-base font-extrabold text-white cursor-pointer"
+                                    className="btn-azure-primary whitespace-nowrap h-12 inline-flex items-center gap-2 rounded-xl px-4 sm:px-5 text-base font-extrabold text-white cursor-pointer"
                                   >
-                                    <FileText className="h-4.5 w-4.5 shrink-0" />
+                                    <FileText className="h-5 w-5 shrink-0" />
                                     {locale.patients.emrBtn}
                                   </button>
                                   <button
@@ -4982,17 +5037,17 @@ export function ClinicalStaffPortalShell({
                                       setEnrollModalOpen(true);
                                     }}
                                     title="สแกนอัปเดตใบหน้าใหม่ (Re-enroll Face)"
-                                    className={`whitespace-nowrap h-11 inline-flex items-center gap-1.5 rounded-xl px-4 text-sm sm:text-base font-extrabold cursor-pointer ${
+                                    className={`whitespace-nowrap h-12 inline-flex items-center gap-2 rounded-xl px-4 sm:px-5 text-base font-extrabold cursor-pointer ${
                                       verified ? 'btn-azure-soft' : 'btn-azure-white'
                                     }`}
                                   >
-                                    <ScanFace className="h-4.5 w-4.5 text-[#0284C7] shrink-0" />
+                                    <ScanFace className="h-5 w-5 text-[#0284C7] shrink-0" />
                                     <span>{verified ? locale.patients.updateFaceBtn : locale.patients.scanFaceBtn}</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setPatientModalState({ patientId: p.id, tab: 'history' })}
-                                    className="btn-azure-white whitespace-nowrap h-11 rounded-xl px-4 text-sm sm:text-base font-extrabold cursor-pointer"
+                                    className="btn-azure-white whitespace-nowrap h-12 rounded-xl px-4 sm:px-5 text-base font-extrabold cursor-pointer"
                                   >
                                     {locale.patients.historyBtn}
                                   </button>
@@ -5000,9 +5055,9 @@ export function ClinicalStaffPortalShell({
                                     type="button"
                                     onClick={() => setEhrLinkPatient(p)}
                                     title="Universal EHR"
-                                    className="whitespace-nowrap h-11 inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-sm sm:text-base font-extrabold text-[#0F4C81] hover:bg-sky-100 cursor-pointer"
+                                    className="whitespace-nowrap h-12 inline-flex items-center gap-2 rounded-xl border-2 border-sky-200 bg-sky-50 px-4 text-base font-extrabold text-[#0F4C81] hover:bg-sky-100 cursor-pointer"
                                   >
-                                    <Link2 className="h-4 w-4 shrink-0" />
+                                    <Link2 className="h-4.5 w-4.5 shrink-0" />
                                     <span>EHR</span>
                                   </button>
                                   {isAdmin && (
@@ -5010,7 +5065,7 @@ export function ClinicalStaffPortalShell({
                                       type="button"
                                       disabled={submitting}
                                       onClick={() => void handleDeletePatientAccount(p)}
-                                      className="whitespace-nowrap h-11 w-11 inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                                      className="whitespace-nowrap h-12 w-12 inline-flex items-center justify-center rounded-xl border-2 border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
                                       title={locale.patients.deleteTitle}
                                     >
                                       <Trash2 className="h-5 w-5" />
@@ -5202,129 +5257,263 @@ export function ClinicalStaffPortalShell({
             )}
 
             {/* TAB 3: PT DIRECTORY */}
-            {activeTab === 'pts' && (
-              <div className="space-y-3 flex-1 min-h-0 flex flex-col">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      value={ptSearch}
-                      onChange={(e) => setPtSearch(e.target.value)}
-                      placeholder={locale.pts.searchPlaceholder}
-                      className="w-full h-9 rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void refreshAll()}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
-                    title={locale.staff.refreshTitle}
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-stagger-children overflow-y-auto pr-0.5">
-                  {filteredPts.map((pt) => {
-                    const ptProfile = resolveUserProfile(pt, profileOverrides);
-                    const ptPatients = patients.filter(
-                      (p) => p.assignedPtId === pt.id || p.delegatedToPtId === pt.id,
-                    );
-                    return (
-                      <motion.div
-                        key={pt.id}
-                        whileHover={{ y: -5, scale: 1.014 }}
-                        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                        className="admin-bento-card relative overflow-hidden rounded-[22px] p-4 flex flex-col justify-between space-y-2.5 animate-card-enter"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#10B981] via-[#34D399] to-[#0EA5E9]"
-                        />
-                        <div className="space-y-2">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <img
-                                src={ptProfile.avatarUrl}
-                                alt={ptProfile.fullName}
-                                className="h-11 w-11 shrink-0 rounded-xl object-cover border-2 border-emerald-200 bg-white"
-                              />
-                              <div className="min-w-0">
-                                <h3 className="text-xs font-extrabold text-slate-900 truncate">{ptProfile.fullName}</h3>
-                                <div className="flex items-center gap-2 text-[11px] font-mono">
-                                  <span className="font-bold text-sky-600 truncate">@{pt.username}</span>
-                                  <span className="text-slate-500 truncate">{ptProfile.phone || locale.profile.noPhone}</span>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <span className="whitespace-nowrap rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                                PT
-                              </span>
-                              {isAdmin && (
-                                <button
-                                  type="button"
-                                  disabled={submitting}
-                                  onClick={() => void handleDeleteStaffAccount(pt)}
-                                  className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 cursor-pointer"
-                                  title={locale.staff.deleteTitle}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px]">
-                            <span className="font-semibold text-amber-900 whitespace-nowrap">{locale.pts.licenseLabel}</span>
-                            <div className="flex items-center gap-1.5">
-                              <span className="whitespace-nowrap rounded-md bg-white border border-amber-200 px-2 py-0.5 font-mono text-[10.5px] font-bold text-slate-800">
-                                {ptProfile.licenseNo}
-                              </span>
-                              {isAdminUser ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openEditStaffModal(pt)}
-                                  className="inline-flex items-center gap-0.5 rounded-md border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer"
-                                >
-                                  <Pencil className="h-2.5 w-2.5" />
-                                  <span>แก้ไข</span>
-                                </button>
-                              ) : (
-                                <Lock className="h-3 w-3 text-slate-400" />
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
-                            <span className="truncate">
-                              <span className="text-slate-400">{locale.pts.specialtyLabel}</span>{' '}
-                              <strong className="text-slate-800">{ptProfile.specialty}</strong>
+            {activeTab === 'pts' && (() => {
+              const totalManagedPatients = filteredPts.reduce(
+                (acc, pt) =>
+                  acc +
+                  patients.filter(
+                    (p) => p.assignedPtId === pt.id || p.delegatedToPtId === pt.id,
+                  ).length,
+                0,
+              );
+              return (
+                <div className="space-y-4 sm:space-y-5 flex-1 min-h-0 flex flex-col">
+                  {/* Top Header, Search & Actions Toolbar */}
+                  <div className="rounded-[26px] border-2 border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-3 min-w-0">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 border-2 border-emerald-200 text-emerald-700">
+                          <UserCheck className="h-6 w-6" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <h2 className="text-xl sm:text-2xl font-black text-slate-900">
+                              {locale.pts.title}
+                            </h2>
+                            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-sm sm:text-base font-extrabold text-emerald-700">
+                              {filteredPts.length} บัญชี
                             </span>
-                            <span className="font-extrabold text-sky-600 whitespace-nowrap shrink-0">
-                              {ptPatients.length} {locale.pts.patientsUnit}
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3.5 py-1 text-sm sm:text-base font-extrabold text-sky-700">
+                              <Users className="h-4 w-4 shrink-0" />
+                              <span>ดูแลคนไข้รวม {totalManagedPatients} {locale.pts.patientsUnit}</span>
                             </span>
                           </div>
                         </div>
+                      </div>
 
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedPtDetailModal(pt);
-                            const unassigned = patients.find((p) => p.assignedPtId !== pt.id) ?? patients[0];
-                            setAssignPatientIdForPt(unassigned?.id ?? '');
-                          }}
-                          className="flex w-full items-center justify-between border-t border-slate-100 pt-2 text-[11px] font-bold text-slate-700 hover:text-emerald-700 cursor-pointer whitespace-nowrap"
+                          onClick={() => void refreshAll()}
+                          disabled={loading}
+                          className="btn-azure-white whitespace-nowrap h-12 sm:h-13 px-4 sm:px-5 inline-flex items-center justify-center gap-2 rounded-2xl text-base sm:text-lg font-extrabold disabled:opacity-60 cursor-pointer shrink-0"
+                          title={locale.staff.refreshTitle}
                         >
-                          <span>{locale.pts.viewDetailBtn}</span>
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                          <RefreshCw className={`h-5 w-5 text-[#0284C7] shrink-0 ${loading ? 'animate-spin' : ''}`} />
+                          <span>รีเฟรชข้อมูล</span>
                         </button>
-                      </motion.div>
-                    );
-                  })}
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setAddStaffModalOpen(true)}
+                            className="btn-azure-primary whitespace-nowrap h-12 sm:h-13 px-5 sm:px-6 inline-flex items-center justify-center gap-2 shrink-0 rounded-2xl text-base sm:text-lg font-black text-white cursor-pointer shadow-sm"
+                          >
+                            <UserPlus className="h-5 w-5 shrink-0" />
+                            <span>เพิ่มนักกายภาพ</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex h-13 sm:h-14 items-center rounded-2xl border-2 border-emerald-200/85 bg-[#F6FBF8] px-3.5 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 transition-colors">
+                      <Search className="h-5 w-5 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        value={ptSearch}
+                        onChange={(e) => setPtSearch(e.target.value)}
+                        placeholder={locale.pts.searchPlaceholder}
+                        className="w-full bg-transparent text-base sm:text-lg font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                      />
+                      {ptSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setPtSearch('')}
+                          aria-label="ล้างคำค้นหานักกายภาพ"
+                          className="ml-2 flex h-8 w-8 items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 cursor-pointer shrink-0"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Spacious PT Directory Cards */}
+                  <div className="grid grid-cols-1 2xl:grid-cols-2 gap-4 sm:gap-5 animate-stagger-children overflow-y-auto pr-0.5 pb-4">
+                    {filteredPts.length === 0 ? (
+                      <div className="col-span-full rounded-[26px] border-2 border-dashed border-slate-200 bg-white/90 px-6 py-12 text-center space-y-3">
+                        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                          <UserCheck className="h-8 w-8" />
+                        </div>
+                        <p className="text-xl font-black text-slate-700">
+                          ไม่พบรายชื่อนักกายภาพบำบัดที่ตรงกับการค้นหา
+                        </p>
+                        {ptSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setPtSearch('')}
+                            className="btn-azure-white h-12 px-6 rounded-2xl text-base font-extrabold cursor-pointer"
+                          >
+                            แสดงนักกายภาพทั้งหมด
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      filteredPts.map((pt) => {
+                        const ptProfile = resolveUserProfile(pt, profileOverrides);
+                        const ptPatients = patients.filter(
+                          (p) => p.assignedPtId === pt.id || p.delegatedToPtId === pt.id,
+                        );
+                        return (
+                          <motion.div
+                            key={pt.id}
+                            whileHover={{ y: -4, scale: 1.006 }}
+                            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                            className="admin-bento-card relative overflow-hidden rounded-[26px] border-2 border-emerald-100/90 bg-white p-5 sm:p-6 shadow-sm flex flex-col justify-between gap-4 sm:gap-5 animate-card-enter"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#10B981] via-[#34D399] to-[#0EA5E9]"
+                            />
+
+                            <div className="space-y-4">
+                              {/* PT Identity Header */}
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex items-center gap-4 min-w-0">
+                                  <img
+                                    src={ptProfile.avatarUrl}
+                                    alt={ptProfile.fullName}
+                                    className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-2xl object-cover border-2 border-emerald-200 bg-white shadow-sm"
+                                  />
+                                  <div className="min-w-0 space-y-1.5">
+                                    <h3 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight break-words">
+                                      {ptProfile.fullName}
+                                    </h3>
+                                    <div className="flex flex-wrap items-center gap-2.5 text-sm sm:text-base font-mono">
+                                      <span className="inline-flex items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-extrabold text-sky-700">
+                                        @{pt.username}
+                                      </span>
+                                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
+                                        <Phone className="h-4 w-4 text-slate-400 shrink-0" />
+                                        <span>{ptProfile.phone || locale.profile.noPhone}</span>
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 border-2 border-emerald-200 px-3.5 py-1.5 text-sm sm:text-base font-black text-emerald-700">
+                                    <Award className="h-4 w-4 shrink-0" />
+                                    <span>PT</span>
+                                  </span>
+                                  {isAdmin && (
+                                    <button
+                                      type="button"
+                                      disabled={submitting}
+                                      onClick={() => void handleDeleteStaffAccount(pt)}
+                                      className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-slate-200 bg-white text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 cursor-pointer transition-colors"
+                                      title={locale.staff.deleteTitle}
+                                    >
+                                      <Trash2 className="h-5 w-5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* License & Specialty Info Boxes */}
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-amber-200/90 bg-amber-50/75 px-4 py-3">
+                                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                    <span className="text-sm sm:text-base font-extrabold text-amber-900 whitespace-nowrap">
+                                      {locale.pts.licenseLabel}
+                                    </span>
+                                    <span className="whitespace-nowrap rounded-xl bg-white border border-amber-200 px-3 py-1 font-mono text-base sm:text-lg font-black text-slate-900">
+                                      {ptProfile.licenseNo}
+                                    </span>
+                                  </div>
+                                  {isAdminUser ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditStaffModal(pt)}
+                                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border-2 border-amber-300 bg-white px-3.5 text-sm sm:text-base font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer transition-colors shrink-0"
+                                    >
+                                      <Pencil className="h-4 w-4 shrink-0" />
+                                      <span>แก้ไข</span>
+                                    </button>
+                                  ) : (
+                                    <Lock className="h-5 w-5 text-slate-400 shrink-0" />
+                                  )}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-sky-100 bg-sky-50/60 px-4 py-3">
+                                  <div className="min-w-0">
+                                    <div className="text-xs sm:text-sm font-bold text-slate-500">
+                                      {locale.pts.specialtyLabel}
+                                    </div>
+                                    <div className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+                                      {ptProfile.specialty}
+                                    </div>
+                                  </div>
+                                  <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-sky-200 bg-white px-3.5 py-1.5 text-base sm:text-lg font-black text-sky-700 whitespace-nowrap shrink-0">
+                                    <Users className="h-4 w-4 shrink-0" />
+                                    <span>
+                                      {ptPatients.length} {locale.pts.patientsUnit}
+                                    </span>
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Assigned Patients Quick Preview */}
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                {ptPatients.length > 0 ? (
+                                  <>
+                                    {ptPatients.slice(0, 4).map((p) => (
+                                      <span
+                                        key={p.id}
+                                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm sm:text-base font-bold text-slate-700"
+                                      >
+                                        <span className="font-mono text-xs sm:text-sm font-extrabold text-sky-700">
+                                          {p.hn}
+                                        </span>
+                                        <span>{p.fullName}</span>
+                                      </span>
+                                    ))}
+                                    {ptPatients.length > 4 && (
+                                      <span className="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm sm:text-base font-extrabold text-emerald-700">
+                                        +{ptPatients.length - 4} {locale.pts.patientsUnit}
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span className="text-sm sm:text-base font-semibold text-slate-400">
+                                    ยังไม่มีคนไข้ในความดูแล
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Large Prominent Detail CTA Button */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedPtDetailModal(pt);
+                                const unassigned = patients.find((p) => p.assignedPtId !== pt.id) ?? patients[0];
+                                setAssignPatientIdForPt(unassigned?.id ?? '');
+                              }}
+                              className="flex w-full h-13 sm:h-14 items-center justify-between rounded-2xl border-2 border-emerald-200 bg-gradient-to-r from-emerald-50 to-sky-50 hover:from-emerald-100 hover:to-sky-100 hover:border-emerald-400 px-5 text-base sm:text-lg font-black text-emerald-900 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <span className="inline-flex items-center gap-2.5">
+                                <Users className="h-5 w-5 text-emerald-700 shrink-0" />
+                                <span>{locale.pts.viewDetailBtn}</span>
+                              </span>
+                              <ChevronRight className="h-6 w-6 text-emerald-700 shrink-0" />
+                            </button>
+                          </motion.div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* TAB 4: EXERCISES & MODPACKS */}
             {activeTab === 'exercises' && (
@@ -6130,9 +6319,9 @@ export function ClinicalStaffPortalShell({
 
             {/* TAB 6: SECURITY & AUDIT */}
             {activeTab === 'security' && (
-              <div className="space-y-2.5 flex-1 min-h-0 flex flex-col">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/90 bg-white p-1 shadow-xs text-[11px] font-bold">
+              <div className="space-y-4 sm:space-y-5 flex-1 min-h-0 flex flex-col">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl border-2 border-slate-200/90 bg-white p-1.5 shadow-xs text-base sm:text-lg font-extrabold">
                     {(
                       [
                         { id: 'calls', label: `${locale.security.tabCalls} (${staffCalls.length})`, Icon: Bell },
@@ -6148,8 +6337,8 @@ export function ClinicalStaffPortalShell({
                           key={sub.id}
                           type="button"
                           onClick={() => setSecuritySubTab(sub.id)}
-                          className={`relative whitespace-nowrap h-8 px-3 inline-flex items-center justify-center gap-1.5 rounded-xl transition-colors cursor-pointer ${
-                            isSubActive ? 'text-white font-extrabold' : 'text-slate-600 hover:bg-slate-50 hover:text-[#071E44]'
+                          className={`relative whitespace-nowrap h-12 sm:h-13 px-4 sm:px-5 inline-flex items-center justify-center gap-2 rounded-xl transition-colors cursor-pointer ${
+                            isSubActive ? 'text-white font-black' : 'text-slate-700 hover:bg-slate-50 hover:text-[#071E44]'
                           }`}
                         >
                           {isSubActive && (
@@ -6159,14 +6348,14 @@ export function ClinicalStaffPortalShell({
                               className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#071E44] to-[#0284C7] shadow-xs"
                             />
                           )}
-                          <sub.Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                          <sub.Icon className="relative z-10 h-5 w-5 shrink-0" />
                           <span className="relative z-10">{sub.label}</span>
                         </button>
                       );
                     })}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-2.5 shrink-0">
                     <button
                       type="button"
                       disabled={creatingCall}
@@ -6176,33 +6365,33 @@ export function ClinicalStaffPortalShell({
                           'ทดสอบสัญญาณเรียกเจ้าหน้าที่จากหน้าตู้ Kiosk',
                         );
                       }}
-                      className="whitespace-nowrap h-8 px-2.5 inline-flex items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-[11px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer shrink-0"
+                      className="whitespace-nowrap h-12 sm:h-13 px-5 inline-flex items-center justify-center rounded-2xl border-2 border-amber-300 bg-amber-50 text-base sm:text-lg font-extrabold text-amber-900 hover:bg-amber-100 disabled:opacity-50 cursor-pointer shrink-0 transition-colors"
                     >
                       {locale.security.testAlertBtn}
                     </button>
                     <button
                       type="button"
                       onClick={() => void refreshAll()}
-                      className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-r from-[#0F4C81] to-[#0D9488] text-white hover:brightness-105 cursor-pointer shrink-0"
+                      className="flex h-12 w-12 sm:h-13 sm:w-13 items-center justify-center rounded-2xl bg-gradient-to-r from-[#0F4C81] to-[#0D9488] text-white hover:brightness-105 cursor-pointer shrink-0 shadow-xs"
                       title={locale.staff.refreshTitle}
                     >
-                      <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
                     </button>
                   </div>
                 </div>
 
                 {openStaffCalls.length > 0 && (
-                  <div className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-2 text-white shadow-sm flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Bell className="h-4 w-4 animate-bounce shrink-0" />
-                      <span className="text-xs font-black truncate">
+                  <div className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3.5 text-white shadow-sm flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Bell className="h-6 w-6 animate-bounce shrink-0" />
+                      <span className="text-lg sm:text-xl font-black truncate">
                         {locale.security.emergencyBannerTitle} ({openStaffCalls.length})
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSecuritySubTab('calls')}
-                      className="whitespace-nowrap h-7 px-3 inline-flex items-center justify-center shrink-0 rounded-lg bg-white text-[11px] font-extrabold text-blue-700 hover:bg-blue-50 cursor-pointer"
+                      className="whitespace-nowrap h-11 px-5 inline-flex items-center justify-center shrink-0 rounded-xl bg-white text-base font-extrabold text-blue-700 hover:bg-blue-50 cursor-pointer"
                     >
                       {locale.security.viewCallsBtn}
                     </button>
@@ -6210,8 +6399,8 @@ export function ClinicalStaffPortalShell({
                 )}
 
                 {securitySubTab === 'calls' && (
-                  <div className="space-y-2.5 flex-1 min-h-0 flex flex-col">
-                    {/* Compact Manual Staff Call / Dispatch Form */}
+                  <div className="space-y-4 sm:space-y-5 flex-1 min-h-0 flex flex-col">
+                    {/* Spacious Manual Staff Call / Dispatch Form */}
                     <form
                       onSubmit={async (e) => {
                         e.preventDefault();
@@ -6229,13 +6418,13 @@ export function ClinicalStaffPortalShell({
                           setCallReason('');
                         }
                       }}
-                      className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm space-y-2 shrink-0"
+                      className="rounded-[26px] border-2 border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4 shrink-0"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <h3 className="text-xs font-extrabold text-slate-900">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="text-xl sm:text-2xl font-black text-slate-900">
                           {lang === 'cn' ? '呼叫医护' : lang === 'en' ? 'Dispatch Staff Call' : 'สร้างคำเรียกเจ้าหน้าที่'}
                         </h3>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-2">
                           {[
                             'ปวด/เวียนศีรษะระหว่างฝึก',
                             'ช่วยปรับกล้อง/ระยะยืน',
@@ -6245,7 +6434,7 @@ export function ClinicalStaffPortalShell({
                               key={preset}
                               type="button"
                               onClick={() => setCallReason(preset)}
-                              className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10.5px] font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                              className="rounded-xl border-2 border-sky-200 bg-sky-50 px-3.5 py-2 text-sm sm:text-base font-extrabold text-sky-800 hover:bg-sky-100 cursor-pointer transition-colors"
                             >
                               + {preset}
                             </button>
@@ -6253,12 +6442,12 @@ export function ClinicalStaffPortalShell({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 md:grid-cols-12 gap-2">
-                        <div className="md:col-span-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                        <div className="lg:col-span-3">
                           <select
                             value={callKioskId}
                             onChange={(e) => setCallKioskId(e.target.value)}
-                            className="w-full h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-800"
+                            className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 text-base sm:text-lg font-bold text-slate-900 focus:border-sky-500 focus:bg-white focus:outline-none"
                           >
                             {kiosks.length > 0 ? (
                               kiosks.map((k) => (
@@ -6271,11 +6460,11 @@ export function ClinicalStaffPortalShell({
                             )}
                           </select>
                         </div>
-                        <div className="md:col-span-3">
+                        <div className="lg:col-span-3">
                           <select
                             value={callPatientId}
                             onChange={(e) => setCallPatientId(e.target.value)}
-                            className="w-full h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-800"
+                            className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 text-base sm:text-lg font-bold text-slate-900 focus:border-sky-500 focus:bg-white focus:outline-none"
                           >
                             <option value="">
                               {lang === 'cn' ? '— 患者 —' : lang === 'en' ? '— Patient —' : '— ไม่ระบุคนไข้ —'}
@@ -6287,21 +6476,21 @@ export function ClinicalStaffPortalShell({
                             ))}
                           </select>
                         </div>
-                        <div className="col-span-2 md:col-span-4">
+                        <div className="sm:col-span-2 lg:col-span-4">
                           <input
                             type="text"
                             maxLength={240}
                             value={callReason}
                             onChange={(e) => setCallReason(e.target.value)}
                             placeholder={lang === 'cn' ? '原因...' : lang === 'en' ? 'Call reason...' : 'ระบุสาเหตุ...'}
-                            className="w-full h-8 rounded-lg border border-slate-200 px-2.5 text-xs"
+                            className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-semibold text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
                           />
                         </div>
-                        <div className="col-span-2 md:col-span-2">
+                        <div className="sm:col-span-2 lg:col-span-2">
                           <button
                             type="submit"
                             disabled={creatingCall}
-                            className="w-full h-8 rounded-lg bg-rose-600 px-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
+                            className="w-full h-13 sm:h-14 rounded-2xl bg-rose-600 px-5 text-lg sm:text-xl font-black text-white shadow-sm hover:bg-rose-500 disabled:opacity-50 cursor-pointer transition-colors"
                           >
                             {creatingCall ? '...' : lang === 'cn' ? '+ 呼叫' : lang === 'en' ? '+ Send' : '+ เรียก'}
                           </button>
@@ -6309,10 +6498,10 @@ export function ClinicalStaffPortalShell({
                       </div>
                     </form>
 
-                    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden max-h-[calc(100vh-285px)] flex flex-col">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3.5 py-2 text-xs shrink-0">
-                        <span className="font-extrabold text-slate-900">{locale.security.callsTableTitle}</span>
-                        <div className="flex items-center gap-2">
+                    <div className="rounded-[26px] border-2 border-slate-200 bg-white shadow-sm overflow-hidden flex-1 min-h-[340px] flex flex-col">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 px-5 sm:px-6 py-4 shrink-0">
+                        <span className="text-xl sm:text-2xl font-black text-slate-900">{locale.security.callsTableTitle}</span>
+                        <div className="flex items-center gap-3">
                           {staffCalls.some((c) => c.status === 'resolved') && (
                             <button
                               type="button"
@@ -6332,24 +6521,27 @@ export function ClinicalStaffPortalShell({
                                   await refreshAll();
                                 }
                               }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                              className="inline-flex h-10 items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-slate-50 px-3.5 text-sm sm:text-base font-extrabold text-slate-700 hover:bg-slate-100 cursor-pointer"
                             >
-                              <Trash2 className="h-3 w-3 text-slate-500" />
+                              <Trash2 className="h-4 w-4 text-slate-500" />
                               <span>{lang === 'cn' ? '清除已处理' : lang === 'en' ? 'Clear' : 'ล้างที่เสร็จ'}</span>
                             </button>
                           )}
-                          <span className="text-[10.5px] text-slate-400 whitespace-nowrap">{locale.security.callsPollNote}</span>
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-sm sm:text-base font-extrabold text-emerald-700 whitespace-nowrap">
+                            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span>{locale.security.callsPollNote}</span>
+                          </span>
                         </div>
                       </div>
-                      <div className="overflow-y-auto flex-1">
-                        <table className="table-fixed w-full text-left text-xs">
-                          <thead className="sticky top-0 z-10 bg-slate-50 text-[10.5px] font-bold text-slate-500">
+                      <div className="overflow-x-auto overflow-y-auto flex-1">
+                        <table className="w-full min-w-[760px] text-left text-base sm:text-lg">
+                          <thead className="sticky top-0 z-10 bg-slate-50 text-sm sm:text-base font-extrabold text-slate-600 border-b border-slate-200">
                             <tr>
-                              <th className="w-[19%] px-3 py-2">{locale.security.colTime}</th>
-                              <th className="w-[15%] px-2 py-2">{locale.security.colKiosk}</th>
-                              <th className="w-[30%] px-2 py-2">{locale.security.colReason}</th>
-                              <th className="w-[14%] px-2 py-2">{locale.security.colStatus}</th>
-                              <th className="w-[22%] px-3 py-2 text-right">{locale.security.colActions}</th>
+                              <th className="w-[19%] px-5 py-3.5">{locale.security.colTime}</th>
+                              <th className="w-[16%] px-3 py-3.5">{locale.security.colKiosk}</th>
+                              <th className="w-[30%] px-3 py-3.5">{locale.security.colReason}</th>
+                              <th className="w-[14%] px-3 py-3.5">{locale.security.colStatus}</th>
+                              <th className="w-[21%] px-5 py-3.5 text-right">{locale.security.colActions}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -6359,28 +6551,28 @@ export function ClinicalStaffPortalShell({
                                 : null;
                               return (
                                 <tr key={call.id} className="hover:bg-slate-50/80 transition-colors duration-150">
-                                  <td className="px-3 py-2 text-[11px] text-slate-600 truncate">
+                                  <td className="px-5 py-4 text-sm sm:text-base font-semibold text-slate-700 whitespace-nowrap">
                                     {lang === 'th'
                                       ? formatThaiDateTime(call.createdAt)
                                       : new Date(call.createdAt).toLocaleString(lang === 'cn' ? 'zh-CN' : 'en-US')}
                                   </td>
-                                  <td className="px-2 py-2">
-                                    <span className="inline-block max-w-full truncate rounded-md bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10.5px] font-bold text-sky-700">
+                                  <td className="px-3 py-4">
+                                    <span className="inline-block max-w-full truncate rounded-xl bg-sky-50 border border-sky-200 px-3 py-1 text-sm sm:text-base font-extrabold text-sky-700">
                                       {call.kioskId}
                                     </span>
                                   </td>
-                                  <td className="px-2 py-2">
-                                    <div className="font-semibold text-rose-600 truncate">{call.reason}</div>
+                                  <td className="px-3 py-4">
+                                    <div className="text-base sm:text-lg font-extrabold text-rose-600 break-words">{call.reason}</div>
                                     {patientLabel && (
-                                      <div className="inline-flex items-center gap-1 text-[10.5px] font-bold text-slate-500 truncate max-w-full">
-                                        <User className="h-3 w-3 shrink-0" />
+                                      <div className="mt-1 inline-flex items-center gap-1.5 text-sm sm:text-base font-bold text-slate-600 max-w-full">
+                                        <User className="h-4 w-4 shrink-0" />
                                         <span className="truncate">{patientLabel}</span>
                                       </div>
                                     )}
                                   </td>
-                                  <td className="px-2 py-2">
+                                  <td className="px-3 py-4">
                                     <span
-                                      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${call.status === 'resolved'
+                                      className={`inline-flex items-center whitespace-nowrap rounded-full px-3.5 py-1 text-sm sm:text-base font-extrabold ${call.status === 'resolved'
                                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                           : call.status === 'acknowledged'
                                             ? 'bg-amber-50 text-amber-800 border border-amber-200'
@@ -6394,8 +6586,8 @@ export function ClinicalStaffPortalShell({
                                           : locale.security.statusOpen}
                                     </span>
                                   </td>
-                                  <td className="px-3 py-2 text-right">
-                                    <div className="inline-flex items-center justify-end gap-1">
+                                  <td className="px-5 py-4 text-right">
+                                    <div className="inline-flex items-center justify-end gap-2">
                                       {call.status === 'open' && (
                                         <button
                                           type="button"
@@ -6417,7 +6609,7 @@ export function ClinicalStaffPortalShell({
                                               await refreshAll();
                                             }
                                           }}
-                                          className="whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[10.5px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                                          className="whitespace-nowrap h-10 rounded-xl border-2 border-amber-300 bg-amber-50 px-3.5 text-sm sm:text-base font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
                                         >
                                           {locale.security.ackBtn}
                                         </button>
@@ -6443,7 +6635,7 @@ export function ClinicalStaffPortalShell({
                                               await refreshAll();
                                             }
                                           }}
-                                          className="whitespace-nowrap rounded-lg bg-emerald-600 px-2 py-1 text-[10.5px] font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                                          className="whitespace-nowrap h-10 rounded-xl bg-emerald-600 px-3.5 text-sm sm:text-base font-extrabold text-white hover:bg-emerald-500 cursor-pointer"
                                         >
                                           {locale.security.resolveBtn}
                                         </button>
@@ -6464,9 +6656,9 @@ export function ClinicalStaffPortalShell({
                                             await refreshAll();
                                           }
                                         }}
-                                        className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-slate-200 bg-white text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                                       >
-                                        <Trash2 className="h-3 w-3" />
+                                        <Trash2 className="h-5 w-5" />
                                       </button>
                                     </div>
                                   </td>
@@ -6475,7 +6667,7 @@ export function ClinicalStaffPortalShell({
                             })}
                             {staffCalls.length === 0 && (
                               <tr>
-                                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                                <td colSpan={5} className="px-6 py-16 text-center text-xl sm:text-2xl font-bold text-slate-400">
                                   {locale.security.emptyCalls}
                                 </td>
                               </tr>
@@ -6488,36 +6680,38 @@ export function ClinicalStaffPortalShell({
                 )}
 
                 {securitySubTab === 'audit' && (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5 flex-1 min-h-0 flex flex-col">
+                  <div className="rounded-[26px] border-2 border-slate-200 bg-white p-5 sm:p-6 space-y-4 flex-1 min-h-0 flex flex-col">
                     {!isAdmin ? (
-                      <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-bold text-amber-800">
+                      <div className="rounded-2xl bg-amber-50 border-2 border-amber-200 p-5 text-lg font-extrabold text-amber-800">
                         403: เฉพาะ Admin เท่านั้น
                       </div>
                     ) : (
                       <>
-                        <div className="relative max-w-md shrink-0">
-                          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <div className="relative max-w-xl shrink-0">
+                          <Search className="h-5 w-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
                           <input
                             value={auditSearch}
                             onChange={(e) => setAuditSearch(e.target.value)}
                             placeholder={lang === 'cn' ? '筛选审计日志...' : lang === 'en' ? 'Filter audit logs...' : 'กรอง Action, ชื่อ, IP...'}
-                            className="w-full h-8 rounded-xl border border-slate-200 pl-8 pr-3 text-xs"
+                            className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 pl-12 pr-4 text-base sm:text-lg font-semibold text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
                           />
                         </div>
-                        <div className="space-y-1.5 flex-1 min-h-0 max-h-[62vh] overflow-y-auto pr-0.5">
+                        <div className="space-y-2.5 flex-1 min-h-0 max-h-[65vh] overflow-y-auto pr-1">
                           {filteredAuditLogs.map((log) => (
                             <div
                               key={log.id}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2 text-xs hover:bg-white hover:border-slate-200"
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-slate-100 bg-slate-50/80 px-5 py-4 text-base sm:text-lg hover:bg-white hover:border-slate-200 transition-colors"
                             >
-                              <div className="min-w-0 flex-1">
-                                <span className="font-mono font-extrabold text-indigo-700 mr-1.5">{log.eventType}</span>
-                                <span className="font-bold text-slate-900">{log.actorName}</span>{' '}
-                                <span className="text-[11px] text-slate-500">({log.actorRole})</span>
-                                <div className="text-[11px] text-slate-600 truncate">{log.detail}</div>
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono font-black text-indigo-700">{log.eventType}</span>
+                                  <span className="font-extrabold text-slate-900">{log.actorName}</span>
+                                  <span className="text-sm sm:text-base font-bold text-slate-500">({log.actorRole})</span>
+                                </div>
+                                <div className="text-sm sm:text-base text-slate-600 break-words">{log.detail}</div>
                               </div>
-                              <div className="text-right text-[10.5px] text-slate-400 font-mono whitespace-nowrap">
-                                <div>{log.ipAddress}</div>
+                              <div className="text-right text-sm sm:text-base text-slate-500 font-mono whitespace-nowrap">
+                                <div className="font-bold text-slate-700">{log.ipAddress}</div>
                                 <div>
                                   {lang === 'th'
                                     ? formatThaiDateTime(log.createdAt)
@@ -6533,26 +6727,26 @@ export function ClinicalStaffPortalShell({
                 )}
 
                 {securitySubTab === 'sessions' && (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2 flex-1 min-h-0 overflow-y-auto">
+                  <div className="rounded-[26px] border-2 border-slate-200 bg-white p-5 sm:p-6 space-y-3 flex-1 min-h-0 overflow-y-auto">
                     {!isAdmin ? (
-                      <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-bold text-amber-800">
+                      <div className="rounded-2xl bg-amber-50 border-2 border-amber-200 p-5 text-lg font-extrabold text-amber-800">
                         403: เฉพาะ Admin เท่านั้น
                       </div>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-3">
                         {activeSessions.map((s) => (
                           <div
                             key={s.token}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 px-5 py-4 text-base sm:text-lg"
                           >
-                            <div className="min-w-0">
-                              <div className="font-bold text-slate-900">
-                                {ptNameMap.get(s.userId) ?? s.userId}{' '}
-                                <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2 font-black text-slate-900 text-lg sm:text-xl">
+                                <span>{ptNameMap.get(s.userId) ?? s.userId}</span>
+                                <span className="rounded-lg bg-slate-100 border border-slate-200 px-2.5 py-0.5 font-mono text-sm font-extrabold uppercase text-slate-700">
                                   {s.role}
                                 </span>
                               </div>
-                              <div className="font-mono text-[10.5px] text-slate-500 truncate">
+                              <div className="font-mono text-sm sm:text-base text-slate-600 break-all">
                                 IP: {s.ipAddress} • {lang === 'th' ? formatThaiDateTime(s.createdAt) : new Date(s.createdAt).toLocaleString(lang === 'cn' ? 'zh-CN' : 'en-US')}
                               </div>
                             </div>
@@ -6575,14 +6769,14 @@ export function ClinicalStaffPortalShell({
                                   setSubmitting(false);
                                 }
                               }}
-                              className="whitespace-nowrap h-7 px-2.5 inline-flex items-center justify-center rounded-lg bg-rose-600 text-[11px] font-bold text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer shrink-0"
+                              className="whitespace-nowrap h-11 px-5 inline-flex items-center justify-center rounded-xl bg-rose-600 text-base font-extrabold text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer shrink-0"
                             >
                               {lang === 'cn' ? '强制注销' : lang === 'en' ? 'Kick' : 'เตะออก'}
                             </button>
                           </div>
                         ))}
                         {activeSessions.length === 0 && (
-                          <p className="text-center text-xs text-slate-400 py-6">ไม่มีเซสชันออนไลน์</p>
+                          <p className="text-center text-xl font-bold text-slate-400 py-12">ไม่มีเซสชันออนไลน์</p>
                         )}
                       </div>
                     )}
@@ -6590,9 +6784,9 @@ export function ClinicalStaffPortalShell({
                 )}
 
                 {securitySubTab === 'bans' && (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3 flex-1 min-h-0 flex flex-col">
+                  <div className="rounded-[26px] border-2 border-slate-200 bg-white p-5 sm:p-6 space-y-4 flex-1 min-h-0 flex flex-col">
                     {!isAdmin ? (
-                      <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-bold text-amber-800">
+                      <div className="rounded-2xl bg-amber-50 border-2 border-amber-200 p-5 text-lg font-extrabold text-amber-800">
                         403: เฉพาะ Admin เท่านั้น
                       </div>
                     ) : (
@@ -6617,12 +6811,12 @@ export function ClinicalStaffPortalShell({
                               setSubmitting(false);
                             }
                           }}
-                          className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs shrink-0"
+                          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-base sm:text-lg shrink-0"
                         >
                           <select
                             value={banType}
                             onChange={(e) => setBanType(e.target.value as 'ip' | 'device')}
-                            className="h-8 rounded-lg border border-slate-200 px-2.5 font-bold"
+                            className="h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 font-bold text-slate-900"
                           >
                             <option value="ip">IP Address</option>
                             <option value="device">Device ID</option>
@@ -6632,35 +6826,35 @@ export function ClinicalStaffPortalShell({
                             value={banValue}
                             onChange={(e) => setBanValue(e.target.value)}
                             placeholder="192.168.1.50"
-                            className="h-8 rounded-lg border border-slate-200 px-2.5 font-mono"
+                            className="h-13 sm:h-14 rounded-2xl border-2 border-slate-200 px-4 font-mono font-semibold"
                           />
                           <input
                             value={banReason}
                             onChange={(e) => setBanReason(e.target.value)}
                             placeholder={lang === 'cn' ? '原因...' : lang === 'en' ? 'Reason...' : 'สาเหตุ...'}
-                            className="h-8 rounded-lg border border-slate-200 px-2.5"
+                            className="h-13 sm:h-14 rounded-2xl border-2 border-slate-200 px-4 font-semibold"
                           />
                           <button
                             type="submit"
                             disabled={submitting}
-                            className="whitespace-nowrap h-8 px-3 inline-flex items-center justify-center gap-1 rounded-lg bg-rose-600 font-bold text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
+                            className="whitespace-nowrap h-13 sm:h-14 px-5 inline-flex items-center justify-center gap-2 rounded-2xl bg-rose-600 text-lg font-black text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
                           >
-                            <Ban className="h-3.5 w-3.5 shrink-0" />{' '}
-                            {lang === 'cn' ? '封禁' : lang === 'en' ? 'Ban' : 'แบน'}
+                            <Ban className="h-5 w-5 shrink-0" />
+                            <span>{lang === 'cn' ? '封禁' : lang === 'en' ? 'Ban' : 'แบน'}</span>
                           </button>
                         </form>
 
-                        <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto">
+                        <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto">
                           {bannedTargets.map((b) => (
                             <div
                               key={b.id}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/50 px-3 py-2 text-xs"
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-rose-200 bg-rose-50/50 px-5 py-4 text-base sm:text-lg"
                             >
-                              <div className="min-w-0 truncate">
-                                <span className="font-mono font-bold text-rose-700 mr-2">
+                              <div className="min-w-0 break-words">
+                                <span className="font-mono font-black text-rose-700 mr-2.5">
                                   [{b.targetType.toUpperCase()}] {b.value}
                                 </span>
-                                <span className="text-slate-600">{b.reason}</span>
+                                <span className="font-semibold text-slate-700">{b.reason}</span>
                               </div>
                               <button
                                 type="button"
@@ -6681,12 +6875,15 @@ export function ClinicalStaffPortalShell({
                                     setSubmitting(false);
                                   }
                                 }}
-                                className="whitespace-nowrap h-7 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer shrink-0"
+                                className="whitespace-nowrap h-11 px-5 rounded-xl border-2 border-slate-200 bg-white text-base font-extrabold text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer shrink-0"
                               >
                                 {lang === 'cn' ? '解封' : lang === 'en' ? 'Unban' : 'ปลดแบน'}
                               </button>
                             </div>
                           ))}
+                          {bannedTargets.length === 0 && (
+                            <p className="text-center text-xl font-bold text-slate-400 py-12">ไม่มีรายการที่ถูกแบน</p>
+                          )}
                         </div>
                       </>
                     )}
@@ -6694,10 +6891,10 @@ export function ClinicalStaffPortalShell({
                 )}
 
                 {securitySubTab === 'kiosks' && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-xs font-extrabold text-slate-900">{locale.security.kioskPanelTitle}</h3>
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-5">
+                    <div className="rounded-[26px] border-2 border-slate-200 bg-white p-5 sm:p-6 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="text-xl sm:text-2xl font-black text-slate-900">{locale.security.kioskPanelTitle}</h3>
                         {isAdmin && (
                           <button
                             type="button"
@@ -6706,34 +6903,34 @@ export function ClinicalStaffPortalShell({
                               setNewKioskLocation('OPD Rehab Zone B');
                               setRegisterKioskModalOpen(true);
                             }}
-                            className="whitespace-nowrap h-7 px-2.5 inline-flex items-center justify-center shrink-0 rounded-lg bg-emerald-600 text-[11px] font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                            className="whitespace-nowrap h-11 px-5 inline-flex items-center justify-center shrink-0 rounded-xl bg-emerald-600 text-base font-extrabold text-white hover:bg-emerald-500 cursor-pointer"
                           >
                             {locale.security.registerKioskBtn}
                           </button>
                         )}
                       </div>
-                      <div className="space-y-1.5 max-h-[55vh] overflow-y-auto">
+                      <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
                         {kiosks.map((k) => (
                           <div
                             key={k.kioskId}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs"
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-slate-50/70 px-5 py-4 text-base sm:text-lg"
                           >
-                            <div className="min-w-0">
-                              <div className="font-bold text-slate-900 truncate">
-                                {k.kioskId}{' '}
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2 font-black text-slate-900 text-lg sm:text-xl">
+                                <span>{k.kioskId}</span>
                                 {k.pairingToken && (
-                                  <span className="ml-1 rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] text-indigo-700">
+                                  <span className="rounded-lg bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 font-mono text-sm font-bold text-indigo-700">
                                     {k.pairingToken}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10.5px] text-slate-500 truncate">
+                              <div className="text-sm sm:text-base font-semibold text-slate-600">
                                 {k.location} • {k.currentState}
                               </div>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex items-center gap-2.5 shrink-0">
                               <span
-                                className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-bold ${k.online ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                                className={`whitespace-nowrap rounded-full px-3.5 py-1 text-sm sm:text-base font-extrabold ${k.online ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-200 text-slate-600'
                                   }`}
                               >
                                 {k.online ? 'Online' : 'Offline'}
@@ -6758,9 +6955,9 @@ export function ClinicalStaffPortalShell({
                                       setSubmitting(false);
                                     }
                                   }}
-                                  className="text-rose-500 hover:text-rose-700 disabled:opacity-50 cursor-pointer"
+                                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 cursor-pointer"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-5 w-5" />
                                 </button>
                               )}
                             </div>
@@ -6769,10 +6966,10 @@ export function ClinicalStaffPortalShell({
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5 text-xs">
-                      <h3 className="text-xs font-extrabold text-slate-900">{locale.security.securitySettingsTitle}</h3>
-                      <label className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2">
-                        <span className="font-bold text-slate-700">
+                    <div className="rounded-[26px] border-2 border-slate-200 bg-white p-5 sm:p-6 space-y-4 text-base sm:text-lg">
+                      <h3 className="text-xl sm:text-2xl font-black text-slate-900">{locale.security.securitySettingsTitle}</h3>
+                      <label className="flex items-center justify-between gap-4 rounded-2xl border-2 border-slate-200 px-5 py-4 cursor-pointer">
+                        <span className="font-extrabold text-slate-800">
                           {lang === 'cn' ? 'AI 人脸识别 (1024D)' : lang === 'en' ? 'AI Face Scan (1024D)' : 'AI Face Scan (1024D)'}
                         </span>
                         <input
@@ -6789,12 +6986,13 @@ export function ClinicalStaffPortalShell({
                               flashBanner('error', err instanceof Error ? err.message : 'อัปเดตการตั้งค่าไม่สำเร็จ');
                             }
                           }}
+                          className="h-6 w-6 accent-emerald-600 cursor-pointer"
                         />
                       </label>
-                      <div className="rounded-xl border border-slate-200 px-3 py-2 space-y-1">
-                        <div className="flex justify-between font-bold text-slate-700">
+                      <div className="rounded-2xl border-2 border-slate-200 px-5 py-4 space-y-3">
+                        <div className="flex justify-between font-extrabold text-slate-800">
                           <span>Face Threshold</span>
-                          <span className="font-mono text-emerald-700">{systemSettings.aiFaceThreshold.toFixed(2)}</span>
+                          <span className="font-mono text-xl font-black text-emerald-700">{systemSettings.aiFaceThreshold.toFixed(2)}</span>
                         </div>
                         <input
                           type="range"
@@ -6817,7 +7015,7 @@ export function ClinicalStaffPortalShell({
                                 });
                             }, 250);
                           }}
-                          className="w-full"
+                          className="w-full h-3 accent-emerald-600 cursor-pointer"
                         />
                       </div>
                     </div>
@@ -6828,89 +7026,91 @@ export function ClinicalStaffPortalShell({
 
             {/* TAB 7: PERSONAL PROFILE & CASE DELEGATION */}
             {activeTab === 'profile' && (
-              <div className="space-y-3 flex-1 min-h-0 flex flex-col">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-bold shadow-2xs">
+              <div className="space-y-5 flex-1 min-h-0 flex flex-col pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl border-2 border-slate-200 bg-white p-1.5 text-base sm:text-lg font-extrabold shadow-xs">
                     <button
                       type="button"
                       onClick={() => setProfileSubTab('info')}
-                      className={`relative whitespace-nowrap h-8 px-3.5 inline-flex items-center gap-1.5 rounded-lg transition-colors cursor-pointer ${profileSubTab === 'info' ? 'text-white' : 'text-slate-600 hover:bg-slate-50'
+                      className={`relative whitespace-nowrap h-12 sm:h-13 px-5 sm:px-6 inline-flex items-center gap-2 rounded-xl transition-colors cursor-pointer ${profileSubTab === 'info' ? 'text-white font-black' : 'text-slate-700 hover:bg-slate-50'
                         }`}
                     >
                       {profileSubTab === 'info' && (
                         <motion.span
                           layoutId="admin-profile-subtab-pill"
                           transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                          className="pointer-events-none absolute inset-0 rounded-lg bg-gradient-to-r from-[#059669] to-[#10B981] shadow-xs"
+                          className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#059669] to-[#10B981] shadow-xs"
                         />
                       )}
-                      <User className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                      <User className="relative z-10 h-5 w-5 shrink-0" />
                       <span className="relative z-10">ข้อมูลส่วนตัว</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setProfileSubTab('handover')}
-                      className={`relative whitespace-nowrap h-8 px-3.5 inline-flex items-center gap-1.5 rounded-lg transition-colors cursor-pointer ${profileSubTab === 'handover' ? 'text-white' : 'text-slate-600 hover:bg-slate-50'
+                      className={`relative whitespace-nowrap h-12 sm:h-13 px-5 sm:px-6 inline-flex items-center gap-2 rounded-xl transition-colors cursor-pointer ${profileSubTab === 'handover' ? 'text-white font-black' : 'text-slate-700 hover:bg-slate-50'
                         }`}
                     >
                       {profileSubTab === 'handover' && (
                         <motion.span
                           layoutId="admin-profile-subtab-pill"
                           transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                          className="pointer-events-none absolute inset-0 rounded-lg bg-gradient-to-r from-[#0F4C81] to-[#0284C7] shadow-xs"
+                          className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#0F4C81] to-[#0284C7] shadow-xs"
                         />
                       )}
-                      <HeartHandshake className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                      <HeartHandshake className="relative z-10 h-5 w-5 shrink-0" />
                       <span className="relative z-10">ฝากเคสคนไข้ ({delegatedCases.length})</span>
                     </button>
                   </div>
                 </div>
 
                 {profileSubTab === 'info' ? (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-start">
-                    {/* Left Column: Compact Live Clinician Profile Card */}
-                    <div className="md:col-span-5 admin-bento-card rounded-[22px] p-4 space-y-3 relative overflow-hidden">
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start">
+                    {/* Left / Top Card: Spacious Live Clinician Profile Card */}
+                    <div className="xl:col-span-5 admin-bento-card rounded-[28px] border-2 border-emerald-100/90 bg-white p-6 sm:p-7 space-y-5 shadow-sm relative overflow-hidden">
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#10B981]"
+                        className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#10B981]"
                       />
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold text-emerald-700">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-lg sm:text-xl font-black text-emerald-700">
                           {locale.profile.previewTitle}
                         </span>
-                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700">
+                        <span className="rounded-full bg-emerald-50 border-2 border-emerald-200 px-4 py-1 text-sm sm:text-base font-black text-emerald-700">
                           {isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-5">
                         <img
                           src={profileAvatarUrl}
                           alt={profileFullName || activeUserRecord.fullName}
-                          className="h-20 w-20 shrink-0 rounded-2xl object-cover border-2 border-emerald-100 shadow-sm bg-white"
+                          className="h-24 w-24 sm:h-28 sm:w-28 shrink-0 rounded-3xl object-cover border-2 border-emerald-200 shadow-sm bg-white"
                         />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <h3 className="text-sm font-black text-slate-900 truncate">
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <h3 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight break-words">
                             {profileFullName || activeUserRecord.fullName}
                           </h3>
-                          <p className="font-mono text-[11px] font-bold text-sky-600 truncate">@{activeUserRecord.username}</p>
-                          <div className="inline-flex items-center gap-1 rounded-lg bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                            <Award className="h-3 w-3 text-amber-600 shrink-0" />
+                          <p className="font-mono text-base sm:text-lg font-extrabold text-sky-600 truncate">
+                            @{activeUserRecord.username}
+                          </p>
+                          <div className="inline-flex items-center gap-2 rounded-xl bg-amber-50 border-2 border-amber-200 px-3.5 py-1.5 text-base sm:text-lg font-black text-amber-900">
+                            <Award className="h-5 w-5 text-amber-600 shrink-0" />
                             <span className="font-mono">{profileLicenseNo || 'PT-44012'}</span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-                          <div className="text-[10px] font-bold text-slate-400">{locale.profile.phoneLabel}</div>
-                          <div className="mt-0.5 font-mono text-xs font-extrabold text-slate-900 truncate">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div className="rounded-2xl border-2 border-slate-200 bg-slate-50/80 p-4">
+                          <div className="text-sm sm:text-base font-bold text-slate-500">{locale.profile.phoneLabel}</div>
+                          <div className="mt-1 font-mono text-xl sm:text-2xl font-black text-slate-900 truncate">
                             {profilePhone || locale.profile.noPhone}
                           </div>
                         </div>
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
-                          <div className="text-[10px] font-bold text-slate-400">{locale.profile.patientsCountLabel}</div>
-                          <div className="mt-0.5 text-xs font-extrabold text-sky-700">
+                        <div className="rounded-2xl border-2 border-slate-200 bg-slate-50/80 p-4">
+                          <div className="text-sm sm:text-base font-bold text-slate-500">{locale.profile.patientsCountLabel}</div>
+                          <div className="mt-1 text-xl sm:text-2xl font-black text-sky-700">
                             {
                               patients.filter(
                                 (p) => p.assignedPtId === activeUserRecord.id || p.delegatedToPtId === activeUserRecord.id,
@@ -6921,41 +7121,41 @@ export function ClinicalStaffPortalShell({
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs">
-                        <div className="text-[10px] font-bold text-slate-400">{locale.profile.specialtyLabel}</div>
-                        <div className="mt-0.5 font-bold text-slate-900 truncate">
+                      <div className="rounded-2xl border-2 border-slate-200 bg-slate-50/80 p-4">
+                        <div className="text-sm sm:text-base font-bold text-slate-500">{locale.profile.specialtyLabel}</div>
+                        <div className="mt-1 text-lg sm:text-xl font-black text-slate-900 break-words">
                           {profileSpecialty || 'เวชศาสตร์ฟื้นฟูกายภาพบำบัด'}
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5 text-xs">
-                        <div className="text-[10px] font-extrabold text-emerald-900">{locale.profile.bioLabel}</div>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-700 line-clamp-3">
+                      <div className="rounded-2xl border-2 border-emerald-100 bg-emerald-50/50 p-4 sm:p-5">
+                        <div className="text-sm sm:text-base font-extrabold text-emerald-900">{locale.profile.bioLabel}</div>
+                        <p className="mt-1.5 text-base sm:text-lg leading-relaxed text-slate-700">
                           {profileBio || getDefaultBioForUser(activeUserRecord)}
                         </p>
                       </div>
                     </div>
 
-                    {/* Right Column: Compact Edit Personal Profile Form */}
+                    {/* Right / Bottom Card: Spacious Edit Personal Profile Form */}
                     <form
                       onSubmit={handleSavePersonalProfile}
-                      className="md:col-span-7 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 text-xs"
+                      className="xl:col-span-7 rounded-[28px] border-2 border-slate-200 bg-white p-6 sm:p-7 shadow-sm space-y-5 text-base sm:text-lg"
                     >
-                      <h3 className="text-xs font-extrabold text-slate-900 border-b border-slate-100 pb-2">
+                      <h3 className="text-xl sm:text-2xl font-black text-slate-900 border-b-2 border-slate-100 pb-3.5">
                         {locale.profile.editFormTitle}
                       </h3>
 
                       {/* Avatar + Presets */}
-                      <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-4">
                         <img
                           src={profileAvatarUrl}
                           alt={profileFullName}
-                          className="h-14 w-14 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+                          className="h-20 w-20 sm:h-24 sm:w-24 rounded-2xl object-cover border-2 border-slate-200 bg-white shrink-0 shadow-xs"
                         />
-                        <div className="flex-1 min-w-[180px] space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <label className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer">
-                              <Upload className="h-3.5 w-3.5 shrink-0" />
+                        <div className="flex-1 min-w-[220px] space-y-2.5">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <label className="inline-flex h-12 sm:h-13 items-center gap-2 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-5 text-base sm:text-lg font-extrabold text-emerald-800 hover:bg-emerald-100 cursor-pointer transition-colors">
+                              <Upload className="h-5 w-5 shrink-0" />
                               <span>{locale.profile.uploadPhotoBtn}</span>
                               <input
                                 type="file"
@@ -6973,7 +7173,7 @@ export function ClinicalStaffPortalShell({
                                   profileDirtyRef.current = true;
                                   setProfileAvatarUrl(preset.uri);
                                 }}
-                                className={`rounded-lg border p-0.5 transition cursor-pointer ${profileAvatarUrl === preset.uri
+                                className={`rounded-2xl border-2 p-1 transition cursor-pointer ${profileAvatarUrl === preset.uri
                                     ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200'
                                     : 'border-slate-200 bg-white hover:bg-slate-50'
                                   }`}
@@ -6981,7 +7181,7 @@ export function ClinicalStaffPortalShell({
                                 <img
                                   src={preset.uri}
                                   alt={preset.label}
-                                  className="h-8 w-8 rounded-md object-cover bg-white"
+                                  className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl object-cover bg-white"
                                 />
                               </button>
                             ))}
@@ -6990,9 +7190,9 @@ export function ClinicalStaffPortalShell({
                       </div>
 
                       {/* Name + Phone */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                          <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">
                             {locale.profile.fullNameLabel} *
                           </label>
                           <input
@@ -7002,11 +7202,11 @@ export function ClinicalStaffPortalShell({
                               profileDirtyRef.current = true;
                               setProfileFullName(e.target.value);
                             }}
-                            className="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                            className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-bold text-slate-900 focus:border-emerald-500 focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                          <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">
                             {locale.profile.phoneLabel}
                           </label>
                           <input
@@ -7020,15 +7220,15 @@ export function ClinicalStaffPortalShell({
                               setProfilePhone(e.target.value.replace(/\D/g, '').slice(0, 10));
                             }}
                             placeholder="08XXXXXXXX"
-                            className="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-mono font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                            className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-mono font-bold text-slate-900 focus:border-emerald-500 focus:outline-none"
                           />
                         </div>
                       </div>
 
                       {activeUserRecord.role !== 'patient' && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                            <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">
                               {locale.profile.specialtyLabel}
                             </label>
                             <input
@@ -7037,15 +7237,15 @@ export function ClinicalStaffPortalShell({
                                 profileDirtyRef.current = true;
                                 setProfileSpecialty(e.target.value);
                               }}
-                              className="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                              className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-bold text-slate-900 focus:border-emerald-500 focus:outline-none"
                             />
                           </div>
                           <div>
-                            <label className="flex items-center justify-between gap-1 text-[11px] font-extrabold text-slate-700 mb-1">
+                            <label className="flex items-center justify-between gap-2 text-base sm:text-lg font-extrabold text-slate-800 mb-2">
                               <span>{locale.profile.licenseLabel}</span>
                               {!isAdminUser && (
-                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
-                                  <Lock className="h-2.5 w-2.5 shrink-0" /> Admin
+                                <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-400">
+                                  <Lock className="h-4 w-4 shrink-0" /> Admin
                                 </span>
                               )}
                             </label>
@@ -7061,8 +7261,8 @@ export function ClinicalStaffPortalShell({
                               }}
                               className={
                                 !isAdminUser
-                                  ? 'w-full h-9 rounded-xl border border-slate-200 bg-slate-100 px-3 text-xs font-mono font-medium text-slate-600 cursor-not-allowed'
-                                  : 'w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-mono font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none'
+                                  ? 'w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-slate-100 px-4 text-base sm:text-lg font-mono font-semibold text-slate-600 cursor-not-allowed'
+                                  : 'w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-mono font-bold text-slate-900 focus:border-emerald-500 focus:outline-none'
                               }
                             />
                           </div>
@@ -7071,28 +7271,28 @@ export function ClinicalStaffPortalShell({
 
                       {/* Bio */}
                       <div>
-                        <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                        <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">
                           {locale.profile.bioLabel}
                         </label>
                         <textarea
-                          rows={3}
+                          rows={4}
                           value={profileBio}
                           onChange={(e) => {
                             profileDirtyRef.current = true;
                             setProfileBio(e.target.value);
                           }}
                           placeholder={locale.profile.bioPlaceholder}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-900 focus:border-emerald-500 focus:outline-none"
+                          className="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-3.5 text-base sm:text-lg leading-relaxed text-slate-900 focus:border-emerald-500 focus:outline-none"
                         />
                       </div>
 
-                      <div className="flex justify-end">
+                      <div className="flex justify-end pt-1">
                         <button
                           type="submit"
                           disabled={submitting}
-                          className="btn-azure-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer"
+                          className="btn-azure-primary inline-flex h-13 sm:h-14 items-center gap-2.5 rounded-2xl px-8 text-lg sm:text-xl font-black text-white disabled:opacity-50 cursor-pointer shadow-sm"
                         >
-                          <Save className="h-3.5 w-3.5 shrink-0" />
+                          <Save className="h-5 w-5 shrink-0" />
                           <span>{submitting ? locale.profile.savingBtn : locale.profile.saveBtn}</span>
                         </button>
                       </div>
@@ -7100,22 +7300,22 @@ export function ClinicalStaffPortalShell({
                   </div>
                 ) : (
                   /* Patient Case Delegation / Handover Sub-view */
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-start">
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-start">
                     <form
                       onSubmit={handleSubmitCaseDelegation}
-                      className="md:col-span-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2.5 text-xs"
+                      className="xl:col-span-5 rounded-[28px] border-2 border-slate-200 bg-white p-6 sm:p-7 shadow-sm space-y-4 text-base sm:text-lg"
                     >
-                      <div className="font-extrabold text-xs text-slate-900 border-b border-slate-100 pb-2">
+                      <div className="font-black text-xl sm:text-2xl text-slate-900 border-b-2 border-slate-100 pb-3.5">
                         บันทึกฝากเคสคนไข้
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-extrabold text-slate-700 mb-1">คนไข้ *</label>
+                        <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">คนไข้ *</label>
                         <select
                           required
                           value={delegationPatientId}
                           onChange={(e) => setDelegationPatientId(e.target.value)}
-                          className="w-full h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 focus:border-sky-500 focus:outline-none"
+                          className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-bold text-slate-900 focus:border-sky-500 focus:outline-none"
                         >
                           {patients.length === 0 ? (
                             <option value="">-- ไม่มีรายชื่อคนไข้ --</option>
@@ -7129,24 +7329,24 @@ export function ClinicalStaffPortalShell({
                         </select>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-[11px] font-extrabold text-slate-700 mb-1">วันที่ *</label>
+                          <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">วันที่ *</label>
                           <input
                             required
                             type="date"
                             value={delegationDate}
                             onChange={(e) => setDelegationDate(e.target.value)}
-                            className="w-full h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-mono font-semibold text-slate-900 focus:border-sky-500 focus:outline-none"
+                            className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-mono font-bold text-slate-900 focus:border-sky-500 focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-extrabold text-slate-700 mb-1">PT ผู้รับ *</label>
+                          <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">PT ผู้รับ *</label>
                           <select
                             required
                             value={delegationTargetPtId}
                             onChange={(e) => setDelegationTargetPtId(e.target.value)}
-                            className="w-full h-9 rounded-xl border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-900 focus:border-sky-500 focus:outline-none"
+                            className="w-full h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-bold text-slate-900 focus:border-sky-500 focus:outline-none"
                           >
                             {ptUsers.length === 0 ? (
                               <option value="">-- ไม่มี PT --</option>
@@ -7165,37 +7365,37 @@ export function ClinicalStaffPortalShell({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-extrabold text-slate-700 mb-1">หมายเหตุ</label>
+                        <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">หมายเหตุ</label>
                         <textarea
-                          rows={2}
+                          rows={3}
                           value={delegationNote}
                           onChange={(e) => setDelegationNote(e.target.value)}
                           placeholder="อาการที่ต้องติดตามหรือข้อควรระวัง..."
-                          className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
+                          className="w-full rounded-2xl border-2 border-slate-200 bg-white px-4 py-3 text-base sm:text-lg text-slate-900 focus:border-sky-500 focus:outline-none"
                         />
                       </div>
 
                       <button
                         type="submit"
                         disabled={submitting || patients.length === 0 || ptUsers.length === 0}
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-sky-500 disabled:opacity-50 cursor-pointer"
+                        className="w-full h-13 sm:h-14 inline-flex items-center justify-center gap-2 rounded-2xl bg-sky-600 px-5 text-lg sm:text-xl font-black text-white shadow-sm hover:bg-sky-500 disabled:opacity-50 cursor-pointer transition-colors"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        <CheckCircle2 className="h-5 w-5 shrink-0" />
                         <span>{submitting ? 'กำลังบันทึก...' : 'ยืนยันฝากเคส'}</span>
                       </button>
                     </form>
 
-                    <div className="md:col-span-7 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2.5">
-                      <h4 className="text-xs font-extrabold text-slate-900 border-b border-slate-100 pb-2">
+                    <div className="xl:col-span-7 rounded-[28px] border-2 border-slate-200 bg-white p-6 sm:p-7 shadow-sm space-y-4">
+                      <h4 className="text-xl sm:text-2xl font-black text-slate-900 border-b-2 border-slate-100 pb-3.5">
                         เคสที่ฝากดูแลอยู่ ({delegatedCases.length})
                       </h4>
 
                       {delegatedCases.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center text-xs text-slate-400">
+                        <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-12 text-center text-lg sm:text-xl font-bold text-slate-400">
                           ยังไม่มีรายการฝากเคส
                         </div>
                       ) : (
-                        <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-0.5">
+                        <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
                           {delegatedCases.map((p) => {
                             const targetPtUser = ptUsers.find((pt) => pt.id === p.delegatedToPtId);
                             const targetPtProf = targetPtUser
@@ -7208,24 +7408,24 @@ export function ClinicalStaffPortalShell({
                             return (
                               <div
                                 key={p.id}
-                                className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2 text-xs"
+                                className="rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-5 space-y-3 text-base sm:text-lg"
                               >
-                                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-sky-700 shrink-0">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                                    <span className="rounded-xl bg-sky-50 border border-sky-200 px-3 py-1 font-mono text-sm sm:text-base font-extrabold text-sky-700 shrink-0">
                                       {p.hn}
                                     </span>
-                                    <span className="font-extrabold text-slate-900 truncate">{p.fullName}</span>
+                                    <span className="text-lg sm:text-xl font-black text-slate-900 break-words">{p.fullName}</span>
                                   </div>
-                                  <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-900 shrink-0">
+                                  <span className="rounded-full bg-amber-50 border border-amber-200 px-3.5 py-1 text-sm sm:text-base font-extrabold text-amber-900 shrink-0">
                                     {p.delegationDate || '-'}
                                   </span>
                                 </div>
-                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                                  <span className="text-emerald-800 font-bold truncate">PT: {targetPtDisplayName}</span>
-                                  {p.delegationNote && <span className="text-slate-600 truncate">{p.delegationNote}</span>}
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-base">
+                                  <span className="text-emerald-800 font-extrabold">PT: {targetPtDisplayName}</span>
+                                  {p.delegationNote && <span className="text-slate-600">{p.delegationNote}</span>}
                                 </div>
-                                <div className="flex items-center justify-end gap-1.5">
+                                <div className="flex items-center justify-end gap-2.5 pt-1">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -7234,7 +7434,7 @@ export function ClinicalStaffPortalShell({
                                       setDelegationTargetPtId(p.delegatedToPtId || '');
                                       setDelegationNote(p.delegationNote || '');
                                     }}
-                                    className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[10.5px] font-bold text-sky-700 hover:bg-sky-100 cursor-pointer"
+                                    className="h-11 rounded-xl border-2 border-sky-200 bg-sky-50 px-4 text-base font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer"
                                   >
                                     แก้ไข
                                   </button>
@@ -7242,9 +7442,9 @@ export function ClinicalStaffPortalShell({
                                     type="button"
                                     disabled={submitting}
                                     onClick={() => void handleCancelCaseDelegation(p)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10.5px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-rose-200 bg-rose-50 px-4 text-base font-extrabold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
                                   >
-                                    <X className="h-3 w-3 shrink-0" />
+                                    <X className="h-4 w-4 shrink-0" />
                                     <span>รับเคสคืน</span>
                                   </button>
                                 </div>
@@ -7382,38 +7582,53 @@ export function ClinicalStaffPortalShell({
 
       {/* Add Staff Modal */}
       {addStaffModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/35 p-4 backdrop-blur-sm animate-backdrop-fade">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 animate-popup-spring">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">+ เพิ่มเจ้าหน้าที่ใหม่</h3>
-              <button type="button" onClick={() => setAddStaffModalOpen(false)} className="text-slate-400">
-                <X className="h-5 w-5" />
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAddStaffModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#061835]/55 p-3 sm:p-6 backdrop-blur-md animate-backdrop-fade"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="เพิ่มเจ้าหน้าที่ใหม่"
+            className="w-[95vw] max-w-3xl max-h-[92dvh] overflow-y-auto rounded-[32px] bg-white p-6 sm:p-8 shadow-[0_36px_100px_-18px_rgba(6,24,53,0.52)] border-2 border-sky-200/90 space-y-6 animate-popup-spring"
+          >
+            <div className="flex items-center justify-between gap-4 border-b-2 border-slate-100 pb-5">
+              <h3 className="text-2xl sm:text-3xl font-black text-slate-900">+ เพิ่มเจ้าหน้าที่ใหม่</h3>
+              <button
+                type="button"
+                onClick={() => setAddStaffModalOpen(false)}
+                aria-label="ปิดหน้าต่าง"
+                className="inline-flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 cursor-pointer transition-colors"
+              >
+                <X className="h-6 w-6 stroke-[2.5]" />
               </button>
             </div>
-            <form onSubmit={handleCreateStaff} className="space-y-3 text-xs">
+            <form onSubmit={handleCreateStaff} className="space-y-5 text-base sm:text-lg">
               <div>
-                <label className="block font-bold text-slate-600 mb-1">ชื่อ-นามสกุล *</label>
+                <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">ชื่อ-นามสกุล *</label>
                 <input
                   required
                   value={newStaffName}
                   onChange={(e) => setNewStaffName(e.target.value)}
                   placeholder="เช่น กภ. วิภาวี สุขใจ"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
                 <div>
-                  <label className="block font-bold text-slate-600 mb-1">Username *</label>
+                  <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">Username *</label>
                   <input
                     required
                     value={newStaffUsername}
                     onChange={(e) => setNewStaffUsername(e.target.value)}
                     placeholder="pt_wipawee"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                    className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-600 mb-1">รหัสผ่าน *</label>
+                  <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">รหัสผ่าน *</label>
                   <input
                     required
                     type="password"
@@ -7421,24 +7636,24 @@ export function ClinicalStaffPortalShell({
                     value={newStaffPassword}
                     onChange={(e) => setNewStaffPassword(e.target.value)}
                     placeholder="อย่างน้อย 6 ตัว"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                    className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
                 <div>
-                  <label className="block font-bold text-slate-600 mb-1">บทบาท</label>
+                  <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">บทบาท</label>
                   <select
                     value={newStaffRole}
                     onChange={(e) => setNewStaffRole(e.target.value as 'pt' | 'super_admin')}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-bold"
+                    className="w-full h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-lg sm:text-xl font-extrabold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                   >
                     <option value="pt">นักกายภาพบำบัด (PT)</option>
                     <option value="super_admin">ผู้อำนวยการ (Admin)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-600 mb-1">เบอร์โทรศัพท์</label>
+                  <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">เบอร์โทรศัพท์</label>
                   <input
                     type="tel"
                     inputMode="numeric"
@@ -7447,44 +7662,44 @@ export function ClinicalStaffPortalShell({
                     value={newStaffPhone}
                     onChange={(e) => setNewStaffPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     placeholder="08XXXXXXXX"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                    className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 font-mono text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
               </div>
               {newStaffRole === 'pt' && (
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
                   <div>
-                    <label className="block font-bold text-slate-600 mb-1">ความเชี่ยวชาญ</label>
+                    <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">ความเชี่ยวชาญ</label>
                     <input
                       value={newStaffSpecialty}
                       onChange={(e) => setNewStaffSpecialty(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                      className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-600 mb-1">เลขที่ใบประกอบวิชาชีพ *</label>
+                    <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">เลขที่ใบประกอบวิชาชีพ *</label>
                     <input
                       required
                       value={newStaffLicense}
                       onChange={(e) => setNewStaffLicense(e.target.value)}
                       placeholder="PT-44100"
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                      className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 font-mono text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                     />
                   </div>
                 </div>
               )}
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-3">
                 <button
                   type="button"
                   onClick={() => setAddStaffModalOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 font-bold text-slate-600"
+                  className="h-14 px-7 rounded-2xl border-2 border-slate-200 bg-white hover:bg-slate-50 text-lg font-extrabold text-slate-600 cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="btn-azure-primary rounded-xl px-4 py-2 font-extrabold text-white disabled:opacity-50 cursor-pointer"
+                  className="btn-azure-primary h-14 px-8 rounded-2xl text-lg sm:text-xl font-black text-white disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'กำลังบันทึก...' : 'สร้างบัญชีเจ้าหน้าที่'}
                 </button>
@@ -7497,53 +7712,84 @@ export function ClinicalStaffPortalShell({
       {/* PT Detail & Assign Patient Modal */}
       {selectedPtDetailModal && (() => {
         const modalPtProfile = resolveUserProfile(selectedPtDetailModal, profileOverrides);
+        const modalPtPatients = patients.filter(
+          (p) => p.assignedPtId === selectedPtDetailModal.id || p.delegatedToPtId === selectedPtDetailModal.id,
+        );
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/35 p-4 backdrop-blur-sm animate-backdrop-fade">
-            <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 text-xs animate-popup-spring">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0">
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedPtDetailModal(null);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#061835]/55 p-3 sm:p-6 backdrop-blur-md animate-backdrop-fade"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={modalPtProfile.fullName}
+              className="w-[95vw] max-w-3xl max-h-[92dvh] overflow-y-auto rounded-[32px] bg-white p-6 sm:p-8 shadow-[0_36px_100px_-18px_rgba(6,24,53,0.52)] border-2 border-emerald-200/90 space-y-6 text-base sm:text-lg animate-popup-spring"
+            >
+              <div className="flex items-start justify-between gap-4 border-b-2 border-slate-100 pb-5">
+                <div className="flex items-start gap-4 min-w-0">
                   <img
                     src={modalPtProfile.avatarUrl}
                     alt={modalPtProfile.fullName}
-                    className="h-16 w-16 shrink-0 rounded-2xl object-cover border-2 border-emerald-200 bg-white shadow-sm"
+                    className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-2xl object-cover border-2 border-emerald-200 bg-white shadow-sm"
                   />
-                  <div className="min-w-0">
-                    <h3 className="text-base font-black text-slate-900">{modalPtProfile.fullName}</h3>
-                    <p className="text-slate-500 flex flex-wrap items-center gap-1.5">
-                      <span>@{selectedPtDetailModal.username} • {modalPtProfile.licenseNo} • {modalPtProfile.specialty}</span>
+                  <div className="min-w-0 space-y-2">
+                    <h3 className="text-2xl sm:text-3xl font-black text-slate-900 leading-snug break-words">
+                      {modalPtProfile.fullName}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 text-sm sm:text-base text-slate-600">
+                      <span className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-mono font-extrabold text-sky-700">
+                        @{selectedPtDetailModal.username}
+                      </span>
+                      <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono font-extrabold text-amber-900">
+                        {modalPtProfile.licenseNo}
+                      </span>
+                      <span className="font-bold text-slate-700">{modalPtProfile.specialty}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="flex items-center gap-1.5 font-mono text-base font-bold text-emerald-700">
+                        <Phone className="h-4 w-4 shrink-0" />
+                        <span>{modalPtProfile.phone || locale.profile.noPhone}</span>
+                      </p>
                       {isAdminUser && (
                         <button
                           type="button"
                           onClick={() => openEditStaffModal(selectedPtDetailModal)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                          className="inline-flex h-10 items-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-3.5 text-sm sm:text-base font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer transition-colors"
                         >
-                          <Pencil className="h-3 w-3" />
+                          <Pencil className="h-4 w-4 shrink-0" />
                           <span>แก้ไขใบอนุญาต / ข้อมูล</span>
                         </button>
                       )}
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-1 font-mono text-emerald-700 font-semibold">
-                      <Phone className="h-3 w-3 shrink-0" />
-                      <span>{modalPtProfile.phone || locale.profile.noPhone}</span>
-                    </p>
+                    </div>
                   </div>
                 </div>
-                <button type="button" onClick={() => setSelectedPtDetailModal(null)} className="text-slate-400">
-                  <X className="h-5 w-5" />
+                <button
+                  type="button"
+                  onClick={() => setSelectedPtDetailModal(null)}
+                  aria-label="ปิดหน้าต่างรายละเอียดนักกายภาพ"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer transition-colors"
+                >
+                  <X className="h-6 w-6" />
                 </button>
               </div>
-              <p className="rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
+
+              <p className="rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 text-base sm:text-lg leading-relaxed text-slate-700">
                 {modalPtProfile.bio}
               </p>
 
               {isAdmin && patients.length > 0 && (
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-2">
-                  <div className="font-bold text-emerald-900">มอบหมายคนไข้ให้ PT ท่านนี้ดูแล</div>
-                  <div className="flex gap-2">
+                <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-5 space-y-3">
+                  <div className="text-lg sm:text-xl font-black text-emerald-950">
+                    มอบหมายคนไข้ให้ PT ท่านนี้ดูแล
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-3">
                     <select
                       value={assignPatientIdForPt}
                       onChange={(e) => setAssignPatientIdForPt(e.target.value)}
-                      className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold"
+                      className="flex-1 h-13 sm:h-14 rounded-2xl border-2 border-slate-200 bg-white px-4 text-base sm:text-lg font-bold text-slate-900 focus:border-emerald-500 focus:outline-none"
                     >
                       {patients.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -7571,7 +7817,7 @@ export function ClinicalStaffPortalShell({
                           setSubmitting(false);
                         }
                       }}
-                      className="btn-azure-sky rounded-xl px-3.5 py-2 font-bold text-white cursor-pointer"
+                      className="btn-azure-sky h-13 sm:h-14 rounded-2xl px-6 text-base sm:text-lg font-black text-white cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       มอบหมาย
                     </button>
@@ -7579,31 +7825,49 @@ export function ClinicalStaffPortalShell({
                 </div>
               )}
 
-              <div className="space-y-2 max-h-60 overflow-y-auto">
-                <div className="font-bold text-slate-700">รายชื่อคนไข้ที่อยู่ภายใต้การดูแล</div>
-                {patients
-                  .filter(
-                    (p) => p.assignedPtId === selectedPtDetailModal.id || p.delegatedToPtId === selectedPtDetailModal.id,
-                  )
-                  .map((p) => (
-                    <div key={p.id} className="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5">
-                      <div>
-                        <span className="font-mono font-bold text-sky-700 mr-2">{p.hn}</span>
-                        <span className="font-bold text-slate-900">{p.fullName}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedPtDetailModal(null);
-                          setSelectedSchedulePatientId(p.id);
-                          setActiveTab('schedules');
-                        }}
-                        className="rounded-lg bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700 cursor-pointer"
-                      >
-                        ดูตารางนัด
-                      </button>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-lg sm:text-xl font-black text-slate-900">
+                    รายชื่อคนไข้ที่อยู่ภายใต้การดูแล
+                  </div>
+                  <span className="rounded-full border border-sky-200 bg-sky-50 px-3.5 py-1 text-sm sm:text-base font-extrabold text-sky-700">
+                    {modalPtPatients.length} {locale.pts.patientsUnit}
+                  </span>
+                </div>
+                <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                  {modalPtPatients.length === 0 ? (
+                    <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-5 py-6 text-center text-base font-bold text-slate-400">
+                      ยังไม่มีคนไข้ในความดูแลของนักกายภาพท่านนี้
                     </div>
-                  ))}
+                  ) : (
+                    modalPtPatients.map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-white px-5 py-3.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                          <span className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1 font-mono text-sm sm:text-base font-extrabold text-sky-700">
+                            {p.hn}
+                          </span>
+                          <span className="text-lg sm:text-xl font-black text-slate-900 break-words">
+                            {p.fullName}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPtDetailModal(null);
+                            setSelectedSchedulePatientId(p.id);
+                            setActiveTab('schedules');
+                          }}
+                          className="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 text-base font-extrabold text-white cursor-pointer transition-colors shrink-0"
+                        >
+                          ดูตารางนัด
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -7612,38 +7876,51 @@ export function ClinicalStaffPortalShell({
 
       {/* Admin Staff Profile & License Edit Modal */}
       {editingStaffUser && isAdminUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/35 p-4 backdrop-blur-sm animate-backdrop-fade">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 text-xs animate-popup-spring">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Pencil className="h-4 w-4 text-amber-600" />
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingStaffUser(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#061835]/55 p-3 sm:p-6 backdrop-blur-md animate-backdrop-fade"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="แก้ไขข้อมูลบุคลากรและใบประกอบวิชาชีพ"
+            className="w-[95vw] max-w-3xl max-h-[92dvh] overflow-y-auto rounded-[32px] bg-white p-6 sm:p-8 shadow-[0_36px_100px_-18px_rgba(6,24,53,0.52)] border-2 border-sky-200/90 space-y-6 text-base sm:text-lg animate-popup-spring"
+          >
+            <div className="flex items-center justify-between gap-4 border-b-2 border-slate-100 pb-5">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-50 border-2 border-amber-200 text-amber-600">
+                  <Pencil className="h-6 w-6" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-2xl sm:text-3xl font-black text-slate-900 leading-snug">
                     แก้ไขข้อมูลบุคลากรและใบประกอบวิชาชีพ
                   </h3>
-                  <p className="text-[11px] text-slate-500 font-mono">@{editingStaffUser.username}</p>
+                  <p className="text-base font-bold text-slate-500 font-mono">@{editingStaffUser.username}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingStaffUser(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="ปิดหน้าต่าง"
+                className="inline-flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 cursor-pointer transition-colors"
               >
-                <X className="h-4 w-4" />
+                <X className="h-6 w-6 stroke-[2.5]" />
               </button>
             </div>
-            <form onSubmit={handleSaveEditedStaff} className="space-y-3">
+            <form onSubmit={handleSaveEditedStaff} className="space-y-5">
               <div>
-                <label className="block font-bold text-slate-600 mb-1">ชื่อ - นามสกุล *</label>
+                <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">ชื่อ - นามสกุล *</label>
                 <input
                   required
                   value={editStaffFullName}
                   onChange={(e) => setEditStaffFullName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-900"
+                  className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-600 mb-1">เบอร์โทรศัพท์ติดต่อ</label>
+                <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">เบอร์โทรศัพท์ติดต่อ</label>
                 <input
                   type="tel"
                   inputMode="numeric"
@@ -7652,24 +7929,24 @@ export function ClinicalStaffPortalShell({
                   value={editStaffPhone}
                   onChange={(e) => setEditStaffPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   placeholder="08XXXXXXXX"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-slate-900"
+                  className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 font-mono text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                 />
               </div>
               {editingStaffUser.role !== 'patient' && (
                 <>
                   <div>
-                    <label className="block font-bold text-slate-600 mb-1">ความเชี่ยวชาญเฉพาะทาง</label>
+                    <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-2">ความเชี่ยวชาญเฉพาะทาง</label>
                     <input
                       value={editStaffSpecialty}
                       onChange={(e) => setEditStaffSpecialty(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-slate-900"
+                      className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="flex items-center justify-between font-bold text-slate-600 mb-1">
+                    <label className="flex flex-wrap items-center justify-between gap-2 text-base sm:text-lg font-extrabold text-slate-700 mb-2">
                       <span>เลขที่ใบประกอบวิชาชีพ</span>
-                      <span className={isAdminUser ? 'text-[10px] font-semibold text-emerald-700' : 'inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500'}>
-                        {!isAdminUser && <Lock className="h-3 w-3 shrink-0" />}
+                      <span className={isAdminUser ? 'text-sm font-bold text-emerald-700' : 'inline-flex items-center gap-1 text-sm font-bold text-slate-500'}>
+                        {!isAdminUser && <Lock className="h-4 w-4 shrink-0" />}
                         {isAdminUser ? 'Admin แก้ไขได้' : 'ดูได้อย่างเดียว (แก้ไขได้เฉพาะผู้ดูแลระบบ Admin)'}
                       </span>
                     </label>
@@ -7684,25 +7961,25 @@ export function ClinicalStaffPortalShell({
                       placeholder="เช่น PT-44012"
                       className={
                         !isAdminUser
-                          ? 'w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 font-mono font-medium text-slate-600 cursor-not-allowed select-text focus:outline-none'
-                          : 'w-full rounded-xl border border-emerald-300 bg-white px-3 py-2 font-mono font-bold text-slate-900 focus:border-emerald-500 focus:outline-none'
+                          ? 'w-full h-14 rounded-2xl border-2 border-slate-200 bg-slate-100 px-4 font-mono text-lg sm:text-xl font-semibold text-slate-600 cursor-not-allowed select-text focus:outline-none'
+                          : 'w-full h-14 rounded-2xl border-2 border-emerald-300 bg-white px-4 font-mono text-lg sm:text-xl font-bold text-slate-900 focus:border-emerald-500 focus:outline-none'
                       }
                     />
                   </div>
                 </>
               )}
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-3">
                 <button
                   type="button"
                   onClick={() => setEditingStaffUser(null)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 font-bold text-slate-600 cursor-pointer"
+                  className="h-14 px-7 rounded-2xl border-2 border-slate-200 bg-white hover:bg-slate-50 text-lg font-extrabold text-slate-600 cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="btn-azure-primary rounded-xl px-4 py-2 font-extrabold text-white disabled:opacity-50 cursor-pointer"
+                  className="btn-azure-primary h-14 px-8 rounded-2xl text-lg sm:text-xl font-black text-white disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}
                 </button>
@@ -7780,12 +8057,32 @@ export function ClinicalStaffPortalShell({
 
       {/* Register Kiosk Modal */}
       {registerKioskModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/35 p-4 backdrop-blur-sm animate-backdrop-fade">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 text-xs animate-popup-spring">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900">+ ลงทะเบียนตู้ Kiosk ใหม่</h3>
-              <button type="button" onClick={() => setRegisterKioskModalOpen(false)} className="text-slate-400">
-                <X className="h-4 w-4" />
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRegisterKioskModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#061835]/55 p-4 backdrop-blur-md animate-backdrop-fade"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="ลงทะเบียนตู้ Kiosk ใหม่"
+            className="w-[95vw] max-w-2xl rounded-[32px] bg-white p-6 sm:p-8 shadow-[0_36px_100px_-18px_rgba(6,24,53,0.52)] border-2 border-emerald-200/90 space-y-6 text-base sm:text-lg animate-popup-spring"
+          >
+            <div className="flex items-center justify-between gap-4 border-b-2 border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 border-2 border-emerald-200 text-emerald-700">
+                  <Monitor className="h-6 w-6" />
+                </div>
+                <h3 className="text-2xl sm:text-3xl font-black text-slate-900">+ ลงทะเบียนตู้ Kiosk ใหม่</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRegisterKioskModalOpen(false)}
+                aria-label="ปิดหน้าต่างลงทะเบียนตู้ Kiosk"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="h-6 w-6" />
               </button>
             </div>
             <form
@@ -7803,31 +8100,37 @@ export function ClinicalStaffPortalShell({
                   flashBanner('error', err instanceof Error ? err.message : 'ลงทะเบียนตู้ Kiosk ไม่สำเร็จ');
                 }
               }}
-              className="space-y-3"
+              className="space-y-4"
             >
-              <input
-                required
-                value={newKioskCode}
-                onChange={(e) => setNewKioskCode(e.target.value)}
-                placeholder="รหัสตู้ (เช่น KIOSK-OPD-02)"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono font-bold"
-              />
-              <input
-                required
-                value={newKioskLocation}
-                onChange={(e) => setNewKioskLocation(e.target.value)}
-                placeholder="ตำแหน่งติดตั้ง (เช่น ชั้น 2 แผนกฟื้นฟู)"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
-              />
-              <div className="flex justify-end gap-2">
+              <div className="space-y-1.5">
+                <label className="block text-base sm:text-lg font-extrabold text-slate-700">รหัสตู้ Kiosk</label>
+                <input
+                  required
+                  value={newKioskCode}
+                  onChange={(e) => setNewKioskCode(e.target.value)}
+                  placeholder="รหัสตู้ (เช่น KIOSK-OPD-02)"
+                  className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg font-mono font-bold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-base sm:text-lg font-extrabold text-slate-700">ตำแหน่งติดตั้ง</label>
+                <input
+                  required
+                  value={newKioskLocation}
+                  onChange={(e) => setNewKioskLocation(e.target.value)}
+                  placeholder="ตำแหน่งติดตั้ง (เช่น ชั้น 2 แผนกฟื้นฟู)"
+                  className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setRegisterKioskModalOpen(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 font-bold"
+                  className="h-13 rounded-2xl border-2 border-slate-200 bg-white px-6 text-lg font-extrabold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   ยกเลิก
                 </button>
-                <button type="submit" className="btn-azure-primary rounded-xl px-4 py-2 font-extrabold text-white cursor-pointer">
+                <button type="submit" className="btn-azure-primary h-13 rounded-2xl px-7 text-lg font-black text-white cursor-pointer">
                   สร้าง Pairing Token
                 </button>
               </div>
