@@ -1601,7 +1601,7 @@ export function getKioskVerifiedModalCopy(
     backBtn: 'กลับไป',
     telemetryBtn: 'เปิดหน้าจอวิเคราะห์ชีวกลศาสตร์ (Smart Rehab Telemetry)',
     notMeBtn: 'ไม่ใช่ฉัน (สแกนใหม่)',
-    voiceGreeting: `ยืนยันตัวตนสำเร็จแล้วครับ ยินดีต้อนรับคุณ ${params.fullName} สามารถยกมือข้างใดข้างหนึ่ง หรือยกทั้งสองข้างค้างไว้ ${totalSec.toFixed(0)} วินาที หรือกดปุ่มสีเขียวเพื่อเริ่มฝึกได้เลยครับ`,
+    voiceGreeting: `ยืนยันตัวตนสำเร็จแล้วครับ สวัสดี${params.fullName.trim()} สามารถยกมือข้างใดข้างหนึ่ง หรือยกทั้งสองข้างค้างไว้ ${totalSec.toFixed(0)} วินาที หรือกดปุ่มด้านล่างเพื่อเริ่มฝึกได้เลยครับ`,
   };
 }
 

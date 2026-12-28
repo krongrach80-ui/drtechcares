@@ -75,8 +75,8 @@ export function ExerciseSidePills({
               e.stopPropagation();
               onSelect(opt.code);
             }}
-            className={`rounded-lg border font-bold transition cursor-pointer ${
-              compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
+            className={`rounded-xl border font-extrabold transition cursor-pointer ${
+              compact ? 'px-3 py-1 text-sm' : 'px-3.5 py-1.5 text-sm sm:text-base'
             } ${
               isActive
                 ? opt.activeClass
@@ -118,8 +118,8 @@ export function GlobalQuickSideSelector({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2">
-      <span className="text-[11px] font-extrabold text-sky-900">
+    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-sky-200 bg-sky-50/75 px-4 py-2.5">
+      <span className="text-base font-extrabold text-sky-950">
         {titleText[lang]}
       </span>
       <ExerciseSidePills

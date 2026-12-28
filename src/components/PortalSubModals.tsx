@@ -1443,42 +1443,49 @@ export function PatientProfileAndHistoryModal({
   if (!patient) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/35 p-4 backdrop-blur-sm animate-backdrop-fade">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-5 text-xs animate-popup-spring">
-        <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-3 min-w-0">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/45 p-2 sm:p-4 md:p-6 backdrop-blur-sm animate-backdrop-fade"
+    >
+      <div className="w-[96vw] max-w-[1280px] max-h-[94dvh] overflow-y-auto rounded-[32px] bg-white p-5 sm:p-7 md:p-8 shadow-2xl border-2 border-sky-200/90 space-y-6 text-base sm:text-lg animate-popup-spring">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-100 pb-5">
+          <div className="flex items-center gap-4 min-w-0 flex-1">
             {patient.faceImageUrl ? (
               <img
                 src={patient.faceImageUrl}
                 alt={patient.fullName}
-                className="h-12 w-12 rounded-2xl object-cover border border-emerald-200 shrink-0"
+                className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl object-cover border-2 border-emerald-200 shrink-0 shadow-xs"
               />
             ) : (
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 font-black text-base">
+              <div className="flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 border-2 border-emerald-200 text-emerald-700 font-black text-2xl sm:text-3xl">
                 {patient.fullName.slice(0, 1)}
               </div>
             )}
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="whitespace-nowrap rounded-lg bg-sky-100 px-2.5 py-0.5 font-mono font-extrabold text-sky-700 shrink-0">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                <span className="whitespace-nowrap rounded-xl bg-sky-100 px-3.5 py-1 font-mono text-base sm:text-lg font-extrabold text-sky-800 shrink-0">
                   {patient.hn}
                 </span>
-                <h3 className="text-base font-black text-slate-900 truncate">{patient.fullName}</h3>
+                <h3 className="text-2xl sm:text-3xl font-black text-slate-900 leading-snug break-words">
+                  {patient.fullName}
+                </h3>
               </div>
-              <p className="text-slate-500 mt-1 truncate">
+              <p className="text-base sm:text-lg font-semibold text-slate-600 mt-1.5">
                 {sm.agePrefix} {patient.age} {sm.ageUnit} ({patient.gender || 'ชาย'}) • PT:{' '}
                 {ptNameMap.get(patient.delegatedToPtId || patient.assignedPtId) || 'กภ. ประจำคลินิก'}
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {onOpenLinkEhr && (
               <button
                 type="button"
                 onClick={() => onOpenLinkEhr(patient)}
-                className="whitespace-nowrap h-9 px-3 inline-flex items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 font-bold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                className="whitespace-nowrap h-11 sm:h-12 px-4 sm:px-5 inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-indigo-200 bg-indigo-50 text-sm sm:text-base font-extrabold text-indigo-700 hover:bg-indigo-100 cursor-pointer transition-colors"
               >
-                <Link2 className="h-3.5 w-3.5 shrink-0" />
+                <Link2 className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
                 <span>เชื่อมโยง/ส่งต่อประวัติการรักษา (Link EHR)</span>
               </button>
             )}
@@ -1488,24 +1495,29 @@ export function PatientProfileAndHistoryModal({
                 onClose();
                 onOpenFaceScan(patient);
               }}
-              className="whitespace-nowrap h-9 px-3 inline-flex items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 font-bold text-emerald-700 hover:bg-emerald-100"
+              className="whitespace-nowrap h-11 sm:h-12 px-4 sm:px-5 inline-flex items-center justify-center rounded-2xl border-2 border-emerald-200 bg-emerald-50 text-sm sm:text-base font-extrabold text-emerald-700 hover:bg-emerald-100 cursor-pointer transition-colors"
             >
               {sm.sendFaceScanBtn}
             </button>
-            <button type="button" onClick={onClose} className="rounded-xl p-1 text-slate-400 hover:bg-slate-100">
-              <X className="h-5 w-5" />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="ปิดหน้าต่าง"
+              className="inline-flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 transition-colors cursor-pointer"
+            >
+              <X className="h-6 w-6 stroke-[2.5]" />
             </button>
           </div>
         </div>
 
         {/* 5-Angle Face ID Reference Strip */}
         {(patient.angleImageUrls || (patient.faceImageUrls && patient.faceImageUrls.length > 0)) && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-extrabold text-emerald-900">
+          <div className="rounded-3xl border-2 border-emerald-200 bg-emerald-50/50 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span className="text-base sm:text-lg font-extrabold text-emerald-950">
                 ภาพถ่ายใบหน้า Face ID 5 มุมมอง ({patient.faceFramesCount ?? 0} เฟรม)
               </span>
-              <span className="text-[10px] font-bold text-emerald-700">
+              <span className="text-sm sm:text-base font-bold text-emerald-700">
                 {
                   (
                     patient.angleImageUrls
@@ -1517,7 +1529,7 @@ export function PatientProfileAndHistoryModal({
               </span>
             </div>
             {patient.angleImageUrls ? (
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-5 gap-2.5 sm:gap-3.5">
                 {(
                   [
                     ['center', 'หน้าตรง'],
@@ -1531,40 +1543,40 @@ export function PatientProfileAndHistoryModal({
                   return (
                     <div
                       key={key}
-                      className="rounded-xl border border-emerald-200 bg-white overflow-hidden flex flex-col items-center card-hover-lift animate-card-enter"
+                      className="rounded-2xl border-2 border-emerald-200 bg-white overflow-hidden flex flex-col items-center card-hover-lift animate-card-enter"
                     >
                       {src ? (
                         <a href={src} target="_blank" rel="noreferrer" className="w-full block">
                           <img
                             src={src}
                             alt={label}
-                            className="h-14 w-full object-cover"
+                            className="h-24 sm:h-28 w-full object-cover"
                           />
                         </a>
                       ) : (
-                        <div className="h-14 w-full bg-slate-100 flex items-center justify-center text-[10px] text-slate-400">
+                        <div className="h-24 sm:h-28 w-full bg-slate-100 flex items-center justify-center text-sm text-slate-400">
                           -
                         </div>
                       )}
-                      <span className="py-1 text-[10px] font-bold text-slate-700">{label}</span>
+                      <span className="py-2 text-sm sm:text-base font-extrabold text-slate-800">{label}</span>
                     </div>
                   );
                 })}
               </div>
             ) : (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-3">
                 {patient.faceImageUrls?.map((url, idx) => (
                   <a
                     key={`${url}-${idx}`}
                     href={url}
                     target="_blank"
                     rel="noreferrer"
-                    className="rounded-xl border border-emerald-200 bg-white overflow-hidden block"
+                    className="rounded-2xl border-2 border-emerald-200 bg-white overflow-hidden block"
                   >
                     <img
                       src={url}
                       alt={`Face angle ${idx + 1}`}
-                      className="h-14 w-16 object-cover"
+                      className="h-24 w-28 object-cover"
                     />
                   </a>
                 ))}
@@ -1574,28 +1586,28 @@ export function PatientProfileAndHistoryModal({
         )}
 
         {/* Modal Sub-tabs */}
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 font-bold">
+        <div className="inline-flex rounded-2xl border-2 border-slate-200 bg-slate-50 p-1.5 font-extrabold">
           <button
             type="button"
             onClick={() => setModalTab('profile')}
-            className={`whitespace-nowrap h-8 px-4 inline-flex items-center justify-center gap-1 rounded-lg ${
-              modalTab === 'profile' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'
+            className={`whitespace-nowrap h-11 sm:h-12 px-5 sm:px-6 inline-flex items-center justify-center gap-2 rounded-xl text-base sm:text-lg transition-all cursor-pointer ${
+              modalTab === 'profile' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            <FileText className="h-3.5 w-3.5 shrink-0" /> {sm.profileTab}
+            <FileText className="h-5 w-5 shrink-0" /> {sm.profileTab}
           </button>
           <button
             type="button"
             onClick={() => setModalTab('history')}
-            className={`whitespace-nowrap h-8 px-4 inline-flex items-center justify-center gap-1 rounded-lg ${
-              modalTab === 'history' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'
+            className={`whitespace-nowrap h-11 sm:h-12 px-5 sm:px-6 inline-flex items-center justify-center gap-2 rounded-xl text-base sm:text-lg transition-all cursor-pointer ${
+              modalTab === 'history' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            <Activity className="h-3.5 w-3.5 shrink-0" /> {sm.historyTab} ({patientSessions.length})
+            <Activity className="h-5 w-5 shrink-0" /> {sm.historyTab} ({patientSessions.length})
           </button>
         </div>
 
-        <div key={modalTab} className="animate-view-enter space-y-5">
+        <div key={modalTab} className="animate-view-enter space-y-6">
         {modalTab === 'profile' ? (
           <>
             <form
@@ -1624,18 +1636,18 @@ export function PatientProfileAndHistoryModal({
                   setSaving(false);
                 }
               }}
-              className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-3"
+              className="rounded-3xl border-2 border-slate-200 bg-slate-50/60 p-5 sm:p-6 space-y-4"
             >
-              <div className="font-extrabold text-slate-900">{sm.editProfileHeading}</div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="text-lg sm:text-xl font-black text-slate-900">{sm.editProfileHeading}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="ชื่อ-นามสกุล"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 sm:col-span-2"
+                  className="rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-base sm:text-lg font-semibold sm:col-span-2"
                 />
-                <div className="flex gap-1.5">
+                <div className="flex gap-2">
                   <input
                     type="number"
                     inputMode="numeric"
@@ -1649,12 +1661,12 @@ export function PatientProfileAndHistoryModal({
                       const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
                       setAge(digits ? Math.min(120, Number(digits)) : 0);
                     }}
-                    className="w-16 rounded-xl border border-slate-200 bg-white px-2 py-2 text-center"
+                    className="w-24 rounded-xl border-2 border-slate-200 bg-white px-3 py-3 text-center text-base sm:text-lg font-bold"
                   />
                   <select
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
-                    className="flex-1 rounded-xl border border-slate-200 bg-white px-2 py-2"
+                    className="flex-1 rounded-xl border-2 border-slate-200 bg-white px-3 py-3 text-base sm:text-lg font-semibold"
                   >
                     <option value="ชาย">ชาย</option>
                     <option value="หญิง">หญิง</option>
@@ -1669,31 +1681,31 @@ export function PatientProfileAndHistoryModal({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   placeholder="เบอร์โทร"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2"
+                  className="rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-base sm:text-lg font-semibold"
                 />
                 <input
                   value={diagnosis}
                   onChange={(e) => setDiagnosis(e.target.value)}
                   placeholder="การวินิจฉัยโรค"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 sm:col-span-2"
+                  className="rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-base sm:text-lg font-semibold sm:col-span-2"
                 />
               </div>
 
               {/* Elderly Rehabilitation Profile & 0-6 Motor Scale */}
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2.5">
+              <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/40 p-4 sm:p-5 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-extrabold text-emerald-950">
+                  <span className="text-base sm:text-lg font-black text-emerald-950">
                     ข้อมูลกายภาพผู้สูงอายุ &amp; ประเมินกำลังกล้ามเนื้อ (ระดับ 0–6)
                   </span>
-                  <span className="rounded-lg bg-white border border-emerald-200 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
+                  <span className="rounded-xl bg-white border border-emerald-200 px-3 py-1 font-mono text-sm font-bold text-indigo-700">
                     Universal EHR: {patient.universalHealthLinkCode || `DTC-EHR-${patient.hn}`}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <select
                     value={careGroup}
                     onChange={(e) => setCareGroup(e.target.value as ElderlyCareGroup)}
-                    className="rounded-xl border border-emerald-200 bg-white px-2.5 py-2 font-bold"
+                    className="rounded-xl border-2 border-emerald-200 bg-white px-3.5 py-3 text-base font-bold"
                   >
                     <option value="ELDERLY_GENERAL">ผู้สูงอายุทั่วไป (สธ.)</option>
                     <option value="ORTHOPEDIC">ผู้สูงอายุข้อเสื่อม/ไหล่ติด (Ortho)</option>
@@ -1704,7 +1716,7 @@ export function PatientProfileAndHistoryModal({
                   <select
                     value={affectedSide}
                     onChange={(e) => setAffectedSide(e.target.value as AffectedSide)}
-                    className="rounded-xl border border-emerald-200 bg-white px-2.5 py-2 font-bold"
+                    className="rounded-xl border-2 border-emerald-200 bg-white px-3.5 py-3 text-base font-bold"
                   >
                     <option value="LEFT">อ่อนแรง: แขนซ้าย (LEFT)</option>
                     <option value="RIGHT">อ่อนแรง: แขนขวา (RIGHT)</option>
@@ -1719,12 +1731,12 @@ export function PatientProfileAndHistoryModal({
                     onChange={(e) => setMaxSafeRomDeg(Math.max(30, Math.min(180, Number(e.target.value) || 30)))}
                     placeholder="Safe ROM (°)"
                     title="Safe Max ROM (องศาปลอดภัยสูงสุด)"
-                    className="rounded-xl border border-emerald-200 bg-white px-2.5 py-2 font-mono font-bold text-emerald-800"
+                    className="rounded-xl border-2 border-emerald-200 bg-white px-3.5 py-3 font-mono text-base font-bold text-emerald-800"
                   />
                   <select
                     value={adlDressingScore}
                     onChange={(e) => setAdlDressingScore(Number(e.target.value))}
-                    className="rounded-xl border border-emerald-200 bg-white px-2.5 py-2 font-bold"
+                    className="rounded-xl border-2 border-emerald-200 bg-white px-3.5 py-3 text-base font-bold"
                   >
                     {[0, 1, 2, 3, 4, 5].map((sc) => (
                       <option key={sc} value={sc}>
@@ -1733,7 +1745,7 @@ export function PatientProfileAndHistoryModal({
                     ))}
                   </select>
                 </div>
-                <div className="grid grid-cols-7 gap-1">
+                <div className="grid grid-cols-7 gap-2">
                   {MAHIDOL_MOTOR_SCALE.map((lvl) => (
                     <button
                       key={lvl.score}
@@ -1742,7 +1754,7 @@ export function PatientProfileAndHistoryModal({
                         setMotorAssessmentScore(lvl.score);
                         setMaxSafeRomDeg(lvl.recommendedMaxRomDeg);
                       }}
-                      className={`rounded-lg border py-1.5 text-center font-black transition cursor-pointer ${
+                      className={`rounded-xl border-2 py-2.5 text-center text-lg sm:text-xl font-black transition cursor-pointer ${
                         motorAssessmentScore === lvl.score
                           ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-emerald-200 bg-white text-slate-700 hover:bg-emerald-100'
@@ -1752,16 +1764,16 @@ export function PatientProfileAndHistoryModal({
                     </button>
                   ))}
                 </div>
-                <div className="text-[11px] text-emerald-950 font-semibold">
+                <div className="text-base text-emerald-950 font-semibold leading-relaxed">
                   {MAHIDOL_MOTOR_SCALE[motorAssessmentScore]?.titleTh}: {MAHIDOL_MOTOR_SCALE[motorAssessmentScore]?.descTh}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 {currentUser.role === 'super_admin' && (
                   <select
                     value={assignedPtId}
                     onChange={(e) => setAssignedPtId(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold"
+                    className="rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-base font-bold"
                   >
                     {ptUsers.map((pt) => (
                       <option key={pt.id} value={pt.id}>
@@ -1773,7 +1785,7 @@ export function PatientProfileAndHistoryModal({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-xl bg-emerald-600 font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  className="whitespace-nowrap h-12 sm:h-13 px-6 inline-flex items-center justify-center rounded-2xl bg-emerald-600 text-base sm:text-lg font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? sm.savingBtn : sm.saveProfileBtn}
                 </button>
@@ -1781,13 +1793,13 @@ export function PatientProfileAndHistoryModal({
             </form>
 
             {/* Delegation */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-2.5">
-              <div className="font-extrabold text-slate-800">{sm.delegateHeading}</div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="rounded-3xl border-2 border-slate-200 bg-slate-50/80 p-5 sm:p-6 space-y-3.5">
+              <div className="text-lg sm:text-xl font-black text-slate-800">{sm.delegateHeading}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <select
                   value={delegatePtId}
                   onChange={(e) => setDelegatePtId(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold"
+                  className="rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-base font-semibold"
                 >
                   <option value="">-- Primary PT --</option>
                   {ptUsers.map((pt) => (
@@ -1800,13 +1812,13 @@ export function PatientProfileAndHistoryModal({
                   type="date"
                   value={delegateDate}
                   onChange={(e) => setDelegateDate(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono font-semibold"
+                  className="rounded-xl border-2 border-slate-200 bg-white px-4 py-3 font-mono text-base font-semibold"
                 />
                 <input
                   value={delegateNote}
                   onChange={(e) => setDelegateNote(e.target.value)}
                   placeholder="หมายเหตุการฝากเคส..."
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2"
+                  className="rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-base"
                 />
                 <button
                   type="button"
@@ -1832,7 +1844,7 @@ export function PatientProfileAndHistoryModal({
                       setSaving(false);
                     }
                   }}
-                  className="whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
+                  className="whitespace-nowrap h-12 sm:h-13 px-5 inline-flex items-center justify-center rounded-2xl bg-blue-600 text-base sm:text-lg font-extrabold text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? sm.savingBtn : sm.updatePtBtn}
                 </button>
@@ -1840,29 +1852,29 @@ export function PatientProfileAndHistoryModal({
             </div>
 
             {/* Append-Only Medical Notes */}
-            <div className="space-y-2.5">
-              <div className="font-extrabold text-slate-900">{sm.notesHeading}</div>
-              <div className="max-h-40 overflow-y-auto space-y-2 rounded-2xl border border-slate-200 p-3 bg-slate-50/40">
+            <div className="space-y-3">
+              <div className="text-lg sm:text-xl font-black text-slate-900">{sm.notesHeading}</div>
+              <div className="max-h-56 overflow-y-auto space-y-2.5 rounded-2xl border-2 border-slate-200 p-4 bg-slate-50/40">
                 {notes.map((n) => (
-                  <div key={n.id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-1">
-                    <div className="flex justify-between text-[11px] text-slate-400">
-                      <span className="font-bold text-emerald-700">{n.authorName}</span>
+                  <div key={n.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
+                    <div className="flex justify-between text-sm text-slate-500">
+                      <span className="font-extrabold text-emerald-700">{n.authorName}</span>
                       <span>
                         {new Date(n.createdAt).toLocaleString(lang === 'cn' ? 'zh-CN' : lang === 'en' ? 'en-US' : 'th-TH')}
                       </span>
                     </div>
-                    <p className="whitespace-pre-line text-slate-800">{n.content}</p>
+                    <p className="whitespace-pre-line text-base sm:text-lg text-slate-800">{n.content}</p>
                   </div>
                 ))}
-                {notes.length === 0 && <p className="text-center text-slate-400 py-3">{sm.emptyNotes}</p>}
+                {notes.length === 0 && <p className="text-center text-base text-slate-400 py-4">{sm.emptyNotes}</p>}
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex gap-3">
                 <input
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
                   placeholder={lang === 'cn' ? '输入临床症状记录...' : lang === 'en' ? 'Enter clinical note...' : 'พิมพ์บันทึกอาการเพิ่มเติม...'}
-                  className="flex-1 rounded-xl border border-slate-200 px-3 py-2"
+                  className="flex-1 rounded-xl border-2 border-slate-200 px-4 py-3 text-base sm:text-lg"
                 />
                 <button
                   type="button"
@@ -1883,7 +1895,7 @@ export function PatientProfileAndHistoryModal({
                       setSaving(false);
                     }
                   }}
-                  className="whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50 cursor-pointer"
+                  className="whitespace-nowrap h-12 sm:h-13 px-6 inline-flex items-center justify-center rounded-2xl bg-emerald-600 text-base sm:text-lg font-extrabold text-white disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? sm.savingBtn : sm.addNoteBtn}
                 </button>
@@ -1891,20 +1903,20 @@ export function PatientProfileAndHistoryModal({
             </div>
 
             {/* Treatment Report */}
-            <div className="border-t border-slate-100 pt-3 space-y-2">
-              <div className="font-extrabold text-slate-900">{sm.reportHeading}</div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="border-t-2 border-slate-100 pt-4 space-y-3">
+              <div className="text-lg sm:text-xl font-black text-slate-900">{sm.reportHeading}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   value={reportSummary}
                   onChange={(e) => setReportSummary(e.target.value)}
                   placeholder={lang === 'cn' ? '康复总结...' : lang === 'en' ? 'Rehab summary...' : 'สรุปผลการฟื้นฟู...'}
-                  className="rounded-xl border border-slate-200 px-3 py-2"
+                  className="rounded-xl border-2 border-slate-200 px-4 py-3 text-base sm:text-lg"
                 />
                 <input
                   value={reportRec}
                   onChange={(e) => setReportRec(e.target.value)}
                   placeholder={lang === 'cn' ? '后续建议...' : lang === 'en' ? 'Recommendations...' : 'คำแนะนำต่อเนื่อง...'}
-                  className="rounded-xl border border-slate-200 px-3 py-2"
+                  className="rounded-xl border-2 border-slate-200 px-4 py-3 text-base sm:text-lg"
                 />
               </div>
               <button
@@ -1932,30 +1944,30 @@ export function PatientProfileAndHistoryModal({
                     setSaving(false);
                   }
                 }}
-                className="whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#0F4C81] to-[#0D9488] font-bold text-white shadow-xs disabled:opacity-50 cursor-pointer"
+                className="whitespace-nowrap h-12 sm:h-13 px-6 inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-[#0F4C81] to-[#0D9488] text-base sm:text-lg font-extrabold text-white shadow-xs disabled:opacity-50 cursor-pointer"
               >
                 {saving ? sm.savingBtn : sm.saveReportBtn}
               </button>
             </div>
           </>
         ) : (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                <div className="text-[11px] text-slate-500">{sm.statSessions}</div>
-                <div className="text-lg font-black text-slate-900">
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 text-center">
+              <div className="rounded-2xl border-2 border-slate-200 bg-slate-50 p-4 sm:p-5">
+                <div className="text-sm sm:text-base font-bold text-slate-500">{sm.statSessions}</div>
+                <div className="mt-1 text-2xl sm:text-3xl md:text-4xl font-black text-slate-900">
                   {Math.max(patientSessions.length, sessionHistory.length)} {sm.sessionUnit}
                 </div>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-emerald-50/50 p-3">
-                <div className="text-[11px] text-slate-500">Mahidol Motor Score</div>
-                <div className="text-lg font-black text-emerald-700">
+              <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/50 p-4 sm:p-5">
+                <div className="text-sm sm:text-base font-bold text-emerald-800">Mahidol Motor Score</div>
+                <div className="mt-1 text-2xl sm:text-3xl md:text-4xl font-black text-emerald-700">
                   {patient.motorAssessmentScore ?? 3} / 6
                 </div>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-sky-50/50 p-3">
-                <div className="text-[11px] text-slate-500">{sm.statMaxRom}</div>
-                <div className="text-lg font-black text-sky-700">
+              <div className="rounded-2xl border-2 border-sky-200 bg-sky-50/50 p-4 sm:p-5">
+                <div className="text-sm sm:text-base font-bold text-sky-800">{sm.statMaxRom}</div>
+                <div className="mt-1 text-2xl sm:text-3xl md:text-4xl font-black text-sky-700">
                   {Math.max(
                     patientSessions.reduce((max, s) => Math.max(max, s.maxRomDeg), 0),
                     sessionHistory.reduce((max, h) => Math.max(max, h.achievedMaxRomDeg), 0),
@@ -1963,9 +1975,9 @@ export function PatientProfileAndHistoryModal({
                   °
                 </div>
               </div>
-              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-3">
-                <div className="text-[11px] text-indigo-700">Safe ROM Limit</div>
-                <div className="text-lg font-black text-indigo-800">
+              <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/60 p-4 sm:p-5">
+                <div className="text-sm sm:text-base font-bold text-indigo-700">Safe ROM Limit</div>
+                <div className="mt-1 text-2xl sm:text-3xl md:text-4xl font-black text-indigo-800">
                   {patient.maxSafeRomDeg ?? 150}°
                 </div>
               </div>
@@ -1975,38 +1987,38 @@ export function PatientProfileAndHistoryModal({
             {(() => {
               const { comparisons, chartPts } = historyTrend;
               return (
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/35 p-3.5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-950">
-                      <TrendingUp className="h-4 w-4 text-emerald-600" />
+                <div className="rounded-3xl border-2 border-emerald-200 bg-emerald-50/35 p-4 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 text-lg sm:text-xl font-black text-emerald-950">
+                      <TrendingUp className="h-6 w-6 text-emerald-600 shrink-0" />
                       เปรียบเทียบพัฒนาการองศาการเคลื่อนไหว (ROM Progress vs Baseline)
                     </span>
                     {onOpenLinkEhr && (
                       <button
                         type="button"
                         onClick={() => onOpenLinkEhr(patient)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                        className="inline-flex items-center gap-2 rounded-xl border-2 border-indigo-200 bg-white px-4 py-2 text-sm sm:text-base font-extrabold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
                       >
-                        <Link2 className="h-3.5 w-3.5" />
+                        <Link2 className="h-4 w-4 sm:h-5 sm:w-5" />
                         <span>เชื่อมโยง/ส่งต่อประวัติการรักษา (Link EHR)</span>
                       </button>
                     )}
                   </div>
 
                   {comparisons.length > 0 ? (
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       {comparisons.map((cmp) => (
                         <div
                           key={cmp.code}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-emerald-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4 shadow-2xs"
                         >
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 truncate">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-lg sm:text-xl font-black text-slate-900 leading-snug break-words">
                               {cmp.name}{' '}
-                              <span className="font-mono text-[10px] text-slate-500">({cmp.code})</span>
+                              <span className="font-mono text-sm font-bold text-slate-500">({cmp.code})</span>
                             </div>
-                            <div className="text-[11px] text-slate-600">
-                              ครั้งที่ 1: <span className="font-mono font-bold">{cmp.base.toFixed(1)}°</span> →{' '}
+                            <div className="mt-1.5 text-base sm:text-lg font-semibold text-slate-700">
+                              ครั้งที่ 1: <span className="font-mono font-extrabold text-slate-900">{cmp.base.toFixed(1)}°</span> →{' '}
                               ครั้งล่าสุด ({cmp.count}):{' '}
                               <span className="font-mono font-black text-sky-700">
                                 {cmp.latest.achievedMaxRomDeg.toFixed(1)}°
@@ -2015,10 +2027,10 @@ export function PatientProfileAndHistoryModal({
                             </div>
                           </div>
                           <span
-                            className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-black ${
+                            className={`rounded-full px-4 py-1.5 font-mono text-base sm:text-lg font-black shrink-0 ${
                               cmp.delta >= 0
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                : 'bg-amber-100 text-amber-800 border border-amber-300'
+                                ? 'bg-emerald-100 text-emerald-800 border-2 border-emerald-300'
+                                : 'bg-amber-100 text-amber-800 border-2 border-amber-300'
                             }`}
                           >
                             {cmp.delta >= 0 ? `+${cmp.delta.toFixed(1)}° ↑` : `${cmp.delta.toFixed(1)}° ↓`}
@@ -2027,16 +2039,16 @@ export function PatientProfileAndHistoryModal({
                       ))}
 
                       {chartPts.length >= 2 && (
-                        <div className="rounded-xl border border-slate-200 bg-white p-2.5">
-                          <div className="text-[10px] font-bold text-slate-500 mb-1">
+                        <div className="rounded-2xl border-2 border-slate-200 bg-white p-4 sm:p-5">
+                          <div className="text-base sm:text-lg font-extrabold text-slate-600 mb-2">
                             ROM Trend (Latest {chartPts.length} sessions)
                           </div>
-                          <svg viewBox="0 0 300 68" className="w-full h-16">
+                          <svg viewBox="0 0 600 124" className="w-full h-28 sm:h-36">
                             {(() => {
                               const pts = chartPts.map((pt, idx) => {
-                                const x = chartPts.length === 1 ? 150 : 12 + (idx * 276) / (chartPts.length - 1);
+                                const x = chartPts.length === 1 ? 300 : 28 + (idx * 544) / (chartPts.length - 1);
                                 const norm = Math.max(0, Math.min(180, pt.achievedMaxRomDeg)) / 180;
-                                const y = 58 - norm * 46;
+                                const y = 104 - norm * 78;
                                 return { x, y, val: pt.achievedMaxRomDeg };
                               });
                               const d = pts
@@ -2044,11 +2056,11 @@ export function PatientProfileAndHistoryModal({
                                 .join(' ');
                               return (
                                 <>
-                                  <path d={d} fill="none" stroke="#059669" strokeWidth="2.5" strokeLinecap="round" />
+                                  <path d={d} fill="none" stroke="#059669" strokeWidth="4" strokeLinecap="round" />
                                   {pts.map((p, i) => (
                                     <g key={i}>
-                                      <circle cx={p.x} cy={p.y} r="3.5" fill="#0284C7" />
-                                      <text x={p.x} y={Math.max(10, p.y - 6)} textAnchor="middle" fontSize="8" fill="#0F4C81" fontWeight="bold">
+                                      <circle cx={p.x} cy={p.y} r="6" fill="#0284C7" />
+                                      <text x={p.x} y={Math.max(18, p.y - 11)} textAnchor="middle" fontSize="14" fill="#0F4C81" fontWeight="bold">
                                         {Math.round(p.val)}°
                                       </text>
                                     </g>
@@ -2061,7 +2073,7 @@ export function PatientProfileAndHistoryModal({
                       )}
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-dashed border-emerald-200 bg-white/70 p-3 text-center text-[11px] text-slate-500">
+                    <div className="rounded-2xl border-2 border-dashed border-emerald-200 bg-white/70 p-5 text-center text-base text-slate-500">
                       ยังไม่มีประวัติเปรียบเทียบ ROM (เริ่มสะสมข้อมูลอัตโนมัติเมื่อฝึกหรือบันทึกผลกายภาพ)
                     </div>
                   )}
@@ -2069,44 +2081,44 @@ export function PatientProfileAndHistoryModal({
               );
             })()}
 
-            <div className="max-h-52 overflow-y-auto space-y-2">
+            <div className="max-h-96 overflow-y-auto space-y-3">
               {sessionHistory.map((h) => (
-                <div key={h.id} className="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-bold text-slate-900 truncate">
+                <div key={h.id} className="rounded-2xl border-2 border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-lg sm:text-xl font-black text-slate-900 break-words">
                       {h.exerciseName || h.exerciseCode}{' '}
-                      <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] text-sky-700">
+                      <span className="ml-1.5 rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-0.5 font-mono text-sm font-bold text-sky-700">
                         {h.facilityName}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-500">
-                      Max ROM {h.achievedMaxRomDeg.toFixed(1)}° (Baseline {h.baselineRomDeg.toFixed(1)}° • Δ{' '}
+                    <div className="mt-1.5 text-base sm:text-lg font-medium text-slate-600">
+                      Max ROM <span className="font-extrabold text-slate-900">{h.achievedMaxRomDeg.toFixed(1)}°</span> (Baseline {h.baselineRomDeg.toFixed(1)}° • Δ{' '}
                       {h.romDeltaDeg >= 0 ? `+${h.romDeltaDeg.toFixed(1)}°` : `${h.romDeltaDeg.toFixed(1)}°`}) •{' '}
                       {h.validReps} reps • Motor {h.motorScoreAtSession ?? patient.motorAssessmentScore ?? 3}/6 •{' '}
                       PT: {h.recordedByPtName || 'กภ. ประจำคลินิก'}
                     </div>
                   </div>
-                  <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                  <span className="text-base sm:text-lg font-bold text-slate-500 whitespace-nowrap">
                     {new Date(h.sessionDate).toLocaleDateString(lang === 'cn' ? 'zh-CN' : lang === 'en' ? 'en-US' : 'th-TH')}
                   </span>
                 </div>
               ))}
               {sessionHistory.length === 0 &&
                 patientSessions.map((s) => (
-                  <div key={s.id} className="rounded-xl border border-slate-200 p-3 flex items-center justify-between">
+                  <div key={s.id} className="rounded-2xl border-2 border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="font-bold text-slate-900">{s.exerciseName}</div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-lg sm:text-xl font-black text-slate-900">{s.exerciseName}</div>
+                      <div className="mt-1 text-base sm:text-lg text-slate-600">
                         {s.completedSets} × {s.completedReps} • {s.accuracyPercent}% • Max ROM {s.maxRomDeg}°
                       </div>
                     </div>
-                    <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                    <span className="text-base sm:text-lg font-bold text-slate-500 whitespace-nowrap">
                       {new Date(s.createdAt).toLocaleDateString(lang === 'cn' ? 'zh-CN' : lang === 'en' ? 'en-US' : 'th-TH')}
                     </span>
                   </div>
                 ))}
               {sessionHistory.length === 0 && patientSessions.length === 0 && (
-                <div className="rounded-2xl border border-dashed border-slate-200 py-8 text-center text-slate-400">
+                <div className="rounded-2xl border-2 border-dashed border-slate-200 py-10 text-center text-base sm:text-lg text-slate-400">
                   {sm.emptyHistory}
                 </div>
               )}
@@ -2151,7 +2163,7 @@ export function PatientProfileAndHistoryModal({
                 onFlash('success', 'บันทึกผลการฝึกกายภาพใหม่พร้อมคำนวณ Δ ROM เรียบร้อย');
                 await onRefresh();
               }}
-              className="w-full whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-xl bg-emerald-600 font-extrabold text-white hover:bg-emerald-500 cursor-pointer"
+              className="w-full whitespace-nowrap h-14 px-6 inline-flex items-center justify-center rounded-2xl bg-emerald-600 text-lg sm:text-xl font-black text-white hover:bg-emerald-500 cursor-pointer transition-colors"
             >
               {sm.recordSessionBtn}
             </button>
@@ -2977,21 +2989,26 @@ export function ScheduleCreatorAndDayModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/35 p-3 sm:p-4 backdrop-blur-sm animate-backdrop-fade">
-      <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white p-5 sm:p-7 shadow-2xl border border-slate-200 space-y-5 text-xs animate-popup-spring">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F4C81]/45 p-2 sm:p-4 md:p-6 backdrop-blur-sm animate-backdrop-fade"
+    >
+      <div className="w-[96vw] max-w-[1280px] max-h-[94dvh] overflow-y-auto rounded-[32px] bg-white p-5 sm:p-7 md:p-8 shadow-2xl border-2 border-sky-200/90 space-y-6 text-base sm:text-lg animate-popup-spring">
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200">
-              <CalendarDays className="h-5 w-5" />
+        <div className="flex items-center justify-between gap-3 border-b-2 border-slate-100 pb-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border-2 border-emerald-200">
+              <CalendarDays className="h-6 w-6" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base sm:text-lg font-black text-slate-900 truncate">
+              <h3 className="text-2xl sm:text-3xl font-black text-slate-900 leading-snug break-words">
                 {mode === 'day_detail'
                   ? `${sm.schedDayTitle} ${selectedDateIso}`
                   : sm.schedCreateTitle}
               </h3>
-              <p className="text-[11px] font-semibold text-slate-500">
+              <p className="text-base sm:text-lg font-semibold text-slate-600 mt-0.5">
                 เลือกท่ากายภาพบำบัด และกำหนดวันฝึกแบบรายวันหรือรายสัปดาห์ต่อเดือน
               </p>
             </div>
@@ -2999,17 +3016,18 @@ export function ScheduleCreatorAndDayModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer"
+            aria-label="ปิดหน้าต่าง"
+            className="inline-flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 cursor-pointer transition-colors"
           >
-            <X className="h-5 w-5" />
+            <X className="h-6 w-6 stroke-[2.5]" />
           </button>
         </div>
 
         {/* Section A: Existing Scheduled Items on Clicked Date */}
         {mode === 'day_detail' && activePatient && selectedDateIso && (
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 animate-toast-in">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-extrabold text-slate-800">
+          <div className="rounded-3xl border-2 border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-3.5 animate-toast-in">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="text-base sm:text-lg font-black text-slate-900">
                 รายการที่กำหนดไว้ในวันที่ <span className="text-emerald-700 font-mono">{selectedDateIso}</span> •{' '}
                 {activePatient.fullName} ({activePatient.hn})
               </div>
@@ -3038,19 +3056,19 @@ export function ScheduleCreatorAndDayModal({
                       setSaving(false);
                     }
                   }}
-                  className="whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
+                  className="whitespace-nowrap rounded-xl border-2 border-rose-200 bg-rose-50 px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
                 >
-                  <Trash2 className="inline h-3 w-3 mr-1" /> ลบทั้งหมดของวันนี้ ({dayItems.length})
+                  <Trash2 className="inline h-4 w-4 mr-1" /> ลบทั้งหมดของวันนี้ ({dayItems.length})
                 </button>
               )}
             </div>
 
             {dayItems.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-slate-500 font-semibold">
+              <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white px-5 py-4 text-base sm:text-lg text-slate-600 font-semibold">
                 {sm.emptyDayMsg} {selectedDateIso} — สามารถเลือกท่ากายภาพและวันฝึกด้านล่างได้ทันที
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
                 {dayItems.map((item) => {
                   const isMinigameOnlyItem = isMinigameScheduleRecord(item);
                   const parsedItem = !isMinigameOnlyItem
@@ -3080,12 +3098,12 @@ export function ScheduleCreatorAndDayModal({
                   return (
                     <div
                       key={item.id}
-                      className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2 shadow-xs card-hover-lift animate-card-enter"
+                      className="rounded-2xl border-2 border-slate-200 bg-white p-4 space-y-3 shadow-xs card-hover-lift animate-card-enter"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-extrabold text-slate-900 truncate flex items-center gap-1.5">
-                            <span className="truncate">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">
+                            <span className="break-words">
                               {isMinigameOnlyItem
                                 ? `มินิเกมฝึกสมอง${mp ? ` • ${mp.name}` : ''}`
                                 : adjustedCopy
@@ -3096,29 +3114,29 @@ export function ScheduleCreatorAndDayModal({
                               {!isMinigameOnlyItem && mp ? ` • ${mp.name}` : ''}
                             </span>
                             {isMinigameOnlyItem ? (
-                              <span className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                              <span className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-0.5 text-sm font-extrabold text-indigo-700">
                                 {mgQuestions ?? DEFAULT_MINIGAME_QUESTION_COUNT} ข้อ
                               </span>
                             ) : sideMeta ? (
                               <span
-                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${sideMeta.badgeClass}`}
+                                className={`shrink-0 rounded-full border px-3 py-0.5 text-sm font-extrabold ${sideMeta.badgeClass}`}
                               >
                                 {sideMeta.shortLabel[lang]}
                               </span>
                             ) : null}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="mt-1 text-base text-slate-600 font-semibold">
                             {isMinigameOnlyItem
                               ? `มินิเกม ${mgQuestions ?? DEFAULT_MINIGAME_QUESTION_COUNT} ข้อ`
                               : `${item.sets} × ${item.reps}${mgQuestions !== null ? ` • มินิเกม ${mgQuestions} ข้อ` : ''}`}
                             {item.notes ? ` • ${item.notes}` : ''}
                           </div>
                         </div>
-                        <span className="whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-black text-slate-700">
+                        <span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 text-sm font-black text-slate-700">
                           {item.status}
                         </span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {(
                           [
                             { status: 'ACTIVE', label: sm.statusActive, cls: 'bg-emerald-600 text-white' },
@@ -3159,7 +3177,7 @@ export function ScheduleCreatorAndDayModal({
                                 setSaving(false);
                               }
                             }}
-                            className={`whitespace-nowrap rounded-lg px-2 py-1 text-[10px] font-bold cursor-pointer disabled:opacity-50 ${btn.cls}`}
+                            className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-extrabold cursor-pointer disabled:opacity-50 ${btn.cls}`}
                           >
                             {btn.label}
                           </button>
@@ -3183,9 +3201,9 @@ export function ScheduleCreatorAndDayModal({
                               setSaving(false);
                             }
                           }}
-                          className="whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700 cursor-pointer disabled:opacity-50"
+                          className="whitespace-nowrap rounded-xl border-2 border-rose-200 bg-rose-50 px-3 py-1.5 text-sm font-extrabold text-rose-700 cursor-pointer disabled:opacity-50"
                         >
-                          <Trash2 className="inline h-3 w-3 mr-0.5" /> {sm.deleteBtn}
+                          <Trash2 className="inline h-4 w-4 mr-1" /> {sm.deleteBtn}
                         </button>
                       </div>
                     </div>
@@ -3197,13 +3215,13 @@ export function ScheduleCreatorAndDayModal({
         )}
 
         {scheduleErrMsg && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 animate-toast-in">
+          <div className="rounded-2xl border-2 border-rose-200 bg-rose-50 px-4 py-3 text-base font-extrabold text-rose-700 animate-toast-in">
             {scheduleErrMsg}
           </div>
         )}
 
         {/* Section B & C: Posture Selector + Dual-Mode Date Builder */}
-        <form onSubmit={handleSaveSchedule} className="space-y-5">
+        <form onSubmit={handleSaveSchedule} className="space-y-6">
           {(() => {
             const completedOnAnchor = (activePatient?.rehabSchedules ?? []).filter(
               (item) => item.scheduledDate === anchorIso && item.status === 'COMPLETED',
@@ -3212,21 +3230,21 @@ export function ScheduleCreatorAndDayModal({
             return (
               <div
                 data-testid="same-day-multi-course-banner"
-                className="rounded-2xl border border-emerald-300 bg-emerald-50/90 px-4 py-2.5 text-xs font-bold text-emerald-900 flex flex-wrap items-center justify-between gap-2 animate-toast-in"
+                className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/90 px-5 py-3.5 text-base font-bold text-emerald-900 flex flex-wrap items-center justify-between gap-2.5 animate-toast-in"
               >
                 <span>
                   วันที่ {anchorIso} ทำกายภาพครบแล้ว {completedOnAnchor} รายการ — สามารถเลือกท่าเพื่อเพิ่มคอร์สรอบใหม่ในวันเดียวกันได้ทันที (ทำได้หลายครั้งต่อวัน ไม่ต้องรอวันถัดไป)
                 </span>
-                <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10.5px] font-black text-white whitespace-nowrap">
+                <span className="rounded-full bg-emerald-600 px-3.5 py-1 text-sm font-black text-white whitespace-nowrap">
                   รองรับหลายรอบ/วัน
                 </span>
               </div>
             );
           })()}
           {/* Patient & PT Selection */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-slate-600 mb-1">{sm.selectPatientLabel}</label>
+              <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-1.5">{sm.selectPatientLabel}</label>
               <select
                 value={targetPatientId}
                 onChange={(e) => {
@@ -3237,7 +3255,7 @@ export function ScheduleCreatorAndDayModal({
                     setGlobalQuickSide(normalizeSideValue(nextP.affectedSide) ?? 'RIGHT');
                   }
                 }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-bold text-slate-800"
+                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3 text-base sm:text-lg font-bold text-slate-900"
               >
                 {patients.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -3247,11 +3265,11 @@ export function ScheduleCreatorAndDayModal({
               </select>
             </div>
             <div>
-              <label className="block font-bold text-slate-600 mb-1">{sm.selectPtLabel}</label>
+              <label className="block text-base sm:text-lg font-extrabold text-slate-700 mb-1.5">{sm.selectPtLabel}</label>
               <select
                 value={ptId}
                 onChange={(e) => setPtId(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-bold text-slate-800"
+                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 px-4 py-3 text-base sm:text-lg font-bold text-slate-900"
               >
                 {ptUsers.length === 0 ? (
                   <option value="">คลินิก / ตามผู้สั่งการ</option>
@@ -3267,22 +3285,22 @@ export function ScheduleCreatorAndDayModal({
           </div>
 
           {/* 1. เลือกท่าทางในการกายภาพได้ (15 Unified Master Cards + Segmented Side Selector) */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-black text-white">
+          <div className="rounded-3xl border-2 border-slate-200 bg-white p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-base font-black text-white">
                   1
                 </span>
-                <span className="text-sm font-black text-slate-900 flex items-center gap-1.5">
-                  <Dumbbell className="h-4 w-4 text-emerald-600" />
+                <span className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                  <Dumbbell className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-600" />
                   เลือกท่าทางในการกายภาพบำบัด (15 ท่าหลัก — เลือกข้างในแต่ละการ์ด)
                 </span>
-                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700">
+                <span className="rounded-full bg-emerald-50 border-2 border-emerald-200 px-3.5 py-1 text-sm sm:text-base font-extrabold text-emerald-700">
                   เลือกแล้ว {selectedEntries.length} ท่า
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -3300,14 +3318,14 @@ export function ScheduleCreatorAndDayModal({
                       return next;
                     });
                   }}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
+                  className="rounded-xl border-2 border-slate-200 bg-slate-50 px-4 py-2 text-sm sm:text-base font-extrabold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
                 >
                   เลือกทั้งหมดในหมวดนี้
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedSideByBaseCode({})}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-500 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+                  className="rounded-xl border-2 border-slate-200 bg-white px-4 py-2 text-sm sm:text-base font-extrabold text-slate-600 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
                 >
                   ล้างท่า
                 </button>
@@ -3322,7 +3340,7 @@ export function ScheduleCreatorAndDayModal({
             />
 
             {selectedEntries.length > 0 && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5 flex flex-wrap gap-1.5 animate-toast-in">
+              <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 p-3 flex flex-wrap gap-2 animate-toast-in">
                 {selectedEntries.map(([baseCode, side]) => {
                   const found = unifiedExercises.find(
                     (ex) => parseExerciseCodeAndSide(ex.code || ex.id).baseCode === baseCode,
@@ -3339,11 +3357,11 @@ export function ScheduleCreatorAndDayModal({
                           return next;
                         })
                       }
-                      className="inline-flex items-center gap-1 rounded-full bg-white border border-emerald-300 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900 hover:bg-rose-50 hover:border-rose-300 cursor-pointer animate-card-enter"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white border-2 border-emerald-300 px-3.5 py-1 text-sm sm:text-base font-extrabold text-emerald-900 hover:bg-rose-50 hover:border-rose-300 cursor-pointer animate-card-enter"
                     >
                       <span>{found ? found.name[lang] || found.name.th : baseCode}</span>
                       <span
-                        className={`rounded-full border px-1.5 py-0 text-[10px] font-extrabold ${sideMeta.badgeClass}`}
+                        className={`rounded-full border px-2 py-0.5 text-xs sm:text-sm font-extrabold ${sideMeta.badgeClass}`}
                       >
                         {sideMeta.shortLabel[lang]}
                       </span>
@@ -3355,13 +3373,13 @@ export function ScheduleCreatorAndDayModal({
             )}
 
             {/* Category Filter Tabs */}
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {EXERCISE_FILTER_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setExerciseCategoryFilter(tab.id)}
-                  className={`rounded-xl px-3 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                  className={`rounded-xl px-4 py-2 text-sm sm:text-base font-extrabold transition cursor-pointer ${
                     exerciseCategoryFilter === tab.id
                       ? 'bg-gradient-to-r from-[#0F4C81] to-[#0284C7] text-white shadow-xs'
                       : 'bg-sky-50 text-[#0F4C81] hover:bg-sky-100'
@@ -3373,7 +3391,7 @@ export function ScheduleCreatorAndDayModal({
             </div>
 
             {/* Interactive Unified Posture Grid with Per-Card Segmented Side Pills */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 max-h-[420px] overflow-y-auto pr-1">
               {filteredExercises.map((ex) => {
                 const baseCode = parseExerciseCodeAndSide(ex.code || ex.id).baseCode;
                 const assignedSide = selectedSideByBaseCode[baseCode] ?? null;
@@ -3396,43 +3414,43 @@ export function ScheduleCreatorAndDayModal({
                         toggleExercise(ex);
                       }
                     }}
-                    className={`rounded-2xl border p-3 text-left transition-all duration-200 cursor-pointer flex items-start gap-2.5 card-hover-lift ${
+                    className={`rounded-2xl border-2 p-4 text-left transition-all duration-200 cursor-pointer flex items-start gap-3 card-hover-lift ${
                       checked
                         ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/40 shadow-xs'
                         : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50/60'
                     }`}
                   >
                     <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                      className={`mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 ${
                         checked
                           ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-slate-300 bg-white text-transparent'
                       }`}
                     >
-                      <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      <Check className="h-4 w-4 stroke-[3]" />
                     </span>
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-extrabold text-slate-900 truncate">
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-lg font-black text-slate-900 leading-snug break-words">
                           {displayCopy
                             ? (lang === 'en' ? displayCopy.nameEn : displayCopy.nameTh)
                             : ex.name[lang] || ex.name.th}
                         </span>
-                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                        <span className="shrink-0 rounded-lg bg-slate-100 px-2.5 py-0.5 font-mono text-xs sm:text-sm font-bold text-slate-600">
                           {effectiveDisplay}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 line-clamp-1">
+                      <p className="text-base text-slate-600 leading-snug">
                         {ex.instruction[lang] || ex.instruction.th}
                       </p>
-                      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <ExerciseSidePills
                           value={assignedSide}
                           onSelect={(side) => setCardSide(baseCode, side)}
                           lang={lang}
                           compact
                         />
-                        <div className="text-[10px] font-bold text-emerald-700">
+                        <div className="text-sm sm:text-base font-extrabold text-emerald-700">
                           เป้า {ex.detection.targetMinDeg}°–{ex.detection.targetMaxDeg}° • {ex.detection.defaultSets}×{ex.detection.defaultReps}
                         </div>
                       </div>
@@ -3443,15 +3461,15 @@ export function ScheduleCreatorAndDayModal({
             </div>
 
             {selectedEntries.length === 0 && !(minigameOnlyMode && Boolean(modpackId)) && (
-              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] font-bold text-amber-800">
+              <div className="rounded-2xl bg-amber-50 border-2 border-amber-200 px-4 py-3 text-base font-extrabold text-amber-900">
                 กรุณาเลือกท่ากายภาพบำบัดอย่างน้อย 1 ท่า หรือเลือกคอร์สมินิเกมด้านล่าง
               </div>
             )}
 
             {/* Sets, Reps, Modpack, Notes */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 border-t border-slate-100">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pt-2 border-t-2 border-slate-100">
               <div>
-                <label className="block font-bold text-slate-600 mb-1">จำนวนเซต (Sets)</label>
+                <label className="block text-base font-extrabold text-slate-700 mb-1.5">จำนวนเซต (Sets)</label>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -3465,11 +3483,11 @@ export function ScheduleCreatorAndDayModal({
                     const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
                     setSets(digits ? Math.min(10, Math.max(1, Number(digits))) : 1);
                   }}
-                  className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-center font-bold"
+                  className="w-full rounded-xl border-2 border-slate-200 px-3 py-2.5 text-center text-lg font-black"
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-600 mb-1">จำนวนครั้ง (Reps)</label>
+                <label className="block text-base font-extrabold text-slate-700 mb-1.5">จำนวนครั้ง (Reps)</label>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -3483,11 +3501,11 @@ export function ScheduleCreatorAndDayModal({
                     const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
                     setReps(digits ? Math.min(30, Math.max(1, Number(digits))) : 1);
                   }}
-                  className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-center font-bold"
+                  className="w-full rounded-xl border-2 border-slate-200 px-3 py-2.5 text-center text-lg font-black"
                 />
               </div>
               <div className="col-span-2">
-                <label className="block font-bold text-slate-600 mb-1">{sm.modpackLabel} (เสริม)</label>
+                <label className="block text-base font-extrabold text-slate-700 mb-1.5">{sm.modpackLabel} (เสริม)</label>
                 <select
                   value={modpackId}
                   onChange={(e) => {
@@ -3497,7 +3515,7 @@ export function ScheduleCreatorAndDayModal({
                       setMinigameOnlyMode(false);
                     }
                   }}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-semibold"
+                  className="w-full rounded-xl border-2 border-slate-200 px-4 py-2.5 text-base sm:text-lg font-bold"
                 >
                   <option value="">ไม่ระบุ (ฝึกเฉพาะท่ากายภาพ AI)</option>
                   {modpacks.map((m) => (
@@ -3512,28 +3530,28 @@ export function ScheduleCreatorAndDayModal({
             {Boolean(modpackId) && (
               <div
                 data-testid="schedule-minigame-config-box"
-                className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3 space-y-2.5"
+                className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-4 sm:p-5 space-y-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor="schedule-minigame-question-count"
-                    className="font-extrabold text-indigo-950"
+                    className="text-base sm:text-lg font-black text-indigo-950"
                   >
                     จำนวนข้อมินิเกมที่คนไข้ต้องทำ (ซิงค์เข้าตู้ Kiosk)
                   </label>
-                  <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-black text-white">
+                  <span className="rounded-full bg-indigo-600 px-3.5 py-1 text-base font-black text-white">
                     {clampMinigameQuestionCount(minigameQuestionCount)} ข้อ
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {MINIGAME_QUESTION_PRESETS.map((preset) => (
                       <button
                         key={preset}
                         type="button"
                         data-testid={`schedule-minigame-preset-${preset}`}
                         onClick={() => setMinigameQuestionCount(preset)}
-                        className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                        className={`rounded-xl border-2 px-4 py-2 text-base font-extrabold transition cursor-pointer ${
                           minigameQuestionCount === preset
                             ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
                             : 'border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-100'
@@ -3543,8 +3561,8 @@ export function ScheduleCreatorAndDayModal({
                       </button>
                     ))}
                   </div>
-                  <div className="flex items-center gap-1.5 ml-auto">
-                    <span className="text-[11px] font-bold text-indigo-900">กำหนดเอง:</span>
+                  <div className="flex items-center gap-2 ml-auto">
+                    <span className="text-base font-extrabold text-indigo-900">กำหนดเอง:</span>
                     <input
                       id="schedule-minigame-question-count"
                       data-testid="schedule-minigame-question-count-input"
@@ -3562,12 +3580,12 @@ export function ScheduleCreatorAndDayModal({
                           digits ? clampMinigameQuestionCount(Number(digits)) : MIN_MINIGAME_QUESTION_COUNT,
                         );
                       }}
-                      className="w-20 rounded-xl border border-indigo-300 bg-white px-2.5 py-1.5 text-center font-black text-indigo-950"
+                      className="w-24 rounded-xl border-2 border-indigo-300 bg-white px-3 py-2 text-center text-lg font-black text-indigo-950"
                     />
-                    <span className="text-[11px] font-bold text-indigo-900">ข้อ</span>
+                    <span className="text-base font-extrabold text-indigo-900">ข้อ</span>
                   </div>
                 </div>
-                <label className="flex items-center gap-2 pt-1 text-[11px] font-bold text-indigo-900 cursor-pointer select-none">
+                <label className="flex items-center gap-2.5 pt-1 text-base font-extrabold text-indigo-950 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     data-testid="schedule-minigame-only-checkbox"
@@ -3579,7 +3597,7 @@ export function ScheduleCreatorAndDayModal({
                         setSelectedSideByBaseCode({});
                       }
                     }}
-                    className="h-4 w-4 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+                    className="h-5 w-5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
                   />
                   <span>จัดเฉพาะคอร์สมินิเกม (ไม่ต้องเลือกท่ากายภาพบำบัด)</span>
                 </label>
@@ -3590,41 +3608,41 @@ export function ScheduleCreatorAndDayModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="หมายเหตุการฝึก (เช่น ฝึกช่วงเช้า ระวังปวดไหล่)"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              className="w-full rounded-2xl border-2 border-slate-200 px-4 py-3 text-base sm:text-lg font-semibold"
             />
           </div>
 
           {/* 2. เลือกวันกายภาพได้ 2 แบบ: 2.1 รายวัน (ตารางวัน) / 2.2 รายสัปดาห์ต่อเดือน (จันทร์-อาทิตย์) */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-[11px] font-black text-white">
+          <div className="rounded-3xl border-2 border-slate-200 bg-white p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-base font-black text-white">
                   2
                 </span>
-                <span className="text-sm font-black text-slate-900">
+                <span className="text-lg sm:text-xl font-black text-slate-900">
                   เลือกวันจัดกายภาพบำบัด (เลือกได้ 2 รูปแบบ)
                 </span>
               </div>
-              <span className="rounded-full bg-blue-50 border border-blue-200 px-3 py-0.5 text-[11px] font-extrabold text-blue-700">
+              <span className="rounded-full bg-blue-50 border-2 border-blue-200 px-4 py-1 text-sm sm:text-base font-extrabold text-blue-700">
                 เลือกไว้ทั้งหมด {finalSelectedDates.length} วัน
               </span>
             </div>
 
             {/* Dual Mode Switcher */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <button
                 type="button"
                 onClick={() => setDateSelectMode('daily')}
-                className={`rounded-2xl border-2 p-3 text-left transition cursor-pointer ${
+                className={`rounded-2xl border-2 p-4 text-left transition cursor-pointer ${
                   dateSelectMode === 'daily'
                     ? 'border-emerald-600 bg-emerald-50/80 shadow-xs'
                     : 'border-slate-200 bg-slate-50/50 hover:border-emerald-300'
                 }`}
               >
-                <div className="font-black text-slate-900 text-xs sm:text-sm">
+                <div className="font-black text-slate-900 text-lg sm:text-xl">
                   2.1 เลือกวันแบบรายวัน (ตารางปฏิทิน)
                 </div>
-                <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                <div className="mt-1 text-base font-semibold text-slate-600">
                   กดจิ้มเลือกวันจากในตารางปฏิทินเป็นวันๆ ไป
                 </div>
               </button>
@@ -3632,16 +3650,16 @@ export function ScheduleCreatorAndDayModal({
               <button
                 type="button"
                 onClick={() => setDateSelectMode('weekly')}
-                className={`rounded-2xl border-2 p-3 text-left transition cursor-pointer ${
+                className={`rounded-2xl border-2 p-4 text-left transition cursor-pointer ${
                   dateSelectMode === 'weekly'
                     ? 'border-blue-600 bg-blue-50/80 shadow-xs'
                     : 'border-slate-200 bg-slate-50/50 hover:border-blue-300'
                 }`}
               >
-                <div className="font-black text-slate-900 text-xs sm:text-sm">
+                <div className="font-black text-slate-900 text-lg sm:text-xl">
                   2.2 เลือกวันเป็นรายสัปดาห์ ต่อเดือน (จันทร์–อาทิตย์)
                 </div>
-                <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
+                <div className="mt-1 text-base font-semibold text-slate-600">
                   เลือกว่าใน 1 สัปดาห์ต้องการกายภาพวันไหนบ้าง แล้วสร้างให้ทั้งเดือนอัตโนมัติ
                 </div>
               </button>
@@ -3649,12 +3667,12 @@ export function ScheduleCreatorAndDayModal({
 
             {/* Weekly Mode Controls (2.2: จันทร์ - อาทิตย์ ต่อเดือน) */}
             {dateSelectMode === 'weekly' && (
-              <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-3.5 space-y-3 animate-popup-spring">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-extrabold text-slate-800">
+              <div className="rounded-2xl border-2 border-blue-200 bg-blue-50/40 p-4 sm:p-5 space-y-4 animate-popup-spring">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <span className="text-base sm:text-lg font-black text-slate-800">
                     เลือกวันใน 1 สัปดาห์ที่ต้องการทำกายภาพ (จันทร์ – อาทิตย์):
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {WEEKDAY_PRESETS.map((preset) => (
                       <button
                         key={preset.id}
@@ -3663,7 +3681,7 @@ export function ScheduleCreatorAndDayModal({
                           setWeeklyExcludedDates([]);
                           setSelectedWeekdays(preset.days);
                         }}
-                        className="rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-[10px] font-bold text-blue-700 hover:bg-blue-600 hover:text-white cursor-pointer transition"
+                        className="rounded-xl border-2 border-blue-200 bg-white px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-blue-700 hover:bg-blue-600 hover:text-white cursor-pointer transition"
                       >
                         {preset.label[lang]}
                       </button>
@@ -3672,7 +3690,7 @@ export function ScheduleCreatorAndDayModal({
                 </div>
 
                 {/* 7 Weekday Toggle Buttons (Mon -> Sun) */}
-                <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                <div className="grid grid-cols-4 sm:grid-cols-7 gap-2.5">
                   {WEEKDAY_TOGGLE_OPTIONS.map((w) => {
                     const active = selectedWeekdays.includes(w.dayIndex);
                     return (
@@ -3680,14 +3698,14 @@ export function ScheduleCreatorAndDayModal({
                         key={w.dayIndex}
                         type="button"
                         onClick={() => toggleWeekday(w.dayIndex)}
-                        className={`calendar-day-tile animate-card-enter rounded-xl border-2 py-2.5 px-2 text-center font-extrabold cursor-pointer ${
+                        className={`calendar-day-tile animate-card-enter rounded-2xl border-2 py-3 px-2 text-center font-black cursor-pointer ${
                           active
                             ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
                             : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300'
                         }`}
                       >
-                        <div className="text-xs">{w.label[lang]}</div>
-                        <div className={`text-[10px] mt-0.5 ${active ? 'text-blue-100' : 'text-slate-400'}`}>
+                        <div className="text-base sm:text-lg">{w.label[lang]}</div>
+                        <div className={`text-sm mt-0.5 font-bold ${active ? 'text-blue-100' : 'text-slate-400'}`}>
                           {active ? 'ฝึก' : 'พัก'}
                         </div>
                       </button>
@@ -3697,8 +3715,8 @@ export function ScheduleCreatorAndDayModal({
 
                 {/* Month Span & Anchor Option */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-slate-700">ช่วงระยะเวลา (ต่อเดือน):</span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-base font-extrabold text-slate-700">ช่วงระยะเวลา (ต่อเดือน):</span>
                     {[1, 2, 3].map((span) => (
                       <button
                         key={span}
@@ -3707,7 +3725,7 @@ export function ScheduleCreatorAndDayModal({
                           setWeeklyExcludedDates([]);
                           setMonthSpan(span);
                         }}
-                        className={`rounded-lg px-3 py-1 text-[11px] font-bold cursor-pointer border ${
+                        className={`rounded-xl px-4 py-2 text-base font-extrabold cursor-pointer border-2 ${
                           monthSpan === span
                             ? 'border-[#0284C7] bg-gradient-to-r from-[#0F4C81] to-[#0284C7] text-white'
                             : 'border-sky-200 bg-white text-[#0F4C81] hover:bg-sky-50'
@@ -3718,7 +3736,7 @@ export function ScheduleCreatorAndDayModal({
                     ))}
                   </div>
 
-                  <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                  <label className="inline-flex items-center gap-2.5 text-base font-bold text-slate-700 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={startFromAnchorOnly}
@@ -3726,7 +3744,7 @@ export function ScheduleCreatorAndDayModal({
                         setWeeklyExcludedDates([]);
                         setStartFromAnchorOnly(e.target.checked);
                       }}
-                      className="h-4 w-4 accent-blue-600 rounded"
+                      className="h-5 w-5 accent-blue-600 rounded"
                     />
                     <span>เริ่มนับตั้งแต่วันที่ {anchorIso} เป็นต้นไป</span>
                   </label>
@@ -3735,19 +3753,19 @@ export function ScheduleCreatorAndDayModal({
             )}
 
             {/* Shared Interactive Monthly Calendar Grid (used in both 2.1 Daily Picker & 2.2 Weekly Month Preview) */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+            <div className="rounded-2xl border-2 border-slate-200 bg-slate-50/50 p-4 sm:p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => shiftViewMonth(-1)}
-                    className="rounded-lg border border-slate-200 bg-white p-1.5 hover:bg-slate-100 cursor-pointer"
+                    className="rounded-xl border-2 border-slate-200 bg-white p-2.5 hover:bg-slate-100 cursor-pointer"
                   >
-                    <ChevronLeft className="h-4 w-4" />
+                    <ChevronLeft className="h-5 w-5" />
                   </button>
                   <span
                     key={`picker-title-${viewMonthDate.year}-${viewMonthDate.month}`}
-                    className="text-sm font-black text-slate-900 min-w-[160px] text-center animate-toast-in"
+                    className="text-xl sm:text-2xl font-black text-slate-900 min-w-[200px] text-center animate-toast-in"
                   >
                     {lang === 'th'
                       ? `${MONTH_LABELS.th[viewMonthDate.month]} ${viewMonthDate.year + 543}`
@@ -3756,46 +3774,46 @@ export function ScheduleCreatorAndDayModal({
                   <button
                     type="button"
                     onClick={() => shiftViewMonth(1)}
-                    className="rounded-lg border border-slate-200 bg-white p-1.5 hover:bg-slate-100 cursor-pointer"
+                    className="rounded-xl border-2 border-slate-200 bg-white p-2.5 hover:bg-slate-100 cursor-pointer"
                   >
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-5 w-5" />
                   </button>
                 </div>
 
                 {dateSelectMode === 'daily' ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setManualDates([anchorIso])}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
+                      className="rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-sm sm:text-base font-extrabold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
                     >
                       เฉพาะวันที่ {anchorIso}
                     </button>
                     <button
                       type="button"
                       onClick={selectThisWeekInDaily}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
+                      className="rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-sm sm:text-base font-extrabold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
                     >
                       เลือกทั้งสัปดาห์นี้
                     </button>
                     <button
                       type="button"
                       onClick={() => setManualDates([])}
-                      className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                      className="rounded-xl border-2 border-rose-200 bg-rose-50 px-3.5 py-2 text-sm sm:text-base font-extrabold text-rose-700 hover:bg-rose-100 cursor-pointer"
                     >
                       ล้างวันที่เลือก
                     </button>
                   </div>
                 ) : (
-                  <span className="text-[11px] font-semibold text-blue-700">
+                  <span className="text-base font-bold text-blue-700">
                     คลิกวันที่ในปฏิทินด้านล่างเพื่อยกเว้น/เปิดคืนเฉพาะวันได้ ({monthSpan} เดือน)
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-500">
+              <div className="grid grid-cols-7 gap-2 text-center text-base sm:text-lg font-extrabold text-slate-600">
                 {CALENDAR_DOW_HEADERS[lang].map((dLabel) => (
-                  <div key={dLabel} className="py-1">
+                  <div key={dLabel} className="py-1.5">
                     {dLabel}
                   </div>
                 ))}
@@ -3803,11 +3821,11 @@ export function ScheduleCreatorAndDayModal({
 
               <div
                 key={`picker-grid-${viewMonthDate.year}-${viewMonthDate.month}-${dateSelectMode}`}
-                className="grid grid-cols-7 gap-1.5 animate-calendar-month"
+                className="grid grid-cols-7 gap-2 animate-calendar-month"
               >
                 {monthCells.map((dayNum, idx) => {
                   if (dayNum === null) {
-                    return <div key={`blank-${idx}`} className="h-12 rounded-xl bg-slate-100/60" />;
+                    return <div key={`blank-${idx}`} className="h-16 sm:h-18 rounded-2xl bg-slate-100/60" />;
                   }
                   const cellIso = formatIsoYmd(viewMonthDate.year, viewMonthDate.month, dayNum);
                   const isSelected = finalSelectedDateSet.has(cellIso);
@@ -3826,7 +3844,7 @@ export function ScheduleCreatorAndDayModal({
                         if (dateSelectMode === 'daily') toggleManualDate(cellIso);
                         else toggleWeeklyException(cellIso);
                       }}
-                      className={`calendar-day-tile animate-card-enter h-12 rounded-xl border px-1.5 py-1 flex flex-col items-center justify-between cursor-pointer ${
+                      className={`calendar-day-tile animate-card-enter h-16 sm:h-18 rounded-2xl border-2 px-1.5 py-1.5 flex flex-col items-center justify-between cursor-pointer ${
                         isSelected
                           ? dateSelectMode === 'daily'
                             ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
@@ -3838,8 +3856,8 @@ export function ScheduleCreatorAndDayModal({
                               : 'border-slate-200 bg-white text-slate-800 hover:border-emerald-300'
                       }`}
                     >
-                      <span className="text-xs font-extrabold">{dayNum}</span>
-                      <span className={`text-[9px] font-bold ${isSelected ? 'text-white/90' : 'text-emerald-600'}`}>
+                      <span className="text-lg sm:text-xl font-black leading-none">{dayNum}</span>
+                      <span className={`text-xs sm:text-sm font-extrabold leading-none ${isSelected ? 'text-white/95' : 'text-emerald-700'}`}>
                         {isSelected ? 'เลือก' : existingCount > 0 ? `${existingCount} ท่าเดิม` : ''}
                       </span>
                     </button>
@@ -3849,12 +3867,12 @@ export function ScheduleCreatorAndDayModal({
 
               {/* Selected Dates Chips Summary */}
               {finalSelectedDates.length > 0 && (
-                <div className="pt-1 flex flex-wrap items-center gap-1.5 max-h-24 overflow-y-auto">
-                  <span className="text-[11px] font-bold text-slate-600 mr-1">วันที่เลือก:</span>
+                <div className="pt-1.5 flex flex-wrap items-center gap-2 max-h-28 overflow-y-auto">
+                  <span className="text-base font-extrabold text-slate-700 mr-1">วันที่เลือก:</span>
                   {finalSelectedDates.map((iso) => (
                     <span
                       key={iso}
-                      className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700 animate-card-enter"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white border-2 border-slate-200 px-3 py-1 font-mono text-sm sm:text-base font-bold text-slate-800 animate-card-enter"
                     >
                       {iso}
                       <button
@@ -3875,9 +3893,9 @@ export function ScheduleCreatorAndDayModal({
           </div>
 
           {/* Summary Bar & Submit */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-4 py-3 text-white shadow-sm">
-            <div className="space-y-0.5">
-              <div className="font-extrabold text-xs sm:text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#0F4C81] via-[#0284C7] to-[#0D9488] px-5 sm:px-6 py-4 text-white shadow-md">
+            <div className="space-y-1">
+              <div className="font-black text-lg sm:text-xl">
                 {selectedEntries.length === 0 && minigameOnlyMode && Boolean(modpackId) ? (
                   <>
                     สรุป: คอร์สมินิเกม {clampMinigameQuestionCount(minigameQuestionCount)} ข้อ × {finalSelectedDates.length} วัน ={' '}
@@ -3890,17 +3908,17 @@ export function ScheduleCreatorAndDayModal({
                   </>
                 )}
               </div>
-              <div className="text-[11px] text-sky-100">
+              <div className="text-base text-sky-100 font-semibold">
                 {selectedEntries.length > 0 ? `เซต × ครั้ง: ${sets} × ${reps} • ` : ''}
                 {Boolean(modpackId) ? `มินิเกม: ${clampMinigameQuestionCount(minigameQuestionCount)} ข้อ • ` : ''}
                 โหมด: {dateSelectMode === 'daily' ? 'รายวัน (จากตารางวัน)' : `รายสัปดาห์ (${monthSpan} เดือน)`}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="whitespace-nowrap h-10 px-4 inline-flex items-center justify-center rounded-xl border border-white/20 bg-white/10 font-bold text-white hover:bg-white/20 cursor-pointer"
+                className="whitespace-nowrap h-13 sm:h-14 px-6 inline-flex items-center justify-center rounded-2xl border-2 border-white/25 bg-white/12 text-lg font-extrabold text-white hover:bg-white/22 cursor-pointer"
               >
                 {sm.cancelBtn}
               </button>
@@ -3911,7 +3929,7 @@ export function ScheduleCreatorAndDayModal({
                   finalSelectedDates.length === 0 ||
                   (selectedEntries.length === 0 && !(minigameOnlyMode && Boolean(modpackId)))
                 }
-                className="whitespace-nowrap h-10 px-5 inline-flex items-center justify-center rounded-xl bg-emerald-500 font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
+                className="whitespace-nowrap h-13 sm:h-14 px-7 inline-flex items-center justify-center rounded-2xl bg-emerald-400 text-lg sm:text-xl font-black text-slate-950 hover:bg-emerald-300 disabled:opacity-40 cursor-pointer shadow-sm"
               >
                 {saving ? sm.savingBtn : sm.saveScheduleBtn}
               </button>

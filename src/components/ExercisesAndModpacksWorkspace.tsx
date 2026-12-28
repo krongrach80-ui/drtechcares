@@ -50,7 +50,7 @@ export interface ExercisesAndModpacksWorkspaceProps {
   modpacks: ModpackRecord[];
   onToggleAiPose: () => Promise<void>;
   onLaunchPoseTest: (exerciseCode?: string) => void;
-  onOpenCardGame: () => void;
+  onOpenCardGame: (modpack?: ModpackRecord) => void;
   onSyncCanonicalExercises: () => Promise<void>;
   onCreateExercise: (payload: {
     code: string;
@@ -430,7 +430,7 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
 
           <button
             type="button"
-            onClick={onOpenCardGame}
+            onClick={() => onOpenCardGame()}
             data-testid="tab4-card-game-btn"
             className="btn-azure-sky h-10 px-4 rounded-xl text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
@@ -819,7 +819,7 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                     <button
                       type="button"
-                      onClick={onOpenCardGame}
+                      onClick={() => onOpenCardGame(mp)}
                       className="btn-azure-soft inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs sm:text-[13px] font-extrabold cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 fill-current text-[#0284C7] shrink-0" />
@@ -964,60 +964,103 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
       {/* Clean Modal: Create New Modpack */}
       {addModpackModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 animate-backdrop-fade"
+          className="fixed inset-0 z-50 bg-[#061835]/55 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-backdrop-fade"
           onClick={(e) => {
             if (e.target === e.currentTarget) setAddModpackModalOpen(false);
           }}
         >
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl animate-popup-spring">
-            <div className="flex items-start justify-between gap-3 mb-5">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={copy.modalAddMpTitle}
+            className="w-[95vw] max-w-3xl max-h-[92dvh] overflow-y-auto rounded-[32px] border-2 border-sky-200/90 bg-white p-6 sm:p-8 shadow-[0_36px_100px_-18px_rgba(6,24,53,0.52)] animate-popup-spring"
+          >
+            <div className="flex items-start justify-between gap-4 border-b-2 border-slate-100 pb-5 mb-6">
               <div>
-                <h3 className="text-lg font-black text-slate-900">{copy.modalAddMpTitle}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{copy.modalAddMpSub}</p>
+                <h3 className="text-2xl sm:text-3xl font-black text-slate-900">{copy.modalAddMpTitle}</h3>
+                <p className="text-base sm:text-lg font-semibold text-slate-500 mt-1">{copy.modalAddMpSub}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setAddModpackModalOpen(false)}
-                className="rounded-xl p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="ปิดหน้าต่าง"
+                className="inline-flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 cursor-pointer transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-6 h-6 stroke-[2.5]" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleSubmitNewModpack(e)} className="space-y-4">
+            <form onSubmit={(e) => void handleSubmitNewModpack(e)} className="space-y-6">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
+                <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2">
                   {lang === 'en' ? 'Modpack Name *' : lang === 'cn' ? '题库包名称 *' : 'ชื่อชุด Modpack *'}
                 </label>
                 <input
                   required
                   value={mpName}
                   onChange={(e) => setMpName(e.target.value)}
-                  placeholder="เช่น ชุดฝึกความจำผลไม้ไทย 10 ข้อ"
-                  className="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm focus:border-[#00A86B] focus:outline-none"
+                  placeholder="เช่น ชุดฝึกความจำสัตว์ 10 ข้อ"
+                  className="w-full h-14 rounded-2xl border-2 border-slate-200 px-4 text-lg sm:text-xl font-bold text-slate-900 focus:border-[#0284C7] focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
-                    {lang === 'en' ? 'Category' : lang === 'cn' ? '题目分类' : 'หมวดหมู่คำถาม'}
-                  </label>
-                  <select
-                    value={mpCategory}
-                    onChange={(e) => setMpCategory(e.target.value)}
-                    className="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm focus:border-[#00A86B] focus:outline-none bg-white"
-                  >
-                    <option value="ผลไม้">ผลไม้</option>
-                    <option value="ผัก">ผัก</option>
-                    <option value="สัตว์">สัตว์</option>
-                    <option value="ความปลอดภัยในบ้าน">ความปลอดภัยในบ้าน</option>
-                  </select>
+              <div>
+                <label className="block text-base sm:text-lg font-extrabold text-slate-800 mb-2.5">
+                  {lang === 'en' ? 'Select Question Category' : lang === 'cn' ? '选择题目分类' : 'เลือกหมวดหมู่คำถาม (รูปภาพจะตรงกับหมวดที่เลือก 100%)'}
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {(
+                    [
+                      { value: 'ผลไม้', label: 'ผลไม้', count: 10 },
+                      { value: 'ผัก', label: 'ผักและอาหาร', count: 10 },
+                      { value: 'อาหารและผลไม้', label: 'อาหารและผลไม้รวม', count: 20 },
+                      { value: 'สัตว์', label: 'สัตว์', count: 15 },
+                      { value: 'ของใช้ในบ้าน', label: 'ของใช้ในบ้าน', count: 20 },
+                      { value: 'การนับเลข', label: 'การนับเลข', count: 15 },
+                      { value: 'ความปลอดภัยในบ้าน', label: 'ความปลอดภัยในบ้าน', count: 12 },
+                      { value: 'สี รูปทรง และเวลา', label: 'สี รูปทรง และเวลา', count: 10 },
+                      { value: 'ทิศทางและลูกศร', label: 'ทิศทางและลูกศร', count: 8 },
+                      { value: 'รวมทุกหมวดหมู่', label: 'รวมทุกหมวดหมู่', count: 100 },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = mpCategory === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        data-testid={`modpack-category-option-${opt.value}`}
+                        onClick={() => {
+                          setMpCategory(opt.value);
+                          setMpQuestionCount((prev) => Math.min(Math.max(5, prev), opt.count));
+                        }}
+                        className={`rounded-2xl border-2 px-4 py-3.5 text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${
+                          selected
+                            ? 'border-[#0284C7] bg-sky-50 ring-2 ring-sky-400/35 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-sky-300 hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <span className={`text-base sm:text-lg font-black leading-snug ${selected ? 'text-[#071E44]' : 'text-slate-800'}`}>
+                          {opt.label}
+                        </span>
+                        <span className={`text-sm font-bold ${selected ? 'text-[#0284C7]' : 'text-slate-500'}`}>
+                          มี {opt.count} ภาพจริง
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
+              </div>
+
+              <div className="rounded-2xl border-2 border-slate-200 bg-slate-50/70 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
-                    {lang === 'en' ? 'Question Count' : lang === 'cn' ? '题目数量' : 'จำนวนข้อ (5-99)'}
+                  <label className="block text-base sm:text-lg font-extrabold text-slate-800">
+                    {lang === 'en' ? 'Question Count' : lang === 'cn' ? '题目数量' : 'จำนวนข้อที่จะใช้เล่น'}
                   </label>
+                  <p className="text-sm sm:text-base font-semibold text-slate-500 mt-0.5">
+                    ระบบจะสุ่มเฉพาะภาพในหมวด &ldquo;{mpCategory}&rdquo; เท่านั้น
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
                   <input
                     type="number"
                     inputMode="numeric"
@@ -1031,23 +1074,24 @@ export const ExercisesAndModpacksWorkspace: React.FC<ExercisesAndModpacksWorkspa
                       const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
                       setMpQuestionCount(digits ? Math.min(99, Math.max(5, Number(digits))) : 5);
                     }}
-                    className="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm focus:border-[#00A86B] focus:outline-none"
+                    className="w-28 h-14 rounded-2xl border-2 border-sky-300 bg-white px-4 text-center text-2xl font-black text-[#071E44] focus:border-[#0284C7] focus:outline-none"
                   />
+                  <span className="text-lg font-extrabold text-slate-700">ข้อ</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setAddModpackModalOpen(false)}
-                  className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-bold text-slate-600 cursor-pointer"
+                  className="h-14 px-7 rounded-2xl border-2 border-slate-200 bg-white hover:bg-slate-50 text-lg font-extrabold text-slate-600 cursor-pointer"
                 >
                   {copy.cancelBtn}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting || !mpName.trim()}
-                  className="btn-azure-primary h-10 px-5 rounded-xl text-white text-xs sm:text-sm font-extrabold disabled:opacity-50 cursor-pointer"
+                  className="btn-azure-primary h-14 px-8 rounded-2xl text-white text-lg sm:text-xl font-black disabled:opacity-50 cursor-pointer"
                 >
                   {copy.saveMpBtn}
                 </button>

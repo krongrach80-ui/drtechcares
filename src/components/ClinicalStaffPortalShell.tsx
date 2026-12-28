@@ -116,6 +116,16 @@ import {
   upsertPatientIntoStaffUsersState,
   upsertPatientStaffUserInSupabase,
 } from '../utils/unifyPatientDirectory';
+import { convertRehabSessionToAssessment } from '../lib/clinicalAssessmentStore';
+import {
+  computeLongitudinalProgressSummary,
+  type PatientClinicalAssessmentRecord,
+} from '../types/clinicalAssessment';
+import {
+  buildPatientProgressSummaryReport,
+  buildUnifiedRehabMinigameSummary,
+  type PatientProgressSummaryReport,
+} from '../utils/unifiedRehabMinigameSummary';
 import {
   PatientProfileAndHistoryModal,
   ResetPasswordModal,
@@ -130,6 +140,10 @@ const SmartRehabKioskUI = lazyNamed(() => import('./SmartRehabKioskUI'), 'SmartR
 const StaffAssistedEnrollmentModal = lazyNamed(
   () => import('./StaffAssistedEnrollmentModal'),
   'StaffAssistedEnrollmentModal',
+);
+const PatientProgressSummaryModal = lazyNamed(
+  () => import('./PatientProgressSummaryModal'),
+  'PatientProgressSummaryModal',
 );
 
 export interface ClinicalStaffPortalShellProps {
@@ -1596,6 +1610,9 @@ export function ClinicalStaffPortalShell({
   const [resetPassUser, setResetPassUser] = useState<UserAccount | null>(null);
   const [quickCheckinModalOpen, setQuickCheckinModalOpen] = useState(false);
   const [cardGameModalOpen, setCardGameModalOpen] = useState(false);
+  const [activeCardGameModpack, setActiveCardGameModpack] = useState<ModpackRecord | null>(null);
+  const [cardGameSummaryReport, setCardGameSummaryReport] =
+    useState<PatientProgressSummaryReport | null>(null);
   const [poseTestOverlayExerciseCode, setPoseTestOverlayExerciseCode] = useState<string | null | undefined>(
     undefined,
   );
@@ -3327,7 +3344,7 @@ export function ClinicalStaffPortalShell({
                   exit={{ opacity: 0, scale: 0.93, y: 18, rotateX: -2 }}
                   transition={{ type: 'spring', stiffness: 340, damping: 26, mass: 0.85 }}
                   onMouseLeave={() => setHoveredModeId(null)}
-                  className="relative z-10 w-[95vw] max-w-[1440px] max-h-[92vh] rounded-[32px] bg-white border border-[#DBEAFE]/80 ring-1 ring-white/80 text-[#0F172A] flex flex-col lg:flex-row overflow-hidden select-none shadow-[0_40px_110px_-24px_rgba(7,30,68,0.45)]"
+                  className="relative z-10 w-[96vw] max-w-[1480px] h-[92dvh] max-h-[94dvh] rounded-[32px] bg-white border border-[#DBEAFE]/80 ring-1 ring-white/80 text-[#0F172A] flex flex-col lg:flex-row overflow-hidden select-none shadow-[0_40px_110px_-24px_rgba(7,30,68,0.45)]"
                 >
                   {/* Signature Top Luminous Accent Line */}
                   <div
@@ -3577,10 +3594,10 @@ export function ClinicalStaffPortalShell({
                       </motion.button>
                     </motion.div>
 
-                    {/* Scrollable Precision 2-Column Bento Cards + Balanced Quick Dock */}
-                    <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-7 py-5 space-y-5">
-                      {/* 8 Precision Bento Mode Cards — Zero Cramping, Identical Clean Alignment */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+                    {/* Full-Height Stretched 2-Column Bento Cards + Balanced Quick Dock */}
+                    <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-7 py-5 sm:py-6 flex flex-col gap-5">
+                      {/* 8 Precision Bento Mode Cards — Auto-Stretch Vertically to Fill Extended Top/Bottom Height */}
+                      <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 auto-rows-fr gap-4 sm:gap-5">
                         {navItems.map((item, idx) => {
                           const Icon = item.icon;
                           const isActive = activeTab === item.id;
@@ -3609,7 +3626,7 @@ export function ClinicalStaffPortalShell({
                                 selectPortalTab(item.id);
                                 setModeMenuOpen(false);
                               }}
-                              className={`group relative rounded-[22px] p-4 sm:p-5 text-left flex flex-col justify-between gap-3.5 transition-all duration-200 cursor-pointer overflow-hidden ${
+                              className={`group relative h-full min-h-[126px] rounded-[24px] p-5 sm:p-6 text-left flex flex-col justify-between gap-4 transition-all duration-200 cursor-pointer overflow-hidden ${
                                 isUrgentAlert
                                   ? 'border-2 border-rose-300 bg-gradient-to-br from-rose-50 to-white shadow-[0_10px_24px_-12px_rgba(244,63,94,0.3)]'
                                   : isActive
@@ -3623,7 +3640,7 @@ export function ClinicalStaffPortalShell({
                                   layoutId="portal-mode-hover-aura"
                                   aria-hidden="true"
                                   transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                                  className={`pointer-events-none absolute inset-0 rounded-[21px] ${
+                                  className={`pointer-events-none absolute inset-0 rounded-[23px] ${
                                     meta.tone === 'mint'
                                       ? 'bg-gradient-to-br from-[#ECFDF5]/85 via-white/30 to-[#D1FAE5]/40'
                                       : 'bg-gradient-to-br from-[#EFF6FF]/85 via-white/30 to-[#DBEAFE]/40'
@@ -3644,7 +3661,7 @@ export function ClinicalStaffPortalShell({
                               {/* Bento Row 1: Glowing Icon (Left) + Status/Count Pill & Arrow (Right) */}
                               <div className="relative flex items-center justify-between gap-3 w-full">
                                 <div
-                                  className={`flex h-12 w-12 sm:h-13 sm:w-13 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 group-hover:scale-108 group-hover:-rotate-4 ${
+                                  className={`flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 group-hover:scale-108 group-hover:-rotate-4 ${
                                     isUrgentAlert
                                       ? 'bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-md'
                                       : isActive
@@ -3654,20 +3671,20 @@ export function ClinicalStaffPortalShell({
                                           : 'bg-gradient-to-br from-[#1D4ED8] via-[#2563EB] to-[#38BDF8] text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.48)]'
                                   }`}
                                 >
-                                  <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
+                                  <Icon className="h-7 w-7 sm:h-8 sm:w-8" />
                                 </div>
 
-                                <div className="flex items-center gap-1.5 shrink-0">
+                                <div className="flex items-center gap-2 shrink-0">
                                   {isActive ? (
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 border border-white/30 px-3 py-1 text-xs sm:text-sm font-extrabold text-white whitespace-nowrap">
-                                      <CheckCircle2 className="h-4 w-4 text-[#6EE7B7]" />
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 border border-white/30 px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-white whitespace-nowrap">
+                                      <CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5 text-[#6EE7B7]" />
                                       <span>{lang === 'en' ? 'Active' : 'ใช้งานอยู่'}</span>
                                     </span>
                                   ) : (
                                     <>
                                       {meta.statBadge && (
                                         <span
-                                          className={`inline-flex items-center rounded-full px-3 py-1 text-xs sm:text-sm font-extrabold whitespace-nowrap ${
+                                          className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-sm sm:text-base font-extrabold whitespace-nowrap ${
                                             isUrgentAlert
                                               ? 'bg-rose-500 text-white'
                                               : meta.tone === 'mint'
@@ -3679,13 +3696,13 @@ export function ClinicalStaffPortalShell({
                                         </span>
                                       )}
                                       <span
-                                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-all duration-200 group-hover:translate-x-0.5 ${
+                                        className={`flex h-8 w-8 items-center justify-center rounded-full transition-all duration-200 group-hover:translate-x-0.5 ${
                                           meta.tone === 'mint'
                                             ? 'bg-[#ECFDF5] text-[#059669] group-hover:bg-[#10B981] group-hover:text-white'
                                             : 'bg-[#EFF6FF] text-[#2563EB] group-hover:bg-[#2563EB] group-hover:text-white'
                                         }`}
                                       >
-                                        <ChevronRight className="h-4 w-4" />
+                                        <ChevronRight className="h-5 w-5" />
                                       </span>
                                     </>
                                   )}
@@ -3695,7 +3712,7 @@ export function ClinicalStaffPortalShell({
                               {/* Bento Row 2: Full-Width Crisp Title + Subtitle + Keycap */}
                               <div className="relative w-full">
                                 <div
-                                  className={`text-xl sm:text-[22px] font-black leading-snug tracking-tight transition-colors ${
+                                  className={`text-2xl sm:text-[26px] font-black leading-snug tracking-tight transition-colors ${
                                     isUrgentAlert
                                       ? 'text-rose-800'
                                       : isActive
@@ -3707,9 +3724,9 @@ export function ClinicalStaffPortalShell({
                                 >
                                   {cleanTitle}
                                 </div>
-                                <div className="mt-1 flex items-center justify-between gap-2">
+                                <div className="mt-1.5 flex items-center justify-between gap-2">
                                   <span
-                                    className={`text-sm sm:text-[15px] font-medium leading-snug ${
+                                    className={`text-base sm:text-lg font-medium leading-snug ${
                                       isActive ? 'text-sky-100/90' : 'text-[#64748B]'
                                     }`}
                                   >
@@ -3717,7 +3734,7 @@ export function ClinicalStaffPortalShell({
                                   </span>
                                   <span
                                     aria-hidden="true"
-                                    className={`hidden sm:inline-flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-xs font-black ${
+                                    className={`hidden sm:inline-flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-lg px-2 font-mono text-sm font-black ${
                                       isActive
                                         ? 'bg-white/15 text-sky-100 border border-white/25'
                                         : 'bg-[#F1F5F9] text-[#94A3B8] border border-[#E2E8F0] group-hover:border-[#BFDBFE] group-hover:text-[#2563EB]'
@@ -3737,21 +3754,21 @@ export function ClinicalStaffPortalShell({
                         initial={{ opacity: 0, y: 16 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.24, duration: 0.3 }}
-                        className="rounded-[24px] border border-[#DDEAF7] bg-white p-4 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]"
+                        className="shrink-0 rounded-[24px] border border-[#DDEAF7] bg-white p-5 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]"
                       >
-                        <div className="px-1 pb-3 flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-2 text-base sm:text-lg font-black text-[#071E44]">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
-                              <Zap className="h-4 w-4" />
+                        <div className="px-1 pb-3.5 flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 text-lg sm:text-xl font-black text-[#071E44]">
+                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
+                              <Zap className="h-5 w-5" />
                             </span>
                             {lang === 'en' ? 'Quick Launch & Kiosk' : lang === 'cn' ? '快捷测试与终端' : 'โหมดทดสอบ & ตู้ Kiosk'}
                           </span>
-                          <span className="text-xs sm:text-sm font-semibold text-[#64748B]">
+                          <span className="text-sm sm:text-base font-semibold text-[#64748B]">
                             {lang === 'en' ? 'Instant camera & terminal switch' : 'เปิดกล้องหรือสลับหน้าตู้ได้ทันที'}
                           </span>
                         </div>
 
-                        <div className={`grid grid-cols-1 gap-3 ${onReturnToKiosk ? 'sm:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                        <div className={`grid grid-cols-1 gap-3.5 ${onReturnToKiosk ? 'sm:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2'}`}>
                           {/* Featured AI Pose Test Action — Spans full row on sm/lg so 2nd row is perfectly balanced 50/50! */}
                           <motion.button
                             type="button"
@@ -3763,7 +3780,7 @@ export function ClinicalStaffPortalShell({
                               handleLaunchPoseTest();
                             }}
                             data-testid="sidebar-pose-test-btn"
-                            className={`group relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0B2A6B] via-[#1D4ED8] to-[#0284C7] px-4 sm:px-5 py-4 text-left text-white shadow-[0_14px_30px_-12px_rgba(29,78,216,0.55)] flex items-center justify-between gap-3 cursor-pointer ${
+                            className={`group relative overflow-hidden min-h-[104px] rounded-2xl bg-gradient-to-r from-[#0B2A6B] via-[#1D4ED8] to-[#0284C7] px-5 py-5 text-left text-white shadow-[0_14px_30px_-12px_rgba(29,78,216,0.55)] flex items-center justify-between gap-3 cursor-pointer ${
                               onReturnToKiosk ? 'sm:col-span-2 xl:col-span-1' : ''
                             }`}
                           >
@@ -3772,14 +3789,14 @@ export function ClinicalStaffPortalShell({
                               className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
                             />
                             <div className="relative flex items-center gap-3.5 min-w-0">
-                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/16 border border-white/25 transition-transform duration-200 group-hover:scale-110">
-                                <Activity className="h-6 w-6 text-[#6EE7B7]" />
+                              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/16 border border-white/25 transition-transform duration-200 group-hover:scale-110">
+                                <Activity className="h-7 w-7 text-[#6EE7B7]" />
                               </div>
                               <div className="min-w-0">
-                                <div className="text-lg sm:text-xl font-black leading-snug">
+                                <div className="text-xl font-black leading-snug">
                                   ทดลองท่ากายภาพ (15 ท่า)
                                 </div>
-                                <div className="mt-0.5 text-sm font-medium text-sky-100/90 leading-snug">
+                                <div className="mt-1 text-base font-medium text-sky-100/90 leading-snug">
                                   เปิดกล้อง AI ตรวจจับสด
                                 </div>
                               </div>
@@ -3796,28 +3813,29 @@ export function ClinicalStaffPortalShell({
                             onMouseEnter={() => setHoveredModeId('action-cards')}
                             onClick={() => {
                               setModeMenuOpen(false);
+                              setActiveCardGameModpack(null);
                               setCardGameModalOpen(true);
                             }}
-                            className="group relative overflow-hidden rounded-2xl border border-[#A7F3D0] bg-gradient-to-br from-[#ECFDF5] via-[#F0FDF9] to-[#D1FAE5]/75 hover:border-[#10B981] px-4 py-4 text-left flex items-center justify-between gap-3 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(16,185,129,0.35)]"
+                            className="group relative overflow-hidden min-h-[104px] rounded-2xl border border-[#A7F3D0] bg-gradient-to-br from-[#ECFDF5] via-[#F0FDF9] to-[#D1FAE5]/75 hover:border-[#10B981] px-5 py-5 text-left flex items-center justify-between gap-3 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(16,185,129,0.35)]"
                           >
                             <span
                               aria-hidden="true"
                               className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/75 to-transparent"
                             />
                             <div className="relative flex items-center gap-3.5 min-w-0">
-                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#059669] to-[#34D399] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
-                                <Gamepad2 className="h-6 w-6" />
+                              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#059669] to-[#34D399] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
+                                <Gamepad2 className="h-7 w-7" />
                               </div>
                               <div className="min-w-0">
-                                <div className="text-lg font-black text-[#065F46] leading-snug">
+                                <div className="text-xl font-black text-[#065F46] leading-snug">
                                   {locale.actions.cardGame}
                                 </div>
-                                <div className="mt-0.5 text-sm font-semibold text-[#047857]/85 leading-snug">
+                                <div className="mt-1 text-base font-semibold text-[#047857]/85 leading-snug">
                                   มินิเกมฝึกสมองภาพจริง
                                 </div>
                               </div>
                             </div>
-                            <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-[#059669] transition-transform duration-200 group-hover:translate-x-1">
+                            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-[#059669] transition-transform duration-200 group-hover:translate-x-1">
                               <ChevronRight className="h-5 w-5" />
                             </span>
                           </motion.button>
@@ -3832,26 +3850,26 @@ export function ClinicalStaffPortalShell({
                                 setModeMenuOpen(false);
                                 onReturnToKiosk();
                               }}
-                              className="group relative overflow-hidden rounded-2xl border border-[#BFDBFE] bg-gradient-to-br from-[#EFF6FF] via-white to-[#DBEAFE]/65 hover:border-[#2563EB] px-4 py-4 text-left flex items-center justify-between gap-3 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]"
+                              className="group relative overflow-hidden min-h-[104px] rounded-2xl border border-[#BFDBFE] bg-gradient-to-br from-[#EFF6FF] via-white to-[#DBEAFE]/65 hover:border-[#2563EB] px-5 py-5 text-left flex items-center justify-between gap-3 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]"
                             >
                               <span
                                 aria-hidden="true"
                                 className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/80 to-transparent"
                               />
                               <div className="relative flex items-center gap-3.5 min-w-0">
-                                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#38BDF8] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
-                                  <Monitor className="h-6 w-6" />
+                                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1D4ED8] to-[#38BDF8] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
+                                  <Monitor className="h-7 w-7" />
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="text-lg font-black text-[#071E44] leading-snug">
+                                  <div className="text-xl font-black text-[#071E44] leading-snug">
                                     {locale.actions.kioskBtn}
                                   </div>
-                                  <div className="mt-0.5 text-sm font-semibold text-[#1D4ED8]/80 leading-snug">
+                                  <div className="mt-1 text-base font-semibold text-[#1D4ED8]/80 leading-snug">
                                     สลับกลับไปหน้าตู้คนไข้
                                   </div>
                                 </div>
                               </div>
-                              <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-500/12 text-[#2563EB] transition-transform duration-200 group-hover:translate-x-1">
+                              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-500/12 text-[#2563EB] transition-transform duration-200 group-hover:translate-x-1">
                                 <ChevronRight className="h-5 w-5" />
                               </span>
                             </motion.button>
@@ -5336,7 +5354,10 @@ export function ClinicalStaffPortalShell({
                   }
                 }}
                 onLaunchPoseTest={handleLaunchPoseTest}
-                onOpenCardGame={() => setCardGameModalOpen(true)}
+                onOpenCardGame={(mp) => {
+                  setActiveCardGameModpack(mp ?? null);
+                  setCardGameModalOpen(true);
+                }}
                 onSyncCanonicalExercises={async () => {
                   setSubmitting(true);
                   try {
@@ -7822,12 +7843,17 @@ export function ClinicalStaffPortalShell({
             <div className="flex items-center gap-2 min-w-0">
               <Gamepad2 className="h-5 w-5 text-emerald-600 shrink-0" />
               <h3 className="text-sm md:text-base font-bold text-slate-900 truncate">
-                เกมการ์ดกายภาพบำบัด 10 ข้อ (ทดสอบระบบมือ/กล้อง หรือคลิกปุ่มตอบ)
+                {activeCardGameModpack
+                  ? `${activeCardGameModpack.name} • หมวด: ${(activeCardGameModpack.categories ?? []).join(', ') || 'รวมทุกหมวด'} (${activeCardGameModpack.questionCount} ข้อ)`
+                  : 'เกมการ์ดกายภาพบำบัด 10 ข้อ (ทดสอบระบบมือ/กล้อง หรือคลิกปุ่มตอบ)'}
               </h3>
             </div>
             <button
               type="button"
-              onClick={() => setCardGameModalOpen(false)}
+              onClick={() => {
+                setCardGameModalOpen(false);
+                setActiveCardGameModpack(null);
+              }}
               aria-label="ปิดหน้าต่าง"
               className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-sm text-slate-600 hover:bg-rose-100 hover:text-rose-700 cursor-pointer shrink-0 transition"
             >
@@ -7843,9 +7869,16 @@ export function ClinicalStaffPortalShell({
               }
             >
               <PhysicalCardGame
+                key={activeCardGameModpack ? `${activeCardGameModpack.id}-${(activeCardGameModpack.categories ?? []).join('|')}-${activeCardGameModpack.questionCount}` : 'default-card-game'}
                 patientName={selectedSchedulePatient?.fullName ?? currentUser.fullName}
+                patientId={selectedSchedulePatient?.id}
+                previousMinigameSessions={sessions}
+                questionCount={activeCardGameModpack?.questionCount ?? 10}
+                categories={activeCardGameModpack?.categories}
+                modpackName={activeCardGameModpack?.name}
+                allowReplay={false}
                 onSessionFinished={(summary) => {
-                  // Staff sandbox test mode: display summary only — NEVER write synthetic test rows into a real patient's clinical record
+                  // Staff sandbox test mode: NEVER write synthetic test rows into a real patient's clinical record
                   flashBanner(
                     'success',
                     `ทดสอบการ์ดกายภาพเสร็จสิ้น (${summary.correct}/${summary.total} คะแนน • ${summary.accuracyPct}% • ${summary.durationSec} วินาที)`,
@@ -7853,15 +7886,68 @@ export function ClinicalStaffPortalShell({
                 }}
                 onComplete={(summary) => {
                   setCardGameModalOpen(false);
-                  flashBanner(
-                    'success',
-                    `ทดสอบการ์ดกายภาพเสร็จสิ้น (${summary.correct}/${summary.total} คะแนน หมวด ${summary.category})`,
+                  const targetPat = selectedSchedulePatient;
+                  const targetPatId = targetPat?.id ?? currentUser.id;
+                  const targetPatName = targetPat?.fullName ?? currentUser.fullName;
+                  const targetPatHn = targetPat?.hn ?? 'TEST';
+                  const sandboxSession: RehabSessionRecord = {
+                    id: `sandbox-mg-${Date.now()}`,
+                    patientId: targetPatId,
+                    activityType: 'minigame',
+                    exerciseId: 'cognitive-card-game',
+                    exerciseName: 'มินิเกมฝึกสมอง (การ์ดกายภาพ)',
+                    completedSets: 1,
+                    completedReps: summary.total,
+                    accuracyPercent: summary.accuracyPct,
+                    maxRomDeg: 0,
+                    painStopTriggered: false,
+                    aiFeedback: `Cognitive Accuracy ${summary.accuracyPct}% (${summary.correct}/${summary.total})`,
+                    kinematicsReplay: [],
+                    minigameScore: summary,
+                    createdAt: new Date().toISOString(),
+                  };
+                  const combinedSessions = [sandboxSession, ...sessions];
+                  const derivedAssessments: PatientClinicalAssessmentRecord[] = [];
+                  if (targetPat) {
+                    for (const s of sessions) {
+                      if (s.patientId !== targetPat.id) continue;
+                      const converted = convertRehabSessionToAssessment(s, targetPat);
+                      if (converted) derivedAssessments.push(converted);
+                    }
+                  }
+                  const longitudinalSummary = computeLongitudinalProgressSummary(
+                    derivedAssessments,
+                    'ALL',
                   );
+                  const unified = buildUnifiedRehabMinigameSummary({
+                    patientId: targetPatId,
+                    longitudinalSummary,
+                    sessions: combinedSessions,
+                  });
+                  const report = buildPatientProgressSummaryReport({
+                    patientName: targetPatName,
+                    patientHn: targetPatHn,
+                    unifiedSummary: unified,
+                    assessments: derivedAssessments,
+                  });
+                  setCardGameSummaryReport(report);
                 }}
               />
             </React.Suspense>
           </div>
         </div>
+      )}
+
+      {/* Direct Progress Graph Modal shown immediately after finishing Staff Sandbox Card Game */}
+      {cardGameSummaryReport && (
+        <React.Suspense fallback={null}>
+          <PatientProgressSummaryModal
+            open
+            report={cardGameSummaryReport}
+            onClose={() => setCardGameSummaryReport(null)}
+            lang={lang}
+          />
+        </React.Suspense>
       )}
 
       {/* Standalone Pose Test Sandbox Modal (when ClinicalStaffPortalShell is rendered outside App.tsx router) */}

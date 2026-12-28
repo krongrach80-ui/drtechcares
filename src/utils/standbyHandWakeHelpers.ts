@@ -5,7 +5,7 @@ import { buildTtsProxyUrl, pickSpeechVoice, type VoiceCoachLanguage } from '../c
 export const STANDBY_HAND_WAKE_HOLD_MS = 3000;
 export const STANDBY_HAND_GRACE_MS = 340;
 export const STANDBY_INTRO_MIN_MS = 4300;
-export const STANDBY_INTRO_MAX_MS = 12000;
+export const STANDBY_INTRO_MAX_MS = 20000;
 export const STANDBY_INTRO_EXIT_MS = 420;
 
 export interface PoseLandmarkLike {
@@ -297,6 +297,11 @@ export function playStandbyWelcomeVoice(
   callbacks?: { onEnd?: () => void },
 ): () => void {
   if (typeof window === 'undefined' || readStoredKioskVoiceMuted()) {
+    if (typeof window !== 'undefined') {
+      const id = window.setTimeout(() => callbacks?.onEnd?.(), 0);
+      return () => window.clearTimeout(id);
+    }
+    callbacks?.onEnd?.();
     return () => {};
   }
 
@@ -306,15 +311,18 @@ export function playStandbyWelcomeVoice(
   let stopped = false;
   let endedFired = false;
   let audioEl: HTMLAudioElement | null = null;
+  let activeUtterance: SpeechSynthesisUtterance | null = null;
 
   const notifyEndOnce = () => {
     if (stopped || endedFired) return;
     endedFired = true;
+    activeUtterance = null;
     callbacks?.onEnd?.();
   };
 
   const speakViaWebSpeech = () => {
     if (stopped || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      notifyEndOnce();
       return;
     }
     try {
@@ -322,6 +330,7 @@ export function playStandbyWelcomeVoice(
       synth.cancel();
       if (synth.paused) synth.resume();
       const utter = new SpeechSynthesisUtterance(welcome.spokenText);
+      activeUtterance = utter;
       const voice = pickSpeechVoice(synth.getVoices(), bcp47) ?? pickPreferredFemaleVoice(synth.getVoices(), bcp47);
       utter.lang = voice?.lang || bcp47;
       if (voice) utter.voice = voice;
@@ -332,7 +341,7 @@ export function playStandbyWelcomeVoice(
       utter.onerror = notifyEndOnce;
       synth.speak(utter);
     } catch {
-      // Ignore Web Speech errors in restricted environments
+      notifyEndOnce();
     }
   };
 
@@ -371,6 +380,7 @@ export function playStandbyWelcomeVoice(
 
   return () => {
     stopped = true;
+    activeUtterance = null;
     if (audioEl) {
       try {
         audioEl.onended = null;

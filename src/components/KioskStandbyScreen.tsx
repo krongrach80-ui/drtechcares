@@ -1263,6 +1263,7 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
   const introMaxTimerRef = useRef<number | null>(null);
   const introSkipUnlockTimerRef = useRef<number | null>(null);
   const introExitTimerRef = useRef<number | null>(null);
+  const introVoiceTailTimerRef = useRef<number | null>(null);
   const introMinDoneRef = useRef(false);
   const introVoiceDoneRef = useRef(false);
   const introVideoActiveRef = useRef(false);
@@ -1304,6 +1305,10 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
     if (introSkipUnlockTimerRef.current !== null && typeof window !== 'undefined') {
       window.clearTimeout(introSkipUnlockTimerRef.current);
       introSkipUnlockTimerRef.current = null;
+    }
+    if (introVoiceTailTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(introVoiceTailTimerRef.current);
+      introVoiceTailTimerRef.current = null;
     }
     setIsIntroExiting(true);
     if (typeof window === 'undefined') {
@@ -1356,23 +1361,27 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
       introVideoActiveRef.current = false;
       introVideoDoneRef.current = false;
 
-      const tryComplete = () => {
-        if (introVideoActiveRef.current) {
-          // When a full intro video is playing, wait cleanly until the video finishes (and voice finishes)
-          if (introVideoDoneRef.current && introVoiceDoneRef.current) {
+      const tryComplete = (withVoiceBreath = false) => {
+        const readyToExit = introVideoActiveRef.current
+          ? introVideoDoneRef.current && introVoiceDoneRef.current
+          : introMinDoneRef.current && introVoiceDoneRef.current;
+        if (!readyToExit) return;
+
+        if (withVoiceBreath && typeof window !== 'undefined') {
+          if (introVoiceTailTimerRef.current !== null) return;
+          introVoiceTailTimerRef.current = window.setTimeout(() => {
+            introVoiceTailTimerRef.current = null;
             finishIntroAndEnterKiosk();
-          }
+          }, 260);
           return;
         }
-        if (introMinDoneRef.current && introVoiceDoneRef.current) {
-          finishIntroAndEnterKiosk();
-        }
+        finishIntroAndEnterKiosk();
       };
 
       stopVoiceRef.current = playStandbyWelcomeVoice(langRef.current, {
         onEnd: () => {
           introVoiceDoneRef.current = true;
-          tryComplete();
+          tryComplete(true);
         },
       });
 
@@ -1419,6 +1428,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           window.clearTimeout(introSkipUnlockTimerRef.current);
         }
         if (introExitTimerRef.current !== null) window.clearTimeout(introExitTimerRef.current);
+        if (introVoiceTailTimerRef.current !== null) {
+          window.clearTimeout(introVoiceTailTimerRef.current);
+        }
       }
     };
   }, [stopStandbyCamera]);
@@ -2094,13 +2106,9 @@ export function KioskStandbyScreen({ onStart, initialDate }: KioskStandbyScreenP
           }}
           onVideoEnded={() => {
             introVideoDoneRef.current = true;
+            // NEVER cut off the welcome voice mid-sentence when the video ends — hold cleanly on the final frame until onEnd fires!
             if (introVoiceDoneRef.current) {
               finishIntroAndEnterKiosk();
-            } else {
-              // Allow up to 800ms tail for voice to wrap up cleanly after video finishes
-              window.setTimeout(() => {
-                finishIntroAndEnterKiosk();
-              }, 800);
             }
           }}
         />

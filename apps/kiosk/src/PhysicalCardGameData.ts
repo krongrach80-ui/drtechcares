@@ -1791,14 +1791,220 @@ export const COGNITIVE_CARD_BANK_100: readonly CognitiveCardQuestion[] = SEEDS.m
 /** Backwards-compatible alias for downstream modules referencing COGNITIVE_CARD_BANK_99. */
 export const COGNITIVE_CARD_BANK_99 = COGNITIVE_CARD_BANK_100;
 
+const FRUIT_ONLY_ART_KEYS = new Set<CardArtKey>([
+  'apple',
+  'banana',
+  'watermelon',
+  'mango',
+  'orange',
+  'papaya',
+  'pineapple',
+  'coconut',
+  'strawberry',
+  'grapes',
+]);
+
+const VEGETABLE_AND_FOOD_ART_KEYS = new Set<CardArtKey>([
+  'broccoli',
+  'carrot',
+  'corn',
+  'pumpkin',
+  'milk',
+  'fish_food',
+  'fried_egg',
+  'rice_bowl',
+  'soup_bowl',
+  'water_glass',
+]);
+
+export interface ModpackCategoryOption {
+  value: string;
+  labelTh: string;
+  labelEn: string;
+  labelCn: string;
+  maxCards: number;
+}
+
+export const MODPACK_CATEGORY_OPTIONS: readonly ModpackCategoryOption[] = [
+  { value: 'ผลไม้', labelTh: 'ผลไม้', labelEn: 'Fruits', labelCn: '水果', maxCards: 10 },
+  { value: 'ผัก', labelTh: 'ผักและอาหาร', labelEn: 'Vegetables & Food', labelCn: '蔬菜与食物', maxCards: 10 },
+  { value: 'อาหารและผลไม้', labelTh: 'อาหารและผลไม้ (รวม)', labelEn: 'Food & Fruit (All)', labelCn: '食物与水果', maxCards: 20 },
+  { value: 'สัตว์', labelTh: 'สัตว์', labelEn: 'Animals', labelCn: '动物', maxCards: 15 },
+  { value: 'ของใช้ในบ้าน', labelTh: 'ของใช้ในบ้าน', labelEn: 'Household Objects', labelCn: '日常用品', maxCards: 20 },
+  { value: 'การนับเลข', labelTh: 'การนับเลข', labelEn: 'Counting & Math', labelCn: '数数与计算', maxCards: 15 },
+  { value: 'ความปลอดภัยในบ้าน', labelTh: 'ความปลอดภัยในบ้าน', labelEn: 'Home Safety', labelCn: '居家安全', maxCards: 12 },
+  { value: 'สี รูปทรง และเวลา', labelTh: 'สี รูปทรง และเวลา', labelEn: 'Colors, Shapes & Time', labelCn: '颜色形状与时间', maxCards: 10 },
+  { value: 'ทิศทางและลูกศร', labelTh: 'ทิศทางและลูกศร', labelEn: 'Directions & Arrows', labelCn: '方向与箭头', maxCards: 8 },
+  { value: 'รวมทุกหมวดหมู่', labelTh: 'รวมทุกหมวดหมู่', labelEn: 'All Categories', labelCn: '全部分类', maxCards: 100 },
+];
+
+/**
+ * Strictly filters the 100-card real photo bank according to Modpack category names
+ * (supports both canonical keys like `'animals'` and Thai/EN/CN labels like `'สัตว์'`,
+ * `'ผลไม้'`, `'ผัก'`, `'ความปลอดภัยในบ้าน'`, `'ทิศทางและลูกศร'`, etc.).
+ */
+export function filterCognitiveCardsByModpackCategories(
+  rawCategories?: readonly string[],
+): CognitiveCardQuestion[] {
+  const cleaned = (rawCategories ?? [])
+    .map((item) => String(item ?? '').trim())
+    .filter(Boolean);
+  if (cleaned.length === 0) {
+    return [...COGNITIVE_CARD_BANK_100];
+  }
+
+  const matchedIds = new Set<string>();
+  const matchedCards: CognitiveCardQuestion[] = [];
+  const addCard = (card: CognitiveCardQuestion) => {
+    if (!matchedIds.has(card.id)) {
+      matchedIds.add(card.id);
+      matchedCards.push(card);
+    }
+  };
+
+  for (const raw of cleaned) {
+    const norm = raw.toLowerCase();
+    if (
+      norm === 'all' ||
+      norm === 'mixed' ||
+      norm === 'mixed-99' ||
+      norm === 'cognitive' ||
+      norm.includes('รวมทุกหมวด') ||
+      norm.includes('all categories')
+    ) {
+      return [...COGNITIVE_CARD_BANK_100];
+    }
+
+    if (norm === 'ผลไม้' || norm === 'fruit' || norm === 'fruits') {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (FRUIT_ONLY_ART_KEYS.has(c.artKey)) addCard(c);
+      }
+      continue;
+    }
+
+    if (
+      norm === 'ผัก' ||
+      norm === 'ผักและอาหาร' ||
+      norm === 'vegetable' ||
+      norm === 'vegetables'
+    ) {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (VEGETABLE_AND_FOOD_ART_KEYS.has(c.artKey)) addCard(c);
+      }
+      continue;
+    }
+
+    if (
+      norm === 'food_fruit' ||
+      norm.includes('อาหาร') ||
+      norm.includes('ผลไม้') ||
+      norm.includes('food') ||
+      norm.includes('fruit') ||
+      norm.includes('ผัก')
+    ) {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (c.category === 'food_fruit') addCard(c);
+      }
+      continue;
+    }
+
+    if (
+      norm === 'animals' ||
+      norm === 'animal' ||
+      norm.includes('สัตว์') ||
+      norm.includes('animal') ||
+      norm.includes('动物')
+    ) {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (c.category === 'animals') addCard(c);
+      }
+      continue;
+    }
+
+    if (
+      norm === 'objects' ||
+      norm === 'object' ||
+      norm.includes('ของใช้') ||
+      norm.includes('สิ่งของ') ||
+      norm.includes('object') ||
+      norm.includes('用品')
+    ) {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (c.category === 'objects') addCard(c);
+      }
+      continue;
+    }
+
+    if (
+      norm === 'counting' ||
+      norm.includes('นับเลข') ||
+      norm.includes('ตัวเลข') ||
+      norm.includes('คณิต') ||
+      norm.includes('count') ||
+      norm.includes('math') ||
+      norm.includes('数')
+    ) {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (c.category === 'counting') addCard(c);
+      }
+      continue;
+    }
+
+    if (
+      norm === 'safety_routine' ||
+      norm.includes('ปลอดภัย') ||
+      norm.includes('กิจวัตร') ||
+      norm.includes('safety') ||
+      norm.includes('routine') ||
+      norm.includes('安全')
+    ) {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (c.category === 'safety_routine') addCard(c);
+      }
+      continue;
+    }
+
+    if (
+      norm === 'color_shape_time' ||
+      norm.includes('สี') ||
+      norm.includes('รูปทรง') ||
+      norm.includes('เวลา') ||
+      norm.includes('color') ||
+      norm.includes('shape') ||
+      norm.includes('time') ||
+      norm.includes('颜色')
+    ) {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (c.category === 'color_shape_time') addCard(c);
+      }
+      continue;
+    }
+
+    if (
+      norm === 'position' ||
+      norm.includes('ทิศทาง') ||
+      norm.includes('ตำแหน่ง') ||
+      norm.includes('ลูกศร') ||
+      norm.includes('direction') ||
+      norm.includes('arrow') ||
+      norm.includes('position') ||
+      norm.includes('方向')
+    ) {
+      for (const c of COGNITIVE_CARD_BANK_100) {
+        if (c.category === 'position') addCard(c);
+      }
+      continue;
+    }
+  }
+
+  return matchedCards.length > 0 ? matchedCards : [...COGNITIVE_CARD_BANK_100];
+}
+
 export function sampleCognitiveCards(
   count = 10,
-  categories?: readonly CognitiveCategory[],
+  categories?: readonly string[],
 ): CognitiveCardQuestion[] {
-  const pool =
-    categories && categories.length > 0
-      ? COGNITIVE_CARD_BANK_100.filter((c) => categories.includes(c.category))
-      : [...COGNITIVE_CARD_BANK_100];
+  const pool = filterCognitiveCardsByModpackCategories(categories);
   const copy = [...pool];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -1811,6 +2017,6 @@ export function sampleCognitiveCards(
   return copy.slice(0, safeCount);
 }
 
-export function sampleTenCognitiveCards(categories?: readonly CognitiveCategory[]): CognitiveCardQuestion[] {
+export function sampleTenCognitiveCards(categories?: readonly string[]): CognitiveCardQuestion[] {
   return sampleCognitiveCards(10, categories);
 }

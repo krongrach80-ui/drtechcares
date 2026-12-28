@@ -410,6 +410,18 @@ export function AdminQuickInspectorDrawer({
     setCopiedHandle(false);
   }, [user?.id]);
 
+  useEffect(() => {
+    if (!user) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [user, onClose]);
+
   const handleCopyUsername = () => {
     if (!user) return;
     const text = `@${user.username.replace(/^@+/, '')}`;
@@ -420,6 +432,25 @@ export function AdminQuickInspectorDrawer({
     window.setTimeout(() => setCopiedHandle(false), 1600);
   };
 
+  const formatRoleDisplay = (role: string): string => {
+    if (lang === 'en') {
+      if (role === 'super_admin') return 'System Admin';
+      if (role === 'pt') return 'Physical Therapist (PT)';
+      if (role === 'patient') return 'Patient';
+      return role;
+    }
+    if (lang === 'cn') {
+      if (role === 'super_admin') return '系统管理员 (Admin)';
+      if (role === 'pt') return '物理治疗师 (PT)';
+      if (role === 'patient') return '患者 (Patient)';
+      return role;
+    }
+    if (role === 'super_admin') return 'ผู้ดูแลระบบ (Admin)';
+    if (role === 'pt') return 'นักกายภาพบำบัด (PT)';
+    if (role === 'patient') return 'คนไข้ (Patient)';
+    return role;
+  };
+
   return (
     <AnimatePresence>
       {user && (
@@ -428,39 +459,44 @@ export function AdminQuickInspectorDrawer({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: 0.2 }}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
-          className="fixed inset-0 z-[75] flex justify-end bg-[#061835]/35 backdrop-blur-xs"
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 sm:p-6 md:p-8 bg-[#061835]/55 backdrop-blur-md"
         >
-          <motion.aside
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-            className="w-full max-w-md h-full bg-white border-l border-sky-200 shadow-2xl flex flex-col overflow-hidden"
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={user.fullName}
+            initial={{ opacity: 0, scale: 0.9, y: 26 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.93, y: 16 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="w-full max-w-2xl sm:max-w-3xl max-h-[90dvh] rounded-[34px] bg-white border-2 border-sky-200/90 shadow-[0_36px_100px_-18px_rgba(6,24,53,0.58)] flex flex-col overflow-hidden"
           >
             {/* Deep Navy Sculpted Header */}
-            <div className="admin-command-hero p-5 text-white shrink-0 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold tracking-wider text-sky-200 uppercase">
+            <div className="admin-command-hero px-6 py-6 sm:px-8 sm:py-7 text-white shrink-0 space-y-5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm sm:text-base font-extrabold tracking-wider text-sky-200 uppercase">
                   {copy.inspectorTitle}
                 </span>
                 <button
                   type="button"
+                  data-testid="admin-inspector-close-btn"
                   onClick={onClose}
-                  className="rounded-lg border border-white/20 bg-white/10 p-1.5 text-white hover:bg-white/20 cursor-pointer"
+                  aria-label="ปิดหน้าต่าง"
+                  className="inline-flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-white/25 bg-white/12 text-white hover:bg-rose-500/85 hover:border-rose-300/70 active:scale-95 transition-all cursor-pointer"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-6 w-6 stroke-[2.5]" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="relative flex h-15 w-15 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0E396D] to-[#0284C7] border border-sky-300/40 text-xl font-black text-white shadow-lg">
+              <div className="flex items-center gap-5 sm:gap-6 min-w-0">
+                <div className="relative flex h-20 w-20 sm:h-24 sm:w-24 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-[#0E396D] to-[#0284C7] border-2 border-sky-300/50 text-3xl sm:text-4xl font-black text-white shadow-xl">
                   <svg
                     viewBox="0 0 60 60"
-                    className="admin-orb-spin pointer-events-none absolute -inset-1 h-[calc(100%+8px)] w-[calc(100%+8px)]"
+                    className="admin-orb-spin pointer-events-none absolute -inset-1.5 h-[calc(100%+12px)] w-[calc(100%+12px)]"
                     aria-hidden="true"
                   >
                     <circle
@@ -468,109 +504,115 @@ export function AdminQuickInspectorDrawer({
                       cy="30"
                       r="27"
                       fill="none"
-                      stroke="rgba(52, 211, 153, 0.55)"
-                      strokeWidth="1.5"
+                      stroke="rgba(52, 211, 153, 0.65)"
+                      strokeWidth="1.8"
                       strokeDasharray="8 6"
                     />
                   </svg>
                   <span className="relative z-10">{user.fullName.trim().slice(0, 1) || 'U'}</span>
                   <span
-                    className={`absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-[#061937] ${
+                    className={`absolute -bottom-1 -right-1 h-5 w-5 rounded-full border-[3px] border-[#061937] ${
                       user.active ? 'bg-emerald-400' : 'bg-rose-400'
                     }`}
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-base font-black text-white truncate">{user.fullName}</h3>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-2xl sm:text-3xl md:text-4xl font-black text-white leading-tight break-words">
+                    {user.fullName}
+                  </h3>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={handleCopyUsername}
-                      className="inline-flex items-center gap-1 rounded-lg bg-white/12 hover:bg-white/20 border border-sky-200/25 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-100 cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-2 rounded-xl bg-white/14 hover:bg-white/24 border border-sky-200/35 px-3.5 py-1.5 font-mono text-base sm:text-lg font-extrabold text-sky-50 cursor-pointer transition-colors"
                     >
                       <span>@{user.username.replace(/^@+/, '')}</span>
                       {copiedHandle ? (
-                        <Check className="h-3 w-3 text-emerald-300" />
+                        <Check className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-300" />
                       ) : (
-                        <Copy className="h-3 w-3 text-sky-200" />
+                        <Copy className="h-4 w-4 sm:h-5 sm:w-5 text-sky-200" />
                       )}
-                      <span className="text-[9.5px] font-sans">
+                      <span className="text-sm sm:text-base font-sans font-bold">
                         {copiedHandle ? copy.copiedHandle : copy.copyHandle}
                       </span>
                     </button>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 border border-emerald-300/30 px-2 py-0.5 text-[10px] font-extrabold text-emerald-200">
-                      {user.role}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 px-4 py-1.5 text-sm sm:text-base font-black text-emerald-100">
+                      {formatRoleDisplay(user.role)}
                     </span>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Info Details */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F8FBFF]">
-              <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 space-y-3">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-slate-500">{copy.usernameLabel}</span>
-                  <span className="font-mono font-extrabold text-[#0284C7]">
-                    @{user.username.replace(/^@+/, '')}
+            {/* Large Readable Account Details */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-3.5 bg-[#F4F9FF]">
+              <div className="rounded-3xl border-2 border-sky-100 bg-white px-5 sm:px-7 py-4 sm:py-5 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <span className="text-lg sm:text-xl font-extrabold text-slate-500">
+                  {copy.usernameLabel}
+                </span>
+                <span className="font-mono text-xl sm:text-2xl md:text-[26px] font-black text-[#0284C7] break-all">
+                  @{user.username.replace(/^@+/, '')}
+                </span>
+              </div>
+
+              <div className="rounded-3xl border-2 border-sky-100 bg-white px-5 sm:px-7 py-4 sm:py-5 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <span className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-extrabold text-slate-500">
+                  <Phone className="h-5 w-5 sm:h-6 sm:w-6 text-[#0284C7] shrink-0" />
+                  {copy.phoneLabel}
+                </span>
+                <span className="font-mono text-xl sm:text-2xl md:text-[26px] font-black text-[#071E44]">
+                  {user.phone || '08X-XXX-XXXX'}
+                </span>
+              </div>
+
+              <div className="rounded-3xl border-2 border-sky-100 bg-white px-5 sm:px-7 py-4 sm:py-5 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <span className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-extrabold text-slate-500">
+                  <Shield className="h-5 w-5 sm:h-6 sm:w-6 text-[#0284C7] shrink-0" />
+                  {copy.roleLabel}
+                </span>
+                <span className="text-xl sm:text-2xl font-black text-[#0F4C81]">
+                  {formatRoleDisplay(user.role)}
+                </span>
+              </div>
+
+              {licenseNo && (
+                <div className="rounded-3xl border-2 border-amber-200/80 bg-white px-5 sm:px-7 py-4 sm:py-5 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <span className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-extrabold text-slate-500">
+                    <Award className="h-5 w-5 sm:h-6 sm:w-6 text-amber-600 shrink-0" />
+                    {copy.licenseLabel}
+                  </span>
+                  <span className="inline-flex items-center self-start sm:self-auto rounded-xl border-2 border-amber-200 bg-amber-50 px-4 py-1.5 font-mono text-lg sm:text-xl font-black text-amber-900">
+                    {licenseNo}
                   </span>
                 </div>
-                <div className="h-px bg-slate-100" />
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-500">
-                    <Phone className="h-3.5 w-3.5 text-slate-400" />
-                    {copy.phoneLabel}
-                  </span>
-                  <span className="font-mono font-bold text-[#071E44]">
-                    {user.phone || '08X-XXX-XXXX'}
-                  </span>
-                </div>
-                <div className="h-px bg-slate-100" />
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-500">
-                    <Shield className="h-3.5 w-3.5 text-slate-400" />
-                    {copy.roleLabel}
-                  </span>
-                  <span className="font-extrabold text-[#0F4C81]">{user.role}</span>
-                </div>
-                {licenseNo && (
-                  <>
-                    <div className="h-px bg-slate-100" />
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-slate-500">
-                        <Award className="h-3.5 w-3.5 text-amber-600" />
-                        {copy.licenseLabel}
-                      </span>
-                      <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-900">
-                        {licenseNo}
-                      </span>
-                    </div>
-                  </>
-                )}
-                <div className="h-px bg-slate-100" />
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-slate-500">
-                    <UserCheck className="h-3.5 w-3.5 text-slate-400" />
-                    {copy.statusLabel}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                      user.active
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border-rose-200 bg-rose-50 text-rose-700'
-                    }`}
-                  >
-                    <span className={`h-1.5 w-1.5 rounded-full ${user.active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                    {user.active ? copy.activeText : copy.suspendedText}
-                  </span>
-                </div>
+              )}
+
+              <div className="rounded-3xl border-2 border-sky-100 bg-white px-5 sm:px-7 py-4 sm:py-5 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <span className="inline-flex items-center gap-2.5 text-lg sm:text-xl font-extrabold text-slate-500">
+                  <UserCheck className="h-5 w-5 sm:h-6 sm:w-6 text-[#10B981] shrink-0" />
+                  {copy.statusLabel}
+                </span>
+                <span
+                  className={`inline-flex items-center self-start sm:self-auto gap-2.5 rounded-full border-2 px-5 py-1.5 text-lg sm:text-xl font-black ${
+                    user.active
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-rose-200 bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  <span className={`h-3 w-3 rounded-full ${user.active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                  {user.active ? copy.activeText : copy.suspendedText}
+                </span>
               </div>
             </div>
 
-            {/* Bottom Tactile Action Dock */}
+            {/* Bottom Large Tactile Action Dock */}
             {isAdmin && (
-              <div className="p-4 border-t border-slate-200 bg-white space-y-2 shrink-0">
-                <div className="grid grid-cols-2 gap-2">
+              <div className="px-5 py-5 sm:px-7 sm:py-6 border-t-2 border-sky-100 bg-white space-y-3 shrink-0">
+                <div
+                  className={`grid gap-3 ${
+                    user.role !== 'patient' ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                  }`}
+                >
                   {user.role !== 'patient' && (
                     <button
                       type="button"
@@ -578,9 +620,9 @@ export function AdminQuickInspectorDrawer({
                         onClose();
                         onEdit(user);
                       }}
-                      className="btn-azure-soft h-9 rounded-xl px-3 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="btn-azure-soft h-14 sm:h-15 rounded-2xl px-5 text-lg sm:text-xl font-black inline-flex items-center justify-center gap-2.5 cursor-pointer"
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
                       <span>{copy.editBtn}</span>
                     </button>
                   )}
@@ -590,44 +632,46 @@ export function AdminQuickInspectorDrawer({
                       onClose();
                       onResetPassword(user);
                     }}
-                    className="btn-azure-white h-9 rounded-xl px-3 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="btn-azure-white h-14 sm:h-15 rounded-2xl px-5 text-lg sm:text-xl font-black inline-flex items-center justify-center gap-2.5 cursor-pointer border-2 border-sky-200"
                   >
-                    <KeyRound className="h-3.5 w-3.5 text-[#0284C7]" />
+                    <KeyRound className="h-5 w-5 sm:h-6 sm:w-6 text-[#0284C7]" />
                     <span>{copy.resetPwdBtn}</span>
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  {user.id !== currentUserId && (
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => {
-                        onToggleActive(user);
-                      }}
-                      className="flex-1 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
-                    >
-                      {user.active ? copy.suspendBtn : copy.activateBtn}
-                    </button>
-                  )}
-                  {canDelete && (
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => {
-                        onClose();
-                        onDelete(user);
-                      }}
-                      className="h-9 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 text-xs font-bold text-rose-700 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>{copy.deleteBtn}</span>
-                    </button>
-                  )}
-                </div>
+                {(user.id !== currentUserId || canDelete) && (
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    {user.id !== currentUserId && (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => {
+                          onToggleActive(user);
+                        }}
+                        className="flex-1 h-14 sm:h-15 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 px-5 text-lg sm:text-xl font-black text-slate-700 cursor-pointer disabled:opacity-50 transition-colors"
+                      >
+                        {user.active ? copy.suspendBtn : copy.activateBtn}
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => {
+                          onClose();
+                          onDelete(user);
+                        }}
+                        className="h-14 sm:h-15 rounded-2xl border-2 border-rose-200 bg-rose-50 hover:bg-rose-100 px-6 text-lg sm:text-xl font-black text-rose-700 inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 transition-colors"
+                      >
+                        <Trash2 className="h-5 w-5 sm:h-6 sm:w-6" />
+                        <span>{copy.deleteBtn}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
-          </motion.aside>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>

@@ -5,6 +5,7 @@ import {
   COGNITIVE_CARD_BANK_99,
   COGNITIVE_CARD_BANK_100,
   HYBRID_PHOTO_CARD_CATEGORIES,
+  sampleCognitiveCards,
   sampleTenCognitiveCards,
 } from '../PhysicalCardGameData';
 import {
@@ -281,6 +282,29 @@ describe('PhysicalCardGame Trilingual AI Voiceover Helpers', () => {
     expect(gameSrc).toContain('rounded-r-2xl rounded-l-none');
     expect(gameSrc).not.toContain('← ซ้าย: ไม่ใช่ (NO)');
     expect(gameSrc).not.toContain('ขวา: ใช่ (YES) →');
+  });
+
+  it('strictly filters Modpack cards to match the selected Thai/English category without leaking other categories', () => {
+    const animalCards = sampleCognitiveCards(15, ['สัตว์']);
+    expect(animalCards).toHaveLength(15);
+    expect(animalCards.every((c) => c.category === 'animals')).toBe(true);
+    expect(animalCards.some((c) => c.category === 'position')).toBe(false);
+
+    const fruitCards = sampleCognitiveCards(10, ['ผลไม้']);
+    expect(fruitCards).toHaveLength(10);
+    expect(fruitCards.every((c) => c.category === 'food_fruit')).toBe(true);
+
+    const safetyCards = sampleCognitiveCards(12, ['ความปลอดภัยในบ้าน']);
+    expect(safetyCards).toHaveLength(12);
+    expect(safetyCards.every((c) => c.category === 'safety_routine')).toBe(true);
+
+    const arrowCards = sampleCognitiveCards(8, ['ทิศทางและลูกศร']);
+    expect(arrowCards).toHaveLength(8);
+    expect(arrowCards.every((c) => c.category === 'position')).toBe(true);
+
+    const objectCards = sampleCognitiveCards(10, ['ของใช้ในบ้าน']);
+    expect(objectCards).toHaveLength(10);
+    expect(objectCards.every((c) => c.category === 'objects')).toBe(true);
   });
 });
 

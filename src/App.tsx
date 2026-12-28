@@ -142,7 +142,7 @@ export function getKioskOverviewVoiceNarration(
     if (lang === 'cn') {
       return `您今天已完成物理康复训练，${name}。记录已保存，可举起单手或点击下方继续训练、查看报告或返回。`;
     }
-    return `คุณได้ทำการกายภาพของวันนี้ไปแล้ว คุณ ${name} บันทึกผลให้แล้ว สามารถยกมือข้างเดียวหรือกดปุ่มด้านล่างเพื่อฝึกเพิ่มหรือดูสรุปผลครับ`;
+    return `สวัสดี${name} คุณได้ทำการกายภาพของวันนี้ไปแล้ว บันทึกผลให้แล้ว สามารถยกมือข้างเดียวหรือกดปุ่มด้านล่างเพื่อฝึกเพิ่มหรือดูสรุปผลครับ`;
   }
   if (params.status === 'rest_day') {
     if (lang === 'en') {
@@ -151,7 +151,7 @@ export function getKioskOverviewVoiceNarration(
     if (lang === 'cn') {
       return `今天是您的休息日，${name}。今日暂无康复安排，请于下次预约日再来，也可点击下方自由练习。`;
     }
-    return `วันนี้คือวันพักผ่อนของคุณ ${name} ไม่มีรายการนัดกายภาพวันนี้ กรุณากลับมาวันนัดถัดไป หรือกดปุ่มด้านล่างเพื่อฝึกเพิ่มครับ`;
+    return `สวัสดี${name} วันนี้คือวันพักผ่อน ไม่มีรายการนัดกายภาพวันนี้ กรุณากลับมาวันนัดถัดไป หรือกดปุ่มด้านล่างเพื่อฝึกเพิ่มครับ`;
   }
   if (params.handSide) {
     const handTh = params.handSide === 'left' ? 'มือซ้าย' : 'มือขวา';
@@ -163,7 +163,7 @@ export function getKioskOverviewVoiceNarration(
     if (lang === 'cn') {
       return `您今日的物理康复训练计划，${name}。请举起${handZh}或任意一只手保持，或点击下方开始训练。`;
     }
-    return `รายการกายภาพบำบัดวันนี้ของคุณ ${name} ยก${handTh}หรือมือข้างที่ถนัดข้างเดียวค้างไว้ หรือกดปุ่มด้านล่างเพื่อเริ่มฝึกครับ`;
+    return `สวัสดี${name} รายการกายภาพบำบัดวันนี้ ยก${handTh}หรือมือข้างที่ถนัดข้างเดียวค้างไว้ หรือกดปุ่มด้านล่างเพื่อเริ่มฝึกครับ`;
   }
   if (lang === 'en') {
     return `Your physical therapy program today, ${name}. Tap the Start Physical Therapy button below when you are ready.`;
@@ -171,7 +171,7 @@ export function getKioskOverviewVoiceNarration(
   if (lang === 'cn') {
     return `您今日的物理康复训练计划，${name}。准备好后请点击下方开始物理康复训练按钮。`;
   }
-  return `รายการกายภาพบำบัดวันนี้ของคุณ ${name} กดปุ่มเริ่มการกายภาพบำบัดด้านล่างเพื่อเริ่มฝึกได้เลยครับ`;
+  return `สวัสดี${name} รายการกายภาพบำบัดวันนี้ กดปุ่มเริ่มการกายภาพบำบัดด้านล่างเพื่อเริ่มฝึกได้เลยครับ`;
 }
 
 const KIOSK_TRAINING_COPY: Record<
@@ -844,6 +844,20 @@ export function App() {
   const [kioskPtList, setKioskPtList] = useState<UserAccount[]>([]);
   const [kioskExercises, setKioskExercises] = useState<ManagedExerciseRecord[]>([]);
   const [kioskModpacks, setKioskModpacks] = useState<ModpackRecord[]>([]);
+
+  useEffect(() => {
+    if (!authenticatedPatient) return;
+    let cancelled = false;
+    void apiClient
+      .listModpacks()
+      .then((modpacksList) => {
+        if (!cancelled && modpacksList.length > 0) setKioskModpacks(modpacksList);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authenticatedPatient?.patient.id, apiClient]);
 
   useEffect(() => {
     if ((!kioskEnrollModalOpen || !currentUser) && !isPoseTestMode) return;
@@ -1879,21 +1893,40 @@ export function App() {
                 questionCount={overviewScheduleState.prescribedMinigameQuestionCount}
                 onReadyToStart={() => setShowMinigamePrepIntro(false)}
               />
-            ) : (
-              <PhysicalCardGame
-                patientName={`${authenticatedPatient.patient.fullName} (${authenticatedPatient.patient.hn})`}
-                patientId={authenticatedPatient.patient.id}
-                previousMinigameSessions={liveKioskSessions}
-                questionCount={overviewScheduleState.prescribedMinigameQuestionCount}
-                allowReplay={false}
-                onSessionFinished={saveTrainingSession}
-                onComplete={() => {
-                  markDailyRehabDone();
-                  setShowPatientSummaryModal(true);
-                  setTrainingStage('overview');
-                }}
-              />
-            )}
+            ) : (() => {
+              const todayModpackId =
+                (authenticatedPatient.rehabSchedules ?? []).find(
+                  (s) =>
+                    s.scheduledDate === overviewScheduleState.todaySchedule.todayIso &&
+                    s.status !== 'COMPLETED' &&
+                    Boolean(s.modpackId),
+                )?.modpackId ??
+                (authenticatedPatient.rehabSchedules ?? []).find(
+                  (s) =>
+                    s.scheduledDate === overviewScheduleState.todaySchedule.todayIso &&
+                    Boolean(s.modpackId),
+                )?.modpackId;
+              const matchedModpack = todayModpackId
+                ? kioskModpacks.find((m) => m.id === todayModpackId)
+                : undefined;
+              return (
+                <PhysicalCardGame
+                  patientName={`${authenticatedPatient.patient.fullName} (${authenticatedPatient.patient.hn})`}
+                  patientId={authenticatedPatient.patient.id}
+                  previousMinigameSessions={liveKioskSessions}
+                  questionCount={overviewScheduleState.prescribedMinigameQuestionCount}
+                  categories={matchedModpack?.categories}
+                  modpackName={matchedModpack?.name}
+                  allowReplay={false}
+                  onSessionFinished={saveTrainingSession}
+                  onComplete={() => {
+                    markDailyRehabDone();
+                    setShowPatientSummaryModal(true);
+                    setTrainingStage('overview');
+                  }}
+                />
+              );
+            })()}
           </div>
         </div>,
       );

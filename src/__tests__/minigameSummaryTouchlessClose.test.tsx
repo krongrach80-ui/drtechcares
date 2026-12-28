@@ -38,7 +38,7 @@ describe('Minigame Summary Touchless Randomized Left/Right Arm-Raise Close', () 
     }
   });
 
-  it('wires randomized Left/Right touchless close UI exclusively in PhysicalCardGame summary screen with zero emojis', () => {
+  it('skips intermediate card-game summary screen and immediately transitions to progress graph with zero emojis', () => {
     const physicalCardPath = path.resolve(
       process.cwd(),
       'apps',
@@ -48,13 +48,10 @@ describe('Minigame Summary Touchless Randomized Left/Right Arm-Raise Close', () 
     );
     const src = fs.readFileSync(physicalCardPath, 'utf8');
 
-    expect(src).toContain('minigame-summary-touchless-close');
-    expect(src).toContain('minigame_summary_close');
-    expect(src).toContain('pickRandomMinigameSummaryCloseSide');
-    expect(src).toContain('TouchlessHandStatusBanner');
-    expect(src).toContain('TouchlessGestureProgressFill');
-    expect(src).toContain('TouchlessGestureBadge');
-    expect(src).toContain('minigame-summary-wrong-hand-banner');
+    expect(src).toContain('minigame-direct-graph-transition');
+    expect(src).toContain('onCompleteRef.current(summary)');
+    expect(src).not.toContain('สรุปผลการเล่นเกมการ์ดกายภาพบำบัด');
+    expect(src).not.toContain('minigame-round-verdict-banner');
 
     expect(EMOJI_RE.test(src)).toBe(false);
     expect(SHADOW_BLUR_POS_RE.test(src)).toBe(false);

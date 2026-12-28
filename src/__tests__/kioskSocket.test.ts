@@ -3587,6 +3587,7 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     expect(testUiHtml).not.toContain('ออนไลน์ (ระบบกล้องพร้อม)');
     expect(testUiHtml).toContain('สายรัดชีพจร BLE');
     expect(testUiHtml).toContain('รีเซ็ต (0/10)');
+    expect(testUiHtml).toContain('data-testid="rehab-header-close-back-btn"');
     expect(testUiHtml).toContain('kiosk-unified-coaching-banner');
     expect(testUiHtml).toContain('จำนวนครั้งสำเร็จ');
     expect(testUiHtml).toContain('ค้างท่าเป้าหมาย');

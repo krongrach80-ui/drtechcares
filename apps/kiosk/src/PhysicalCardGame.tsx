@@ -708,6 +708,8 @@ interface PhysicalCardGameProps {
   patientId?: string;
   previousMinigameSessions?: readonly RehabSessionRecord[];
   questionCount?: number;
+  categories?: readonly string[];
+  modpackName?: string;
   onComplete: (summary: PhysicalCardGameSummary) => void;
   onSessionFinished?: (summary: PhysicalCardGameSummary) => Promise<void> | void;
   allowReplay?: boolean;
@@ -1201,16 +1203,21 @@ export function PhysicalCardGame({
   patientId,
   previousMinigameSessions,
   questionCount,
+  categories,
+  modpackName: _modpackName,
   onComplete,
   onSessionFinished,
   allowReplay = true,
 }: PhysicalCardGameProps) {
   const { lang, setLang, t } = useClinicalI18n();
   const resolvedQuestionCount = clampMinigameQuestionCount(questionCount);
+  const categoriesKey = (categories ?? []).map((c) => c.trim()).filter(Boolean).join('|');
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
   const [cards, setCards] = useState<CognitiveCardQuestion[]>(() =>
-    sampleCognitiveCards(resolvedQuestionCount),
+    sampleCognitiveCards(resolvedQuestionCount, categories),
   );
-  const appliedQuestionCountRef = useRef<number>(resolvedQuestionCount);
+  const appliedRoundKeyRef = useRef<string>(`${resolvedQuestionCount}::${categoriesKey}`);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -1226,6 +1233,8 @@ export function PhysicalCardGame({
   const [detectorReady, setDetectorReady] = useState(false);
   const [completedSummary, setCompletedSummary] = useState<PhysicalCardGameSummary | null>(null);
   const [savingResult, setSavingResult] = useState(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
   const [sessionKey, setSessionKey] = useState(0);
   const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, true>>({});
   const previousMinigameSessionsRef = useRef(previousMinigameSessions);
@@ -1744,11 +1753,12 @@ export function PhysicalCardGame({
 
   const currentCard = cards[index];
 
-  // Sync prescribed question count only while a round is active (never wipe a finished summary)
+  // Sync prescribed question count / categories only while a round is active (never wipe a finished summary)
   useEffect(() => {
-    if (appliedQuestionCountRef.current === resolvedQuestionCount) return;
+    const nextRoundKey = `${resolvedQuestionCount}::${categoriesKey}`;
+    if (appliedRoundKeyRef.current === nextRoundKey) return;
     if (completedSummaryRef.current) return;
-    appliedQuestionCountRef.current = resolvedQuestionCount;
+    appliedRoundKeyRef.current = nextRoundKey;
     if (timerRef.current !== null && typeof window !== 'undefined') {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -1760,7 +1770,7 @@ export function PhysicalCardGame({
     spokenTurnKeyRef.current = '';
     startedAtRef.current = Date.now();
     setRoundBaselineSessions([...(previousMinigameSessionsRef.current ?? [])]);
-    setCards(sampleCognitiveCards(resolvedQuestionCount));
+    setCards(sampleCognitiveCards(resolvedQuestionCount, categoriesRef.current));
     setIndex(0);
     setScore(0);
     streakRef.current = 0;
@@ -1774,7 +1784,7 @@ export function PhysicalCardGame({
     setCropWarn(false);
     setCompletedSummary(null);
     setSessionKey((k) => k + 1);
-  }, [resolvedQuestionCount, resetTrackingRefs, stopMinigameSpeech]);
+  }, [resolvedQuestionCount, categoriesKey, resetTrackingRefs, stopMinigameSpeech]);
 
   // Auto-speak active card question when card changes or game resets (Speech-First Relay Gate)
   useEffect(() => {
@@ -1996,14 +2006,16 @@ export function PhysicalCardGame({
         submittingRef.current = false;
 
         if (indexRef.current + 1 >= cardsRef.current.length) {
+          stopMinigameSpeech();
           stopCameraTracks();
           const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
           const total = cardsRef.current.length;
           const accuracyPct = total > 0 ? Math.round((nextScore / total) * 100) : 0;
+          const activeCatLabel = (categoriesRef.current ?? []).map((c) => c.trim()).filter(Boolean).join(', ');
           const summary: PhysicalCardGameSummary = {
             correct: nextScore,
             total,
-            category: 'mixed-99',
+            category: activeCatLabel || 'mixed-99',
             durationSec,
             accuracyPct,
           };
@@ -2014,11 +2026,12 @@ export function PhysicalCardGame({
             try {
               await onSessionFinished(summary);
             } catch {
-              // ignore background sync failures so summary stays responsive
+              // ignore background sync failures so progress graph opens immediately
             } finally {
               setSavingResult(false);
             }
           }
+          onCompleteRef.current(summary);
         } else {
           spokenTurnKeyRef.current = '';
           setIndex((i) => i + 1);
@@ -2041,7 +2054,7 @@ export function PhysicalCardGame({
 
       timerRef.current = window.setTimeout(checkSpeechDoneThenAdvance, 2200);
     },
-    [onSessionFinished, resetTrackingRefs, speakMinigameText, stopCameraTracks],
+    [onSessionFinished, resetTrackingRefs, speakMinigameText, stopCameraTracks, stopMinigameSpeech],
   );
 
   const submitAnswerRef = useRef(submitAnswer);
@@ -2606,9 +2619,9 @@ export function PhysicalCardGame({
     activeFeedbackMetaRef.current = null;
     submittingRef.current = false;
     startedAtRef.current = Date.now();
-    appliedQuestionCountRef.current = resolvedQuestionCount;
+    appliedRoundKeyRef.current = `${resolvedQuestionCount}::${categoriesKey}`;
     setRoundBaselineSessions([...(previousMinigameSessionsRef.current ?? [])]);
-    setCards(sampleCognitiveCards(resolvedQuestionCount));
+    setCards(sampleCognitiveCards(resolvedQuestionCount, categoriesRef.current));
     setIndex(0);
     setScore(0);
     streakRef.current = 0;
@@ -2625,128 +2638,15 @@ export function PhysicalCardGame({
   };
 
   if (completedSummary) {
-    const earnedStars =
-      completedSummary.accuracyPct >= 80 ? 3 : completedSummary.accuracyPct >= 50 ? 2 : 1;
-    const priorSummary =
-      patientId && roundBaselineSessions.length > 0
-        ? buildPatientMinigameSummary(patientId, roundBaselineSessions)
-        : null;
-    const prevRound = priorSummary?.latestSession ?? null;
-    const roundVerdict = evaluateMinigameRoundVerdict({
-      currentAccuracyPct: completedSummary.accuracyPct,
-      currentCorrect: completedSummary.correct,
-      currentTotal: completedSummary.total,
-      currentDurationSec: completedSummary.durationSec,
-      previousAccuracyPct: prevRound ? prevRound.accuracyPct : null,
-      previousCorrect: prevRound ? prevRound.correct : null,
-      previousDurationSec: prevRound ? prevRound.durationSec : null,
-    });
-    const verdictToneBox =
-      roundVerdict.tone === 'emerald'
-        ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-        : roundVerdict.tone === 'amber'
-          ? 'border-amber-300 bg-amber-50 text-amber-950'
-          : 'border-sky-300 bg-sky-50 text-[#0F4C81]';
-    const verdictBadgeBox =
-      roundVerdict.tone === 'emerald'
-        ? 'bg-emerald-600 text-white'
-        : roundVerdict.tone === 'amber'
-          ? 'bg-amber-600 text-white'
-          : 'bg-[#0F4C81] text-white';
-
     return (
-      <div className="relative w-full flex-1 flex flex-col items-center justify-center rounded-3xl bg-white p-6 sm:p-12 shadow-xl border-2 border-emerald-200 text-center space-y-6 animate-popup-spring">
-        <GameCelebrationBurst
-          triggerKey={`mg-win-${completedSummary.correct}-${completedSummary.durationSec}`}
-          variant="victory"
-        />
-
-        <div className="flex flex-col items-center justify-center gap-2.5">
-          <DrTechCareMascot
-            pose={roundVerdict.code === 'TRY_HARDER' ? 'encouraging' : 'celebrating'}
-            isSpeaking={isSpeaking}
-            size="lg"
-          />
-          <GameStarRating earned={earnedStars} total={3} size="lg" />
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <GameRankBadge pct={completedSummary.accuracyPct} />
-            {bestStreak >= 2 && (
-              <GameComboBadge count={bestStreak} labelTh="คอมโบสูงสุด" />
-            )}
-          </div>
-        </div>
-        <div>
-          <span className="mg-badge-top inline-flex items-center gap-2.5 rounded-full bg-indigo-50 px-6 py-2.5 font-black text-indigo-700 border border-indigo-200">
-            <Sparkles className="h-6 w-6 shrink-0" /> {patientName}
-          </span>
-          <h3 className="mg-summary-title mt-4 font-black text-[#0F4C81]">สรุปผลการเล่นเกมการ์ดกายภาพบำบัด</h3>
-          <p className="mg-sub-instruction mt-2 font-bold text-slate-600">
-            {savingResult
-              ? 'กำลังบันทึกคะแนนลงฐานข้อมูล Supabase...'
-              : `บันทึกผลการฝึกครบทั้ง ${completedSummary.total} ข้อเรียบร้อยแล้ว`}
-          </p>
-        </div>
-
-        {/* Synchronized Progress Comparison Verdict Banner */}
-        <div
-          data-testid="minigame-round-verdict-banner"
-          className={`w-full max-w-4xl rounded-3xl border-2 p-5 sm:p-6 text-left space-y-2 shadow-sm ${verdictToneBox}`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={`inline-flex items-center rounded-full px-4 py-1 text-sm font-black ${verdictBadgeBox}`}>
-              {roundVerdict.badgeTh}
-            </span>
-            {prevRound && (
-              <span className="text-sm font-extrabold opacity-85">
-                รอบก่อนหน้า: {prevRound.correct}/{prevRound.total} ({prevRound.accuracyPct}%)
-              </span>
-            )}
-          </div>
-          <p className="text-xl sm:text-2xl font-black leading-snug">
-            {roundVerdict.headlineTh}
-          </p>
-          <p className="text-base font-bold opacity-90">{roundVerdict.detailTh}</p>
-          <p className="text-sm font-semibold opacity-80">{roundVerdict.adviceTh}</p>
-        </div>
-
-        <div className="w-full max-w-5xl grid grid-cols-1 gap-6 sm:grid-cols-3 animate-stagger-children">
-          <div className="game-card-surface rounded-3xl border-2 border-emerald-200 bg-emerald-50 p-6 sm:p-8">
-            <p className="mg-summary-stat-label font-extrabold text-emerald-700">คะแนนที่ได้</p>
-            <p className="mg-summary-stat-val mt-2 font-black text-emerald-900">
-              {completedSummary.correct} / {completedSummary.total}
-            </p>
-          </div>
-          <div className="game-card-surface rounded-3xl border-2 border-indigo-200 bg-indigo-50 p-6 sm:p-8">
-            <p className="mg-summary-stat-label font-extrabold text-indigo-700">ความแม่นยำ</p>
-            <p className="mg-summary-stat-val mt-2 font-black text-indigo-900">{completedSummary.accuracyPct}%</p>
-          </div>
-          <div className="game-card-surface rounded-3xl border-2 border-slate-200 bg-slate-50 p-6 sm:p-8">
-            <p className="mg-summary-stat-label font-extrabold text-slate-600 inline-flex items-center gap-2">
-              <Clock className="h-7 w-7 shrink-0" /> เวลาที่ใช้
-            </p>
-            <p className="mg-summary-stat-val mt-2 font-black text-slate-900">{completedSummary.durationSec} วินาที</p>
-          </div>
-        </div>
-
-        <div className="w-full flex flex-col items-center justify-center gap-4 pt-2">
-          {allowReplay && (
-            <button
-              type="button"
-              onClick={handleReplay}
-              className="mg-summary-btn btn-game-3d-white inline-flex items-center gap-3 rounded-3xl border-2 border-indigo-200 bg-indigo-50 min-h-[84px] px-10 py-5 font-black text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
-            >
-              <RotateCcw className="h-8 w-8 shrink-0" /> เล่นใหม่อีกครั้ง
-            </button>
-          )}
-          <MinigameSummaryTouchlessClose
-            lang={lang}
-            onConfirmClose={() => {
-              stopMinigameSpeech();
-              stopCameraTracks();
-              onComplete(completedSummary);
-            }}
-          />
-        </div>
+      <div
+        data-testid="minigame-direct-graph-transition"
+        className="relative w-full flex-1 flex flex-col items-center justify-center rounded-3xl bg-white p-8 shadow-xl border-2 border-emerald-200 text-center space-y-4 animate-popup-spring"
+      >
+        <div className="h-12 w-12 rounded-full border-4 border-sky-200 border-t-emerald-500 animate-spin" />
+        <p className="text-xl sm:text-2xl font-black text-[#0F4C81]">
+          {savingResult ? 'กำลังบันทึกคะแนนและเปิดกราฟสรุปผล...' : 'กำลังเปิดหน้ากราฟสรุปพัฒนาการ...'}
+        </p>
       </div>
     );
   }

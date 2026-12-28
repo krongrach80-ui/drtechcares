@@ -6408,6 +6408,29 @@ export function SmartRehabKioskUI({
     onOpenStaffPortal?.();
   };
 
+  const handleReturnPreviousPage = () => {
+    cancelAllKioskVoiceSpeech();
+    if (onBackToAdminPortal) {
+      onBackToAdminPortal();
+      return;
+    }
+    if (onBackToOverview) {
+      onBackToOverview();
+      return;
+    }
+    if (onSwitchAccount) {
+      onSwitchAccount();
+      return;
+    }
+    if (onOpenStaffPortal) {
+      onOpenStaffPortal();
+      return;
+    }
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+    }
+  };
+
   const elderlyLimbCue = resolveElderlyLimbCueTh(selectedExercise, currentUiSide);
 
   return (
@@ -6503,6 +6526,17 @@ export function SmartRehabKioskUI({
                 <span>ออกจากระบบ</span>
               </button>
             ) : null}
+
+            <button
+              type="button"
+              data-testid="rehab-header-close-back-btn"
+              onClick={handleReturnPreviousPage}
+              aria-label="ย้อนกลับหน้าก่อน"
+              title="ย้อนกลับหน้าก่อน"
+              className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border-2 border-slate-200/90 bg-slate-50 text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition-all cursor-pointer shadow-2xs"
+            >
+              <X className="w-5 h-5 stroke-[2.6]" />
+            </button>
           </div>
         </div>
       </header>
@@ -7105,6 +7139,16 @@ export function SmartRehabKioskUI({
             data-briefing-phase={rehabBriefingPhase}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/76 p-4 sm:p-8"
           >
+            <button
+              type="button"
+              data-testid="rehab-briefing-close-back-btn"
+              onClick={handleReturnPreviousPage}
+              aria-label="ย้อนกลับหน้าก่อน"
+              title="ย้อนกลับหน้าก่อน"
+              className="fixed top-3.5 right-3.5 z-[60] inline-flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/80 bg-white/92 text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 active:scale-95 transition-all cursor-pointer shadow-lg backdrop-blur-md"
+            >
+              <X className="w-6 h-6 stroke-[2.6]" />
+            </button>
             <div
               className="relative w-[94vw] max-w-3xl max-h-[92dvh] overflow-hidden rounded-[44px] border-[4px] border-sky-200/95 px-5 py-6 sm:px-8 sm:py-8 shadow-[0_32px_90px_rgba(7,30,68,0.52)] animate-popup-spring flex flex-col items-center justify-center"
               style={{

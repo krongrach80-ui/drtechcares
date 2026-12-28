@@ -184,9 +184,9 @@ describe('Frontend Audit Regression Suite (P0-1, P1-1..P1-7, P2)', () => {
   it('[P1-2, P1-3, P2-13] snapshots prior minigame sessions before save, guards question-count sync on completion, and keeps dual-hand warnings from re-locking questionPhase', () => {
     const mgSrc = readRepoFile('apps/kiosk/src/PhysicalCardGame.tsx');
 
-    // [P1-2] Baseline snapshot before onSessionFinished mutates previousMinigameSessions
+    // [P1-2] Baseline snapshot before onSessionFinished mutates previousMinigameSessions & direct handoff to progress graph
     expect(mgSrc).toContain('roundBaselineSessions');
-    expect(mgSrc).toContain('buildPatientMinigameSummary(patientId, roundBaselineSessions)');
+    expect(mgSrc).toContain('onCompleteRef.current(summary)');
 
     // [P1-3] Guarded resolvedQuestionCount sync with full ref/timer/speech cleanup
     expect(mgSrc).toContain('if (completedSummaryRef.current) return;');

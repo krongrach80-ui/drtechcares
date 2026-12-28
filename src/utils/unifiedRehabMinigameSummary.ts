@@ -1380,9 +1380,13 @@ export function buildPatientProgressSummaryReport(params: {
   const recommendationTh = parts.join(' ');
   const voiceScorePart =
     avgScoreOutOf10 !== null ? ` คะแนนประเมินเฉลี่ย ${avgScoreOutOf10.toFixed(1)} เต็ม 10 คะแนน` : '';
-  const cleanPatientSalutation = patientName.trim().startsWith('คุณ')
-    ? patientName.trim()
-    : `คุณ${patientName.trim()}`;
+  const trimmedPatientName = patientName.trim();
+  const hasThaiTitle = /^(นาย|นางสาว|นาง|เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|คุณ|นพ\.|พญ\.|กภ\.|ดร\.|ผศ\.|รศ\.|ศ\.)/.test(
+    trimmedPatientName,
+  );
+  const cleanPatientSalutation = hasThaiTitle
+    ? trimmedPatientName
+    : `คุณ${trimmedPatientName}`;
   const headlineTh = unifiedSummary.overall.verdict.headlineTh.trim();
   const voiceHeadlinePart =
     headlineTh && !recommendationTh.includes(headlineTh) ? ` ${headlineTh}` : '';
