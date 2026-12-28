@@ -84,11 +84,19 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-function toLocalDateKey(iso: string): string {
+const THAI_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function toBangkokShiftedDate(iso: string): Date | null {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'unknown';
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getTime() + THAI_UTC_OFFSET_MS);
+}
+
+function toLocalDateKey(iso: string): string {
+  const bkk = toBangkokShiftedDate(iso);
+  if (!bkk) return 'unknown';
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${bkk.getUTCFullYear()}-${pad(bkk.getUTCMonth() + 1)}-${pad(bkk.getUTCDate())}`;
 }
 
 function formatThaiDateTimeDetails(iso: string, fallbackShortDate?: string): {
@@ -97,8 +105,8 @@ function formatThaiDateTimeDetails(iso: string, fallbackShortDate?: string): {
   dateTimeShortTh: string;
   timeOnlyTh: string;
 } {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) {
+  const bkk = toBangkokShiftedDate(iso);
+  if (!bkk) {
     const shortStr = fallbackShortDate || '-';
     return {
       dateShortTh: shortStr,
@@ -108,10 +116,10 @@ function formatThaiDateTimeDetails(iso: string, fallbackShortDate?: string): {
     };
   }
   const pad = (n: number) => String(n).padStart(2, '0');
-  const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())} น.`;
-  const beYear = d.getFullYear() + 543;
+  const hhmm = `${pad(bkk.getUTCHours())}:${pad(bkk.getUTCMinutes())} น.`;
+  const beYear = bkk.getUTCFullYear() + 543;
   const shortDate = formatThaiShortDate(iso);
-  const fullDate = `วัน${THAI_WEEKDAY_FULL[d.getDay()]}ที่ ${d.getDate()} ${THAI_MONTH_FULL[d.getMonth()]} ${beYear}`;
+  const fullDate = `วัน${THAI_WEEKDAY_FULL[bkk.getUTCDay()]}ที่ ${bkk.getUTCDate()} ${THAI_MONTH_FULL[bkk.getUTCMonth()]} ${beYear}`;
   return {
     dateShortTh: shortDate,
     dateTimeFullTh: `${fullDate} • เวลา ${hhmm}`,
