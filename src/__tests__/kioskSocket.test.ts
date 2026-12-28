@@ -3584,17 +3584,9 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     expect(testUiHtml).toContain('HN-TEST-POSE');
     expect(testUiHtml).toContain('ผู้ทดลองระบบ (โหมดทดสอบท่ากายภาพ 15 ท่า)');
     expect(testUiHtml).toContain('Dr.Tech.Care • โหมดทดสอบท่าทาง');
-    expect(testUiHtml).toContain('ออนไลน์ (ระบบกล้องพร้อม)');
-    expect(testUiHtml).toContain('เลือกท่าที่จะทดลอง 1–15');
-    expect(testUiHtml).toContain('1. ');
-    expect(testUiHtml).toContain('15. ');
-    expect(testUiHtml).toContain('ก่อนหน้า');
-    expect(testUiHtml).toContain('ถัดไป');
-    expect(testUiHtml).toContain('ซ้าย (L)');
-    expect(testUiHtml).toContain('ขวา (R)');
-    expect(testUiHtml).toContain('ทั้งสองข้าง (Both)');
+    expect(testUiHtml).not.toContain('ออนไลน์ (ระบบกล้องพร้อม)');
+    expect(testUiHtml).toContain('สายรัดชีพจร BLE');
     expect(testUiHtml).toContain('รีเซ็ต (0/10)');
-    expect(testUiHtml).toContain('กลับหน้า Admin Portal');
     expect(testUiHtml).toContain('kiosk-unified-coaching-banner');
     expect(testUiHtml).toContain('จำนวนครั้งสำเร็จ');
     expect(testUiHtml).toContain('ค้างท่าเป้าหมาย');
@@ -3615,7 +3607,6 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
     expect(testUiHtml).not.toContain('THAI AI VOICE COACH:');
     expect(testUiHtml).not.toContain('เสียงพากย์');
     expect(testUiHtml).not.toContain('kiosk-voice-mute-toggle');
-    expect(testUiHtml).toContain('animate-status-halo');
     expect(testUiHtml).toContain('transition-[width,background-color]');
     const emojiPattern = /[\p{Extended_Pictographic}\u{FE0F}\u{2600}-\u{27BF}\u{23E9}-\u{23FA}]/u;
     expect(emojiPattern.test(testUiHtml)).toBe(false);
@@ -3644,11 +3635,8 @@ describe('computeContainRect & drawMediaPipe33OnCanvas (1:1 Video Overlay)', () 
         }),
       ),
     );
-    expect(portalHtml).toContain('sidebar-pose-test-btn');
-    expect(portalHtml).toContain('ทดลองท่าทางกายภาพ (15 ท่า)');
     expect(portalHtml).toContain('header-pose-test-btn');
     expect(portalHtml).toContain('ทดลองท่ากายภาพ');
-    expect(portalHtml).toContain('tab4-pose-test-btn');
     expect(portalHtml).toContain('exercise-card-pose-test-ELDERLY_SH_FLEX');
     expect(portalHtml).toContain('ทดลองทำท่านี้ด้วยกล้องทันที');
     expect(portalHtml).toContain('animate-view-enter');

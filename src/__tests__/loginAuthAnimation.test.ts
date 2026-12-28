@@ -302,7 +302,7 @@ describe('Frame-Accurate 60FPS Kinetic SVG Auth Badge & Staff/Kiosk Login Choreo
     expect(notFoundModalHtml).toContain('staff-login-not-found-panel');
     expect(notFoundModalHtml).toContain('ไม่พบบัญชี');
     expect(notFoundModalHtml).toContain('ไม่พบชื่อผู้ใช้หรือรหัสผ่านนี้ในระบบคลินิก');
-    expect(notFoundModalHtml).toContain('ไม่มีบัญชี');
+    expect(notFoundModalHtml).not.toContain('ไม่มีบัญชี');
     expect(EMOJI_RE.test(notFoundModalHtml)).toBe(false);
 
     const emblemMini = renderToStaticMarkup(

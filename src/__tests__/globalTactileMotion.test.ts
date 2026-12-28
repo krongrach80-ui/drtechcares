@@ -426,8 +426,8 @@ describe('Global 60FPS Tactile Ripple, Spring Buttons & View Transitions', () =>
     expect(read('src/App.tsx')).toContain('key="kiosk-overview"');
     expect(read('src/App.tsx')).toContain('key="kiosk-rehab-exercises"');
     expect(read('src/App.tsx')).toContain('animate-stagger-children');
-    expect(read('src/StaffLoginModalOrPage.tsx')).toContain('animate-panel-switch');
-    expect(read('src/StaffLoginModalOrPage.tsx')).toContain('btn-primary-sheen');
+    expect(read('src/StaffLoginModalOrPage.tsx')).toContain('framer-motion');
+    expect(read('src/StaffLoginModalOrPage.tsx')).toContain('staff-login-theme-btn');
     expect(read('src/components/KioskBiometricLoginView.tsx')).toContain('btn-primary-sheen');
     expect(read('src/components/ClinicalStaffPortalShell.tsx')).toContain('animate-stagger-children');
     expect(read('src/components/PatientClinicalRecordPanel.tsx')).toContain('card-hover-lift animate-card-enter');

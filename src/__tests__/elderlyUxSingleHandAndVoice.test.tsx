@@ -201,8 +201,11 @@ describe('Elderly UX Overhaul: Single-Hand Support, Natural Voice Guide, Non-Blo
     const standbyHtml = renderToStaticMarkup(
       React.createElement(KioskStandbyView, { timeText: '10:30', lang: 'th', onWake: () => {} }),
     );
-    expect(standbyHtml).toContain('justify-start');
-    expect(standbyHtml).toContain('text-3xl sm:text-4xl md:text-5xl');
+    expect(standbyHtml).toContain('data-testid="kiosk-standby-screen"');
+    expect(standbyHtml).toContain('data-testid="standby-top-raise-headline"');
+    expect(standbyHtml).toContain('data-testid="standby-two-hands-stage"');
+    expect(standbyHtml).toContain('data-testid="kiosk-standby-clock"');
+    expect(EMOJI_RE.test(standbyHtml)).toBe(false);
 
     const introHtml = renderToStaticMarkup(
       React.createElement(KioskBrandIntroOverlay, {
@@ -212,8 +215,8 @@ describe('Elderly UX Overhaul: Single-Hand Support, Natural Voice Guide, Non-Blo
         onSkip: () => {},
       }),
     );
-    expect(introHtml).toContain('justify-start pt-6');
-    expect(introHtml).toContain('text-2xl sm:text-4xl md:text-5xl');
+    expect(introHtml).toContain('data-testid="kiosk-brand-intro-overlay"');
+    expect(introHtml).toContain('data-testid="kiosk-intro-video"');
     expect(EMOJI_RE.test(introHtml)).toBe(false);
   });
 });
