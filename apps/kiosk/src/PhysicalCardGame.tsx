@@ -1227,6 +1227,7 @@ export function PhysicalCardGame({
   const [completedSummary, setCompletedSummary] = useState<PhysicalCardGameSummary | null>(null);
   const [savingResult, setSavingResult] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
+  const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, true>>({});
   const previousMinigameSessionsRef = useRef(previousMinigameSessions);
   previousMinigameSessionsRef.current = previousMinigameSessions;
   const [roundBaselineSessions, setRoundBaselineSessions] = useState<readonly RehabSessionRecord[]>(
@@ -2659,16 +2660,6 @@ export function PhysicalCardGame({
           triggerKey={`mg-win-${completedSummary.correct}-${completedSummary.durationSec}`}
           variant="victory"
         />
-        <div className="flex justify-center">
-          <MinigameVoiceBar
-            voiceLang={voiceLang}
-            voiceMuted={voiceMuted}
-            isSpeaking={isSpeaking}
-            onSelectLang={handleSelectVoiceLang}
-            onReplay={handleReplayVoice}
-            onToggleMute={handleToggleVoiceMute}
-          />
-        </div>
 
         <div className="flex flex-col items-center justify-center gap-2.5">
           <DrTechCareMascot
@@ -2767,21 +2758,14 @@ export function PhysicalCardGame({
   const questionSizeClass = resolveMinigameQuestionSizeClass(localizedQuestion);
   const cardNumberBadge = formatCognitiveCardBadge(currentCard.id, index);
   const visualKind = resolveCognitiveCardVisualKind(currentCard);
+  const useFallbackSvg =
+    visualKind === 'svg_art' ||
+    (visualKind === 'image_url' && Boolean(failedPhotoIds[currentCard.id]) && Boolean(currentCard.artKey));
 
   return (
     <div className="w-full flex-1 flex flex-col justify-between rounded-2xl bg-white p-2.5 sm:p-4 shadow-xl border-2 border-sky-200 gap-2.5 sm:gap-3">
-      {/* Ultra-Compact Single-Row Control Strip — Large Elderly-Readable Labels */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-sky-100 px-3 py-2">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200 px-3.5 py-1 text-sm sm:text-base font-extrabold text-[#0F4C81] shrink-0">
-            <Sparkles className="h-4 w-4 text-[#0284C7] shrink-0" />
-            <span>{t('startCognitiveGameBtn')} • {patientName}</span>
-          </span>
-          <span className="text-sm sm:text-base font-bold text-slate-700">
-            ยกมือ 1 ข้างค้าง 0.8 วินาทีเพื่อตอบ (ซ้าย = ไม่ใช่ / ขวา = ใช่) หรือกดปุ่มด้านล่างด้วยมือเดียวได้ทันที
-          </span>
-        </div>
-
+      {/* Ultra-Compact Single-Row Control Strip */}
+      <div className="shrink-0 flex flex-wrap items-center justify-end gap-2 border-b border-sky-100 px-3 py-2">
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <GameComboBadge count={streak} />
           <span
@@ -2792,14 +2776,6 @@ export function PhysicalCardGame({
           >
             ข้อที่ {index + 1} / {cards.length} • คะแนน {score}
           </span>
-          <MinigameVoiceBar
-            voiceLang={voiceLang}
-            voiceMuted={voiceMuted}
-            isSpeaking={isSpeaking}
-            onSelectLang={handleSelectVoiceLang}
-            onReplay={handleReplayVoice}
-            onToggleMute={handleToggleVoiceMute}
-          />
         </div>
       </div>
 
@@ -2840,7 +2816,7 @@ export function PhysicalCardGame({
               {cardNumberBadge}
             </span>
 
-            {visualKind === 'svg_art' && currentCard.artKey ? (
+            {useFallbackSvg && currentCard.artKey ? (
               <div className="w-full h-full flex items-center justify-center drop-shadow-md">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -2856,7 +2832,14 @@ export function PhysicalCardGame({
               <img
                 src={currentCard.imageUrl}
                 alt={localizedSubject}
-                className="w-full h-full object-contain drop-shadow-md"
+                loading="eager"
+                decoding="async"
+                onError={() =>
+                  setFailedPhotoIds((prev) =>
+                    prev[currentCard.id] ? prev : { ...prev, [currentCard.id]: true },
+                  )
+                }
+                className="w-full h-full object-contain rounded-xl drop-shadow-sm"
                 draggable={false}
               />
             ) : (

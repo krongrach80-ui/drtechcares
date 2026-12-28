@@ -121,7 +121,7 @@ export async function fetchAllPatientsUnified(
     if (!supabase) return { patients: null, errorMsg: null };
     try {
       const DIRECTORY_LIGHT_COLS =
-        'id,hn,full_name,age,phone,diagnosis,registration_status,assigned_pt_id,delegated_to_pt_id,delegation_note,next_appointment_date,face_biometric_status,face_frames_count,face_image_url,biometric_updated_at,created_at,updated_at,gender,affected_side,motor_assessment_score,adl_dressing_score,max_safe_rom_deg,universal_health_link_code,historyFaceStatus:history->>faceBiometricStatus,historyFaceFramesCount:history->faceFramesCount,historyFaceImageUrl:history->>faceImageUrl,historyGender:history->>gender,rehabSchedules:history->rehabSchedules,careGroup:history->>careGroup,affectedSide:history->>affectedSide,motorAssessmentScore:history->motorAssessmentScore,adlDressingScore:history->adlDressingScore,maxSafeRomDeg:history->maxSafeRomDeg,universalHealthLinkCode:history->>universalHealthLinkCode,rehabSessionHistory:history->rehabSessionHistory,clinicalAssessments:history->clinicalAssessments,angleImageUrls:history->angleImageUrls,faceImageUrls:history->faceImageUrls,delegatedToPtId:history->>delegatedToPtId,delegationDate:history->>delegationDate,delegationNote:history->>delegationNote,biometricEngine:history->>biometricEngine';
+        'id,hn,full_name,age,phone,diagnosis,registration_status,assigned_pt_id,delegated_to_pt_id,delegation_note,next_appointment_date,face_biometric_status,face_frames_count,face_image_url,biometric_updated_at,created_at,updated_at,gender,affected_side,motor_assessment_score,adl_dressing_score,max_safe_rom_deg,universal_health_link_code,historyFaceStatus:history->>faceBiometricStatus,historyFaceFramesCount:history->faceFramesCount,historyFaceImageUrl:history->>faceImageUrl,historyGender:history->>gender,rehabSchedules:history->rehabSchedules,careGroup:history->>careGroup,affectedSide:history->>affectedSide,motorAssessmentScore:history->motorAssessmentScore,adlDressingScore:history->adlDressingScore,maxSafeRomDeg:history->maxSafeRomDeg,universalHealthLinkCode:history->>universalHealthLinkCode,rehabSessionHistory:history->rehabSessionHistory,clinicalAssessments:history->clinicalAssessments,angleImageUrls:history->angleImageUrls,faceImageUrls:history->faceImageUrls,delegatedToPtId:history->>delegatedToPtId,delegationDate:history->>delegationDate,delegationNote:history->>delegationNote,biometricEngine:history->>biometricEngine,biometricEmbeddingDim:history->biometricEmbeddingDim';
 
       const runPatientsSelect = async (cols: string) => {
         const tableQuery = supabase.from('patients').select(cols) as unknown as {
@@ -135,7 +135,95 @@ export async function fetchAllPatientsUnified(
           : await tableQuery;
       };
 
-      let rawRes = await runPatientsSelect(DIRECTORY_LIGHT_COLS);
+      const runLightweightBiometricsSelect = async (): Promise<
+        Map<
+          string,
+          {
+            hasRecord: boolean;
+            embeddingDim?: number;
+            biometricEngine?: 'human-faceres-1024d' | 'arcface-onnx' | 'hybrid-512d';
+            framesCaptured?: number;
+            avatarUrl?: string;
+            updatedAt?: string;
+          }
+        >
+      > => {
+        const out = new Map<
+          string,
+          {
+            hasRecord: boolean;
+            embeddingDim?: number;
+            biometricEngine?: 'human-faceres-1024d' | 'arcface-onnx' | 'hybrid-512d';
+            framesCaptured?: number;
+            avatarUrl?: string;
+            updatedAt?: string;
+          }
+        >();
+        try {
+          const selectBio = (
+            cols: string,
+          ): PromiseLike<{ data?: Record<string, unknown>[] | null; error?: unknown }> | null => {
+            const q = supabase.from('patient_biometrics').select(cols) as unknown as {
+              then?: unknown;
+            };
+            return typeof q?.then === 'function'
+              ? (q as PromiseLike<{ data?: Record<string, unknown>[] | null; error?: unknown }>)
+              : null;
+          };
+          const primaryBio = selectBio(
+            'patient_id,hn,embedding_dim,biometric_engine,frames_captured,avatar_url,updated_at',
+          );
+          if (!primaryBio) return out;
+          let bioRes = await primaryBio;
+          if (bioRes?.error) {
+            const errCode = String((bioRes.error as { code?: unknown })?.code ?? '');
+            const errMsg = String((bioRes.error as { message?: unknown })?.message ?? '').toLowerCase();
+            if (
+              errCode === '42703' ||
+              errCode === 'PGRST204' ||
+              errMsg.includes('does not exist') ||
+              errMsg.includes('could not find')
+            ) {
+              const fallbackBio = selectBio('patient_id,hn,frames_captured,updated_at');
+              if (fallbackBio) {
+                bioRes = await fallbackBio;
+              }
+            }
+          }
+          if (!bioRes?.error && Array.isArray(bioRes?.data)) {
+            for (const br of bioRes.data) {
+              const bpid = String(br.patient_id ?? '').trim();
+              if (!bpid) continue;
+              const metaDim = Number(br.embedding_dim ?? 0);
+              const metaFrames = typeof br.frames_captured === 'number' ? br.frames_captured : 0;
+              out.set(bpid, {
+                hasRecord: true,
+                ...(Number.isFinite(metaDim) && metaDim > 0 ? { embeddingDim: Math.round(metaDim) } : {}),
+                ...(typeof br.biometric_engine === 'string' && br.biometric_engine
+                  ? {
+                      biometricEngine: br.biometric_engine as
+                        | 'human-faceres-1024d'
+                        | 'arcface-onnx'
+                        | 'hybrid-512d',
+                    }
+                  : {}),
+                framesCaptured: metaFrames > 0 ? metaFrames : metaDim >= 128 ? 120 : undefined,
+                avatarUrl: typeof br.avatar_url === 'string' && br.avatar_url ? br.avatar_url : undefined,
+                updatedAt: typeof br.updated_at === 'string' ? br.updated_at : undefined,
+              });
+            }
+          }
+        } catch {
+          // Best-effort lightweight biometric metadata join only
+        }
+        return out;
+      };
+
+      const [initialRawRes, bioByPatientId] = await Promise.all([
+        runPatientsSelect(DIRECTORY_LIGHT_COLS),
+        runLightweightBiometricsSelect(),
+      ]);
+      let rawRes = initialRawRes;
       if (rawRes?.error) {
         const errCode = String((rawRes.error as { code?: unknown })?.code ?? '');
         const errMsg = String((rawRes.error as { message?: unknown })?.message ?? '').toLowerCase();
@@ -160,7 +248,9 @@ export async function fetchAllPatientsUnified(
 
       const activeRows = rawRes.data.filter((row) => !isRowSoftDeletedOrArchived(row, deletedSet));
       const hydrated = activeRows.map((row) => {
+        const rowId = String(row.id ?? '').trim();
         const inspected = inspectPatientRecordHydration(row, {
+          biometricsRow: (rowId ? bioByPatientId.get(rowId) : null) ?? null,
           requireRealVectorsForVerified: false,
           applyClinicalDefaults: true,
         });
@@ -230,9 +320,40 @@ export async function fetchAllPatientsUnified(
       for (const ap of apiPatients) {
         const existing = mergedById.get(ap.id);
         if (existing) {
+          const detailRank = (d?: PatientRecord['biometricStatusDetail']): number =>
+            d === 'VERIFIED' ? 2 : d === 'REENROLL_REQUIRED' ? 1 : 0;
+          const preferApiBio =
+            detailRank(ap.biometricStatusDetail) > detailRank(existing.biometricStatusDetail) ||
+            (ap.faceBiometricStatus === 'VERIFIED' && existing.faceBiometricStatus !== 'VERIFIED');
+          const resolvedBioDetail =
+            detailRank(existing.biometricStatusDetail) >= detailRank(ap.biometricStatusDetail)
+              ? existing.biometricStatusDetail ?? ap.biometricStatusDetail
+              : ap.biometricStatusDetail;
+          const resolvedBioDim = Math.max(
+            existing.biometricEmbeddingDim ?? 0,
+            ap.biometricEmbeddingDim ?? 0,
+          );
           mergedById.set(ap.id, {
             ...ap,
             ...existing,
+            faceBiometricStatus:
+              existing.faceBiometricStatus === 'VERIFIED' || ap.faceBiometricStatus === 'VERIFIED'
+                ? 'VERIFIED'
+                : existing.faceBiometricStatus ?? ap.faceBiometricStatus,
+            ...(resolvedBioDetail ? { biometricStatusDetail: resolvedBioDetail } : {}),
+            ...(resolvedBioDim > 0 ? { biometricEmbeddingDim: resolvedBioDim } : {}),
+            biometricEngine: preferApiBio
+              ? ap.biometricEngine ?? existing.biometricEngine
+              : existing.biometricEngine ?? ap.biometricEngine,
+            biometricPipelineVersion: preferApiBio
+              ? ap.biometricPipelineVersion ?? existing.biometricPipelineVersion
+              : existing.biometricPipelineVersion ?? ap.biometricPipelineVersion,
+            faceFramesCount: Math.max(existing.faceFramesCount ?? 0, ap.faceFramesCount ?? 0),
+            masterEmbedding: existing.masterEmbedding ?? ap.masterEmbedding,
+            angleEmbeddings: existing.angleEmbeddings ?? ap.angleEmbeddings,
+            exemplarEmbeddings: existing.exemplarEmbeddings ?? ap.exemplarEmbeddings,
+            faceImageUrl: existing.faceImageUrl ?? ap.faceImageUrl,
+            biometricUpdatedAt: existing.biometricUpdatedAt ?? ap.biometricUpdatedAt,
             rehabSchedules:
               (existing.rehabSchedules && existing.rehabSchedules.length > 0
                 ? existing.rehabSchedules

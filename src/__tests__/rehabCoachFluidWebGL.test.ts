@@ -260,15 +260,17 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
     expect(scapPeak.arms[0].dst.S.x - scapStart.arms[0].dst.S.x).toBeGreaterThanOrEqual(20);
     expect(Math.abs(scapPeak.arms[0].dst.W.y - scapPeak.arms[0].dst.S.y)).toBeLessThan(20);
 
-    // #6 Elbow Flexion (RIGHT): wrist curls tightly UP to front of shoulder (not flared out wide!)
+    // #6 Elbow Flexion (RIGHT): real single-piece bent Pixar elbow curls smoothly up beside shoulder (matching elbow_right.webp!)
     const elbPeak = buildFluidPoseRenderPlan('elbow_flexion', 'RIGHT', 'auto', 1.0, 2.0);
-    expect(Math.abs(elbPeak.arms[0].dst.W.x - elbPeak.arms[0].dst.S.x)).toBeLessThan(22);
+    expect(elbPeak.arms[0].texB).toBe('armFrontElbowR');
+    expect(elbPeak.arms[0].dst.W.x).toBeLessThan(355);
     expect(elbPeak.arms[0].dst.W.y).toBeLessThan(215);
 
-    // #7 Hand to Head (RIGHT): reaches up to crown of head while keeping head upright
+    // #7 Hand to Head (RIGHT): real single-piece Pixar arm reaches cleanly up to crown of head (matching hand_head_right.webp!)
     const headPeak = buildFluidPoseRenderPlan('hand_to_head', 'RIGHT', 'auto', 1.0, 2.0);
+    expect(headPeak.arms[0].texB).toBe('armFrontHeadR');
     expect(headPeak.arms[0].dst.W.y).toBeLessThan(110);
-    expect(headPeak.arms[0].dst.W.x).toBeLessThan(285);
+    expect(headPeak.arms[0].dst.W.x).toBeLessThan(315);
     expect(Math.abs(headPeak.headGlanceDeg)).toBeLessThan(2);
 
     // #8 Forearm Turn, #9 Wrist & Finger, #10 Thumb Pinch
@@ -331,7 +333,7 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
     const shrugPeak = buildFluidPoseRenderPlan('shoulder_shrug_roll', 'BOTH', 'auto', 1.0, 2.0);
     expect(shrugPeak.bodyParam).toBeGreaterThanOrEqual(30);
 
-    // Modular 3-part ball-joint arm integrity & spherical cap preservation across ALL arm exercises at t = 0, 0.25, 0.5, 0.75, 1.0
+    // Unified single-piece Pixar 3D continuous DQS arm integrity across ALL arm exercises (zero LEGO modular capsules!)
     const armKinds = [
       ['shoulder_flexion', 'BOTH'],
       ['shoulder_flexion', 'RIGHT'],
@@ -351,20 +353,23 @@ describe('60-120 FPS GPU WebGL Fluid Rehab Coach Engine', () => {
       for (const prog of [0, 0.25, 0.5, 0.75, 1.0]) {
         const plan = buildFluidPoseRenderPlan(kind, side, 'auto', prog, prog * 2);
         for (const arm of plan.arms) {
-          expect(arm.modular, `${kind}@${prog} missing modular 3-part arm rig`).toBeDefined();
-          expect(arm.modular!.upperHalfW).toBeGreaterThanOrEqual(20);
-          expect(arm.modular!.forearmHalfW).toBeGreaterThanOrEqual(19);
+          expect(arm.modular, `${kind}@${prog} must use unified single-piece Pixar arm (no LEGO modular capsules)`).toBeUndefined();
+          expect(COACH_3D_RIG_ASSETS[arm.texA]).toBeTruthy();
+          expect(COACH_3D_RIG_ASSETS[arm.texB]).toBeTruthy();
           const L1 = Math.hypot(arm.dst.E.x - arm.dst.S.x, arm.dst.E.y - arm.dst.S.y);
           const L2 = Math.hypot(arm.dst.W.x - arm.dst.E.x, arm.dst.W.y - arm.dst.E.y);
           expect(L1, `${kind}@${prog} upper arm degenerate`).toBeGreaterThanOrEqual(12);
           expect(L2, `${kind}@${prog} forearm degenerate`).toBeGreaterThanOrEqual(12);
-          // Verify modular spherical cap never squashes even under 3D forward foreshortening
-          const [capTopX, capTopY] = deformModularSegmentVertex(64, 13, arm.dst.S, arm.dst.E, arm.modular!.upperHalfW);
-          const [capCtrX, capCtrY] = deformModularSegmentVertex(64, 48, arm.dst.S, arm.dst.E, arm.modular!.upperHalfW);
-          expect(Math.hypot(capTopX - capCtrX, capTopY - capCtrY)).toBeCloseTo(arm.modular!.upperHalfW, 2);
+          // Verify continuous 2-bone DQS arm deformation produces finite coordinates
+          const [wx, wy] = deformFluidArmVertex(arm.srcA.W.x, arm.srcA.W.y, arm.srcA, arm.dst, arm.mirrorRigX);
+          expect(Number.isFinite(wx) && Number.isFinite(wy)).toBe(true);
         }
       }
     }
+    // Keep modular helper pure function sanity check intact
+    const [capTopX, capTopY] = deformModularSegmentVertex(64, 13, { x: 100, y: 100 }, { x: 100, y: 200 }, 22);
+    const [capCtrX, capCtrY] = deformModularSegmentVertex(64, 48, { x: 100, y: 100 }, { x: 100, y: 200 }, 22);
+    expect(Math.hypot(capTopX - capCtrX, capTopY - capCtrY)).toBeCloseTo(22, 2);
   });
 
   it('drives 12-Principles Pixar overlapping follow-through, scapulohumeral clavicle sync, biological blink, eye-lead, and Zero-GC writers', () => {

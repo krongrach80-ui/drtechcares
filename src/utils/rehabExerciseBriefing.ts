@@ -148,102 +148,138 @@ export interface RehabExerciseBriefingContent {
 }
 
 interface ExerciseHowToEntry {
-  bodyPart: 'arm' | 'hand' | 'shoulder' | 'neck';
-  th: string;
-  en: string;
-  zh: string;
+  bodyPart: 'arm' | 'hand' | 'shoulder' | 'neck' | 'leg' | 'trunk';
+  th: (holdText: string, sideTh: string) => string;
+  en: (holdText: string, sideEn: string) => string;
+  zh: (holdText: string, sideZh: string) => string;
 }
 
 const EXERCISE_HOW_TO_BY_CODE: Record<string, ExerciseHowToEntry> = {
   ELDERLY_SH_FLEX: {
     bodyPart: 'arm',
-    th: 'ค่อยๆ ยกแขนตรงไปด้านหน้าให้ถึงระดับเป้าหมาย ค้างไว้สักครู่แล้วค่อยๆ ลดแขนลงครับ',
-    en: 'Slowly raise your arm straight forward to the target height, hold briefly, then lower it gently.',
-    zh: '缓慢将手臂向前上方平举至目标高度，保持片刻后轻柔放下。',
+    th: (h, s) => `ยืนหรือนั่งหลังตรง ปล่อยแขนสบายข้างลำตัว แล้วค่อยๆ ยก${s}ตรงไปด้านหน้าขึ้นให้ถึงระดับเป้าหมาย ค้างไว้ ${h} วินาที แล้วค่อยๆ ลดแขนลงช้าๆ ครับ`,
+    en: (h, s) => `Stand or sit upright, slowly raise ${s} straight forward to the target height, hold for ${h} seconds, then lower gently.`,
+    zh: (h, s) => `挺直站立或坐姿，缓慢将${s}向前上方平举至目标高度，保持 ${h} 秒后轻柔放下。`,
   },
   ELDERLY_SH_ABD: {
     bodyPart: 'arm',
-    th: 'ค่อยๆ กางแขนออกด้านข้างขึ้นให้ถึงระดับเป้าหมาย โดยไม่เอียงลำตัว ค้างไว้สักครู่แล้วลดแขนลงครับ',
-    en: 'Slowly raise your arm out to the side without leaning your body, hold briefly, then lower it gently.',
-    zh: '缓慢向体侧外展抬起手臂，保持身体挺直不倾斜，保持片刻后放下。',
+    th: (h, s) => `ยืนหรือนั่งหลังตรง ค่อยๆ กาง${s}ออกด้านข้างขึ้นเป็นวงโค้งโดยไม่เอียงลำตัว ค้างไว้ ${h} วินาที แล้วค่อยๆ ลดแขนลงครับ`,
+    en: (h, s) => `Keep your back straight, slowly lift ${s} out to the side without leaning, hold for ${h} seconds, then lower smoothly.`,
+    zh: (h, s) => `保持身体挺直不倾斜，缓慢向体侧外展抬起${s}，保持 ${h} 秒后轻柔放下。`,
   },
   ELDERLY_CROSS_BODY: {
     bodyPart: 'arm',
-    th: 'ค่อยๆ วาดแขนผ่านหน้าอกไปแตะหัวไหล่ฝั่งตรงข้าม ค้างไว้สักครู่แล้วกางแขนกลับครับ',
-    en: 'Slowly bring your arm across your chest to touch the opposite shoulder, hold briefly, then return smoothly.',
-    zh: '缓慢将手臂横跨胸前轻触对侧肩膀，保持片刻后收回。',
+    th: (h, s) => `ค่อยๆ วาด${s}ผ่านหน้าอกไปแตะหัวไหล่ฝั่งตรงข้าม ค้างไว้ ${h} วินาที แล้วค่อยๆ กางแขนกลับมาท่าเดิมครับ`,
+    en: (h, s) => `Slowly bring ${s} across your chest to touch the opposite shoulder, hold for ${h} seconds, then return smoothly.`,
+    zh: (h, s) => `缓慢将${s}横跨胸前轻触对侧肩膀，保持 ${h} 秒后缓慢收回。`,
   },
   ELDERLY_SH_ROT: {
     bodyPart: 'arm',
-    th: 'แนบข้อศอกชิดลำตัว แล้วค่อยๆ หมุนปลายแขนออกด้านข้าง ค้างไว้สักครู่แล้วหมุนกลับครับ',
-    en: 'Keep your elbow tucked by your side, rotate your forearm gently outward, hold briefly, then return.',
-    zh: '手肘贴紧腰侧，缓慢向外旋转前臂，保持片刻后再转回。',
+    th: (h, s) => `แนบข้อศอกชิดข้างลำตัว งอศอกตั้งฉาก แล้วค่อยๆ หมุนปลาย${s}เปิดออกด้านข้าง ค้างไว้ ${h} วินาที แล้วหมุนกลับช้าๆ ครับ`,
+    en: (h, s) => `Tuck your elbow by your side at ninety degrees, gently rotate ${s} outward, hold for ${h} seconds, then return.`,
+    zh: (h, s) => `手肘贴紧腰侧屈肘九十度，缓慢向外旋转${s}，保持 ${h} 秒后缓慢转回。`,
   },
   ELDERLY_SCAP_PROTRACT: {
     bodyPart: 'arm',
-    th: 'เหยียดแขนตรงไปด้านหน้าระดับหน้าอก แล้วค่อยๆ ดันสะบักยืดไปข้างหน้า ค้างไว้สักครู่แล้วดึงกลับครับ',
-    en: 'Extend your arm straight forward at chest height, gently push your shoulder blade forward, hold briefly, then pull back.',
-    zh: '手臂平胸向前伸直，轻柔向前推展肩胛骨，保持片刻后收回。',
+    th: (h, s) => `เหยียด${s}ตรงไปด้านหน้าระดับอก แล้วค่อยๆ ดันหัวไหล่และสะบักยืดไปข้างหน้า ค้างไว้ ${h} วินาที แล้วดึงไหล่กลับครับ`,
+    en: (h, s) => `Extend ${s} straight forward at chest height, gently push your shoulder blade forward, hold for ${h} seconds, then pull back.`,
+    zh: (h, s) => `将${s}平胸向前伸直，轻柔向前推展肩胛骨，保持 ${h} 秒后收回。`,
   },
   ELDERLY_ELB_FLEX_EXT: {
     bodyPart: 'arm',
-    th: 'แนบต้นแขนข้างลำตัว ค่อยๆ พับข้อศอกดึงมือเข้าหาหัวไหล่ ค้างไว้สักครู่แล้วเหยียดแขนลงครับ',
-    en: 'Keep your upper arm by your side, slowly bend your elbow to bring your hand toward your shoulder, hold briefly, then straighten.',
-    zh: '上臂贴紧体侧，缓慢屈肘将手弯向肩膀，保持片刻后伸直放下。',
+    th: (h, s) => `แนบต้นแขนข้างลำตัว ค่อยๆ พับข้อศอกยก${s}ขึ้นเข้าหาหัวไหล่ ค้างไว้ ${h} วินาที แล้วค่อยๆ เหยียดแขนลงครับ`,
+    en: (h, s) => `Keep your upper arm at your side, slowly bend ${s} to bring your hand toward your shoulder, hold for ${h} seconds, then straighten.`,
+    zh: (h, s) => `上臂贴紧体侧，缓慢屈肘将${s}弯向肩膀，保持 ${h} 秒后缓慢伸直放下。`,
   },
   ELDERLY_HAND_TO_HEAD: {
     bodyPart: 'arm',
-    th: 'ค่อยๆ ยกมือขึ้นแตะศีรษะโดยตั้งศีรษะตรงไม่ก้มคอ ค้างไว้สักครู่แล้วค่อยๆ ลดแขนลงครับ',
-    en: 'Slowly lift your hand to touch your head while keeping your head upright, hold briefly, then lower gently.',
-    zh: '缓慢举手轻触头顶，保持头部正直不低头，保持片刻后放下。',
+    th: (h, s) => `ตั้งศีรษะตรงไม่ก้มคอ แล้วค่อยๆ ยก${s}ขึ้นแตะศีรษะด้านบน ค้างไว้ ${h} วินาที แล้วค่อยๆ ลดแขนลงครับ`,
+    en: (h, s) => `Keep your head upright, slowly lift ${s} to touch the top of your head, hold for ${h} seconds, then lower gently.`,
+    zh: (h, s) => `保持头部正直不低头，缓慢抬起${s}轻触头顶，保持 ${h} 秒后轻柔放下。`,
   },
   ELDERLY_FOREARM_TURN: {
     bodyPart: 'hand',
-    th: 'ตั้งข้อศอกข้างลำตัว ค่อยๆ พลิกหงายฝ่ามือขึ้น ค้างไว้สักครู่แล้วพลิกคว่ำฝ่ามือลงครับ',
-    en: 'Tuck your elbow by your waist, slowly turn your palm face up, hold briefly, then turn your palm face down.',
-    zh: '手肘贴紧腰侧，缓慢将掌心向上翻转，保持片刻后再向下翻转。',
+    th: (h, s) => `แนบข้อศอกข้างลำตัว ยื่น${s}ไปด้านหน้า ค่อยๆ พลิกหงายฝ่ามือขึ้น ค้างไว้ ${h} วินาที แล้วพลิกคว่ำฝ่ามือลงช้าๆ ครับ`,
+    en: (h, s) => `Keep your elbow tucked by your waist, slowly turn ${s} palm face up, hold for ${h} seconds, then turn palm face down.`,
+    zh: (h, s) => `手肘贴紧腰侧，缓慢将${s}掌心向上翻转，保持 ${h} 秒后再缓慢向下翻转。`,
   },
   ELDERLY_WRIST_FINGER: {
     bodyPart: 'hand',
-    th: 'ยกมือขึ้นหน้ากล้อง กระดกข้อมือพร้อมกางนิ้วทั้งห้านิ้วให้กว้างที่สุด ค้างไว้สักครู่แล้วค่อยๆ กำมือหลวมๆ ครับ',
-    en: 'Hold your hand in view, lift your wrist and spread all five fingers wide, hold briefly, then close into a gentle fist.',
-    zh: '将手举至镜头前，手腕上抬同时用力张开五指，保持片刻后轻柔握拳。',
+    th: (h, s) => `ยก${s}ขึ้นหน้ากล้อง กระดกข้อมือขึ้นพร้อมกางนิ้วทั้งห้านิ้วออกให้กว้างที่สุด ค้างไว้ ${h} วินาที แล้วค่อยๆ กำมือหลวมๆ ครับ`,
+    en: (h, s) => `Hold ${s} in front of the camera, lift your wrist and spread all five fingers wide, hold for ${h} seconds, then relax into a gentle fist.`,
+    zh: (h, s) => `将${s}举至镜头前，手腕上抬同时用力张开五指，保持 ${h} 秒后轻柔握拳。`,
   },
   ELDERLY_THUMB_PINCH: {
     bodyPart: 'hand',
-    th: 'ยกมือขึ้นหน้ากล้อง ค่อยๆ แตะปลายนิ้วโป้งเข้ากับปลายนิ้วแต่ละนิ้ว ค้างไว้สักครู่แล้วกางออกครับ',
-    en: 'Hold your hand in view, touch your thumb tip to each fingertip one by one, hold briefly, then open wide.',
-    zh: '将手举至镜头前，用拇指尖依次轻触其余四指指尖，保持片刻后张开。',
+    th: (h, s) => `ยก${s}ขึ้นหน้ากล้อง ค่อยๆ จีบปลายนิ้วโป้งแตะกับปลายนิ้วชี้ให้ชิดกัน ค้างไว้ ${h} วินาที แล้วค่อยๆ กางนิ้วออกครับ`,
+    en: (h, s) => `Hold ${s} in view, gently pinch your thumb tip to your index fingertip, hold for ${h} seconds, then open wide.`,
+    zh: (h, s) => `将${s}举至镜头前，用拇指尖轻触食指尖捏合，保持 ${h} 秒后张开。`,
   },
   ELDERLY_CLASPED_ARM_RAISE: {
     bodyPart: 'arm',
-    th: 'ประสานนิ้วมือทั้งสองข้างเข้าด้วยกัน แล้วค่อยๆ ชูแขนขึ้นเหนือศีรษะพร้อมกัน ค้างไว้สักครู่แล้วค่อยๆ ลดลงครับ',
-    en: 'Clasp both hands together, slowly raise both arms overhead together, hold briefly, then lower gently.',
-    zh: '双手十指交叉握紧，缓慢平稳向上高举过头顶，保持片刻后放下。',
+    th: (h) => `ประสานนิ้วมือทั้งสองข้างเข้าด้วยกัน แล้วค่อยๆ ชูแขนทั้งสองข้างขึ้นเหนือศีรษะพร้อมกัน ค้างไว้ ${h} วินาที แล้วค่อยๆ ลดลงครับ`,
+    en: (h) => `Clasp both hands together, slowly lift both arms overhead together, hold for ${h} seconds, then lower gently.`,
+    zh: (h) => `双手十指交叉握紧，缓慢平稳向上高举过头顶，保持 ${h} 秒后轻柔放下。`,
   },
   ELDERLY_CLASPED_FORWARD_PUSH: {
     bodyPart: 'arm',
-    th: 'ประสานมือระดับหน้าอก แล้วค่อยๆ ดันเหยียดแขนตรงไปด้านหน้า ค้างไว้สักครู่แล้วดึงมือกลับมาที่อกครับ',
-    en: 'Clasp both hands at chest level, push both arms straight forward, hold briefly, then bring them back to your chest.',
-    zh: '双手胸前交叉握紧，向前伸直双臂推展，保持片刻后收回胸前。',
+    th: (h) => `ประสานมือทั้งสองข้างระดับหน้าอก แล้วค่อยๆ ดันเหยียดแขนตรงไปด้านหน้าให้สุด ค้างไว้ ${h} วินาที แล้วดึงกลับมาที่อกครับ`,
+    en: (h) => `Clasp both hands at chest level, push both arms straight forward, hold for ${h} seconds, then pull back to your chest.`,
+    zh: (h) => `双手胸前交叉握紧，向前伸直双臂推展，保持 ${h} 秒后收回胸前。`,
   },
   MOPH_NECK_TILT: {
     bodyPart: 'neck',
-    th: 'นั่งหรือยืนหลังตรง ลดไหล่ลง ค่อยๆ เอียงศีรษะเข้าหาหัวไหล่ช้าๆ ค้างไว้สักครู่แล้วตั้งศีรษะกลับตรงครับ',
-    en: 'Sit or stand upright with relaxed shoulders, slowly tilt your ear toward your shoulder, hold briefly, then return upright.',
-    zh: '正坐或站直并放松双肩，缓慢将头部向肩侧轻柔倾斜，保持片刻后回正。',
+    th: (h, s) => `นั่งหรือยืนหลังตรง ลดไหล่ลงสบายๆ ค่อยๆ เอียงศีรษะไป${s}ช้าๆ ค้างไว้ ${h} วินาที แล้วตั้งศีรษะกลับตรงครับ`,
+    en: (h, s) => `Sit or stand tall with relaxed shoulders, slowly tilt your head toward ${s}, hold for ${h} seconds, then return upright.`,
+    zh: (h, s) => `正坐或站直并放松双肩，缓慢将头部向${s}轻柔倾斜，保持 ${h} 秒后回正。`,
   },
   MOPH_NECK_TURN: {
     bodyPart: 'neck',
-    th: 'นั่งหรือยืนหลังตรง ค่อยๆ หันศีรษะมองด้านข้างช้าๆ ค้างไว้สักครู่แล้วหันกลับมาตรงกลางครับ',
-    en: 'Sit or stand upright, slowly turn your head to look to the side, hold briefly, then return to center.',
-    zh: '正坐或站直，缓慢向侧方转头，保持片刻后再缓慢转回正中。',
+    th: (h, s) => `นั่งหรือยืนหลังตรง ค่อยๆ หันศีรษะมองไป${s}ช้าๆ โดยไม่บิดลำตัว ค้างไว้ ${h} วินาที แล้วหันกลับมาตรงกลางครับ`,
+    en: (h, s) => `Sit or stand upright, slowly turn your head to look toward ${s} without twisting your shoulders, hold for ${h} seconds, then return to center.`,
+    zh: (h, s) => `正坐或站直，保持双肩不动，缓慢向${s}转头，保持 ${h} 秒后再缓慢转回正中。`,
   },
   MOPH_SHOULDER_SHRUG_ROLL: {
     bodyPart: 'shoulder',
-    th: 'ค่อยๆ ยกหัวไหล่ขึ้นช้าๆ ค้างไว้สักครู่ แล้วหมุนหัวไหล่ลงผ่อนคลายครับ',
-    en: 'Slowly shrug your shoulders upward, hold briefly, then roll them back and down to relax.',
-    zh: '缓慢向上耸肩，保持片刻后向后下沉环绕放松。',
+    th: (h, s) => `ปล่อยแขนสบายข้างลำตัว ค่อยๆ ยัก${s}ขึ้นช้าๆ ค้างไว้ ${h} วินาที แล้วหมุนหัวไหล่ไปด้านหลังและผ่อนลงครับ`,
+    en: (h, s) => `Let your arms relax, slowly shrug ${s} upward, hold for ${h} seconds, then roll your shoulders back and down.`,
+    zh: (h, s) => `双臂自然放松，缓慢向上耸起${s}，保持 ${h} 秒后向后下沉环绕放松。`,
+  },
+  MOPH_HEEL_TOE_RAISE: {
+    bodyPart: 'leg',
+    th: (h) => `ยืนตัวตรงแยกเท้าพอประมาณ ค่อยๆ เขย่งยกส้นเท้าขึ้นพร้อมกัน ค้างไว้ ${h} วินาที แล้วค่อยๆ วางส้นเท้าลงช้าๆ ครับ`,
+    en: (h) => `Stand upright with feet steady, slowly lift both heels up onto your toes, hold for ${h} seconds, then lower gently.`,
+    zh: (h) => `站直双脚稳固，缓慢踮起脚尖抬高脚跟，保持 ${h} 秒后轻柔放下。`,
+  },
+  MOPH_KNEE_LIFT: {
+    bodyPart: 'leg',
+    th: (h, s) => `ยืนตัวตรงทรงตัวให้มั่นคง ค่อยๆ ยก${s}งอเข่าขึ้นสูงช้าๆ ค้างไว้ ${h} วินาที แล้วค่อยๆ วางเท้าลงครับ`,
+    en: (h, s) => `Stand tall and balanced, slowly lift ${s} bending your knee up, hold for ${h} seconds, then step down gently.`,
+    zh: (h, s) => `站直保持平衡，缓慢屈膝抬高${s}，保持 ${h} 秒后轻柔放下。`,
+  },
+  MOPH_HIP_ABDUCTION: {
+    bodyPart: 'leg',
+    th: (h, s) => `ยืนตัวตรงไม่เอียงตัว ค่อยๆ กาง${s}ออกด้านข้างช้าๆ ค้างไว้ ${h} วินาที แล้วหุบขากลับครับ`,
+    en: (h, s) => `Stand upright without leaning, slowly move ${s} out to the side, hold for ${h} seconds, then bring it back.`,
+    zh: (h, s) => `站直不倾斜，缓慢将${s}向体侧外展，保持 ${h} 秒后收回。`,
+  },
+  MOPH_SIT_TO_STAND: {
+    bodyPart: 'leg',
+    th: (h) => `นั่งหลังตรงบนเก้าอี้ โน้มตัวไปด้านหน้าเล็กน้อย แล้วค่อยๆ ลุกขึ้นยืนตรง ค้างไว้ ${h} วินาที แล้วค่อยๆ นั่งลงอย่างมั่นคงครับ`,
+    en: (h) => `Sit upright on the chair, lean slightly forward and stand up smoothly, hold for ${h} seconds, then sit back down slowly.`,
+    zh: (h) => `端坐椅上微微前倾，平稳站起身来，保持 ${h} 秒后缓慢坐回。`,
+  },
+  MOPH_KNEE_EXTENSION: {
+    bodyPart: 'leg',
+    th: (h, s) => `นั่งหลังตรงบนเก้าอี้ ค่อยๆ เหยียด${s}ตรงไปด้านหน้าให้เข่าตึง ค้างไว้ ${h} วินาที แล้วค่อยๆ วางเท้าลงครับ`,
+    en: (h, s) => `Sit tall on the chair, slowly straighten ${s} forward, hold for ${h} seconds, then lower gently.`,
+    zh: (h, s) => `端坐椅上，缓慢向前伸直${s}，保持 ${h} 秒后轻柔放下。`,
+  },
+  MOPH_TRUNK_REACH: {
+    bodyPart: 'trunk',
+    th: (h) => `นั่งหลังตรงมั่นคง ยื่นแขนไปด้านหน้าแล้วค่อยๆ โน้มลำตัวเอื้อมไปข้างหน้าช้าๆ ค้างไว้ ${h} วินาที แล้วดึงตัวกลับตรงครับ`,
+    en: (h) => `Sit upright steadily, reach both arms forward and lean gently ahead, hold for ${h} seconds, then return upright.`,
+    zh: (h) => `端坐平稳，双臂前伸并缓慢向前探身，保持 ${h} 秒后缓慢回正。`,
   },
 };
 
@@ -305,6 +341,16 @@ export function formatBriefingSideLabel(
           ? 'your right shoulder'
           : 'both shoulders';
     }
+    if (bodyPart === 'leg') {
+      return side === 'LEFT'
+        ? 'your left leg'
+        : side === 'RIGHT'
+          ? 'your right leg'
+          : 'both legs';
+    }
+    if (bodyPart === 'trunk') {
+      return 'your upper body';
+    }
     return side === 'LEFT'
       ? 'your left arm'
       : side === 'RIGHT'
@@ -322,6 +368,12 @@ export function formatBriefingSideLabel(
     if (bodyPart === 'shoulder') {
       return side === 'LEFT' ? '左肩' : side === 'RIGHT' ? '右肩' : '双肩';
     }
+    if (bodyPart === 'leg') {
+      return side === 'LEFT' ? '左腿' : side === 'RIGHT' ? '右腿' : '双腿';
+    }
+    if (bodyPart === 'trunk') {
+      return '上半身';
+    }
     return side === 'LEFT' ? '左臂' : side === 'RIGHT' ? '右臂' : '双臂';
   }
 
@@ -338,6 +390,12 @@ export function formatBriefingSideLabel(
   if (bodyPart === 'shoulder') {
     return side === 'LEFT' ? 'ไหล่ซ้าย' : side === 'RIGHT' ? 'ไหล่ขวา' : 'ไหล่ทั้งสองข้าง';
   }
+  if (bodyPart === 'leg') {
+    return side === 'LEFT' ? 'ขาซ้าย' : side === 'RIGHT' ? 'ขาขวา' : 'ขาทั้งสองข้าง';
+  }
+  if (bodyPart === 'trunk') {
+    return 'ลำตัว';
+  }
   return side === 'LEFT' ? 'แขนซ้าย' : side === 'RIGHT' ? 'แขนขวา' : 'แขนทั้งสองข้าง';
 }
 
@@ -345,18 +403,20 @@ function inferBodyPartFromJoint(targetJoint: string | undefined): ExerciseHowToE
   const j = (targetJoint ?? '').toLowerCase();
   if (j.includes('neck') || j.includes('cervical')) return 'neck';
   if (j.includes('wrist') || j.includes('hand') || j.includes('finger')) return 'hand';
+  if (j.includes('knee') || j.includes('hip') || j.includes('ankle') || j.includes('leg')) return 'leg';
+  if (j.includes('trunk') || j.includes('spine')) return 'trunk';
   return 'arm';
 }
 
 /**
- * Builds the ONLY spoken voice announcement allowed on the physical therapy screen:
- * strictly `[Exercise Name] + [Which Side] + [How To Perform]`, concise and polite (`ครับ`).
+ * Builds the spoken exercise demonstration voice announcement synced with the live 3D otter mascot:
+ * tailored to the exact exercise, side, and hold duration, concise and polite (`ครับ`).
  */
 export function buildRehabExerciseBriefing(
   exercise: Pick<
     ExercisePrescriptionOption,
     'exercise_id' | 'base_code' | 'catalog_exercise_id' | 'effective_code' | 'name_th' | 'name_en' | 'target_joint' | 'prescribed_side'
-  >,
+  > & { hold_sec?: number },
   sideOverride: ExerciseSideCode | null | undefined,
   lang: VoiceCoachLanguage = 'th',
 ): RehabExerciseBriefingContent {
@@ -379,19 +439,21 @@ export function buildRehabExerciseBriefing(
 
   const exerciseName = cleanSpokenExerciseName(rawName, lang);
   const sideLabel = formatBriefingSideLabel(side, bodyPart, lang);
+  const holdNum = Math.max(0.5, Number(((exercise.hold_sec ?? 1.5)).toFixed(1)));
+  const holdText = Number.isInteger(holdNum) ? String(holdNum) : holdNum.toFixed(1);
 
   const fallbackHowToTh = sanitizeSpeechText(
-    master?.instruction.th || 'ค่อยๆ เคลื่อนไหวช้าๆ ให้ถึงระดับเป้าหมาย ค้างไว้สักครู่แล้วค่อยๆ กลับสู่ท่าเริ่มต้นครับ',
+    master?.instruction.th || `ค่อยๆ เคลื่อนไหวช้าๆ ให้ถึงระดับเป้าหมาย ค้างไว้ ${holdText} วินาที แล้วค่อยๆ กลับสู่ท่าเริ่มต้นครับ`,
   );
   const fallbackHowToEn = sanitizeSpeechText(
-    master?.instruction.en || 'Move slowly to the target angle, hold briefly, then return gently to the starting position.',
+    master?.instruction.en || `Move slowly to the target angle, hold for ${holdText} seconds, then return gently to the starting position.`,
   );
   const fallbackHowToZh = sanitizeSpeechText(
-    master?.instruction.cn || '缓慢移动至目标角度，保持片刻后轻柔回到起始姿势。',
+    master?.instruction.cn || `缓慢移动至目标角度，保持 ${holdText} 秒后轻柔回到起始姿势。`,
   );
 
   const rawHowTo = howToEntry
-    ? howToEntry[lang]
+    ? howToEntry[lang](holdText, sideLabel)
     : lang === 'en'
       ? fallbackHowToEn
       : lang === 'zh'
@@ -404,14 +466,14 @@ export function buildRehabExerciseBriefing(
 
   let spokenText: string;
   if (lang === 'en') {
-    spokenText = `Exercise: ${exerciseName}. Use ${sideLabel}. ${howTo}`;
+    spokenText = `Follow Nong MorTech. ${exerciseName}, using ${sideLabel}. ${howTo}`;
   } else if (lang === 'zh') {
-    spokenText = `动作：${exerciseName}，请使用${sideLabel}。做法：${howTo}`;
+    spokenText = `请跟着小水獭医生一起做，${exerciseName}，使用${sideLabel}。${howTo}`;
   } else {
     const prefixedName = exerciseName.startsWith('ท่า') ? exerciseName : `ท่า${exerciseName}`;
     const sideClause =
-      bodyPart === 'neck' ? `ทำ${sideLabel}` : `ทำด้วย${sideLabel}`;
-    spokenText = `${prefixedName} ${sideClause} วิธีทำคือ ${howTo}`;
+      bodyPart === 'neck' || bodyPart === 'trunk' ? `ทำ${sideLabel}` : `ทำด้วย${sideLabel}`;
+    spokenText = `ทำตามน้องหมอเทคนะครับ ${prefixedName} ${sideClause} ${howTo}`;
   }
 
   return {

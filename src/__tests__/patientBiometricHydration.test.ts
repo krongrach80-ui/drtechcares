@@ -14,11 +14,14 @@ import {
 } from '../../packages/api-client/src/supabasePersistence';
 import {
   buildPatientDualWriteColumns,
+  fetchAllPatientsUnified,
   inspectPatientRecordHydration,
+  isHydratedPatientFaceVerified,
   normalizePatientRecord,
   normalizePatientRecordList,
   resolveProtectedBiometricStatus,
 } from '../lib/patientHydration';
+import { unifyClinicPatientsDetailed } from '../utils/unifyPatientDirectory';
 
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
@@ -477,6 +480,174 @@ describe('Patient Biometric Persistence & Hydration (Poom HN-410382)', () => {
       resetUnsupportedColumnsForTests();
       resetSupabaseCircuitForTests();
     }
+  });
+
+  it('preserves VERIFIED biometricStatusDetail for lightweight egress-safe directory rows without float arrays while keeping strict mode safe', async () => {
+    // 1. Lightweight directory row (no master_embedding / angle_embeddings selected) with verified metadata
+    const lightVerifiedRow = {
+      id: 'pat-light-verified-1',
+      hn: 'HN-198914',
+      full_name: 'นายอรุณี ศรีสมบูรณ์',
+      age: 67,
+      phone: '0845507083',
+      diagnosis: 'มีอาการไหล่ตึงเวลาเอื้อมหยิบของสูง',
+      registration_status: 'active',
+      assigned_pt_id: 'pt-1',
+      face_biometric_status: 'VERIFIED',
+      face_frames_count: 120,
+      biometricEngine: 'human-faceres-1024d',
+      biometricEmbeddingDim: 1024,
+      created_at: '2026-12-20T10:00:00.000Z',
+    };
+    const lightHydrated = normalizePatientRecord(lightVerifiedRow, {
+      requireRealVectorsForVerified: false,
+      applyClinicalDefaults: true,
+    });
+    expect(lightHydrated.faceBiometricStatus).toBe('VERIFIED');
+    expect(lightHydrated.biometricStatusDetail).toBe('VERIFIED');
+    expect(lightHydrated.biometricEmbeddingDim).toBe(1024);
+    expect(isHydratedPatientFaceVerified(lightHydrated)).toBe(true);
+
+    // Passing through unifyClinicPatientsDetailed must keep VERIFIED status intact
+    const unified = unifyClinicPatientsDetailed([lightHydrated]).patients;
+    expect(unified).toHaveLength(1);
+    expect(unified[0]?.biometricStatusDetail).toBe('VERIFIED');
+    expect(isHydratedPatientFaceVerified(unified[0]!)).toBe(true);
+
+    // 2. Strict mode (Kiosk face auth, default requireRealVectorsForVerified = true) still rejects vectorless rows
+    const strictHydrated = normalizePatientRecord(lightVerifiedRow);
+    expect(strictHydrated.faceBiometricStatus).toBe('PENDING');
+    expect(strictHydrated.biometricStatusDetail).toBe('PENDING');
+
+    // 3. Lightweight directory row with stale PENDING on patients table, joined with patient_biometrics scalar metadata
+    const stalePatientsRow = {
+      id: 'pat-stale-with-bio-meta',
+      hn: 'HN-203188',
+      full_name: 'นายพัทธดนย์ ผ่องอารมย์',
+      age: 65,
+      phone: '',
+      diagnosis: 'ข้อไหล่และแขนผู้สูงอายุ',
+      registration_status: 'active',
+      assigned_pt_id: 'pt-1',
+      face_biometric_status: 'PENDING',
+      face_frames_count: 0,
+      created_at: '2026-12-20T10:05:00.000Z',
+    };
+    const legacyRow = {
+      id: 'pat-legacy-512-meta',
+      hn: 'HN-360427',
+      full_name: 'นางสาวประเสริฐ แก้วมณี',
+      age: 76,
+      phone: '0928193974',
+      diagnosis: 'ฟื้นฟูสมรรถภาพแขนและมือ',
+      registration_status: 'active',
+      assigned_pt_id: 'pt-1',
+      face_biometric_status: 'VERIFIED',
+      face_frames_count: 10,
+      created_at: '2026-12-20T10:02:00.000Z',
+    };
+
+    const mockSb = {
+      from: (table: string) => ({
+        select: () => {
+          const res =
+            table === 'patients'
+              ? { data: [stalePatientsRow, legacyRow], error: null }
+              : table === 'patient_biometrics'
+                ? {
+                    data: [
+                      {
+                        patient_id: stalePatientsRow.id,
+                        hn: stalePatientsRow.hn,
+                        embedding_dim: 1024,
+                        biometric_engine: 'human-faceres-1024d',
+                        frames_captured: 120,
+                        updated_at: '2026-12-20T10:06:00.000Z',
+                      },
+                      {
+                        patient_id: legacyRow.id,
+                        hn: legacyRow.hn,
+                        embedding_dim: 512,
+                        biometric_engine: 'hybrid-512d',
+                        frames_captured: 10,
+                        updated_at: '2026-12-20T10:03:00.000Z',
+                      },
+                    ],
+                    error: null,
+                  }
+                : { data: [], error: null };
+          return {
+            order: async () => res,
+            then: (resolve: (val: unknown) => void) => resolve(res),
+          };
+        },
+        update: () => ({
+          eq: async () => ({ error: null }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const syncRes = await fetchAllPatientsUnified(
+      {
+        getSupabaseClient: () => mockSb,
+        listPatients: async () => [],
+      },
+      { forceRefresh: true },
+    );
+
+    const pVerified = syncRes.patients.find((p) => p.id === stalePatientsRow.id);
+    expect(pVerified?.faceBiometricStatus).toBe('VERIFIED');
+    expect(pVerified?.biometricStatusDetail).toBe('VERIFIED');
+    expect(pVerified?.biometricEmbeddingDim).toBe(1024);
+    expect(pVerified && isHydratedPatientFaceVerified(pVerified)).toBe(true);
+
+    const pLegacy = syncRes.patients.find((p) => p.id === legacyRow.id);
+    expect(pLegacy?.biometricStatusDetail).toBe('REENROLL_REQUIRED');
+    expect(pLegacy?.biometricEmbeddingDim).toBe(512);
+    expect(pLegacy && isHydratedPatientFaceVerified(pLegacy)).toBe(false);
+
+    // 4. Merging direct Supabase stale PENDING row with verified Worker API row never downgrades status
+    const mockStaleDirectOnlySb = {
+      from: (table: string) => ({
+        select: () => ({
+          order: async () => ({
+            data: table === 'patients' ? [stalePatientsRow] : [],
+            error: null,
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const mergedRes = await fetchAllPatientsUnified(
+      {
+        getSupabaseClient: () => mockStaleDirectOnlySb,
+        listPatients: async () => [
+          {
+            id: stalePatientsRow.id,
+            hn: stalePatientsRow.hn,
+            fullName: stalePatientsRow.full_name,
+            age: stalePatientsRow.age,
+            phone: stalePatientsRow.phone,
+            diagnosis: stalePatientsRow.diagnosis,
+            assignedPtId: stalePatientsRow.assigned_pt_id,
+            delegatedToPtId: null,
+            delegationNote: null,
+            nextAppointmentDate: '',
+            registrationStatus: 'active',
+            enrolledAt: stalePatientsRow.created_at,
+            faceBiometricStatus: 'VERIFIED',
+            biometricStatusDetail: 'VERIFIED',
+            biometricEmbeddingDim: 1024,
+            biometricEngine: 'human-faceres-1024d',
+            faceFramesCount: 120,
+          },
+        ],
+      },
+      { forceRefresh: true },
+    );
+    expect(mergedRes.patients[0]?.faceBiometricStatus).toBe('VERIFIED');
+    expect(mergedRes.patients[0]?.biometricStatusDetail).toBe('VERIFIED');
+    expect(mergedRes.patients[0]?.biometricEmbeddingDim).toBe(1024);
   });
 
   it('validates SQL backfill migration coverage and guarantees zero Unicode emojis across all modified files', () => {

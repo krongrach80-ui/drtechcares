@@ -271,7 +271,7 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
             : `นักกายภาพ PT ${metrics.activePts} บัญชี`,
       progressPct: staffRate,
       progressTone: 'sky',
-      icon: <Users className="h-4.5 w-4.5 text-[#0369A1]" />,
+      icon: <Users className="h-5 w-5 text-white" />,
     },
     {
       id: 'patients',
@@ -285,7 +285,7 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
             : `ยืนยันใบหน้า 3D แล้ว ${metrics.faceVerified} ราย`,
       progressPct: faceRate,
       progressTone: 'mint',
-      icon: <UserCheck className="h-4.5 w-4.5 text-[#047857]" />,
+      icon: <UserCheck className="h-5 w-5 text-white" />,
     },
     {
       id: 'schedules',
@@ -298,7 +298,7 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
             ? `累计训练: ${metrics.totalSessions} 次`
             : `บันทึกแล้ว ${metrics.totalSessions} เซสชัน`,
       sparkline: weekSeries.slice(-6).map((p) => p.normalizedHeight),
-      icon: <CalendarClock className="h-4.5 w-4.5 text-[#0F3568]" />,
+      icon: <CalendarClock className="h-5 w-5 text-white" />,
     },
     {
       id: 'security',
@@ -318,72 +318,86 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
               ? `在线终端 ${metrics.onlineKiosks}/${metrics.totalKiosks}`
               : `Kiosk ออนไลน์ ${metrics.onlineKiosks}/${metrics.totalKiosks} จุด`,
       urgent: metrics.openStaffCalls > 0,
-      icon: (
-        <ShieldAlert
-          className={`h-4.5 w-4.5 ${metrics.openStaffCalls > 0 ? 'text-rose-600' : 'text-[#0369A1]'}`}
-        />
-      ),
+      icon: <ShieldAlert className="h-5 w-5 text-white" />,
     },
   ];
 
   return (
-    <section className="space-y-2.5 mb-3 select-none" aria-label="Admin Command Overview">
-      {/* Top Row: 4 Clean Spacious Matte KPI Cards */}
+    <section className="space-y-3 mb-3 select-none" aria-label="Admin Command Overview">
+      {/* Top Row: 4 Vivid Dimensional Clinical KPI Cards */}
       <div
         data-testid="admin-kpi-overview-strip"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
       >
         {kpiCards.map((card) => {
           const isActive = activeTab === card.id;
+          const isMint = card.progressTone === 'mint' || (card.id === 'security' && !card.urgent);
+          const isIndigo = card.id === 'schedules';
           return (
             <motion.button
               key={card.id}
               type="button"
-              whileHover={{ y: -2 }}
+              whileHover={{ y: -3, scale: 1.01 }}
               whileTap={{ scale: 0.985 }}
               transition={{ type: 'spring', stiffness: 420, damping: 28 }}
               onClick={() => onSelectTab(card.id)}
-              className={`relative overflow-hidden rounded-2xl border p-3.5 text-left transition-colors cursor-pointer ${
+              className={`group relative overflow-hidden rounded-[22px] border p-4 sm:p-4.5 text-left transition-all cursor-pointer ${
                 card.urgent
-                  ? 'bg-rose-50/75 border-rose-300 shadow-xs'
+                  ? 'bg-gradient-to-br from-rose-50 via-white to-rose-50/70 border-rose-300 shadow-[0_10px_26px_-14px_rgba(244,63,94,0.4)]'
                   : isActive
-                    ? 'bg-white border-sky-400 shadow-sm'
-                    : 'bg-white/95 border-[#DCEAF6] hover:border-sky-300 shadow-xs'
+                    ? 'bg-gradient-to-br from-[#EFF6FF] via-white to-[#F0FDF9] border-[#3B82F6] shadow-[0_14px_32px_-16px_rgba(37,99,235,0.4)]'
+                    : 'bg-white border-[#DCE8F5] hover:border-[#93C5FD] shadow-[0_6px_20px_-12px_rgba(15,23,42,0.1)] hover:shadow-[0_14px_28px_-14px_rgba(37,99,235,0.22)]'
               }`}
             >
+              {/* Luminous Top Accent Bar */}
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] ${
+                  card.urgent
+                    ? 'bg-gradient-to-r from-rose-500 to-orange-400'
+                    : isMint
+                      ? 'bg-gradient-to-r from-[#059669] via-[#10B981] to-[#34D399]'
+                      : isIndigo
+                        ? 'bg-gradient-to-r from-[#4F46E5] via-[#2563EB] to-[#38BDF8]'
+                        : 'bg-gradient-to-r from-[#0B2A6B] via-[#2563EB] to-[#38BDF8]'
+                } ${isActive || card.urgent ? 'opacity-100' : 'opacity-55 group-hover:opacity-100'} transition-opacity`}
+              />
+
               {isActive && (
                 <motion.div
                   layoutId="admin-kpi-active-ring"
                   transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  className="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-sky-400/75 bg-sky-50/20"
+                  className="pointer-events-none absolute inset-0 rounded-[22px] ring-2 ring-[#3B82F6]/35"
                 />
               )}
 
-              <div className="relative z-10 flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative z-10 flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                    className={`flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-2xl shadow-sm transition-transform duration-200 group-hover:scale-105 ${
                       card.urgent
-                        ? 'bg-rose-100 border-rose-200'
-                        : card.progressTone === 'mint'
-                          ? 'bg-emerald-50 border-emerald-200'
-                          : 'bg-sky-50 border-sky-200'
+                        ? 'bg-gradient-to-br from-rose-500 to-rose-600 shadow-rose-500/30'
+                        : isMint
+                          ? 'bg-gradient-to-br from-[#059669] via-[#10B981] to-[#34D399] shadow-emerald-500/30'
+                          : isIndigo
+                            ? 'bg-gradient-to-br from-[#4F46E5] via-[#2563EB] to-[#38BDF8] shadow-indigo-500/30'
+                            : 'bg-gradient-to-br from-[#0B2A6B] via-[#1D4ED8] to-[#0EA5E9] shadow-blue-500/30'
                     }`}
                   >
                     {card.icon}
                   </div>
                   <div className="min-w-0">
                     <p
-                      className={`text-[12px] font-extrabold truncate ${
-                        card.urgent ? 'text-rose-800' : 'text-[#314E73]'
+                      className={`text-sm sm:text-[15px] font-extrabold truncate ${
+                        card.urgent ? 'text-rose-800' : 'text-[#475569]'
                       }`}
                     >
                       {card.title}
                     </p>
-                    <p className="text-[25px] leading-tight font-black tracking-tight text-[#071E44] mt-0.5">
+                    <p className="text-3xl sm:text-[34px] leading-none font-black tracking-tight text-[#071E44] mt-1">
                       <AnimatedMetricCounter value={card.value} />
                       {card.suffix && (
-                        <span className="text-[13px] font-bold text-slate-400 ml-0.5">
+                        <span className="text-base font-bold text-slate-400 ml-0.5">
                           {card.suffix}
                         </span>
                       )}
@@ -392,16 +406,16 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
                 </div>
 
                 {card.urgent && (
-                  <span className="relative flex h-2.5 w-2.5 mt-1 shrink-0" aria-hidden="true">
+                  <span className="relative flex h-3 w-3 mt-1 shrink-0" aria-hidden="true">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-600" />
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-rose-600" />
                   </span>
                 )}
               </div>
 
-              <div className="relative z-10 mt-2.5 flex items-center justify-between gap-2">
+              <div className="relative z-10 mt-3.5 pt-2.5 border-t border-slate-100/90 flex items-center justify-between gap-2">
                 <p
-                  className={`text-[11px] font-semibold truncate ${
+                  className={`text-xs sm:text-sm font-semibold truncate ${
                     card.urgent ? 'text-rose-700' : 'text-slate-500'
                   }`}
                 >
@@ -409,18 +423,20 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
                 </p>
 
                 {typeof card.progressPct === 'number' && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <div className="w-12 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="w-14 h-2 rounded-full bg-slate-100 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
-                          card.progressTone === 'mint' ? 'bg-emerald-500' : 'bg-sky-500'
+                          card.progressTone === 'mint'
+                            ? 'bg-gradient-to-r from-[#34D399] to-[#059669]'
+                            : 'bg-gradient-to-r from-[#38BDF8] to-[#1D4ED8]'
                         }`}
                         style={{ width: `${card.progressPct}%` }}
                       />
                     </div>
                     <span
-                      className={`text-[10px] font-extrabold ${
-                        card.progressTone === 'mint' ? 'text-emerald-700' : 'text-sky-700'
+                      className={`text-xs font-black ${
+                        card.progressTone === 'mint' ? 'text-[#059669]' : 'text-[#1D4ED8]'
                       }`}
                     >
                       {card.progressPct}%
@@ -429,12 +445,12 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
                 )}
 
                 {card.sparkline && (
-                  <div className="flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
+                  <div className="flex items-end gap-1 h-5 shrink-0" aria-hidden="true">
                     {card.sparkline.map((h, idx) => (
                       <span
                         key={idx}
-                        className="w-1.5 rounded-t-sm bg-sky-500/80"
-                        style={{ height: `${Math.max(25, Math.round(h * 100))}%` }}
+                        className="w-1.5 rounded-t-sm bg-gradient-to-t from-[#1D4ED8] to-[#34D399]"
+                        style={{ height: `${Math.max(28, Math.round(h * 100))}%` }}
                       />
                     ))}
                   </div>
@@ -443,80 +459,6 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
             </motion.button>
           );
         })}
-      </div>
-
-      {/* Slim Single Quick-Action & On-Demand Status Strip */}
-      <div
-        data-testid="admin-quick-strip"
-        className="bg-white/95 border border-[#DCEAF6] rounded-2xl px-3.5 py-2 shadow-xs flex flex-wrap items-center justify-between gap-2.5"
-      >
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
-            <span className="text-[13px] font-extrabold text-[#071E44] truncate">
-              {greetingText}, {staffName}
-            </span>
-            <span className="inline-flex items-center rounded-lg bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-extrabold text-[#0369A1]">
-              {roleLabel}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onPingCloud?.()}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-              cloudOnline
-                ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800 hover:bg-emerald-100/80'
-                : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
-            }`}
-            title={cloudOnline ? 'คลิกเพื่อตรวจสอบการเชื่อมต่อ' : 'โหมดออฟไลน์'}
-          >
-            {cloudOnline ? (
-              <Wifi className="h-3 w-3 text-emerald-600" />
-            ) : (
-              <WifiOff className="h-3 w-3 text-amber-600" />
-            )}
-            <span>{cloudStatusLabel}</span>
-            {typeof latencyMs === 'number' && latencyMs > 0 && (
-              <span className="text-[10px] opacity-75">{latencyMs}ms</span>
-            )}
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={actions.onWelcomeScan}
-            className="h-8 inline-flex items-center gap-1.5 rounded-xl bg-white border border-sky-200 px-3 text-[11px] font-extrabold text-[#0F3568] hover:bg-sky-50 hover:border-sky-300 transition-colors cursor-pointer"
-          >
-            <ScanFace className="h-3.5 w-3.5 text-sky-600" />
-            <span>{actions.welcomeScanLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={actions.onQuickCheckin}
-            className="h-8 inline-flex items-center gap-1.5 rounded-xl bg-[#0F3568] hover:bg-[#134280] text-white px-3 text-[11px] font-extrabold shadow-xs transition-colors cursor-pointer"
-          >
-            <Activity className="h-3.5 w-3.5 text-emerald-300" />
-            <span>{actions.quickCheckinLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="admin-toggle-analytics-btn"
-            onClick={() => setAnalyticsOpen((prev) => !prev)}
-            className={`h-8 inline-flex items-center gap-1.5 rounded-xl border px-3 text-[11px] font-extrabold transition-colors cursor-pointer ${
-              analyticsOpen
-                ? 'bg-sky-50 border-sky-300 text-[#0369A1]'
-                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-sky-50/70 hover:text-[#0F3568]'
-            }`}
-          >
-            <BarChart3 className="h-3.5 w-3.5" />
-            <span>{analyticsToggleLabel}</span>
-            {analyticsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </button>
-        </div>
       </div>
 
       {/* Collapsible On-Demand Analytics Drawer */}
@@ -530,11 +472,11 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden"
           >
-            <div className="bg-white/95 border border-[#D4E6F6] rounded-2xl p-3.5 shadow-xs">
+            <div className="bg-white/95 border border-[#D5EAE0] rounded-2xl p-3.5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex items-center gap-1.5 text-[12px] font-extrabold text-[#071E44]">
-                    <TrendingUp className="h-4 w-4 text-sky-600" />
+                  <div className="flex items-center gap-1.5 text-[12px] font-extrabold text-[#12342E]">
+                    <TrendingUp className="h-4 w-4 text-emerald-600" />
                     <span>
                       {lang === 'en'
                         ? 'Rehabilitation Trend (7 Days)'
@@ -544,7 +486,7 @@ export const AdminCommandDeck: React.FC<AdminCommandDeckProps> = ({
                     </span>
                   </div>
                   {analyticsMode === '7d' && selectedDay && (
-                    <span className="inline-flex items-center rounded-lg bg-[#0F3568] text-white px-2.5 py-0.5 text-[10px] font-extrabold">
+                    <span className="inline-flex items-center rounded-lg bg-emerald-500 text-white px-2.5 py-0.5 text-[10px] font-extrabold">
                       {selectedDay.day} • {selectedDay.count}{' '}
                       {lang === 'en' ? 'sessions' : lang === 'cn' ? '次' : 'ครั้ง'}
                     </span>

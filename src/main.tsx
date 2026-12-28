@@ -50,15 +50,13 @@ try {
     throw new Error('Root mount element #root not found');
   }
   createRoot(rootEl).render(
-    <React.StrictMode>
-      <ClinicalErrorBoundary>
-        <ClinicalI18nProvider initialLang="th">
-          <React.Suspense fallback={routeSuspenseFallback}>
-            <App />
-          </React.Suspense>
-        </ClinicalI18nProvider>
-      </ClinicalErrorBoundary>
-    </React.StrictMode>,
+    <ClinicalErrorBoundary>
+      <ClinicalI18nProvider initialLang="th">
+        <React.Suspense fallback={routeSuspenseFallback}>
+          <App />
+        </React.Suspense>
+      </ClinicalI18nProvider>
+    </ClinicalErrorBoundary>,
   );
   (window as unknown as { __DRTECH_APP_MOUNTED__?: boolean }).__DRTECH_APP_MOUNTED__ = true;
 } catch (bootErr) {

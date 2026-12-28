@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import type { DrTechCaresApiClient, UserAccount } from '@drtechcares/api-client';
 import { useClinicalI18n, type ClinicalLang } from '@drtechcares/clinical-i18n';
 import {
@@ -9,6 +9,8 @@ import {
   ArrowRight,
   BadgeCheck,
   Briefcase,
+  Eye,
+  EyeOff,
   Globe,
   Info,
   Lock,
@@ -24,6 +26,7 @@ import {
   KineticAuthStatusBadge,
 } from './components/KineticAuthStatusBadge';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
+import { DoctorOtterLiveRig } from './components/DoctorOtterLiveRig';
 import { AzureNeuralCanvas } from './components/AzureNeuralCanvas';
 import { playGameSfx } from './lib/gameUiSfx';
 
@@ -359,6 +362,9 @@ export function StaffLoginModalOrPage({
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [focusedField, setFocusedField] = useState<'none' | 'username' | 'password'>('none');
+  const [submitHovered, setSubmitHovered] = useState(false);
   const [regRole, setRegRole] = useState<'pt' | 'super_admin'>('pt');
   const [regFullName, setRegFullName] = useState('');
   const [regPhone, setRegPhone] = useState('');
@@ -789,17 +795,14 @@ export function StaffLoginModalOrPage({
           )}
         </div>
       ) : (
-      <div
-        style={{ boxShadow: '0 32px 76px -20px rgba(7, 30, 68, 0.34)' }}
-        className={`azure-holo-shell azure-keynote-reveal w-full ${asModal ? 'max-w-lg sm:max-w-xl' : 'max-w-lg lg:max-w-4xl'} rounded-[36px] relative z-10`}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9, y: 28 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+        style={{ boxShadow: '0 52px 130px -24px rgba(7, 30, 68, 0.42), 0 24px 54px -16px rgba(14, 165, 233, 0.28)' }}
+        className={`w-[94vw] ${asModal ? 'max-w-3xl sm:max-w-[840px]' : 'max-w-3xl lg:max-w-5xl'} rounded-[48px] border-2 border-white/80 overflow-hidden relative z-10`}
       >
-        <div aria-hidden="true" className="azure-holo-rotor" />
-        <div className={`azure-holo-inner azure-glass-panel border-0 rounded-[34px] overflow-hidden relative max-h-[92dvh] overflow-y-auto ${!asModal ? 'lg:grid lg:grid-cols-12' : ''}`}>
-        {/* Signature Deep Navy -> Sky Blue -> Soft Mint luminous top ribbon */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#34D399] z-20"
-        />
+        <div className={`staff-login-theme-surface rounded-[46px] overflow-hidden relative max-h-[95dvh] overflow-y-auto ${!asModal ? 'lg:grid lg:grid-cols-12' : ''}`}>
 
         {/* Desktop Left Column: Executive Matte Clinical Command Showcase */}
         {!asModal && (
@@ -914,215 +917,265 @@ export function StaffLoginModalOrPage({
           </aside>
         )}
 
-        <div className={!asModal ? 'lg:col-span-7 flex flex-col relative' : 'flex flex-col relative'}>
-        {/* Top-Right Language Switcher */}
-        <div className="sm:absolute sm:top-5 sm:right-5 z-10 flex justify-end px-6 pt-5 sm:p-0">
-          <div
-            className="inline-flex items-center gap-1 rounded-2xl bg-sky-100/75 border border-sky-200/90 p-1 shadow-2xs"
-            data-testid="staff-login-language-switcher"
-          >
-            <Globe className="w-3.5 h-3.5 text-[#0284C7] ml-1.5 mr-0.5 shrink-0" />
-            {LANG_OPTIONS.map((opt) => {
-              const active = lang === opt.code;
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => setLang(opt.code)}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-black transition cursor-pointer flex items-center gap-1 ${
-                    active
-                      ? 'bg-gradient-to-r from-[#071E44] to-[#0284C7] text-white shadow-sm'
-                      : 'text-[#0F4C81]/80 hover:bg-white hover:text-[#071E44]'
-                  }`}
-                >
-                  <span className="text-[10px] opacity-85">{opt.prefix}</span>
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <div className={!asModal ? 'lg:col-span-7 flex flex-col relative overflow-hidden' : 'flex flex-col relative overflow-hidden'}>
+        {/* Living Dr.Tech.Care Theme Color Aurora Waves (Reactive to Focus & Status) */}
+        <motion.div
+          aria-hidden="true"
+          animate={{
+            x: [0, 70, -25, 0],
+            y: [0, -24, 36, 0],
+            scale: [1, 1.24, 0.92, 1],
+            opacity: loginAnimStatus === 'not_found' ? [0.45, 0.72, 0.45] : focusedField === 'username' ? [0.58, 0.78, 0.58] : [0.42, 0.62, 0.42],
+          }}
+          transition={{ duration: 8.5, repeat: Infinity, ease: 'easeInOut' }}
+          className={`pointer-events-none absolute -top-28 -left-24 h-96 w-96 rounded-full blur-[68px] transition-colors duration-700 ${
+            loginAnimStatus === 'not_found'
+              ? 'bg-rose-400/55'
+              : focusedField === 'password' && !showPassword
+                ? 'bg-emerald-400/50'
+                : 'bg-[#38BDF8]/58'
+          }`}
+        />
+        <motion.div
+          aria-hidden="true"
+          animate={{
+            x: [0, -68, 28, 0],
+            y: [0, 34, -22, 0],
+            scale: [1, 0.92, 1.26, 1],
+            opacity: focusedField === 'password' ? [0.58, 0.78, 0.58] : [0.42, 0.64, 0.42],
+          }}
+          transition={{ duration: 9.8, repeat: Infinity, ease: 'easeInOut' }}
+          className={`pointer-events-none absolute -top-16 -right-24 h-[26rem] w-[26rem] rounded-full blur-[72px] transition-colors duration-700 ${
+            loginAnimStatus === 'not_found'
+              ? 'bg-amber-300/50'
+              : 'bg-[#2DD4BF]/55'
+          }`}
+        />
+        <motion.div
+          aria-hidden="true"
+          animate={{
+            x: [0, 56, -42, 0],
+            y: [0, -34, 22, 0],
+            scale: [0.95, 1.18, 0.96, 0.95],
+          }}
+          transition={{ duration: 11.2, repeat: Infinity, ease: 'easeInOut' }}
+          className="pointer-events-none absolute bottom-10 -left-24 h-80 w-80 rounded-full bg-[#60A5FA]/40 blur-[74px]"
+        />
+        <motion.div
+          aria-hidden="true"
+          animate={{
+            x: [0, -54, 34, 0],
+            y: [0, -28, 26, 0],
+            scale: [1, 1.22, 0.94, 1],
+          }}
+          transition={{ duration: 10.4, repeat: Infinity, ease: 'easeInOut' }}
+          className="pointer-events-none absolute -bottom-24 -right-20 h-96 w-96 rounded-full bg-[#34D399]/44 blur-[74px]"
+        />
 
-        {/* Header Section */}
-        <div className="pt-5 sm:pt-6 pb-2 px-6 sm:px-8 text-center flex flex-col items-center">
-          <DrTechCareLogo
-            key={mode}
-            variant="full"
-            data-testid="staff-login-brand-logo"
-            className="animate-card-enter h-20 sm:h-22 w-auto mb-2 drop-shadow-sm"
+        {/* Animated Soft Translucent Bottom Wave Crest */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 840 160"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-36 w-full opacity-55"
+        >
+          <defs>
+            <linearGradient id="staffLoginWaveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.28" />
+              <stop offset="50%" stopColor="#2DD4BF" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="#34D399" stopOpacity="0.3" />
+            </linearGradient>
+          </defs>
+          <motion.path
+            animate={{
+              d: [
+                'M0,96 C190,152 380,44 600,98 C720,128 790,104 840,86 L840,160 L0,160 Z',
+                'M0,74 C210,34 420,144 640,84 C745,56 800,82 840,98 L840,160 L0,160 Z',
+                'M0,96 C190,152 380,44 600,98 C720,128 790,104 840,86 L840,160 L0,160 Z',
+              ],
+            }}
+            transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
+            fill="url(#staffLoginWaveGrad)"
           />
+        </svg>
 
-          <span className="inline-block px-3.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[#0F4C81] text-xs font-extrabold tracking-wide mb-2">
-            {isRegistrationMode ? copy.registrationBadge : copy.badge}
-          </span>
-
-          <h1 className="text-2xl sm:text-[28px] font-black text-[#0B2545] tracking-normal">
-            {mode === 'register'
-              ? copy.registerTitle
-              : isRegistrationMode
-                ? copy.registrationTitle
-                : copy.title}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed max-w-md mx-auto">
-            {mode === 'register'
-              ? copy.registerSubtitle
-              : isRegistrationMode
-                ? copy.registrationSubtitle
-                : copy.subtitle}
-          </p>
-
-          {/* Login / Register Mode Toggle */}
-          <div className="mt-3.5 w-full grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-sky-50/90 border border-sky-200">
-            <button
-              type="button"
-              data-testid="staff-mode-login"
-              onClick={() => switchMode('login')}
-              className={`relative h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                mode === 'login'
-                  ? 'text-white'
-                  : 'text-[#0F4C81] hover:bg-white/80 hover:text-[#0B2545]'
-              }`}
-            >
-              {mode === 'login' && (
-                <motion.span
-                  layoutId="staff-login-mode-pill"
-                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                  className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] shadow-sm"
-                />
-              )}
-              <Shield className="relative z-10 w-4 h-4 shrink-0" />
-              <span className="relative z-10 truncate">{copy.tabLogin}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="staff-mode-register"
-              onClick={() => switchMode('register')}
-              className={`relative h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
-                mode === 'register'
-                  ? 'text-white'
-                  : 'text-[#0F4C81] hover:bg-white/80 hover:text-[#0B2545]'
-              }`}
-            >
-              {mode === 'register' && (
-                <motion.span
-                  layoutId="staff-login-mode-pill"
-                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                  className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] shadow-sm"
-                />
-              )}
-              <UserPlus className="relative z-10 w-4 h-4 shrink-0" />
-              <span className="relative z-10 truncate">{copy.tabRegister}</span>
-            </button>
-          </div>
+        {/* Floating Luminous Theme Sparkles Rising Gently */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          {[
+            { left: '10%', top: '18%', size: 'h-3.5 w-3.5', color: 'bg-[#38BDF8]/65', dur: 5.4, delay: 0 },
+            { left: '84%', top: '15%', size: 'h-4 w-4', color: 'bg-[#34D399]/65', dur: 6.2, delay: 0.8 },
+            { left: '17%', top: '44%', size: 'h-2.5 w-2.5', color: 'bg-[#22D3EE]/70', dur: 4.8, delay: 1.4 },
+            { left: '88%', top: '42%', size: 'h-3 w-3', color: 'bg-[#0EA5E9]/60', dur: 5.8, delay: 0.4 },
+            { left: '12%', top: '76%', size: 'h-3 w-3', color: 'bg-[#10B981]/55', dur: 6.6, delay: 1.1 },
+            { left: '86%', top: '74%', size: 'h-3.5 w-3.5', color: 'bg-[#38BDF8]/60', dur: 5.2, delay: 1.8 },
+          ].map((orb, idx) => (
+            <motion.span
+              key={idx}
+              style={{ left: orb.left, top: orb.top }}
+              animate={{
+                y: [0, -26, 0],
+                x: [0, idx % 2 === 0 ? 10 : -10, 0],
+                opacity: [0.25, 0.9, 0.25],
+                scale: [0.8, 1.3, 0.8],
+              }}
+              transition={{
+                duration: orb.dur,
+                delay: orb.delay,
+                repeat: Infinity,
+                ease: 'easeInOut',
+              }}
+              className={`absolute rounded-full ${orb.size} ${orb.color} blur-[1px] shadow-[0_0_16px_rgba(56,189,248,0.65)]`}
+            />
+          ))}
         </div>
+
+        {(() => {
+          const isShyPassword = focusedField === 'password' && !showPassword;
+          const isNotFound = loginAnimStatus === 'not_found';
+          const isSpeakingLive =
+            focusedField === 'username' ||
+            submitHovered ||
+            (focusedField === 'password' && showPassword) ||
+            isCheckingOrSuccess;
+          const isEnergeticLive = submitHovered || (focusedField === 'password' && showPassword) || isCheckingOrSuccess;
+
+          return (
+            <div className="relative z-10 px-8 sm:px-14 pt-8 pb-2 flex flex-col items-center text-center">
+              {/* GIANT Centered 60 FPS Live2D WebGL Pixar Doctor Otter Stage */}
+              <div className="relative flex h-64 w-60 sm:h-76 sm:w-72 items-center justify-center my-1">
+                {/* Rotating Luminous Theme Halo Behind Otter */}
+                <div
+                  aria-hidden="true"
+                  className="staff-login-otter-halo pointer-events-none absolute inset-3 rounded-full opacity-75 blur-2xl"
+                />
+                <motion.div
+                  aria-hidden="true"
+                  animate={{ scale: [0.92, 1.08, 0.92], opacity: [0.38, 0.72, 0.38] }}
+                  transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
+                  className="pointer-events-none absolute inset-6 rounded-full border-2 border-white/70 bg-white/35 backdrop-blur-md shadow-[0_0_50px_rgba(56,189,248,0.28)]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-3 h-6 w-44 rounded-full bg-[#071E44]/16 blur-md"
+                />
+
+                <AnimatePresence mode="wait">
+                  {isShyPassword ? (
+                    <motion.div
+                      key="otter-shy-eyes-closed"
+                      initial={{ opacity: 0, scale: 0.86, y: 12 }}
+                      animate={{
+                        opacity: 1,
+                        scale: 1,
+                        y: [0, -7, 0],
+                        rotate: [-1.5, 1.5, -1.5],
+                      }}
+                      exit={{ opacity: 0, scale: 0.88, y: -8 }}
+                      transition={{
+                        opacity: { duration: 0.2 },
+                        scale: { type: 'spring', stiffness: 360, damping: 22 },
+                        y: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' },
+                        rotate: { duration: 3.2, repeat: Infinity, ease: 'easeInOut' },
+                      }}
+                      className="relative z-10 h-full w-full flex items-center justify-center"
+                    >
+                      <img
+                        src="/mascot/otter-3d-wai.png"
+                        alt="น้องหมอเทคหลับตาไม่แอบดูรหัสผ่าน"
+                        data-testid="staff-login-brand-logo"
+                        className="h-full w-full object-contain drop-shadow-[0_22px_28px_rgba(7,30,68,0.22)]"
+                        draggable={false}
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key={isNotFound ? 'otter-live-notfound' : 'otter-live-welcome'}
+                      initial={{ opacity: 0, scale: 0.88, y: 12 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.9, y: -8 }}
+                      transition={{ type: 'spring', stiffness: 340, damping: 24 }}
+                      data-testid="staff-login-brand-logo"
+                      className="relative z-10 h-full w-full flex items-center justify-center"
+                    >
+                      <DoctorOtterLiveRig
+                        mode={isNotFound ? 'not-found-peekaboo' : 'welcome'}
+                        speaking={isSpeakingLive}
+                        energetic={isEnergeticLive}
+                        className="h-full w-full drop-shadow-[0_20px_28px_rgba(7,30,68,0.2)]"
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* Clean Iconic Brand Title with Animated Theme Color Sheen */}
+              <h1 className="staff-login-theme-title mt-1 text-4xl sm:text-5xl font-black tracking-tight bg-clip-text text-transparent leading-tight">
+                หมอเทค Dr.Tech.Care
+              </h1>
+            </div>
+          );
+        })()}
 
         {/* Not Found Animated Panel */}
         {loginAnimStatus === 'not_found' && (
-              <div className="mx-6 sm:mx-10 mt-3">
-                <KineticAuthStatusBadge
-                  status="not_found"
-                  id="staff-login-error"
-                  testId="staff-login-not-found-panel"
-                  heading="ไม่พบบัญชี"
-                  subtitle="ไม่พบชื่อผู้ใช้หรือรหัสผ่านนี้ในระบบคลินิก"
-                  noAccountLabel="ไม่มีบัญชี"
-                  secondaryLabel="สมัครสมาชิก (Admin / PT)"
-                  onNoAccountClick={() => {
-                    setLoginAnimStatus('idle');
-                    setError(null);
-                    usernameInputRef.current?.focus();
-                  }}
-                  onSecondaryClick={() => switchMode('register')}
-                />
-              </div>
-            )}
+          <div className="relative z-10 mx-7 sm:mx-11 mt-3">
+            <KineticAuthStatusBadge
+              status="not_found"
+              id="staff-login-error"
+              testId="staff-login-not-found-panel"
+              heading="ไม่พบบัญชี"
+              subtitle="ไม่พบชื่อผู้ใช้หรือรหัสผ่านนี้ในระบบคลินิก"
+              noAccountLabel="ลองใหม่อีกครั้ง"
+              onNoAccountClick={() => {
+                setLoginAnimStatus('idle');
+                setError(null);
+                usernameInputRef.current?.focus();
+              }}
+            />
+          </div>
+        )}
 
-            {/* Validation / Non-Credential Error Alert */}
-            {error && loginAnimStatus !== 'not_found' && (
-              <div
-                id="staff-login-error"
-                data-testid="staff-login-error"
-                className="mx-6 sm:mx-10 mt-2 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2.5 font-medium animate-toast-in animate-gentle-shake"
-              >
-                <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
-                <span>{error}</span>
-              </div>
-            )}
+        {/* Validation / Non-Credential Error Alert */}
+        {error && loginAnimStatus !== 'not_found' && (
+          <div
+            id="staff-login-error"
+            data-testid="staff-login-error"
+            className="relative z-10 mx-7 sm:mx-11 mt-3 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-base flex items-center gap-3 font-bold animate-toast-in animate-gentle-shake"
+          >
+            <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
+            <span>{error}</span>
+          </div>
+        )}
 
-            {/* Form Body */}
-            <form key={mode} onSubmit={handleSubmit} className="px-6 sm:px-8 pt-3 pb-5 space-y-3.5 animate-panel-switch">
-          {mode === 'register' && (
-            <>
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-                  {copy.roleLabel}
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    data-testid="staff-register-role-pt"
-                    onClick={() => setRegRole('pt')}
-                    className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                      regRole === 'pt'
-                        ? 'btn-azure-soft text-[#0B2545]'
-                        : 'btn-azure-white text-[#0F4C81]'
-                    }`}
-                  >
-                    {copy.rolePt}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="staff-register-role-admin"
-                    onClick={() => setRegRole('super_admin')}
-                    className={`h-11 px-3 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                      regRole === 'super_admin'
-                        ? 'btn-azure-soft text-[#0B2545]'
-                        : 'btn-azure-white text-[#0F4C81]'
-                    }`}
-                  >
-                    {copy.roleAdmin}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="staff-register-fullname"
-                  className="block text-sm font-semibold text-slate-700 mb-1.5"
-                >
-                  {copy.fullNameLabel}
-                </label>
-                <div className="relative flex items-center">
-                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
-                    <User className="w-5 h-5" />
-                  </div>
-                  <input
-                    id="staff-register-fullname"
-                    data-testid="staff-register-fullname"
-                    name="fullName"
-                    type="text"
-                    required
-                    placeholder={copy.fullNamePlaceholder}
-                    value={regFullName}
-                    onChange={(e) => setRegFullName(e.target.value)}
-                    className="w-full h-12 pl-11 pr-4 py-2.5 bg-sky-50/40 border border-sky-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7] focus:ring-4 focus:ring-sky-400/20 transition shadow-xs"
-                  />
-                </div>
-              </div>
-            </>
-          )}
-
-          <div>
-            <label
-              htmlFor="staff-login-username"
-              className="block text-sm sm:text-base font-semibold text-slate-700 mb-2"
+        {/* Pure Focused Login Form Body — Large Plush Floating-Label Input Cards */}
+        <form onSubmit={handleSubmit} className="relative z-10 px-8 sm:px-14 pt-6 pb-10 space-y-5">
+          {/* Username Tactile Input Card */}
+          <motion.label
+            htmlFor="staff-login-username"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.06, type: 'spring', stiffness: 360, damping: 28 }}
+            className={`group flex items-center gap-5 h-[88px] sm:h-[96px] px-5 rounded-[28px] border-2 backdrop-blur-md transition-all cursor-text ${
+              focusedField === 'username'
+                ? 'bg-white/96 border-[#0EA5E9] shadow-[0_20px_44px_-12px_rgba(14,165,233,0.48)] ring-4 ring-[#38BDF8]/22'
+                : 'bg-white/82 border-white/90 shadow-[0_12px_28px_-14px_rgba(7,30,68,0.16)] hover:border-[#7DD3FC] hover:bg-white/95'
+            }`}
+          >
+            <motion.div
+              animate={focusedField === 'username' ? { scale: 1.08, rotate: -6 } : { scale: 1, rotate: 0 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl transition-all ${
+                focusedField === 'username'
+                  ? 'bg-gradient-to-br from-[#0284C7] to-[#2563EB] text-white shadow-md shadow-sky-500/30'
+                  : 'bg-white border border-[#DBEAFE] text-[#0284C7] shadow-2xs'
+              }`}
             >
-              {copy.usernameLabel}
-            </label>
-            <div className="relative flex items-center">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
-                <User className="w-5 h-5" />
-              </div>
+              <User className="w-7 h-7" />
+            </motion.div>
+            <div className="min-w-0 flex-1 flex flex-col justify-center">
+              <span className="text-sm sm:text-base font-extrabold text-[#0284C7] tracking-wide leading-none mb-1.5">
+                ชื่อผู้ใช้
+              </span>
               <input
                 ref={usernameInputRef}
                 id="staff-login-username"
@@ -1132,8 +1185,10 @@ export function StaffLoginModalOrPage({
                 required
                 disabled={isCheckingOrSuccess}
                 autoComplete="username"
-                placeholder={copy.usernamePlaceholder}
+                placeholder="กรอกชื่อผู้ใช้"
                 value={username}
+                onFocus={() => setFocusedField('username')}
+                onBlur={() => setFocusedField((prev) => (prev === 'username' ? 'none' : prev))}
                 onChange={(e) => {
                   setUsername(e.target.value);
                   if (loginAnimStatus === 'not_found') {
@@ -1141,33 +1196,50 @@ export function StaffLoginModalOrPage({
                     setError(null);
                   }
                 }}
-                className="w-full h-13 pl-11 pr-4 py-3 bg-sky-50/40 border border-sky-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7] focus:ring-4 focus:ring-sky-400/20 transition shadow-xs disabled:opacity-60"
+                className="w-full bg-transparent text-2xl sm:text-3xl font-black text-[#071E44] placeholder-slate-400/80 focus:outline-none [&:-webkit-autofill]:shadow-[0_0_0_1000px_transparent_inset] disabled:opacity-60"
               />
             </div>
-          </div>
+          </motion.label>
 
-          <div>
-            <label
-              htmlFor="staff-login-password"
-              className="block text-sm sm:text-base font-semibold text-slate-700 mb-2"
+          {/* Password Tactile Input Card */}
+          <motion.label
+            htmlFor="staff-login-password"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.12, type: 'spring', stiffness: 360, damping: 28 }}
+            className={`group flex items-center gap-5 h-[88px] sm:h-[96px] px-5 rounded-[28px] border-2 backdrop-blur-md transition-all cursor-text ${
+              focusedField === 'password'
+                ? 'bg-white/96 border-[#10B981] shadow-[0_20px_44px_-12px_rgba(16,185,129,0.46)] ring-4 ring-[#34D399]/22'
+                : 'bg-white/82 border-white/90 shadow-[0_12px_28px_-14px_rgba(7,30,68,0.16)] hover:border-[#6EE7B7] hover:bg-white/95'
+            }`}
+          >
+            <motion.div
+              animate={focusedField === 'password' ? { scale: 1.08, rotate: 6 } : { scale: 1, rotate: 0 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl transition-all ${
+                focusedField === 'password'
+                  ? 'bg-gradient-to-br from-[#059669] to-[#10B981] text-white shadow-md shadow-emerald-500/30'
+                  : 'bg-white border border-[#D1FAE5] text-[#059669] shadow-2xs'
+              }`}
             >
-              {copy.passwordLabel}
-            </label>
-            <div className="relative flex items-center">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10 flex items-center justify-center w-5 h-5">
-                <Lock className="w-5 h-5" />
-              </div>
+              <Lock className="w-7 h-7" />
+            </motion.div>
+            <div className="min-w-0 flex-1 flex flex-col justify-center">
+              <span className="text-sm sm:text-base font-extrabold text-[#059669] tracking-wide leading-none mb-1.5">
+                รหัสผ่าน
+              </span>
               <input
                 id="staff-login-password"
                 data-testid="staff-login-password"
                 name="password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 disabled={isCheckingOrSuccess}
-                minLength={mode === 'register' ? 4 : undefined}
-                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                placeholder={mode === 'register' ? copy.registerPasswordHint : copy.passwordPlaceholder}
+                autoComplete="current-password"
+                placeholder="กรอกรหัสผ่าน"
                 value={password}
+                onFocus={() => setFocusedField('password')}
+                onBlur={() => setFocusedField((prev) => (prev === 'password' ? 'none' : prev))}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   if (loginAnimStatus === 'not_found') {
@@ -1175,173 +1247,107 @@ export function StaffLoginModalOrPage({
                     setError(null);
                   }
                 }}
-                className="w-full h-13 pl-11 pr-4 py-3 bg-sky-50/40 border border-sky-200 rounded-2xl text-base text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7] focus:ring-4 focus:ring-sky-400/20 transition shadow-xs disabled:opacity-60"
+                className="w-full bg-transparent text-2xl sm:text-3xl font-black text-[#071E44] placeholder-slate-400/80 focus:outline-none [&:-webkit-autofill]:shadow-[0_0_0_1000px_transparent_inset] disabled:opacity-60"
               />
             </div>
-          </div>
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.12 }}
+              whileTap={{ scale: 0.9 }}
+              onClick={(e) => {
+                e.preventDefault();
+                setShowPassword((prev) => !prev);
+              }}
+              aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+              className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl text-slate-400 hover:bg-sky-50 hover:text-[#0284C7] transition cursor-pointer"
+            >
+              {showPassword ? <EyeOff className="w-6 h-6" /> : <Eye className="w-6 h-6" />}
+            </motion.button>
+          </motion.label>
 
-          {mode === 'register' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="staff-register-phone"
-                  className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
-                >
-                  {copy.phoneLabel}
-                </label>
-                <div className="relative flex items-center">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
-                    <Phone className="w-4 h-4" />
-                  </div>
-                  <input
-                    id="staff-register-phone"
-                    data-testid="staff-register-phone"
-                    name="phone"
-                    type="tel"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={10}
-                    placeholder={copy.phonePlaceholder}
-                    value={regPhone}
-                    onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    className="w-full h-11 pl-9 pr-3 bg-sky-50/40 border border-sky-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="staff-register-specialty"
-                  className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
-                >
-                  {copy.specialtyLabel}
-                </label>
-                <div className="relative flex items-center">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
-                    <Briefcase className="w-4 h-4" />
-                  </div>
-                  <input
-                    id="staff-register-specialty"
-                    data-testid="staff-register-specialty"
-                    name="specialty"
-                    type="text"
-                    placeholder={copy.specialtyPlaceholder}
-                    value={regSpecialty}
-                    onChange={(e) => setRegSpecialty(e.target.value)}
-                    className="w-full h-11 pl-9 pr-3 bg-sky-50/40 border border-sky-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7]"
-                  />
-                </div>
-              </div>
-
-              {regRole === 'pt' && (
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="staff-register-license"
-                    className="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5"
+          {/* Signature 3D Glossy Pill Submit Button + Minimal Return Link */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.18, type: 'spring', stiffness: 360, damping: 28 }}
+            className="pt-4 flex flex-col items-center gap-4"
+          >
+            <motion.button
+              id="staff-login-submit-btn"
+              data-testid="staff-login-submit-btn"
+              type="submit"
+              onMouseEnter={() => setSubmitHovered(true)}
+              onMouseLeave={() => setSubmitHovered(false)}
+              whileHover={{ y: -3, scale: 1.015 }}
+              whileTap={{ scale: 0.97 }}
+              disabled={isCheckingOrSuccess}
+              className="staff-login-theme-btn group relative overflow-hidden w-full h-[76px] sm:h-[84px] px-8 rounded-full text-white font-black text-2xl sm:text-3xl flex items-center justify-center gap-4 cursor-pointer shadow-[0_24px_52px_-12px_rgba(2,132,199,0.62)] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {/* Liquid Light Shimmer Sweep */}
+              <motion.span
+                aria-hidden="true"
+                animate={{ x: ['-120%', '240%'] }}
+                transition={{ duration: 2.6, repeat: Infinity, repeatDelay: 1.2, ease: 'easeInOut' }}
+                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/30 to-transparent skew-x-[-20deg]"
+              />
+              {isCheckingOrSuccess ? (
+                <>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    className="relative z-10 w-7 h-7 animate-spin text-white shrink-0"
+                    aria-hidden="true"
                   >
-                    {copy.licenseLabel}
-                  </label>
-                  <div className="relative flex items-center">
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 z-10">
-                      <BadgeCheck className="w-4 h-4" />
-                    </div>
-                    <input
-                      id="staff-register-license"
-                      data-testid="staff-register-license"
-                      name="licenseNo"
-                      type="text"
-                      placeholder={copy.licensePlaceholder}
-                      value={regLicenseNo}
-                      onChange={(e) => setRegLicenseNo(e.target.value)}
-                      className="w-full h-11 pl-9 pr-3 bg-sky-50/40 border border-sky-200 rounded-xl text-sm text-[#0B2545] placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#0284C7]"
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="9"
+                      stroke="currentColor"
+                      strokeWidth="2.8"
+                      className="opacity-30"
                     />
-                  </div>
-                </div>
+                    <path
+                      d="M21 12a9 9 0 0 0-9-9"
+                      stroke="currentColor"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span className="relative z-10">กำลังตรวจสอบบัญชี...</span>
+                </>
+              ) : (
+                <>
+                  <span className="relative z-10">
+                    {isRegistrationMode ? copy.registrationLoginBtn : copy.loginBtn}
+                  </span>
+                  <motion.span
+                    animate={submitHovered ? { x: [0, 6, 0] } : { x: 0 }}
+                    transition={{ duration: 0.65, repeat: submitHovered ? Infinity : 0 }}
+                    className="relative z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/20 ring-1 ring-white/30"
+                  >
+                    <ArrowRight className="w-6 h-6 shrink-0 text-[#A7F3D0]" />
+                  </motion.span>
+                </>
               )}
-            </div>
-          )}
+            </motion.button>
 
-          {/* Automatic Role Notice */}
-          {mode === 'login' && (
-            <div className="p-4 rounded-2xl bg-sky-50/90 border border-sky-200 text-[#0B3A66] text-xs sm:text-sm flex items-start gap-3">
-              <Info className="w-5 h-5 shrink-0 mt-0.5 text-[#0284C7]" />
-              <span className="leading-relaxed">{copy.roleNotice}</span>
-            </div>
-          )}
-
-          {/* Submit Button */}
-          <button
-            id="staff-login-submit-btn"
-            data-testid="staff-login-submit-btn"
-            type="submit"
-            disabled={isCheckingOrSuccess}
-            className="btn-primary-sheen btn-azure-primary btn-azure-glow azure-btn-stagger-1 w-full h-13 py-3.5 px-6 rounded-2xl text-white font-bold text-base sm:text-lg flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {isCheckingOrSuccess ? (
-              <>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  className="w-5 h-5 animate-spin text-white shrink-0"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="9"
-                    stroke="currentColor"
-                    strokeWidth="2.8"
-                    className="opacity-30"
-                  />
-                  <path
-                    d="M21 12a9 9 0 0 0-9-9"
-                    stroke="currentColor"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span>{mode === 'register' ? copy.registering : 'กำลังตรวจสอบบัญชี...'}</span>
-              </>
-            ) : (
-              <>
-                {mode === 'register' ? (
-                  <UserPlus className="w-5 h-5 shrink-0 icon-bounce-hover" />
-                ) : (
-                  <ArrowRight className="w-5 h-5 shrink-0 icon-arrow-hover" />
-                )}
-                <span>
-                  {mode === 'register'
-                    ? isRegistrationMode
-                      ? copy.registrationRegisterBtn
-                      : copy.registerBtn
-                    : isRegistrationMode
-                      ? copy.registrationLoginBtn
-                      : copy.loginBtn}
-                </span>
-              </>
-            )}
-          </button>
-
-          {/* Back to Kiosk Button */}
-          <button
-            id="staff-login-return-kiosk-btn"
-            data-testid="staff-login-return-kiosk-btn"
-            type="button"
-            onClick={handleReturn}
-            className="btn-azure-white azure-btn-stagger-2 w-full h-12 px-4 rounded-2xl text-sm sm:text-base font-bold flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0 text-[#0284C7] icon-arrow-hover" />
-            <span>{copy.returnToPatientMain}</span>
-          </button>
+            <motion.button
+              id="staff-login-return-kiosk-btn"
+              data-testid="staff-login-return-kiosk-btn"
+              type="button"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={handleReturn}
+              className="inline-flex items-center justify-center gap-2.5 rounded-full px-7 py-3 text-lg sm:text-xl font-extrabold text-[#0F4C81]/80 hover:text-[#071E44] hover:bg-white/70 backdrop-blur-sm transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5 shrink-0" />
+              <span>{copy.returnToPatientMain}</span>
+            </motion.button>
+          </motion.div>
         </form>
-
-        {/* Bottom Security Notice */}
-        <div className="mt-auto py-3.5 px-8 bg-sky-50/70 border-t border-sky-100 text-center text-xs text-[#0F4C81]/80 font-semibold">
-          {copy.securityNotice}
         </div>
         </div>
-        </div>
-      </div>
+      </motion.div>
       )}
     </div>
   );

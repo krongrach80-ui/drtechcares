@@ -64,6 +64,7 @@ import {
   Link2,
   Lock,
   LogOut,
+  Menu,
   Monitor,
   PauseCircle,
   Pencil,
@@ -1056,11 +1057,19 @@ function getPatientBiometricStatusDetail(
           : Array.isArray(p.biometricHistory?.frontal_centroid)
             ? p.biometricHistory.frontal_centroid.length
             : 0;
-  if (dim < 128) return 'PENDING';
-  if (dim < 1024 || (p.biometricEngine && p.biometricEngine !== 'human-faceres-1024d')) {
-    return 'REENROLL_REQUIRED';
+  if (dim >= 128) {
+    if (dim < 1024 || (p.biometricEngine && p.biometricEngine !== 'human-faceres-1024d')) {
+      return 'REENROLL_REQUIRED';
+    }
+    return 'VERIFIED';
   }
-  return 'VERIFIED';
+  if (p.faceBiometricStatus === 'VERIFIED' || (p.faceFramesCount ?? 0) > 0) {
+    if (p.biometricEngine && p.biometricEngine !== 'human-faceres-1024d') {
+      return 'REENROLL_REQUIRED';
+    }
+    return 'VERIFIED';
+  }
+  return 'PENDING';
 }
 
 function isPatientFaceVerified(p: PatientRecord): boolean {
@@ -1487,8 +1496,40 @@ export function ClinicalStaffPortalShell({
 
   const [activeTab, setActiveTab] = useState<PortalTab>(() => initialTab ?? (isAdmin ? 'staff' : 'patients'));
   const [selectedAssessmentPatientId, setSelectedAssessmentPatientId] = useState<string | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [hoveredModeId, setHoveredModeId] = useState<string | null>(null);
   const [profileSubTab, setProfileSubTab] = useState<'info' | 'handover'>('info');
+
+  useEffect(() => {
+    if (!modeMenuOpen) {
+      setHoveredModeId(null);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModeMenuOpen(false);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (/^[1-8]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const idx = Number(e.key) - 1;
+        const tabOrder: PortalTab[] = isAdmin
+          ? ['staff', 'patients', 'assessments', 'pts', 'exercises', 'schedules', 'security', 'profile']
+          : ['patients', 'assessments', 'exercises', 'schedules', 'security', 'profile'];
+        const chosen = tabOrder[idx];
+        if (chosen) {
+          e.preventDefault();
+          setActiveTab(chosen);
+          setModeMenuOpen(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modeMenuOpen, isAdmin]);
 
   const [profileOverrides, setProfileOverrides] = useState<Record<string, StoredStaffProfileOverride>>(
     () => loadStaffProfileOverrides(),
@@ -3068,7 +3109,7 @@ export function ClinicalStaffPortalShell({
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="admin-os-stage admin-os-grid-overlay animate-view-enter relative h-screen w-full max-w-full overflow-hidden flex text-[#071E44]">
+    <div className="admin-os-stage admin-os-grid-overlay animate-view-enter relative h-screen w-full max-w-full overflow-hidden flex text-[#1E293B]">
       {/* Subtle Drifting Matte Sky & Mint Depth Orbs behind Floating OS */}
       <div
         aria-hidden="true"
@@ -3079,235 +3120,791 @@ export function ClinicalStaffPortalShell({
         className="admin-ambient-orb-mint pointer-events-none absolute -bottom-28 right-[8%] h-[380px] w-[380px] rounded-full z-0"
       />
 
-      {/* Spatial Floating Matte Deep Navy Command Sidebar */}
-      <aside
-        className={`${sidebarCollapsed ? 'w-[74px] shrink-0' : 'w-64 shrink-0'
-          } relative z-10 m-2.5 mr-0 h-[calc(100vh-20px)] rounded-[26px] admin-floating-sidebar text-white flex flex-col justify-between overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] select-none`}
-      >
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-          <div className="flex h-16 items-center justify-between gap-2 px-3.5 border-b border-white/10">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {/* Calm Matte Brand Emblem */}
-              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0F3568] p-1 ring-1 ring-sky-200/35 shadow-sm overflow-hidden">
-                <DrTechCareLogo variant="icon" className="h-full w-full" />
-              </div>
-              {!sidebarCollapsed && (
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-black tracking-tight text-white truncate">หมอเทค Dr.Tech.Care</div>
-                  <div className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-400/15 border border-emerald-300/30 px-2 py-0.5 text-[9.5px] font-bold text-emerald-100 whitespace-nowrap">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
-                    <span className="truncate">{isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed((c) => !c)}
-              className="rounded-lg border border-white/10 bg-white/6 p-1.5 text-sky-200/90 hover:bg-white/15 hover:text-white cursor-pointer shrink-0 transition-colors"
-              title={locale.sidebar.collapseTitle}
-            >
-              <motion.span
-                initial={false}
-                animate={{ rotate: sidebarCollapsed ? 180 : 0 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-                className="flex items-center justify-center"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </motion.span>
-            </button>
-          </div>
+      {/* Centered Two-Pane Editorial All-Modes Command Hub (White + Light Green + Blue) */}
+      <AnimatePresence>
+        {modeMenuOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4"
+            style={{ perspective: '1600px' }}
+          >
+            <motion.div
+              key="portal-mode-menu-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              onClick={() => setModeMenuOpen(false)}
+              className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-[12px]"
+            />
+            {(() => {
+              const faceScanPct =
+                adminKpiMetrics.totalPatients > 0
+                  ? Math.round((adminKpiMetrics.faceVerified / adminKpiMetrics.totalPatients) * 100)
+                  : 0;
 
-          <nav className="p-2.5 space-y-1 text-[12.5px] font-semibold animate-stagger-children">
-            {[
-              {
-                title: lang === 'en' ? 'Clinic Operations' : lang === 'cn' ? '临床管理' : 'งานคลินิก',
-                items: navItems.filter((item) => item.id !== 'security' && item.id !== 'profile'),
-              },
-              {
-                title: lang === 'en' ? 'System & Security' : lang === 'cn' ? '系统与安全' : 'ระบบและความปลอดภัย',
-                items: navItems.filter((item) => item.id === 'security' || item.id === 'profile'),
-              },
-            ].map((group, groupIdx) => (
-              <div key={group.title} className={groupIdx > 0 ? 'pt-2 mt-2 border-t border-white/10 space-y-1' : 'space-y-1'}>
-                {!sidebarCollapsed && (
-                  <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-sky-200/55 truncate">
-                    {group.title}
-                  </div>
-                )}
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = activeTab === item.id;
-                  const isUrgentAlert = item.id === 'security' && Boolean(item.badge);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => selectPortalTab(item.id)}
-                      className={`group btn-tactile relative w-full h-10 flex items-center justify-between gap-2 rounded-xl px-3 text-left whitespace-nowrap overflow-hidden text-ellipsis transition-colors cursor-pointer ${
-                        isActive
-                          ? 'text-[#071E44] font-extrabold'
-                          : 'text-sky-100/85 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      {isActive && (
-                        <motion.span
-                          layoutId="admin-sidebar-active-pill"
-                          transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                          className="pointer-events-none absolute inset-0 rounded-xl bg-white shadow-sm border border-sky-100"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-[#10B981] to-[#0EA5E9]"
-                          />
-                        </motion.span>
-                      )}
-                      <span className="relative z-10 flex items-center gap-2.5 min-w-0 overflow-hidden">
-                        <Icon
-                          className={`h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
-                            isActive ? 'text-[#0284C7]' : isUrgentAlert ? 'text-rose-300' : 'text-sky-300/90'
-                          }`}
-                        />
-                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {!sidebarCollapsed && item.badge ? (
-                        <span
-                          className={`relative z-10 flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-black ${
-                            isUrgentAlert
-                              ? 'bg-rose-500 text-white shadow-xs'
-                              : isActive
-                                ? 'bg-emerald-100 text-emerald-900'
-                                : 'bg-sky-400/20 text-sky-100 border border-sky-300/25'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
+              type ModeSpotlightInfo = {
+                key: string;
+                title: string;
+                subtitle: string;
+                detail: string;
+                statLabel: string;
+                statValue: string;
+                statBadge?: string;
+                tone: 'blue' | 'mint';
+                icon: React.ComponentType<{ className?: string }>;
+              };
 
-          {/* Matte Sidebar Personal Profile Summary Card */}
-          {!sidebarCollapsed ? (
-            <div className="px-2.5 pb-2.5">
-              <button
-                type="button"
-                onClick={() => setActiveTab('profile')}
-                className={`w-full rounded-xl border p-2.5 text-left transition cursor-pointer ${activeTab === 'profile'
-                    ? 'border-sky-200/70 bg-white/18 shadow-xs'
-                    : 'border-white/15 bg-white/8 hover:border-white/30 hover:bg-white/14'
-                  }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src={myProfile.avatarUrl}
-                    alt={myProfile.fullName}
-                    className="h-9 w-9 shrink-0 rounded-lg object-cover border border-white/50 bg-white"
+              const describeMode = (id: PortalTab): Omit<ModeSpotlightInfo, 'key' | 'title' | 'icon'> => {
+                switch (id) {
+                  case 'staff':
+                    return {
+                      subtitle: lang === 'en' ? 'Doctors, PTs & roles' : lang === 'cn' ? '管理医生与权限' : 'จัดการหมอ PT และสิทธิ์',
+                      detail:
+                        lang === 'en'
+                          ? 'Manage clinic accounts, doctor & PT permissions, and active status in one place.'
+                          : 'จัดการบัญชีแพทย์ นักกายภาพบำบัด บทบาทสิทธิ์การใช้งาน และตรวจสอบสถานะบัญชีทั้งหมดในคลินิก',
+                      statLabel: lang === 'en' ? 'Active Staff Accounts' : 'บุคลากรที่พร้อมใช้งาน',
+                      statValue: `${adminKpiMetrics.activeStaff} / ${adminKpiMetrics.totalStaff} บัญชี`,
+                      statBadge: `${adminKpiMetrics.activeStaff}/${adminKpiMetrics.totalStaff}`,
+                      tone: 'blue',
+                    };
+                  case 'patients':
+                    return {
+                      subtitle: lang === 'en' ? 'HN records & 3D Face' : lang === 'cn' ? '患者档案与3D人脸' : 'ทะเบียน HN และสแกนหน้า',
+                      detail:
+                        lang === 'en'
+                          ? 'Browse patient HN profiles, 3D Face ID verification status, and clinical records.'
+                          : 'ดูทะเบียนคนไข้ รหัส HN เวชระเบียน และตรวจสอบสถานะการสแกนยืนยันใบหน้า 3D แบบเรียลไทม์',
+                      statLabel: lang === 'en' ? 'Registered Patients' : 'คนไข้ในระบบ & ยืนยันใบหน้า 3D',
+                      statValue: `${adminKpiMetrics.totalPatients} ราย • ${faceScanPct}%`,
+                      statBadge: `${adminKpiMetrics.totalPatients} ราย`,
+                      tone: 'mint',
+                    };
+                  case 'assessments':
+                    return {
+                      subtitle: lang === 'en' ? 'Motor recovery Lv.0-6' : lang === 'cn' ? '运动功能评估 0-6' : 'ประเมินฟื้นฟูระดับ 0-6',
+                      detail:
+                        lang === 'en'
+                          ? 'Evaluate motor recovery levels 0-6 and automatically tailor rehab exercise sets.'
+                          : 'ประเมินระดับการฟื้นตัวของกล้ามเนื้อและข้อต่อ (ระดับ 0-6) เพื่อปรับแผนท่าฝึกให้เหมาะกับผู้ป่วยแต่ละราย',
+                      statLabel: lang === 'en' ? 'Assessment Scale' : 'เกณฑ์ประเมินมาตรฐาน',
+                      statValue: 'Motor Recovery Lv.0 - 6',
+                      statBadge: 'Lv.0-6',
+                      tone: 'blue',
+                    };
+                  case 'pts':
+                    return {
+                      subtitle: lang === 'en' ? 'Therapists & workload' : lang === 'cn' ? '康复师与负责病例' : 'ดูแลเคสและภาระงาน PT',
+                      detail:
+                        lang === 'en'
+                          ? 'Assign patients to physical therapists and balance daily clinic workloads.'
+                          : 'จัดสรรคนไข้ให้นักกายภาพบำบัดแต่ละท่าน ติดตามจำนวนเคสที่ดูแล และบริหารภาระงานรายวัน',
+                      statLabel: lang === 'en' ? 'Physical Therapists' : 'นักกายภาพบำบัดประจำคลินิก',
+                      statValue: `${adminKpiMetrics.activePts} ท่านพร้อมดูแล`,
+                      statBadge: `${adminKpiMetrics.activePts} PT`,
+                      tone: 'mint',
+                    };
+                  case 'exercises':
+                    return {
+                      subtitle: lang === 'en' ? '15 poses & card games' : lang === 'cn' ? '15个动作与小游戏' : 'คลัง 15 ท่าฝึกและเกม',
+                      detail:
+                        lang === 'en'
+                          ? 'Configure 15 clinical AI poses, custom modpacks, and hybrid cognitive photo card games.'
+                          : 'ตั้งค่าคลัง 15 ท่ากายภาพบำบัด AI ชุดฝึกเฉพาะทาง และมินิเกมการ์ดภาพจริงฝึกสมอง 100 ใบ',
+                      statLabel: lang === 'en' ? 'Clinical Library' : 'คลังท่าฝึกและมินิเกม',
+                      statValue: `${exercises.length || 15} ท่าฝึก + 100 การ์ด`,
+                      statBadge: `${exercises.length || 15} ท่า`,
+                      tone: 'blue',
+                    };
+                  case 'schedules':
+                    return {
+                      subtitle: lang === 'en' ? 'Calendar & rehab plan' : lang === 'cn' ? '预约日程与训练计划' : 'ตารางฝึกและวันนัดหมาย',
+                      detail:
+                        lang === 'en'
+                          ? 'Track upcoming rehab sessions, appointment calendars, and daily follow-ups.'
+                          : 'ดูปฏิทินนัดหมายกายภาพบำบัด วางแผนรอบฝึกประจำวัน และติดตามการมาฝึกของคนไข้',
+                      statLabel: lang === 'en' ? 'Scheduled Sessions' : 'รายการนัดหมายที่วางไว้',
+                      statValue: scheduledBadgeCount > 0 ? `${scheduledBadgeCount} นัดหมาย` : 'พร้อมจัดตารางฝึก',
+                      statBadge: scheduledBadgeCount > 0 ? `${scheduledBadgeCount} นัด` : 'ตารางฝึก',
+                      tone: 'mint',
+                    };
+                  case 'security':
+                    return {
+                      subtitle: lang === 'en' ? 'Kiosk calls & audit log' : lang === 'cn' ? '求助告警与审计日志' : 'คำขอช่วยจากตู้และ Audit',
+                      detail:
+                        lang === 'en'
+                          ? 'Monitor live Kiosk help alerts, online terminals, and full system audit history.'
+                          : 'รับแจ้งเตือนคำขอความช่วยเหลือจากตู้ Kiosk ตรวจสอบสถานะตู้ออนไลน์ และประวัติการใช้งานระบบ',
+                      statLabel: lang === 'en' ? 'Safety & Kiosk Status' : 'สถานะความปลอดภัย & ตู้ Kiosk',
+                      statValue:
+                        openStaffCalls.length > 0
+                          ? `มีคำขอช่วยเหลือ ${openStaffCalls.length} รายการ`
+                          : `ปกติ • ออนไลน์ ${adminKpiMetrics.onlineKiosks}/${adminKpiMetrics.totalKiosks} ตู้`,
+                      statBadge: openStaffCalls.length > 0 ? `${openStaffCalls.length} แจ้งเตือน` : 'ปกติ',
+                      tone: 'blue',
+                    };
+                  case 'profile':
+                  default:
+                    return {
+                      subtitle: lang === 'en' ? 'Profile & case handover' : lang === 'cn' ? '个人资料与转交病例' : 'โปรไฟล์และฝากเคสดูแล',
+                      detail:
+                        lang === 'en'
+                          ? 'Update your staff profile, photo, contact details, and transfer patient cases.'
+                          : 'แก้ไขข้อมูลส่วนตัว รูปโปรไฟล์ เบอร์ติดต่อ และจัดการการฝากเคสคนไข้ให้แพทย์หรือ PT ท่านอื่นดูแลต่อ',
+                      statLabel: lang === 'en' ? 'Current Account' : 'บัญชีที่กำลังใช้งาน',
+                      statValue: `${myProfile.fullName} (${isAdmin ? 'Admin' : 'PT'})`,
+                      statBadge: isAdmin ? 'Admin' : 'PT',
+                      tone: 'mint',
+                    };
+                }
+              };
+
+              const quickActionSpotlights: Record<string, ModeSpotlightInfo> = {
+                'action-pose': {
+                  key: 'action-pose',
+                  title: 'ทดลองท่ากายภาพ (15 ท่า)',
+                  subtitle: 'กล้อง AI ตรวจจับสด',
+                  detail: 'เปิดกล้อง AI ทดสอบระบบตรวจจับโครงกระดูกและวัดองศาการเคลื่อนไหวทั้ง 15 ท่ากายภาพบำบัดทันที',
+                  statLabel: 'โหมดทดสอบสด',
+                  statValue: '15 ท่ามาตรฐาน + AI Real-time',
+                  tone: 'blue',
+                  icon: Activity,
+                },
+                'action-cards': {
+                  key: 'action-cards',
+                  title: locale.actions.cardGame,
+                  subtitle: 'มินิเกมฝึกสมองภาพจริง',
+                  detail: 'ทดลองเล่นเกมการ์ดกายภาพ 10 ข้อด้วยภาพจริงคุณภาพสูง ตอบคำถามแบบยกมือซ้าย–ขวาพร้อมเสียงพากย์ไทย',
+                  statLabel: 'คลังการ์ดฝึกสมอง',
+                  statValue: '67 ภาพจริง + 33 การ์ดเฉพาะทาง',
+                  tone: 'mint',
+                  icon: Gamepad2,
+                },
+                'action-kiosk': {
+                  key: 'action-kiosk',
+                  title: locale.actions.kioskBtn,
+                  subtitle: 'หน้าตู้คนไข้ Kiosk',
+                  detail: 'สลับกลับไปยังหน้าจอตู้บริการคนไข้สำหรับสแกนใบหน้า 3D เช็กอิน และเริ่มโปรแกรมฝึกกายภาพ',
+                  statLabel: 'สถานะตู้บริการ',
+                  statValue: `ออนไลน์ ${adminKpiMetrics.onlineKiosks}/${adminKpiMetrics.totalKiosks} จุด`,
+                  tone: 'blue',
+                  icon: Monitor,
+                },
+              };
+
+              const resolveSpotlight = (): ModeSpotlightInfo => {
+                if (hoveredModeId && quickActionSpotlights[hoveredModeId]) {
+                  return quickActionSpotlights[hoveredModeId];
+                }
+                const targetTabId = (hoveredModeId as PortalTab | null) ?? activeTab;
+                const matchedNav = navItems.find((n) => n.id === targetTabId) ?? navItems[0];
+                const meta = describeMode(matchedNav.id);
+                return {
+                  key: matchedNav.id,
+                  title: matchedNav.label.replace(/^\d+\.\s*/, ''),
+                  subtitle: meta.subtitle,
+                  detail: meta.detail,
+                  statLabel: meta.statLabel,
+                  statValue: meta.statValue,
+                  statBadge: meta.statBadge,
+                  tone: meta.tone,
+                  icon: matchedNav.icon,
+                };
+              };
+
+              const spotlight = resolveSpotlight();
+              const SpotlightIcon = spotlight.icon;
+
+              return (
+                <motion.div
+                  key="portal-mode-menu-drawer"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="เลือกโหมดการทำงาน"
+                  data-testid="portal-mode-menu-drawer"
+                  initial={{ opacity: 0, scale: 0.9, y: 32, rotateX: 4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0, rotateX: 0 }}
+                  exit={{ opacity: 0, scale: 0.93, y: 18, rotateX: -2 }}
+                  transition={{ type: 'spring', stiffness: 340, damping: 26, mass: 0.85 }}
+                  onMouseLeave={() => setHoveredModeId(null)}
+                  className="relative z-10 w-[95vw] max-w-[1440px] max-h-[92vh] rounded-[32px] bg-white border border-[#DBEAFE]/80 ring-1 ring-white/80 text-[#0F172A] flex flex-col lg:flex-row overflow-hidden select-none shadow-[0_40px_110px_-24px_rgba(7,30,68,0.45)]"
+                >
+                  {/* Signature Top Luminous Accent Line */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 z-30 h-[3px] bg-gradient-to-r from-[#0EA5E9] via-[#38BDF8] to-[#34D399]"
                   />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11.5px] font-extrabold text-white truncate">{myProfile.fullName}</div>
-                    <div className="flex items-center justify-between gap-1 text-[10px] text-sky-100/85 font-mono">
-                      <span className="truncate">{myProfile.phone || locale.profile.noPhone}</span>
-                      <span className="text-[9.5px] font-sans font-bold text-emerald-200 underline shrink-0">
-                        {locale.profile.sidebarEditHint}
-                      </span>
+
+                  {/* LEFT PANE — Flagship Deep Clinical Navy Spotlight Stage + Brand + Profile */}
+                  <div className="relative lg:w-[330px] xl:w-[370px] shrink-0 flex flex-col justify-between gap-5 overflow-hidden bg-gradient-to-br from-[#071E44] via-[#0C2D67] to-[#0B4A6F] text-white p-5 sm:p-6">
+                    {/* Ambient Glowing Clinical Orbs */}
+                    <div
+                      aria-hidden="true"
+                      className="mode-launcher-aurora-a pointer-events-none absolute -top-24 -left-20 h-72 w-72 rounded-full bg-[#38BDF8]/25 blur-3xl"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="mode-launcher-aurora-b pointer-events-none absolute -bottom-24 -right-16 h-72 w-72 rounded-full bg-[#34D399]/22 blur-3xl"
+                    />
+
+                    {/* Top Brand Header */}
+                    <motion.div
+                      initial={{ opacity: 0, y: -12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.05, duration: 0.3 }}
+                      className="relative flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="mode-gentle-float flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 ring-2 ring-white/30 shadow-[0_12px_28px_-6px_rgba(14,165,233,0.45)] overflow-hidden">
+                          <DrTechCareLogo variant="icon" className="h-full w-full" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-lg sm:text-xl font-black text-white leading-tight tracking-tight">
+                            หมอเทค Dr.Tech.Care
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 border border-emerald-300/35 px-2.5 py-0.5 text-xs font-extrabold text-emerald-200">
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  cloudHealth.dbConnected ? 'bg-[#34D399] animate-status-halo' : 'bg-rose-400'
+                                }`}
+                              />
+                              {cloudHealth.dbConnected ? locale.sidebar.dbNormal : locale.sidebar.dbOffline}
+                            </span>
+                            <span className="inline-flex items-center rounded-full bg-sky-400/15 border border-sky-300/35 px-2.5 py-0.5 text-xs font-extrabold text-sky-100">
+                              {isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setModeMenuOpen(false)}
+                        aria-label="ปิดเมนู"
+                        className="lg:hidden flex h-11 w-11 items-center justify-center rounded-2xl bg-white/12 border border-white/20 text-white hover:bg-white/20 cursor-pointer"
+                      >
+                        <X className="h-6 w-6" />
+                      </button>
+                    </motion.div>
+
+                    {/* Center Dynamic Live Mode Spotlight (Frosted Glass Card on Deep Navy) */}
+                    <div className="relative hidden lg:flex flex-1 flex-col justify-center">
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={`spotlight-${spotlight.key}`}
+                          initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -10, scale: 0.97 }}
+                          transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+                          className="relative rounded-[26px] bg-white/[0.09] backdrop-blur-md border border-white/18 p-5 sm:p-6 shadow-[0_24px_60px_-20px_rgba(2,12,34,0.65)] overflow-hidden"
+                        >
+                          <div
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full blur-2xl ${
+                              spotlight.tone === 'mint' ? 'bg-[#34D399]/25' : 'bg-[#38BDF8]/25'
+                            }`}
+                          />
+
+                          {/* Glowing Icon + Live State Pill */}
+                          <div className="relative flex items-center justify-between gap-3 mb-5">
+                            <div className="relative inline-flex items-center justify-center">
+                              <span
+                                aria-hidden="true"
+                                className={`mode-spotlight-ring pointer-events-none absolute inset-0 rounded-[22px] border-2 ${
+                                  spotlight.tone === 'mint' ? 'border-[#34D399]/60' : 'border-[#38BDF8]/60'
+                                }`}
+                              />
+                              <motion.div
+                                initial={{ rotate: -8, scale: 0.88 }}
+                                animate={{ rotate: 0, scale: 1 }}
+                                transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                                className={`relative flex h-16 w-16 items-center justify-center rounded-[20px] text-white ${
+                                  spotlight.tone === 'mint'
+                                    ? 'bg-gradient-to-br from-[#059669] via-[#10B981] to-[#34D399] shadow-[0_14px_30px_-8px_rgba(16,185,129,0.65)]'
+                                    : 'bg-gradient-to-br from-[#2563EB] via-[#0EA5E9] to-[#38BDF8] shadow-[0_14px_30px_-8px_rgba(14,165,233,0.65)]'
+                                }`}
+                              >
+                                <SpotlightIcon className="h-8 w-8 drop-shadow-xs" />
+                              </motion.div>
+                            </div>
+
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold border ${
+                                spotlight.tone === 'mint'
+                                  ? 'bg-emerald-400/15 text-emerald-200 border-emerald-300/35'
+                                  : 'bg-sky-400/15 text-sky-100 border-sky-300/35'
+                              }`}
+                            >
+                              <span
+                                className={`h-2 w-2 rounded-full ${
+                                  spotlight.tone === 'mint' ? 'bg-[#34D399]' : 'bg-[#38BDF8]'
+                                }`}
+                              />
+                              {hoveredModeId
+                                ? lang === 'en'
+                                  ? 'Preview'
+                                  : 'กำลังชี้ดู'
+                                : lang === 'en'
+                                  ? 'Active'
+                                  : 'โหมดปัจจุบัน'}
+                            </span>
+                          </div>
+
+                          <div className="relative">
+                            <h3 className="text-2xl xl:text-[28px] font-black tracking-tight text-white leading-snug">
+                              {spotlight.title}
+                            </h3>
+                            <p className="mt-2 text-sm sm:text-[15px] leading-relaxed font-medium text-sky-100/85">
+                              {spotlight.detail}
+                            </p>
+
+                            {/* Luminous Live Metric Tile */}
+                            <div
+                              className={`mt-5 rounded-2xl p-4 border ${
+                                spotlight.tone === 'mint'
+                                  ? 'bg-emerald-400/12 border-emerald-300/25'
+                                  : 'bg-sky-400/12 border-sky-300/25'
+                              }`}
+                            >
+                              <div className="text-xs font-bold tracking-wide text-sky-200/85">
+                                {spotlight.statLabel}
+                              </div>
+                              <div
+                                className={`mt-1 text-2xl font-black tracking-tight ${
+                                  spotlight.tone === 'mint' ? 'text-[#6EE7B7]' : 'text-[#7DD3FC]'
+                                }`}
+                              >
+                                {spotlight.statValue}
+                              </div>
+                            </div>
+                          </div>
+                        </motion.div>
+                      </AnimatePresence>
+                    </div>
+
+                    {/* Bottom Clean Glass Profile & Logout */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.16, duration: 0.28 }}
+                      className="relative space-y-2.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('profile');
+                          setModeMenuOpen(false);
+                        }}
+                        className="group w-full flex items-center gap-3 rounded-2xl bg-white/10 hover:bg-white/16 border border-white/15 px-3.5 py-3 text-left transition-all cursor-pointer"
+                      >
+                        <div className="relative shrink-0">
+                          <img
+                            src={myProfile.avatarUrl}
+                            alt={myProfile.fullName}
+                            className="h-11 w-11 rounded-xl object-cover border-2 border-sky-300/60 bg-white transition-transform duration-200 group-hover:scale-105"
+                          />
+                          <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-[#34D399] ring-2 ring-[#0B2C66]" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-base font-black text-white leading-tight truncate">
+                            {myProfile.fullName}
+                          </div>
+                          <div className="mt-0.5 text-xs font-mono font-bold text-sky-200/80 truncate">
+                            {myProfile.phone || locale.profile.noPhone}
+                          </div>
+                        </div>
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 text-sky-200 group-hover:bg-[#38BDF8] group-hover:text-[#071E44] transition-colors">
+                          <Pencil className="h-4 w-4" />
+                        </span>
+                      </button>
+
+                      <motion.button
+                        type="button"
+                        whileHover={{ y: -1, scale: 1.01 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => {
+                          setModeMenuOpen(false);
+                          void onLogout();
+                        }}
+                        title={locale.actions.logout}
+                        className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/14 hover:bg-rose-500 hover:border-rose-400 text-rose-200 hover:text-white text-base font-black cursor-pointer transition-colors"
+                      >
+                        <LogOut className="h-4.5 w-4.5 shrink-0" />
+                        <span>{locale.actions.logout}</span>
+                      </motion.button>
+                    </motion.div>
+                  </div>
+
+                  {/* RIGHT PANE — Crisp Porcelain Bento Grid + Balanced Quick-Launch Dock */}
+                  <div className="min-w-0 min-h-0 flex-1 flex flex-col bg-[#F7FAFE]">
+                    {/* Clean Editorial Header */}
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.06, duration: 0.28 }}
+                      className="shrink-0 bg-white px-6 sm:px-7 pt-5 pb-4 flex items-center justify-between gap-4 border-b border-[#E5EFF9]"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-[#071E44] leading-tight">
+                            {lang === 'en'
+                              ? 'Select Workspace Mode'
+                              : lang === 'cn'
+                                ? '选择工作模式'
+                                : 'เลือกโหมดการทำงาน'}
+                          </h2>
+                          <span className="hidden sm:inline-flex items-center rounded-full bg-[#EFF6FF] border border-[#BFDBFE] px-2.5 py-0.5 text-xs font-extrabold text-[#1D4ED8]">
+                            1 – {navItems.length}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm sm:text-base font-medium text-[#64748B]">
+                          {lang === 'en'
+                            ? 'Click any mode or press keys 1-8 to switch instantly'
+                            : 'คลิกเลือกโหมดที่ต้องการ หรือกดเลข 1-8 บนคีย์บอร์ดเพื่อสลับหน้าทันที'}
+                        </p>
+                      </div>
+                      <motion.button
+                        type="button"
+                        whileHover={{ scale: 1.06, rotate: 90 }}
+                        whileTap={{ scale: 0.92 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                        onClick={() => setModeMenuOpen(false)}
+                        aria-label="ปิดเมนู"
+                        title="ปิดเมนู (ESC)"
+                        className="hidden lg:flex h-12 w-12 items-center justify-center rounded-2xl border border-[#DCE8F5] bg-[#F8FBFF] text-[#475569] hover:bg-[#071E44] hover:border-[#071E44] hover:text-white shadow-2xs cursor-pointer shrink-0 transition-colors"
+                      >
+                        <X className="h-6 w-6" />
+                      </motion.button>
+                    </motion.div>
+
+                    {/* Scrollable Precision 2-Column Bento Cards + Balanced Quick Dock */}
+                    <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 sm:px-7 py-5 space-y-5">
+                      {/* 8 Precision Bento Mode Cards — Zero Cramping, Identical Clean Alignment */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+                        {navItems.map((item, idx) => {
+                          const Icon = item.icon;
+                          const isActive = activeTab === item.id;
+                          const isUrgentAlert = item.id === 'security' && openStaffCalls.length > 0;
+                          const meta = describeMode(item.id);
+                          const cleanTitle = item.label.replace(/^\d+\.\s*/, '');
+                          const isHovered = hoveredModeId === item.id;
+
+                          return (
+                            <motion.button
+                              key={item.id}
+                              type="button"
+                              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              transition={{
+                                delay: 0.04 + idx * 0.032,
+                                type: 'spring',
+                                stiffness: 380,
+                                damping: 26,
+                              }}
+                              whileHover={{ y: -3, scale: 1.01 }}
+                              whileTap={{ scale: 0.985 }}
+                              onMouseEnter={() => setHoveredModeId(item.id)}
+                              onFocus={() => setHoveredModeId(item.id)}
+                              onClick={() => {
+                                selectPortalTab(item.id);
+                                setModeMenuOpen(false);
+                              }}
+                              className={`group relative rounded-[22px] p-4 sm:p-5 text-left flex flex-col justify-between gap-3.5 transition-all duration-200 cursor-pointer overflow-hidden ${
+                                isUrgentAlert
+                                  ? 'border-2 border-rose-300 bg-gradient-to-br from-rose-50 to-white shadow-[0_10px_24px_-12px_rgba(244,63,94,0.3)]'
+                                  : isActive
+                                    ? 'border-2 border-[#38BDF8]/80 bg-gradient-to-br from-[#0B2A6B] via-[#1D4ED8] to-[#0284C7] text-white shadow-[0_18px_38px_-14px_rgba(29,78,216,0.58)]'
+                                    : 'border border-[#E2ECF7] bg-white hover:border-[#93C5FD] shadow-[0_4px_16px_-10px_rgba(15,23,42,0.1)] hover:shadow-[0_16px_32px_-14px_rgba(37,99,235,0.22)]'
+                              }`}
+                            >
+                              {/* Silky Sliding Hover Aura */}
+                              {isHovered && !isActive && !isUrgentAlert && (
+                                <motion.span
+                                  layoutId="portal-mode-hover-aura"
+                                  aria-hidden="true"
+                                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                                  className={`pointer-events-none absolute inset-0 rounded-[21px] ${
+                                    meta.tone === 'mint'
+                                      ? 'bg-gradient-to-br from-[#ECFDF5]/85 via-white/30 to-[#D1FAE5]/40'
+                                      : 'bg-gradient-to-br from-[#EFF6FF]/85 via-white/30 to-[#DBEAFE]/40'
+                                  }`}
+                                />
+                              )}
+
+                              {/* Subtle Glossy Sheen Sweep */}
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 ${
+                                  isActive
+                                    ? 'mode-active-shimmer bg-gradient-to-r from-transparent via-white/25 to-transparent'
+                                    : 'mode-card-sheen bg-gradient-to-r from-transparent via-white/80 to-transparent'
+                                }`}
+                              />
+
+                              {/* Bento Row 1: Glowing Icon (Left) + Status/Count Pill & Arrow (Right) */}
+                              <div className="relative flex items-center justify-between gap-3 w-full">
+                                <div
+                                  className={`flex h-12 w-12 sm:h-13 sm:w-13 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 group-hover:scale-108 group-hover:-rotate-4 ${
+                                    isUrgentAlert
+                                      ? 'bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-md'
+                                      : isActive
+                                        ? 'bg-white/18 border border-white/30 text-white backdrop-blur-xs'
+                                        : meta.tone === 'mint'
+                                          ? 'bg-gradient-to-br from-[#059669] via-[#10B981] to-[#34D399] text-white shadow-[0_8px_18px_-6px_rgba(16,185,129,0.5)]'
+                                          : 'bg-gradient-to-br from-[#1D4ED8] via-[#2563EB] to-[#38BDF8] text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.48)]'
+                                  }`}
+                                >
+                                  <Icon className="h-6 w-6 sm:h-7 sm:w-7" />
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {isActive ? (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/18 border border-white/30 px-3 py-1 text-xs sm:text-sm font-extrabold text-white whitespace-nowrap">
+                                      <CheckCircle2 className="h-4 w-4 text-[#6EE7B7]" />
+                                      <span>{lang === 'en' ? 'Active' : 'ใช้งานอยู่'}</span>
+                                    </span>
+                                  ) : (
+                                    <>
+                                      {meta.statBadge && (
+                                        <span
+                                          className={`inline-flex items-center rounded-full px-3 py-1 text-xs sm:text-sm font-extrabold whitespace-nowrap ${
+                                            isUrgentAlert
+                                              ? 'bg-rose-500 text-white'
+                                              : meta.tone === 'mint'
+                                                ? 'bg-[#ECFDF5] text-[#047857] border border-[#B7F2D9]'
+                                                : 'bg-[#EFF6FF] text-[#1D4ED8] border border-[#C8DFFA]'
+                                          }`}
+                                        >
+                                          {meta.statBadge}
+                                        </span>
+                                      )}
+                                      <span
+                                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-all duration-200 group-hover:translate-x-0.5 ${
+                                          meta.tone === 'mint'
+                                            ? 'bg-[#ECFDF5] text-[#059669] group-hover:bg-[#10B981] group-hover:text-white'
+                                            : 'bg-[#EFF6FF] text-[#2563EB] group-hover:bg-[#2563EB] group-hover:text-white'
+                                        }`}
+                                      >
+                                        <ChevronRight className="h-4 w-4" />
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Bento Row 2: Full-Width Crisp Title + Subtitle + Keycap */}
+                              <div className="relative w-full">
+                                <div
+                                  className={`text-xl sm:text-[22px] font-black leading-snug tracking-tight transition-colors ${
+                                    isUrgentAlert
+                                      ? 'text-rose-800'
+                                      : isActive
+                                        ? 'text-white'
+                                        : meta.tone === 'mint'
+                                          ? 'text-[#071E44] group-hover:text-[#047857]'
+                                          : 'text-[#071E44] group-hover:text-[#1D4ED8]'
+                                  }`}
+                                >
+                                  {cleanTitle}
+                                </div>
+                                <div className="mt-1 flex items-center justify-between gap-2">
+                                  <span
+                                    className={`text-sm sm:text-[15px] font-medium leading-snug ${
+                                      isActive ? 'text-sky-100/90' : 'text-[#64748B]'
+                                    }`}
+                                  >
+                                    {meta.subtitle}
+                                  </span>
+                                  <span
+                                    aria-hidden="true"
+                                    className={`hidden sm:inline-flex h-6 min-w-[24px] shrink-0 items-center justify-center rounded-md px-1.5 font-mono text-xs font-black ${
+                                      isActive
+                                        ? 'bg-white/15 text-sky-100 border border-white/25'
+                                        : 'bg-[#F1F5F9] text-[#94A3B8] border border-[#E2E8F0] group-hover:border-[#BFDBFE] group-hover:text-[#2563EB]'
+                                    }`}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                </div>
+                              </div>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Balanced Quick-Launch Dock (Zero Orphan Button!) */}
+                      <motion.div
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.24, duration: 0.3 }}
+                        className="rounded-[24px] border border-[#DDEAF7] bg-white p-4 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)]"
+                      >
+                        <div className="px-1 pb-3 flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 text-base sm:text-lg font-black text-[#071E44]">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
+                              <Zap className="h-4 w-4" />
+                            </span>
+                            {lang === 'en' ? 'Quick Launch & Kiosk' : lang === 'cn' ? '快捷测试与终端' : 'โหมดทดสอบ & ตู้ Kiosk'}
+                          </span>
+                          <span className="text-xs sm:text-sm font-semibold text-[#64748B]">
+                            {lang === 'en' ? 'Instant camera & terminal switch' : 'เปิดกล้องหรือสลับหน้าตู้ได้ทันที'}
+                          </span>
+                        </div>
+
+                        <div className={`grid grid-cols-1 gap-3 ${onReturnToKiosk ? 'sm:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                          {/* Featured AI Pose Test Action — Spans full row on sm/lg so 2nd row is perfectly balanced 50/50! */}
+                          <motion.button
+                            type="button"
+                            whileHover={{ y: -2, scale: 1.01 }}
+                            whileTap={{ scale: 0.985 }}
+                            onMouseEnter={() => setHoveredModeId('action-pose')}
+                            onClick={() => {
+                              setModeMenuOpen(false);
+                              handleLaunchPoseTest();
+                            }}
+                            data-testid="sidebar-pose-test-btn"
+                            className={`group relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0B2A6B] via-[#1D4ED8] to-[#0284C7] px-4 sm:px-5 py-4 text-left text-white shadow-[0_14px_30px_-12px_rgba(29,78,216,0.55)] flex items-center justify-between gap-3 cursor-pointer ${
+                              onReturnToKiosk ? 'sm:col-span-2 xl:col-span-1' : ''
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                            />
+                            <div className="relative flex items-center gap-3.5 min-w-0">
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/16 border border-white/25 transition-transform duration-200 group-hover:scale-110">
+                                <Activity className="h-6 w-6 text-[#6EE7B7]" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-lg sm:text-xl font-black leading-snug">
+                                  ทดลองท่ากายภาพ (15 ท่า)
+                                </div>
+                                <div className="mt-0.5 text-sm font-medium text-sky-100/90 leading-snug">
+                                  เปิดกล้อง AI ตรวจจับสด
+                                </div>
+                              </div>
+                            </div>
+                            <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-transform duration-200 group-hover:translate-x-1">
+                              <ChevronRight className="h-5 w-5" />
+                            </span>
+                          </motion.button>
+
+                          <motion.button
+                            type="button"
+                            whileHover={{ y: -2, scale: 1.01 }}
+                            whileTap={{ scale: 0.985 }}
+                            onMouseEnter={() => setHoveredModeId('action-cards')}
+                            onClick={() => {
+                              setModeMenuOpen(false);
+                              setCardGameModalOpen(true);
+                            }}
+                            className="group relative overflow-hidden rounded-2xl border border-[#A7F3D0] bg-gradient-to-br from-[#ECFDF5] via-[#F0FDF9] to-[#D1FAE5]/75 hover:border-[#10B981] px-4 py-4 text-left flex items-center justify-between gap-3 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(16,185,129,0.35)]"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/75 to-transparent"
+                            />
+                            <div className="relative flex items-center gap-3.5 min-w-0">
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#059669] to-[#34D399] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
+                                <Gamepad2 className="h-6 w-6" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-lg font-black text-[#065F46] leading-snug">
+                                  {locale.actions.cardGame}
+                                </div>
+                                <div className="mt-0.5 text-sm font-semibold text-[#047857]/85 leading-snug">
+                                  มินิเกมฝึกสมองภาพจริง
+                                </div>
+                              </div>
+                            </div>
+                            <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-[#059669] transition-transform duration-200 group-hover:translate-x-1">
+                              <ChevronRight className="h-5 w-5" />
+                            </span>
+                          </motion.button>
+
+                          {onReturnToKiosk && (
+                            <motion.button
+                              type="button"
+                              whileHover={{ y: -2, scale: 1.01 }}
+                              whileTap={{ scale: 0.985 }}
+                              onMouseEnter={() => setHoveredModeId('action-kiosk')}
+                              onClick={() => {
+                                setModeMenuOpen(false);
+                                onReturnToKiosk();
+                              }}
+                              className="group relative overflow-hidden rounded-2xl border border-[#BFDBFE] bg-gradient-to-br from-[#EFF6FF] via-white to-[#DBEAFE]/65 hover:border-[#2563EB] px-4 py-4 text-left flex items-center justify-between gap-3 cursor-pointer transition-shadow hover:shadow-[0_12px_24px_-12px_rgba(37,99,235,0.3)]"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="mode-card-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3 bg-gradient-to-r from-transparent via-white/80 to-transparent"
+                              />
+                              <div className="relative flex items-center gap-3.5 min-w-0">
+                                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#38BDF8] text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
+                                  <Monitor className="h-6 w-6" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-lg font-black text-[#071E44] leading-snug">
+                                    {locale.actions.kioskBtn}
+                                  </div>
+                                  <div className="mt-0.5 text-sm font-semibold text-[#1D4ED8]/80 leading-snug">
+                                    สลับกลับไปหน้าตู้คนไข้
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-500/12 text-[#2563EB] transition-transform duration-200 group-hover:translate-x-1">
+                                <ChevronRight className="h-5 w-5" />
+                              </span>
+                            </motion.button>
+                          )}
+                        </div>
+                      </motion.div>
                     </div>
                   </div>
-                </div>
-              </button>
-            </div>
-          ) : (
-            <div className="px-2 pb-2 flex justify-center">
-              <button
-                type="button"
-                onClick={() => setActiveTab('profile')}
-                title={`${myProfile.fullName} • ${myProfile.phone || locale.profile.noPhone}`}
-                className="rounded-lg p-0.5 border border-white/25 bg-white/10 hover:border-white/55 cursor-pointer"
-              >
-                <img
-                  src={myProfile.avatarUrl}
-                  alt={myProfile.fullName}
-                  className="h-8 w-8 rounded-md object-cover bg-white"
-                />
-              </button>
-            </div>
-          )}
-        </div>
+                </motion.div>
+              );
+            })()}
+          </div>
+        )}
+      </AnimatePresence>
 
-        <div className="p-2.5 space-y-1.5 border-t border-white/12 text-[11px] bg-[#071936]/55">
-          <button
-            type="button"
-            onClick={() => handleLaunchPoseTest()}
-            data-testid="sidebar-pose-test-btn"
-            className="w-full h-9 flex items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/12 hover:bg-white/20 text-white px-2.5 font-extrabold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer transition-colors"
-          >
-            <Activity className="h-3.5 w-3.5 shrink-0 text-sky-200" />
-            {!sidebarCollapsed && <span className="truncate">ทดลองท่าทางกายภาพ (15 ท่า)</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCardGameModalOpen(true)}
-            className="w-full h-8 flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/8 hover:bg-white/15 text-sky-100 px-2 font-extrabold whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer transition-colors"
-          >
-            <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
-            {!sidebarCollapsed && <span className="truncate">{locale.actions.cardGame}</span>}
-          </button>
-
-          {!sidebarCollapsed && (
-            <div className="flex h-7 items-center justify-between rounded-lg border border-white/15 bg-white/8 px-2.5 text-[10px] whitespace-nowrap">
-              <span className="text-sky-100/85 truncate">{locale.sidebar.dbCloud}</span>
-              <span
-                className={`inline-flex items-center gap-1 font-bold shrink-0 ${
-                  cloudHealth.dbConnected ? 'text-emerald-300' : 'text-rose-200'
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    cloudHealth.dbConnected ? 'bg-emerald-400 animate-status-halo' : 'bg-rose-300'
-                  }`}
-                />
-                {cloudHealth.dbConnected ? locale.sidebar.dbNormal : locale.sidebar.dbOffline}
-              </span>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void onLogout()}
-            title={locale.actions.logout}
-            className="w-full h-8 flex items-center justify-center gap-1.5 rounded-xl border border-rose-300/35 bg-rose-500/20 px-2 font-bold text-rose-100 hover:bg-rose-500/35 whitespace-nowrap overflow-hidden text-ellipsis cursor-pointer transition-colors"
-          >
-            <LogOut className="h-3.5 w-3.5 shrink-0" />
-            {!sidebarCollapsed && <span className="truncate">{locale.actions.logout}</span>}
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
+      {/* Main Content Area (Full Width!) */}
       <div className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {/* Top White Header — Refined Clinical Minimal Style for Exercises & Modpacks Tab */}
         {activeTab === 'exercises' ? (
           <header className="azure-glass-nav shrink-0 border-x-0 border-t-0 rounded-none px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <DrTechCareLogo variant="icon" className="w-10 h-10 drop-shadow-xs" />
+              <motion.button
+                type="button"
+                data-testid="portal-menu-drawer-btn"
+                whileHover={{ y: -1, scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setModeMenuOpen(true)}
+                aria-label={lang === 'en' ? 'Open all modes menu' : lang === 'cn' ? '打开全部模式菜单' : 'เปิดเมนูเลือกทุกโหมด'}
+                className="relative h-9 px-3 inline-flex items-center gap-2 rounded-xl border border-[#BFDBFE] bg-gradient-to-r from-[#EFF6FF] to-[#ECFDF5] hover:from-[#DBEAFE] hover:to-[#D1FAE5] text-[#1D4ED8] text-xs font-extrabold shadow-2xs transition-colors cursor-pointer shrink-0"
+              >
+                <Menu className="h-4 w-4 text-[#2563EB] shrink-0" />
+                <span>{lang === 'en' ? 'All Modes' : lang === 'cn' ? '其他菜单' : 'เมนูอื่นๆ'}</span>
+                {openStaffCalls.length > 0 && (
+                  <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9.5px] font-black text-white">
+                    {openStaffCalls.length}
+                  </span>
+                )}
+              </motion.button>
+              <DrTechCareLogo variant="icon" className="w-9 h-9 drop-shadow-xs" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h1 className="text-base sm:text-lg font-black text-[#0B2545] leading-tight truncate">
+                  <h1 className="text-base sm:text-lg font-black text-[#1E3A8A] leading-tight truncate">
                     {lang === 'en'
                       ? 'Rehab Exercises & Minigames'
                       : lang === 'cn'
                         ? '康复动作与小游戏'
                         : 'ท่ากายภาพ & มินิเกม'}
                   </h1>
-                  <span className="hidden sm:inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-[#0F4C81] shrink-0">
+                  <span className="hidden sm:inline-flex items-center rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#047857] shrink-0">
                     Dr.Tech.Care
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 truncate mt-0.5">
+                <p className="text-xs text-[#64748B] truncate mt-0.5">
                   {lang === 'en'
                     ? 'Manage clinical rehab exercise library, cognitive minigame decks, and AI camera pose tests'
                     : lang === 'cn'
@@ -3402,134 +3999,79 @@ export function ClinicalStaffPortalShell({
             </div>
           </header>
         ) : (
-          <header className="bg-white/95 border border-[#D4E6F6] rounded-2xl mx-3 mt-2.5 shrink-0 px-4 py-2.5 shadow-xs relative overflow-hidden flex flex-wrap items-center justify-between gap-3">
-            <span
-              key={activeTab}
-              aria-hidden="true"
-              className="admin-laser-sweep pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#071E44] via-[#0EA5E9] to-[#10B981]"
-            />
-
-            <div className="min-w-0 flex items-center gap-2.5">
-              <motion.div
-                key={`hdr-icon-${activeTab}`}
-                initial={{ scale: 0.72, rotate: -10, opacity: 0 }}
-                animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EAF4FF] border border-sky-200/80 text-[#0F4C81]"
-              >
-                <ActiveTabIcon className="h-4.5 w-4.5" />
-              </motion.div>
-              <div className="min-w-0">
-                <h1 className="text-lg sm:text-xl font-black text-[#071E44] leading-tight tracking-tight truncate">
-                  {currentHeader.title}
-                </h1>
-                <p className="text-[11.5px] font-medium text-slate-500 leading-tight truncate mt-0.5">
-                  {headerSubtitleText}
-                </p>
-              </div>
-            </div>
-
-            {/* Interactive Spotlight Command Palette Trigger */}
+          <header className="mx-3.5 mt-3 shrink-0 flex flex-wrap items-center justify-between gap-3">
             <motion.button
               type="button"
-              data-testid="admin-spotlight-trigger"
+              data-testid="portal-menu-drawer-btn"
               whileHover={{ y: -1, scale: 1.015 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => setSpotlightOpen(true)}
-              className="hidden md:inline-flex items-center justify-between gap-3 h-9 min-w-[210px] rounded-xl border border-slate-200 bg-slate-50/90 hover:bg-white hover:border-sky-300 px-3 text-xs text-slate-500 cursor-pointer transition-colors"
+              onClick={() => setModeMenuOpen(true)}
+              aria-label={lang === 'en' ? 'Open all modes menu' : lang === 'cn' ? '打开全部模式菜单' : 'เปิดเมนูเลือกทุกโหมด'}
+              className="group relative h-12 px-5 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#0B2A6B] via-[#1D4ED8] to-[#0284C7] hover:from-[#071E44] hover:via-[#1E40AF] hover:to-[#0369A1] text-white text-base sm:text-lg font-black shadow-[0_10px_24px_-10px_rgba(29,78,216,0.55)] transition-all cursor-pointer shrink-0"
             >
-              <span className="inline-flex items-center gap-2 truncate">
-                <Search className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
-                <span className="truncate font-semibold">
-                  {lang === 'en' ? 'Quick jump or search...' : lang === 'cn' ? '快捷搜索或切换...' : 'ค้นหาเร็ว / สลับหน้า...'}
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 border border-white/20 text-[#6EE7B7]">
+                <Menu className="h-5 w-5" />
+              </span>
+              <span>{lang === 'en' ? 'All Modes' : lang === 'cn' ? '全部菜单' : 'เมนูอื่นๆ'}</span>
+              {openStaffCalls.length > 0 && (
+                <span className="flex h-6 min-w-[24px] items-center justify-center rounded-full bg-rose-500 border border-white/60 px-1.5 text-xs font-black text-white">
+                  {openStaffCalls.length}
                 </span>
-              </span>
-              <span className="inline-flex items-center gap-0.5 rounded-md border border-sky-200 bg-white px-1.5 py-0.5 font-mono text-[9.5px] font-black text-[#0F4C81] shrink-0">
-                <Command className="h-2.5 w-2.5" />
-                <span>K</span>
-              </span>
+              )}
+              <ChevronRight className="h-4.5 w-4.5 text-sky-200 transition-transform duration-200 group-hover:translate-x-0.5" />
             </motion.button>
 
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <div className="flex items-center rounded-full border border-slate-200 bg-slate-100/90 p-0.5 font-bold shrink-0">
-                {(['cn', 'th', 'en'] as const).map((code) => {
-                  const isLangActive = lang === code;
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => setLang(code)}
-                      className={`relative px-2.5 h-6 inline-flex items-center justify-center whitespace-nowrap rounded-full text-[10.5px] transition-colors cursor-pointer ${
-                        isLangActive ? 'text-white font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
-                      }`}
-                    >
-                      {isLangActive && (
-                        <motion.span
-                          layoutId="admin-lang-pill"
-                          transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                          className="pointer-events-none absolute inset-0 rounded-full bg-[#0B2B5B] shadow-xs"
-                        />
-                      )}
-                      <span className="relative z-10">{code === 'cn' ? 'CN' : code === 'th' ? 'TH' : 'EN'}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <span aria-hidden="true" className="hidden sm:block h-5 w-px bg-slate-200" />
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {activeTab === 'profile' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setWelcomeFaceModalOpen(true)}
-                      className="btn-azure-soft whitespace-nowrap h-8 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 font-bold cursor-pointer shrink-0"
-                    >
-                      <ScanFace className="h-3.5 w-3.5 text-[#0F4C81] shrink-0" />
-                      <span>{locale.actions.welcomeScan}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setQuickCheckinModalOpen(true)}
-                      className="btn-azure-white whitespace-nowrap h-8 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 font-bold cursor-pointer shrink-0"
-                    >
-                      <Zap className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
-                      <span>{locale.actions.quickCheckin}</span>
-                    </button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => handleLaunchPoseTest()}
-                  data-testid="header-pose-test-btn"
-                  className="btn-azure-primary whitespace-nowrap h-8 inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 font-extrabold text-white cursor-pointer shrink-0"
-                >
-                  <Activity className="h-3.5 w-3.5 shrink-0" />
-                  <span>ทดลองท่ากายภาพ</span>
-                </button>
-
-                {onReturnToKiosk && (
+            <div className="flex items-center gap-2.5">
+              {activeTab === 'profile' && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
                   <button
                     type="button"
-                    onClick={onReturnToKiosk}
-                    className="btn-azure-white whitespace-nowrap h-8 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 font-bold cursor-pointer shrink-0"
+                    onClick={() => setWelcomeFaceModalOpen(true)}
+                    className="btn-azure-soft whitespace-nowrap h-11 inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 font-extrabold cursor-pointer shrink-0"
                   >
-                    <Monitor className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
-                    <span>{locale.actions.kioskBtn}</span>
+                    <ScanFace className="h-4.5 w-4.5 text-[#0F4C81] shrink-0" />
+                    <span>{locale.actions.welcomeScan}</span>
                   </button>
-                )}
-              </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setQuickCheckinModalOpen(true)}
+                    className="btn-azure-white whitespace-nowrap h-11 inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 font-extrabold cursor-pointer shrink-0"
+                  >
+                    <Zap className="h-4.5 w-4.5 text-[#0284C7] shrink-0" />
+                    <span>{locale.actions.quickCheckin}</span>
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => selectPortalTab('profile')}
+                className="group h-12 pl-2 pr-4 inline-flex items-center gap-2.5 rounded-2xl border border-[#DCE8F5] bg-white hover:border-[#93C5FD] shadow-xs transition-all cursor-pointer shrink-0"
+              >
+                <div className="relative">
+                  <img
+                    src={myProfile.avatarUrl}
+                    alt={myProfile.fullName}
+                    className="h-8 w-8 rounded-xl object-cover border border-[#BFDBFE]"
+                  />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#10B981] ring-2 ring-white" />
+                </div>
+                <div className="text-left leading-tight">
+                  <div className="text-sm font-black text-[#071E44] max-w-[140px] truncate">{myProfile.fullName}</div>
+                  <div className="text-[11px] font-bold text-[#2563EB]">{isAdmin ? locale.sidebar.adminRole : locale.sidebar.ptRole}</div>
+                </div>
+              </button>
             </div>
           </header>
         )}
 
         {/* Single-Screen Workspace Body */}
         <main
-          className={`flex-1 min-w-0 min-h-0 overflow-x-hidden overflow-y-auto flex flex-col gap-2.5 ${
-            activeTab === 'exercises' ? 'bg-gradient-to-br from-white via-[#F0F9FF] to-[#E6F4FA] p-4 sm:p-6' : 'px-3 pb-3 pt-2.5'
+          className={`flex-1 min-w-0 min-h-0 overflow-x-hidden overflow-y-auto flex flex-col gap-3 ${
+            activeTab === 'exercises'
+              ? 'bg-gradient-to-br from-white via-[#F0F9FF] to-[#E6F4FA] p-4 sm:p-6'
+              : 'px-3.5 pb-4 pt-3'
           }`}
         >
           {activeTab !== 'exercises' && activeTab !== 'profile' && (
@@ -3575,312 +4117,320 @@ export function ClinicalStaffPortalShell({
             {/* TAB 1: STAFF MANAGEMENT */}
             {activeTab === 'staff' && (
               <div className="space-y-2.5 flex-1 min-h-0 flex flex-col">
-                <div className="admin-bento-card rounded-2xl p-2.5 flex flex-wrap items-center gap-2">
-                  <div className="relative flex-1 min-w-[200px]">
-                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      value={staffSearch}
-                      onChange={(e) => setStaffSearch(e.target.value)}
-                      placeholder={locale.staff.searchPlaceholder}
-                      className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50/70 pl-8 pr-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100 focus:outline-none transition-colors"
-                    />
-                    {staffSearch && (
+                <div className="admin-bento-card rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3">
+                  {/* Row 1: Large Search Input + Refresh + Prominent Add Staff Button */}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative flex-1 min-w-[240px]">
+                      <Search className="h-5 w-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        value={staffSearch}
+                        onChange={(e) => setStaffSearch(e.target.value)}
+                        placeholder={locale.staff.searchPlaceholder}
+                        className="w-full h-12 sm:h-13 rounded-2xl border-2 border-slate-200 bg-slate-50/70 pl-11 pr-11 text-base sm:text-lg font-semibold text-slate-800 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100 focus:outline-none transition-colors"
+                      />
+                      {staffSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setStaffSearch('')}
+                          aria-label="ล้างคำค้นหา"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-200/90 text-slate-600 hover:bg-slate-300 cursor-pointer"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void refreshAll()}
+                      className="flex h-12 w-12 sm:h-13 sm:w-13 items-center justify-center rounded-2xl border-2 border-slate-200 bg-white text-slate-600 hover:bg-sky-50 hover:border-sky-300 cursor-pointer shrink-0 transition-colors"
+                      title={locale.staff.refreshTitle}
+                    >
+                      <RefreshCw className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} />
+                    </button>
+
+                    {isAdmin && (
                       <button
                         type="button"
-                        onClick={() => setStaffSearch('')}
-                        aria-label="ล้างคำค้นหา"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 cursor-pointer"
+                        onClick={() => setAddStaffModalOpen(true)}
+                        className="btn-azure-primary whitespace-nowrap h-12 sm:h-13 px-6 inline-flex items-center justify-center gap-2 shrink-0 rounded-2xl text-base sm:text-lg font-black text-white cursor-pointer shadow-sm"
                       >
-                        <X className="h-3 w-3" />
+                        <Plus className="h-5 w-5 shrink-0" />
+                        <span>{locale.staff.addBtn.replace(/^\+\s*/, '')}</span>
                       </button>
                     )}
                   </div>
 
-                  {/* Animated Spring Role Filter Pills with Live Counts */}
-                  <div
-                    role="group"
-                    aria-label={locale.staff.allRoles}
-                    className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 text-[11px] font-bold shrink-0"
-                  >
-                    {(
-                      [
-                        { id: 'all', label: locale.staff.allRoles },
-                        ...(isAdmin ? [{ id: 'super_admin', label: locale.staff.roleAdmin }] : []),
-                        { id: 'pt', label: locale.staff.rolePt },
-                        { id: 'patient', label: locale.staff.rolePatient },
-                      ] as Array<{ id: 'all' | UserRole; label: string }>
-                    ).map((opt) => {
-                      const activeOpt = staffRoleFilter === opt.id;
-                      const roleCount = roleCounts[opt.id] ?? 0;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setStaffRoleFilter(opt.id)}
-                          className={`relative h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
-                            activeOpt ? 'text-white font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
-                          }`}
-                        >
-                          {activeOpt && (
-                            <motion.span
-                              layoutId="staff-role-filter-pill"
-                              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                              className="pointer-events-none absolute inset-0 rounded-lg bg-gradient-to-r from-[#071E44] to-[#0284C7] shadow-2xs"
-                            />
-                          )}
-                          <span className="relative z-10">{opt.label}</span>
-                          <span
-                            className={`relative z-10 rounded-full px-1.5 py-0.2 text-[10px] font-extrabold ${
-                              activeOpt ? 'bg-white/20 text-white' : 'bg-white/80 text-slate-600'
-                            }`}
-                          >
-                            {roleCount}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Animated Spring Status Filter Pills */}
-                  <div
-                    role="group"
-                    aria-label={locale.staff.allStatus}
-                    className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 text-[11px] font-bold shrink-0"
-                  >
-                    {(
-                      [
-                        { id: 'all', label: locale.staff.allStatus },
-                        { id: 'active', label: locale.staff.statusBadgeActive },
-                        { id: 'inactive', label: locale.staff.statusBadgeSuspended },
-                      ] as const
-                    ).map((opt) => {
-                      const activeOpt = staffStatusFilter === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setStaffStatusFilter(opt.id)}
-                          className={`relative h-8 px-2.5 inline-flex items-center rounded-lg whitespace-nowrap transition-colors cursor-pointer ${
-                            activeOpt ? 'text-white font-extrabold' : 'text-slate-600 hover:text-[#071E44]'
-                          }`}
-                        >
-                          {activeOpt && (
-                            <motion.span
-                              layoutId="staff-status-filter-pill"
-                              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                              className={`pointer-events-none absolute inset-0 rounded-lg shadow-2xs ${
-                                opt.id === 'inactive'
-                                  ? 'bg-gradient-to-r from-rose-600 to-rose-500'
-                                  : 'bg-gradient-to-r from-[#059669] to-[#10B981]'
+                  {/* Row 2: Large Easy-to-Tap Role Filter + Status Filter + View Switcher */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {/* Animated Spring Role Filter Pills with Live Counts */}
+                      <div
+                        role="group"
+                        aria-label={locale.staff.allRoles}
+                        className="inline-flex flex-wrap items-center rounded-2xl border border-slate-200 bg-slate-100/90 p-1 gap-1 text-sm sm:text-base font-bold"
+                      >
+                        {(
+                          [
+                            ...(isAdmin ? [{ id: 'super_admin', label: locale.staff.roleAdmin }] : []),
+                            { id: 'pt', label: locale.staff.rolePt },
+                            { id: 'patient', label: locale.staff.rolePatient },
+                          ] as Array<{ id: UserRole; label: string }>
+                        ).map((opt) => {
+                          const activeOpt = staffRoleFilter === opt.id;
+                          const roleCount = roleCounts[opt.id] ?? 0;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setStaffRoleFilter((prev) => (prev === opt.id ? 'all' : opt.id))}
+                              className={`relative h-11 px-4 inline-flex items-center gap-2 rounded-xl whitespace-nowrap transition-colors cursor-pointer ${
+                                activeOpt ? 'text-white font-black' : 'text-slate-700 hover:text-[#071E44]'
                               }`}
-                            />
-                          )}
-                          <span className="relative z-10">{opt.label}</span>
-                        </button>
-                      );
-                    })}
+                            >
+                              {activeOpt && (
+                                <motion.span
+                                  layoutId="staff-role-filter-pill"
+                                  transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                                  className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] shadow-sm"
+                                />
+                              )}
+                              <span className="relative z-10">{opt.label}</span>
+                              <span
+                                className={`relative z-10 rounded-full px-2 py-0.5 text-xs sm:text-sm font-black ${
+                                  activeOpt ? 'bg-white/22 text-white' : 'bg-white text-slate-700'
+                                }`}
+                              >
+                                {roleCount}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Animated Spring Status Filter Pills */}
+                      <div
+                        role="group"
+                        aria-label={locale.staff.allStatus}
+                        className="inline-flex items-center rounded-2xl border border-slate-200 bg-slate-100/90 p-1 gap-1 text-sm sm:text-base font-bold shrink-0"
+                      >
+                        {(
+                          [
+                            { id: 'all', label: locale.staff.allStatus },
+                            { id: 'active', label: locale.staff.statusBadgeActive },
+                            { id: 'inactive', label: locale.staff.statusBadgeSuspended },
+                          ] as const
+                        ).map((opt) => {
+                          const activeOpt = staffStatusFilter === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setStaffStatusFilter(opt.id)}
+                              className={`relative h-11 px-4 inline-flex items-center rounded-xl whitespace-nowrap transition-colors cursor-pointer ${
+                                activeOpt ? 'text-white font-black' : 'text-slate-700 hover:text-[#071E44]'
+                              }`}
+                            >
+                              {activeOpt && (
+                                <motion.span
+                                  layoutId="staff-status-filter-pill"
+                                  transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                                  className={`pointer-events-none absolute inset-0 rounded-xl shadow-sm ${
+                                    opt.id === 'inactive'
+                                      ? 'bg-gradient-to-r from-rose-600 to-rose-500'
+                                      : 'bg-gradient-to-r from-[#059669] to-[#10B981]'
+                                  }`}
+                                />
+                              )}
+                              <span className="relative z-10">{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                  <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 gap-0.5 shrink-0">
-                    {(
-                      [
-                        { id: 'cards', Icon: LayoutGrid, label: lang === 'en' ? 'Cards' : lang === 'cn' ? '卡片' : 'การ์ด' },
-                        { id: 'table', Icon: Table2, label: lang === 'en' ? 'Table' : lang === 'cn' ? '表格' : 'ตาราง' },
-                      ] as const
-                    ).map((vm) => {
-                      const activeVm = staffViewMode === vm.id;
-                      return (
-                        <button
-                          key={vm.id}
-                          type="button"
-                          onClick={() => setStaffViewMode(vm.id)}
-                          title={vm.label}
-                          className={`relative h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                            activeVm ? 'text-[#071E44]' : 'text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          {activeVm && (
-                            <motion.span
-                              layoutId="staff-view-mode-pill"
-                              transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                              className="pointer-events-none absolute inset-0 rounded-lg bg-white shadow-xs ring-1 ring-sky-200"
-                            />
-                          )}
-                          <vm.Icon className="relative z-10 h-3.5 w-3.5" />
-                          <span className="relative z-10 hidden sm:inline">{vm.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void refreshAll()}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-sky-50 hover:border-sky-200 cursor-pointer shrink-0 transition-colors"
-                    title={locale.staff.refreshTitle}
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                  </button>
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => setAddStaffModalOpen(true)}
-                      className="btn-azure-primary whitespace-nowrap h-9 px-4 inline-flex items-center justify-center gap-1.5 shrink-0 rounded-xl text-xs font-extrabold text-white cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5 shrink-0" />
-                      {locale.staff.addBtn.replace(/^\+\s*/, '')}
-                    </button>
-                  )}
                 </div>
 
                 <AnimatePresence mode="wait">
                 {staffViewMode === 'cards' ? (
                   <motion.div
                     key="staff-cards-view"
-                    initial={{ opacity: 0, scale: 0.98 }}
+                    initial={{ opacity: 0, scale: 0.985 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
+                    exit={{ opacity: 0, scale: 0.985 }}
                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    className="flex-1 min-h-[240px] overflow-y-auto pr-0.5 pb-1"
+                    className="flex-1 min-h-[260px] overflow-y-auto px-0.5 pt-1 pb-6"
                   >
                     {filteredStaff.length === 0 ? (
-                      <div className="admin-bento-card rounded-2xl p-10 text-center text-xs font-semibold text-slate-400">
+                      <div className="admin-bento-card rounded-2xl p-12 text-center text-base font-bold text-slate-400">
                         {locale.staff.emptyStaff}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                      <div className="flex flex-col gap-3.5">
+                        <div className="flex items-center justify-between px-1 text-sm font-bold text-slate-500">
+                          <span>
+                            {lang === 'en'
+                              ? `Showing ${filteredStaff.length} accounts`
+                              : lang === 'cn'
+                                ? `共显示 ${filteredStaff.length} 个账号`
+                                : `รายชื่อทั้งหมด ${filteredStaff.length} บัญชี`}
+                          </span>
+                        </div>
+
                         {filteredStaff.map((u, rowIdx) => {
                           const ptLicense = u.licenseNo || profileOverrides[u.id]?.licenseNo;
                           const displayInitial = extractDisplayInitial(u.fullName);
-                          const avatarPalette = resolveCalmAvatarStyle(u.fullName, u.role);
+                          const accentBarClass = !u.active
+                            ? 'from-rose-500 to-rose-400'
+                            : u.role === 'super_admin'
+                              ? 'from-[#0B2A6B] via-[#1D4ED8] to-[#38BDF8]'
+                              : u.role === 'pt'
+                                ? 'from-[#059669] via-[#10B981] to-[#34D399]'
+                                : 'from-[#0284C7] via-[#0EA5E9] to-[#7DD3FC]';
+                          const avatarGradientClass = !u.active
+                            ? 'bg-gradient-to-br from-rose-500 to-rose-600 text-white shadow-rose-500/25'
+                            : u.role === 'super_admin'
+                              ? 'bg-gradient-to-br from-[#0B2A6B] via-[#1D4ED8] to-[#0EA5E9] text-white shadow-blue-600/30'
+                              : u.role === 'pt'
+                                ? 'bg-gradient-to-br from-[#059669] via-[#10B981] to-[#34D399] text-white shadow-emerald-500/30'
+                                : 'bg-gradient-to-br from-[#E0F2FE] via-[#DBEAFE] to-[#CCFBF1] text-[#0B2A6B] border border-[#BFDBFE]';
                           return (
                             <motion.div
                               key={u.id}
                               layout
                               style={{ ['--row-idx' as string]: rowIdx }}
                               whileHover={{ y: -2 }}
-                              whileTap={{ scale: 0.99 }}
+                              whileTap={{ scale: 0.995 }}
                               transition={{ type: 'spring', stiffness: 420, damping: 28 }}
                               onClick={() => setInspectedStaffUser(u)}
-                              className="group admin-row-cascade relative overflow-hidden rounded-[20px] border border-[#DCEAF6] bg-white p-4 shadow-xs hover:border-sky-300 hover:shadow-md transition-shadow flex flex-col justify-between gap-3 cursor-pointer"
+                              className="group admin-row-cascade relative overflow-hidden rounded-[24px] border border-[#DCE8F5] bg-white pl-6 pr-5 py-4 sm:pl-7 sm:pr-6 sm:py-5 shadow-[0_6px_22px_-12px_rgba(15,23,42,0.1)] hover:border-[#60A5FA] hover:shadow-[0_16px_36px_-16px_rgba(37,99,235,0.22)] transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 cursor-pointer"
                             >
-                              <div className="flex items-start justify-between gap-2.5 min-w-0">
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <div
-                                    className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border text-[15px] font-black transition-transform duration-200 group-hover:scale-105 ${avatarPalette}`}
-                                  >
-                                    {displayInitial}
-                                    <span
-                                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
-                                        u.active ? 'bg-emerald-500' : 'bg-rose-500'
-                                      }`}
-                                    />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <div className="text-[15px] font-extrabold text-[#071E44] truncate leading-snug">
-                                      {u.fullName}
-                                    </div>
-                                    <div className="flex items-center gap-1.5 text-[11.5px] mt-0.5">
-                                      <span className="font-mono font-bold text-[#0284C7] truncate">
-                                        @{u.username.replace(/^@+/, '')}
-                                      </span>
-                                      <span className="text-slate-300">•</span>
-                                      <span className="text-slate-500 truncate">{u.phone || '08X-XXX-XXXX'}</span>
-                                    </div>
-                                  </div>
+                              {/* Color-Coded Left Role/Status Accent Bar */}
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute inset-y-3 left-0 w-1.5 rounded-r-full bg-gradient-to-b ${accentBarClass}`}
+                              />
+
+                              {/* Left: Rich Gradient Avatar + Huge Name + Structured Metadata */}
+                              <div className="flex items-center gap-4 min-w-0 flex-1">
+                                <div
+                                  className={`relative flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl text-xl sm:text-2xl font-black shadow-md transition-transform duration-200 group-hover:scale-105 ${avatarGradientClass}`}
+                                >
+                                  {displayInitial}
+                                  <span
+                                    className={`absolute -bottom-1 -right-1 h-4 w-4 rounded-full border-2 border-white shadow-xs ${
+                                      u.active ? 'bg-[#10B981]' : 'bg-rose-500'
+                                    }`}
+                                  />
                                 </div>
 
-                                <span
-                                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold shrink-0 ${
-                                    u.active
-                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                      : 'border-rose-200 bg-rose-50 text-rose-700'
-                                  }`}
-                                >
-                                  <span
-                                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${u.active ? 'bg-emerald-500' : 'bg-rose-500'}`}
-                                  />
-                                  {u.active ? locale.staff.statusBadgeActive : locale.staff.statusBadgeSuspended}
-                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2.5">
+                                    <span className="text-xl sm:text-2xl font-black text-[#071E44] group-hover:text-[#1D4ED8] transition-colors leading-snug">
+                                      {u.fullName}
+                                    </span>
+                                    {u.role === 'super_admin' && (
+                                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1 text-sm font-extrabold text-[#1D4ED8]">
+                                        <Shield className="h-4 w-4 shrink-0 text-[#2563EB]" /> {locale.staff.roleAdmin}
+                                      </span>
+                                    )}
+                                    {u.role === 'pt' && (
+                                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1 text-sm font-extrabold text-[#047857]">
+                                        <UserCheck className="h-4 w-4 shrink-0" /> {locale.staff.rolePt}
+                                      </span>
+                                    )}
+                                    {u.role === 'patient' && (
+                                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#DBEAFE] bg-[#F8FBFF] px-3 py-1 text-sm font-extrabold text-[#1E40AF]">
+                                        <Users className="h-4 w-4 shrink-0" /> {locale.staff.rolePatient}
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-sm font-extrabold shrink-0 ${
+                                        u.active
+                                          ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]'
+                                          : 'border-rose-200 bg-rose-50 text-rose-700'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`h-2 w-2 rounded-full shrink-0 ${u.active ? 'bg-[#10B981]' : 'bg-rose-500'}`}
+                                      />
+                                      {u.active ? locale.staff.statusBadgeActive : locale.staff.statusBadgeSuspended}
+                                    </span>
+                                  </div>
+
+                                  <div className="mt-2 flex flex-wrap items-center gap-2.5 text-base sm:text-[17px]">
+                                    <span className="inline-flex items-center rounded-lg bg-[#F0F7FF] border border-[#DBEAFE] px-2.5 py-0.5 font-mono font-extrabold text-[#1D4ED8]">
+                                      @{u.username.replace(/^@+/, '')}
+                                    </span>
+                                    <span className="inline-flex items-center gap-1.5 font-bold text-[#475569]">
+                                      <Phone className="h-4 w-4 text-slate-400 shrink-0" />
+                                      <span>{u.phone || '08X-XXX-XXXX'}</span>
+                                    </span>
+                                    {u.role === 'pt' && ptLicense && (
+                                      <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-sm font-bold text-amber-900">
+                                        {ptLicense}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
 
-                              <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {u.role === 'super_admin' && (
-                                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-sky-200 bg-[#EEF6FF] px-2.5 py-0.5 text-[10.5px] font-bold text-[#0B2B5B]">
-                                      <Shield className="h-3 w-3 shrink-0 text-[#0F4C81]" /> {locale.staff.roleAdmin}
-                                    </span>
-                                  )}
-                                  {u.role === 'pt' && (
-                                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700">
-                                      <UserCheck className="h-3 w-3 shrink-0" /> {locale.staff.rolePt}
-                                    </span>
-                                  )}
-                                  {u.role === 'patient' && (
-                                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[10.5px] font-bold text-sky-700">
-                                      <Users className="h-3 w-3 shrink-0" /> {locale.staff.rolePatient}
-                                    </span>
-                                  )}
-                                  {u.role === 'pt' && ptLicense && (
-                                    <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-900 truncate max-w-[115px]">
-                                      {ptLicense}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div
-                                  className="inline-flex items-center gap-1.5 shrink-0"
-                                  onClick={(e) => e.stopPropagation()}
+                              {/* Right: Crisp Tactile Action Buttons */}
+                              <div
+                                className="flex flex-wrap items-center justify-end gap-2 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#EFF6FF]"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedStaffUser(u)}
+                                  title="ดูรายละเอียด"
+                                  className="h-11 px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#1D4ED8] hover:border-[#1D4ED8] text-sm sm:text-base font-extrabold text-[#1D4ED8] hover:text-white cursor-pointer transition-all shadow-2xs"
                                 >
+                                  <Eye className="h-4.5 w-4.5 shrink-0" />
+                                  <span>ดูประวัติ</span>
+                                </button>
+                                {isAdmin && u.role !== 'patient' && (
                                   <button
                                     type="button"
-                                    onClick={() => setInspectedStaffUser(u)}
-                                    title="ดูรายละเอียด"
-                                    className="h-8 w-8 inline-flex items-center justify-center rounded-xl border border-sky-200 bg-sky-50/80 text-[#0F4C81] hover:bg-sky-100 cursor-pointer transition-colors"
+                                    onClick={() => openEditStaffModal(u)}
+                                    className="h-11 inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-500 hover:border-amber-500 px-4 text-sm sm:text-base font-extrabold text-amber-800 hover:text-white cursor-pointer transition-all shadow-2xs"
+                                    title="แก้ไขข้อมูลและเลขที่ใบประกอบวิชาชีพ"
                                   >
-                                    <Eye className="h-3.5 w-3.5" />
+                                    <Pencil className="h-4 w-4" />
+                                    <span>แก้ไข</span>
                                   </button>
-                                  {isAdmin && u.role !== 'patient' && (
-                                    <button
-                                      type="button"
-                                      onClick={() => openEditStaffModal(u)}
-                                      className="h-8 inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer transition-colors"
-                                      title="แก้ไขข้อมูลและเลขที่ใบประกอบวิชาชีพ"
-                                    >
-                                      <Pencil className="h-3 w-3" />
-                                      <span>แก้ไข</span>
-                                    </button>
-                                  )}
-                                  {isAdmin && u.id !== currentUser.id && (
-                                    <button
-                                      type="button"
-                                      disabled={submitting}
-                                      onClick={() => void handleToggleStaffActive(u)}
-                                      className="h-8 inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
-                                    >
-                                      {u.active ? locale.staff.suspendBtn : locale.staff.activateBtn}
-                                    </button>
-                                  )}
-                                  {isAdmin && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setResetPassUser(u)}
-                                      className="h-8 w-8 inline-flex items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 cursor-pointer transition-colors"
-                                      title={locale.staff.resetPwdTitle}
-                                    >
-                                      <KeyRound className="h-3.5 w-3.5" />
-                                    </button>
-                                  )}
-                                  {isAdmin && (u.role !== 'super_admin' || superAdminCount > 1) && (
-                                    <button
-                                      type="button"
-                                      disabled={submitting}
-                                      onClick={() => void handleDeleteStaffAccount(u)}
-                                      className="h-8 w-8 inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer transition-colors"
-                                      title={locale.staff.deleteTitle}
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </button>
-                                  )}
-                                </div>
+                                )}
+                                {isAdmin && u.id !== currentUser.id && (
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={() => void handleToggleStaffActive(u)}
+                                    className="h-11 inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-700 hover:border-slate-700 px-4 text-sm sm:text-base font-extrabold text-slate-700 hover:text-white cursor-pointer transition-all shadow-2xs"
+                                  >
+                                    {u.active ? locale.staff.suspendBtn : locale.staff.activateBtn}
+                                  </button>
+                                )}
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setResetPassUser(u)}
+                                    className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-sky-200 bg-sky-50 hover:bg-[#0284C7] hover:border-[#0284C7] text-sky-700 hover:text-white cursor-pointer transition-all shadow-2xs"
+                                    title={locale.staff.resetPwdTitle}
+                                  >
+                                    <KeyRound className="h-5 w-5" />
+                                  </button>
+                                )}
+                                {isAdmin && (u.role !== 'super_admin' || superAdminCount > 1) && (
+                                  <button
+                                    type="button"
+                                    disabled={submitting}
+                                    onClick={() => void handleDeleteStaffAccount(u)}
+                                    className="h-11 w-11 inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:border-rose-600 text-rose-600 hover:text-white disabled:opacity-50 cursor-pointer transition-all shadow-2xs"
+                                    title={locale.staff.deleteTitle}
+                                  >
+                                    <Trash2 className="h-5 w-5" />
+                                  </button>
+                                )}
                               </div>
                             </motion.div>
                           );
@@ -4168,7 +4718,7 @@ export function ClinicalStaffPortalShell({
                 )}
 
                 <div className="rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-xs flex flex-wrap items-center gap-2">
-                  <div className="flex flex-1 min-w-[200px] h-9 items-center rounded-xl border border-slate-200 bg-slate-50/70 p-1 focus-within:border-sky-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-100 transition-colors">
+                  <div className="flex flex-1 min-w-[200px] h-9 items-center rounded-xl border border-emerald-200/80 bg-[#F6FBF8] p-1 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 transition-colors">
                     <Search className="h-3.5 w-3.5 text-slate-400 ml-2 mr-1.5 shrink-0" />
                     <input
                       value={patientSearch}
@@ -4226,7 +4776,7 @@ export function ClinicalStaffPortalShell({
                                   ? 'bg-gradient-to-r from-[#059669] to-[#10B981]'
                                   : opt.id === 'pending'
                                     ? 'bg-gradient-to-r from-amber-500 to-orange-500'
-                                    : 'bg-gradient-to-r from-[#071E44] to-[#0284C7]'
+                                    : 'bg-gradient-to-r from-[#1D4ED8] to-[#2563EB]'
                               }`}
                             />
                           )}
@@ -4298,7 +4848,7 @@ export function ClinicalStaffPortalShell({
                         {locale.patients.emptyPatients}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3">
+                      <div className="flex flex-col gap-3">
                         {filteredPatients.map((p, rowIdx) => {
                           const bioStatus = getPatientBiometricStatusDetail(p);
                           const verified = bioStatus === 'VERIFIED';
@@ -4313,67 +4863,71 @@ export function ClinicalStaffPortalShell({
                               style={{ ['--row-idx' as string]: rowIdx }}
                               whileHover={{ y: -2 }}
                               transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                              className="group admin-row-cascade relative overflow-hidden rounded-[20px] border border-[#DCEAF6] bg-white p-4 shadow-xs hover:border-sky-300 hover:shadow-md transition-shadow flex flex-col justify-between gap-3"
+                              className="group admin-row-cascade relative overflow-hidden rounded-[22px] border border-[#DCE8F5] bg-white px-5 py-4 sm:px-6 sm:py-5 shadow-xs hover:border-[#60A5FA] hover:shadow-md transition-all flex flex-col gap-4"
                             >
-                              <div className="flex items-start justify-between gap-2.5 min-w-0">
-                                <div className="flex items-start gap-2.5 min-w-0">
+                              <div className="flex flex-wrap items-start justify-between gap-3 min-w-0">
+                                <div className="flex items-center gap-4 min-w-0 flex-1">
                                   <div
-                                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-[14px] font-black transition-transform duration-200 group-hover:scale-105 ${patientAvatarPalette}`}
+                                    className={`flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 items-center justify-center rounded-2xl border-2 text-xl sm:text-2xl font-black transition-transform duration-200 group-hover:scale-105 ${patientAvatarPalette}`}
                                   >
                                     {patientInitial}
                                   </div>
-                                  <div className="min-w-0 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className="shrink-0 rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-sky-700">
+                                  <div className="min-w-0 space-y-1.5 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2.5">
+                                      <span className="shrink-0 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 font-mono text-sm sm:text-base font-black text-[#1D4ED8]">
                                         {p.hn}
                                       </span>
-                                      <span className="text-[15px] font-extrabold text-[#071E44] truncate leading-snug">
+                                      <span className="text-xl sm:text-2xl font-black text-[#0B2A6B] leading-snug">
                                         {p.fullName}
                                       </span>
-                                      <span className="text-[11px] text-slate-500 shrink-0">
-                                        ({p.age}{locale.patients.ageUnit}/{p.gender || 'ชาย'})
+                                      <span className="text-base sm:text-lg font-bold text-slate-500 shrink-0">
+                                        ({p.age}{locale.patients.ageUnit} / {p.gender || 'ชาย'})
                                       </span>
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                                      <span className="truncate max-w-[180px] font-medium">{p.diagnosis}</span>
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base font-semibold text-slate-600">
+                                      <span>{p.diagnosis}</span>
                                       {p.affectedSide && p.affectedSide !== 'NONE' && (
-                                        <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.2 text-[10px] font-bold text-amber-800">
+                                        <span className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-sm font-extrabold text-amber-800">
                                           {p.affectedSide}
                                         </span>
                                       )}
+                                      <span className="text-slate-300">•</span>
+                                      <span className="font-bold text-emerald-700">{ptLabel}</span>
+                                      <span className="text-slate-300">•</span>
+                                      <span className="font-mono font-bold text-slate-600">{p.phone || '-'}</span>
                                     </div>
                                   </div>
                                 </div>
 
                                 {bioStatus === 'VERIFIED' ? (
-                                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700 shrink-0">
-                                    <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-emerald-700 shrink-0">
+                                    <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
                                     {locale.patients.verifiedBadge}
                                   </span>
                                 ) : bioStatus === 'REENROLL_REQUIRED' ? (
-                                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10.5px] font-bold text-rose-700 shrink-0">
-                                    <Clock className="h-3 w-3 shrink-0" />
+                                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-rose-700 shrink-0">
+                                    <Clock className="h-4.5 w-4.5 shrink-0" />
                                     สแกนใหม่
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-800 shrink-0">
-                                    <Clock className="h-3 w-3 shrink-0" />
+                                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-sm sm:text-base font-extrabold text-amber-800 shrink-0">
+                                    <Clock className="h-4.5 w-4.5 shrink-0" />
                                     {locale.patients.pendingBadge}
                                   </span>
                                 )}
                               </div>
 
-                              {/* Motor Recovery Gauge (Lv.0-6) + Assigned PT Info */}
-                              <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-[#F8FBFF] px-3 py-2">
-                                <div className="min-w-0">
-                                  <div className="text-[10px] font-bold text-slate-400">
-                                    Motor Recovery (Lv.{motorLevel}/6)
-                                  </div>
-                                  <div className="mt-1 flex items-center gap-1" aria-hidden="true">
+                              {/* Bottom Row: Motor Recovery Progress + Big Action Buttons */}
+                              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                                <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-[#F8FBFF] px-3.5 py-2 min-w-[240px]">
+                                  <span className="text-sm font-extrabold text-[#0B2A6B] whitespace-nowrap">
+                                    Motor Lv.{motorLevel}/6
+                                  </span>
+                                  <div className="flex items-center gap-1.5 flex-1 min-w-[110px]" aria-hidden="true">
                                     {[1, 2, 3, 4, 5, 6].map((seg) => (
                                       <span
                                         key={seg}
-                                        className={`h-1.5 flex-1 rounded-full ${
+                                        className={`h-2.5 flex-1 rounded-full ${
                                           seg <= motorLevel
                                             ? 'bg-gradient-to-r from-[#0EA5E9] to-[#10B981]'
                                             : 'bg-slate-200'
@@ -4382,31 +4936,25 @@ export function ClinicalStaffPortalShell({
                                     ))}
                                   </div>
                                 </div>
-                                <div className="min-w-0 text-right">
-                                  <div className="text-[11px] font-bold text-emerald-700 truncate">{ptLabel}</div>
-                                  <div className="font-mono text-[10.5px] text-slate-500 truncate">{p.phone || '-'}</div>
-                                </div>
-                              </div>
 
-                              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
-                                <div className="inline-flex flex-wrap items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() => {
                                       setSelectedAssessmentPatientId(p.id);
                                       selectPortalTab('assessments');
                                     }}
-                                    className="btn-azure-sky whitespace-nowrap h-8 inline-flex items-center gap-1 rounded-xl px-2.5 text-[11px] font-bold text-white cursor-pointer"
+                                    className="btn-azure-sky whitespace-nowrap h-11 inline-flex items-center gap-1.5 rounded-xl px-4 text-sm sm:text-base font-extrabold text-white cursor-pointer"
                                   >
-                                    <ClipboardList className="h-3.5 w-3.5 shrink-0" />
+                                    <ClipboardList className="h-4.5 w-4.5 shrink-0" />
                                     <span>ประเมิน 0-6</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setPatientModalState({ patientId: p.id, tab: 'profile' })}
-                                    className="btn-azure-primary whitespace-nowrap h-8 inline-flex items-center gap-1 rounded-xl px-2.5 text-[11px] font-bold text-white cursor-pointer"
+                                    className="btn-azure-primary whitespace-nowrap h-11 inline-flex items-center gap-1.5 rounded-xl px-4 text-sm sm:text-base font-extrabold text-white cursor-pointer"
                                   >
-                                    <FileText className="h-3.5 w-3.5 shrink-0" />
+                                    <FileText className="h-4.5 w-4.5 shrink-0" />
                                     {locale.patients.emrBtn}
                                   </button>
                                   <button
@@ -4416,20 +4964,17 @@ export function ClinicalStaffPortalShell({
                                       setEnrollModalOpen(true);
                                     }}
                                     title="สแกนอัปเดตใบหน้าใหม่ (Re-enroll Face)"
-                                    className={`whitespace-nowrap h-8 inline-flex items-center gap-1 rounded-xl px-2.5 text-[11px] font-bold cursor-pointer ${
+                                    className={`whitespace-nowrap h-11 inline-flex items-center gap-1.5 rounded-xl px-4 text-sm sm:text-base font-extrabold cursor-pointer ${
                                       verified ? 'btn-azure-soft' : 'btn-azure-white'
                                     }`}
                                   >
-                                    <ScanFace className="h-3.5 w-3.5 text-[#0284C7] shrink-0" />
+                                    <ScanFace className="h-4.5 w-4.5 text-[#0284C7] shrink-0" />
                                     <span>{verified ? locale.patients.updateFaceBtn : locale.patients.scanFaceBtn}</span>
                                   </button>
-                                </div>
-
-                                <div className="inline-flex items-center gap-1.5 shrink-0">
                                   <button
                                     type="button"
                                     onClick={() => setPatientModalState({ patientId: p.id, tab: 'history' })}
-                                    className="btn-azure-white whitespace-nowrap h-8 rounded-xl px-2.5 text-[11px] font-bold cursor-pointer"
+                                    className="btn-azure-white whitespace-nowrap h-11 rounded-xl px-4 text-sm sm:text-base font-extrabold cursor-pointer"
                                   >
                                     {locale.patients.historyBtn}
                                   </button>
@@ -4437,9 +4982,9 @@ export function ClinicalStaffPortalShell({
                                     type="button"
                                     onClick={() => setEhrLinkPatient(p)}
                                     title="Universal EHR"
-                                    className="whitespace-nowrap h-8 inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2 text-[11px] font-bold text-[#0F4C81] hover:bg-sky-100 cursor-pointer"
+                                    className="whitespace-nowrap h-11 inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-sm sm:text-base font-extrabold text-[#0F4C81] hover:bg-sky-100 cursor-pointer"
                                   >
-                                    <Link2 className="h-3 w-3 shrink-0" />
+                                    <Link2 className="h-4 w-4 shrink-0" />
                                     <span>EHR</span>
                                   </button>
                                   {isAdmin && (
@@ -4447,10 +4992,10 @@ export function ClinicalStaffPortalShell({
                                       type="button"
                                       disabled={submitting}
                                       onClick={() => void handleDeletePatientAccount(p)}
-                                      className="whitespace-nowrap h-8 w-8 inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                                      className="whitespace-nowrap h-11 w-11 inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
                                       title={locale.patients.deleteTitle}
                                     >
-                                      <Trash2 className="h-3.5 w-3.5" />
+                                      <Trash2 className="h-5 w-5" />
                                     </button>
                                   )}
                                 </div>

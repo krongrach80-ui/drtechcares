@@ -875,6 +875,8 @@ export function createDrTechCaresApiApp(
       qualityScore: f.qualityScore,
     }));
 
+    const enrolledDim = d.overallCentroid.length;
+    const isCurrentDim = enrolledDim >= ACTIVE_BIOMETRIC_DIM;
     const patient: PatientRecord = {
       id: patientId,
       hn: d.hn,
@@ -888,6 +890,12 @@ export function createDrTechCaresApiApp(
       nextAppointmentDate: nextAppt,
       registrationStatus: 'active',
       enrolledAt: new Date().toISOString(),
+      faceBiometricStatus: 'VERIFIED',
+      biometricStatusDetail: isCurrentDim ? 'VERIFIED' : 'REENROLL_REQUIRED',
+      biometricEmbeddingDim: enrolledDim,
+      biometricEngine: isCurrentDim ? 'human-faceres-1024d' : 'hybrid-512d',
+      faceFramesCount: Math.max(normalizedRawFrames.length, 10),
+      masterEmbedding: d.overallCentroid,
       biometricHistory: {
         frontal_centroid: d.frontalCentroid,
         overall_centroid: d.overallCentroid,

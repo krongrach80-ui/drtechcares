@@ -148,9 +148,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AnimatedRehabCoachModel,
   ExpandedCoachModal,
   Zone2PipCoachOverlay,
   Zone4CoachStageAndSteps,
+  resetSharedCoachClockEpoch,
   resolveElderlyLimbCueTh,
 } from './AnimatedRehabCoachModel';
 import { resolveExercisePostureSpec } from './ExercisePostureGuide';
@@ -162,6 +164,15 @@ import {
   CaregiverLineAlertPreview,
   type CaregiverAlertPayload,
 } from './CaregiverLineAlertPreview';
+import {
+  BleHeartRateMonitorController,
+  type BleCardiacMonitorState,
+} from '../lib/bleHeartRateMonitor';
+import {
+  BluetoothCardiacControlModal,
+  BluetoothCardiacHeaderPill,
+  BluetoothCardiacLiveHud,
+} from './BluetoothCardiacMonitor';
 import {
   OWNER_GUARD_UNAUTHORIZED_TTS_TH,
   projectRawFaceBoxToMirroredCover,
@@ -2745,10 +2756,101 @@ export function SmartRehabKioskUI({
   });
   const [liveFramingHintTh, setLiveFramingHintTh] = useState<string | null>(null);
   const [rehabSafetyAlert, setRehabSafetyAlert] = useState<{
-    type: 'emergency' | 'spasticity' | 'fatigue';
+    type: 'emergency' | 'spasticity' | 'fatigue' | 'cardiac';
     messageTh: string;
     suggestedRom?: number;
   } | null>(null);
+  const [bleCardiacModalOpen, setBleCardiacModalOpen] = useState(false);
+  const [blePatientAgeYears, setBlePatientAgeYears] = useState<number>(() => {
+    try {
+      const saved =
+        typeof window !== 'undefined'
+          ? window.localStorage.getItem('drtechcares_ble_patient_age_v1')
+          : null;
+      const n = saved ? Number(saved) : NaN;
+      if (Number.isFinite(n) && n >= 20 && n <= 95) return Math.round(n);
+    } catch {
+      // Ignore storage read errors
+    }
+    return 65;
+  });
+  const [bleCustomMaxSafeBpm, setBleCustomMaxSafeBpm] = useState<number>(() => {
+    try {
+      const saved =
+        typeof window !== 'undefined'
+          ? window.localStorage.getItem('drtechcares_ble_max_safe_bpm_v1')
+          : null;
+      const n = saved ? Number(saved) : NaN;
+      if (Number.isFinite(n) && (n === 0 || (n >= 85 && n <= 190))) return Math.round(n);
+    } catch {
+      // Ignore storage read errors
+    }
+    return 0;
+  });
+  const bleCardiacControllerRef = useRef<BleHeartRateMonitorController | null>(null);
+  if (!bleCardiacControllerRef.current) {
+    bleCardiacControllerRef.current = new BleHeartRateMonitorController({
+      patientAgeYears: blePatientAgeYears,
+      restingBpm: 68,
+      customMaxSafeBpm: bleCustomMaxSafeBpm,
+    });
+  }
+  const bleCardiacController = bleCardiacControllerRef.current;
+  const [bleCardiacState, setBleCardiacState] = useState<BleCardiacMonitorState>(() =>
+    bleCardiacController.getState(),
+  );
+
+  useEffect(() => {
+    const ctrl = bleCardiacControllerRef.current;
+    if (!ctrl) return;
+    const unsub = ctrl.subscribe((next) => {
+      setBleCardiacState(next);
+      const alert = next.reading?.safetyAlert;
+      const msg = next.reading?.safetyAlertMessageTh;
+      if (
+        (next.status === 'connected' || next.status === 'simulating') &&
+        msg &&
+        (alert === 'OVEREXERTION_STOP' ||
+          alert === 'RAPID_SPIKE_ALERT' ||
+          alert === 'BRADYCARDIA_ALERT')
+      ) {
+        setRehabSafetyAlert((cur) =>
+          cur?.type === 'emergency' ? cur : { type: 'cardiac', messageTh: msg },
+        );
+      } else if (alert === 'OK' || next.status === 'disconnected') {
+        setRehabSafetyAlert((cur) => (cur?.type === 'cardiac' ? null : cur));
+      }
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
+
+  useEffect(() => {
+    bleCardiacControllerRef.current?.setPatientProfile(
+      blePatientAgeYears,
+      68,
+      bleCustomMaxSafeBpm,
+    );
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('drtechcares_ble_patient_age_v1', String(blePatientAgeYears));
+        window.localStorage.setItem(
+          'drtechcares_ble_max_safe_bpm_v1',
+          String(bleCustomMaxSafeBpm),
+        );
+      }
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [blePatientAgeYears, bleCustomMaxSafeBpm]);
+
+  useEffect(() => {
+    return () => {
+      bleCardiacControllerRef.current?.dispose();
+      bleCardiacControllerRef.current = null;
+    };
+  }, []);
   const [fatigueRestSec, setFatigueRestSec] = useState<number>(0);
   const [reducedRomOverrideDeg, setReducedRomOverrideDeg] = useState<number | null>(null);
   const [ownerRehabGuardAlert, setOwnerRehabGuardAlert] = useState<{
@@ -3495,6 +3597,7 @@ export function SmartRehabKioskUI({
     setBriefingSkipBlockedByOwner(false);
     setBriefingCountdownSec(REHAB_POST_SPEECH_COOLDOWN_SEC);
     setRehabBriefingPhase('SPEAKING_BRIEFING');
+    resetSharedCoachClockEpoch();
     const stopHandle = playRehabBriefingSpeech(
       activeExerciseBriefingRef.current.spokenText,
       zone5VoiceLangRef.current,
@@ -6337,27 +6440,10 @@ export function SmartRehabKioskUI({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div
-              aria-label={
-                isOnlineReady
-                  ? 'ออนไลน์ (ระบบกล้องพร้อม)'
-                  : isDemoMode
-                    ? 'โหมดจำลอง'
-                    : 'พักกล้องชั่วคราว'
-              }
-              className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1 font-extrabold text-xs sm:text-sm md:text-base whitespace-nowrap ${
-                isOnlineReady
-                  ? 'bg-sky-50 border-sky-300 text-[#0F4C81]'
-                  : 'bg-amber-50 border-amber-400 text-amber-800'
-              }`}
-            >
-              <span
-                className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${
-                  isOnlineReady ? 'bg-[#0EA5E9] animate-status-halo' : 'bg-amber-500'
-                }`}
-              />
-              <span>{isOnlineReady ? 'ออนไลน์' : isDemoMode ? 'จำลอง' : 'พักกล้อง'}</span>
-            </div>
+            <BluetoothCardiacHeaderPill
+              state={bleCardiacState}
+              onClick={() => setBleCardiacModalOpen(true)}
+            />
 
             <button
               type="button"
@@ -6407,16 +6493,7 @@ export function SmartRehabKioskUI({
               </button>
             )}
 
-            {onBackToAdminPortal ? (
-              <button
-                type="button"
-                onClick={onBackToAdminPortal}
-                className="btn-azure-primary inline-flex items-center gap-1.5 text-white font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
-              >
-                <ArrowLeft className="w-4 h-4 shrink-0" />
-                <span>กลับหน้า Admin Portal</span>
-              </button>
-            ) : onSwitchAccount ? (
+            {!onBackToAdminPortal && onSwitchAccount ? (
               <button
                 type="button"
                 onClick={onSwitchAccount}
@@ -6425,142 +6502,8 @@ export function SmartRehabKioskUI({
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>ออกจากระบบ</span>
               </button>
-            ) : onOpenStaffPortal ? (
-              <button
-                type="button"
-                onClick={onOpenStaffPortal}
-                className="btn-azure-primary inline-flex items-center gap-1.5 text-white font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
-              >
-                <ArrowLeft className="w-4 h-4 shrink-0" />
-                <span>กลับหน้า Admin Portal</span>
-              </button>
             ) : null}
           </div>
-        </div>
-
-        {/* Row 2: Exercise Dropdown (1-15) + Prev/Next Buttons + Left/Right/Both Side Pills */}
-        <div className="flex items-center justify-between gap-2 flex-wrap md:flex-nowrap">
-          <label htmlFor="pose-test-exercise-select" className="sr-only">
-            เลือกท่าที่จะทดลอง 1–{exerciseOptions.length}
-          </label>
-          <select
-            id="pose-test-exercise-select"
-            aria-label={`เลือกท่าที่จะทดลอง 1–${exerciseOptions.length}`}
-            value={selectedExercise.exercise_id}
-            onChange={(e) => {
-              if (isPoseTestMode) {
-                handleSelectPoseTestExercise(e.target.value);
-              } else {
-                const nextRx = exerciseOptions.find((opt) => opt.exercise_id === e.target.value);
-                if (nextRx) setSelectedExercise(nextRx);
-              }
-            }}
-            className="flex-1 min-w-[200px] bg-sky-50/60 border-2 border-sky-200 text-[#0B2545] font-black text-sm sm:text-base md:text-lg rounded-xl px-3.5 py-1.5 focus:border-[#0284C7] focus:bg-white focus:outline-none cursor-pointer"
-          >
-            {exerciseOptions.map((opt, idx) => (
-              <option key={opt.exercise_id} value={opt.exercise_id}>
-                {completedIds.includes(opt.exercise_id) && !isPoseTestMode ? '[ครบ]' : `${idx + 1}.`} {opt.name_th}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (isPoseTestMode) {
-                handleStepPoseTestExercise(-1);
-              } else if (exerciseOptions.length > 0) {
-                const prevIdx = (currentExerciseIndex - 1 + exerciseOptions.length) % exerciseOptions.length;
-                setSelectedExercise(exerciseOptions[prevIdx]);
-              }
-            }}
-            className="btn-azure-soft inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl shrink-0 cursor-pointer whitespace-nowrap"
-          >
-            <SkipBack className="w-4 h-4 shrink-0 text-[#0284C7]" />
-            <span>ก่อนหน้า</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (isPoseTestMode) {
-                handleStepPoseTestExercise(1);
-              } else if (exerciseOptions.length > 0) {
-                const nextIdx = (currentExerciseIndex + 1) % exerciseOptions.length;
-                setSelectedExercise(exerciseOptions[nextIdx]);
-              }
-            }}
-            className="btn-azure-soft inline-flex items-center gap-1.5 font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl shrink-0 cursor-pointer whitespace-nowrap"
-          >
-            <span>ถัดไป</span>
-            <SkipForward className="w-4 h-4 shrink-0 text-[#0284C7]" />
-          </button>
-
-          {isPoseTestMode ? (
-            <div
-              className="flex items-center gap-1.5 shrink-0"
-              role="group"
-              aria-label="เลือกข้างที่ต้องการทดสอบ"
-            >
-              {(
-                [
-                  { code: 'LEFT' as const, label: 'ซ้าย (L)' },
-                  { code: 'RIGHT' as const, label: 'ขวา (R)' },
-                  { code: 'BOTH' as const, label: 'ทั้งสองข้าง (Both)' },
-                ] as const
-              ).map((pill) => {
-                const isActive = activePoseTestSide === pill.code;
-                return (
-                  <button
-                    key={pill.code}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => handleSwitchPoseTestSide(pill.code)}
-                    className={`cursor-pointer whitespace-nowrap rounded-xl ${
-                      isActive
-                        ? 'btn-azure-primary text-white font-black text-xs sm:text-sm md:text-base px-4 py-1.5'
-                        : 'btn-azure-white font-extrabold text-xs sm:text-sm md:text-base px-3.5 py-1.5'
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="bg-gradient-to-r from-[#0B2545] to-[#0284C7] border-2 border-sky-300 text-white font-black text-xs sm:text-sm md:text-base px-4 py-1.5 rounded-xl shadow-sm whitespace-nowrap">
-                {targetSideLabel}
-              </span>
-              {nextUncompletedExercise && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    markCurrentExerciseCompleted();
-                    setSelectedExercise(nextUncompletedExercise);
-                  }}
-                  className="btn-azure-sky inline-flex items-center gap-1.5 text-white font-black text-xs sm:text-sm md:text-base px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
-                >
-                  <span>ไปท่าถัดไป</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-              )}
-              {!nextUncompletedExercise && onAllExercisesCompleted && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    markCurrentExerciseCompleted();
-                    onAllExercisesCompleted();
-                  }}
-                  className="btn-azure-primary btn-azure-glow inline-flex items-center gap-1.5 text-white font-extrabold text-xs md:text-sm px-3.5 py-1.5 rounded-xl cursor-pointer whitespace-nowrap"
-                >
-                  <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>เข้าสู่มินิเกม</span>
-                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </header>
 
@@ -6815,19 +6758,15 @@ export function SmartRehabKioskUI({
               </div>
             )}
 
-          {/* Top-Left Compact Standing Distance Badge + Rust ByteTrack Bystander Shield */}
-          <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-col items-start gap-1.5">
-            <div className="inline-flex items-center gap-1.5 bg-white/95 border-2 border-emerald-500 text-emerald-900 font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full shadow">
-              <Ruler className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>{distanceLabel}</span>
-            </div>
+          {/* Top-Left Rust ByteTrack Bystander Shield (stacked cleanly below BPM badge) */}
+          <div className="pointer-events-none absolute top-[74px] sm:top-[84px] left-3 z-20 flex flex-col items-start gap-1.5">
             {!isEmergency &&
               effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
               byteTrackShieldStatus && (
                 <div
                   role="status"
                   data-testid="rust-bytetrack-bystander-shield"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/80 bg-emerald-950/88 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-emerald-100 shadow-lg backdrop-blur-sm"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/80 bg-emerald-950/92 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-emerald-100 shadow-lg"
                 >
                   <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                   <span>
@@ -6843,7 +6782,7 @@ export function SmartRehabKioskUI({
                 <div
                   role="status"
                   data-testid="rust-clinical-motion-cue"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-slate-950/88 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-amber-200 shadow-lg backdrop-blur-sm max-w-[340px]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-slate-950/92 px-3 py-1 text-[11px] sm:text-xs font-extrabold text-amber-200 shadow-lg max-w-[340px]"
                 >
                   <Activity className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                   <span className="truncate">{passiveClinicalMotionCue.labelTh}</span>
@@ -6864,6 +6803,13 @@ export function SmartRehabKioskUI({
             wrongSideRaised={wrongLimbAlert}
             wrongPlaneRaised={wrongPlaneAlert}
             trunkTiltDeg={telemetry_analysis.trunk_tilt_deg ?? 0}
+          />
+
+          {/* Top-Left Live Rust SIMD128 Bluetooth Cardiac Telemetry HUD */}
+          <BluetoothCardiacLiveHud
+            state={bleCardiacState}
+            controller={bleCardiacController}
+            onOpenModal={() => setBleCardiacModalOpen(true)}
           />
 
           {/* Top-Center GIANT Elderly Arm Callout Banner */}
@@ -6989,128 +6935,13 @@ export function SmartRehabKioskUI({
         </SkeletonCanvas>
       </section>
 
-      {/* ZONE 3: Large Full-Width 2-Card Scoreboard Strip (Reps + Hold Timer) */}
+      {/* ZONE 3 + 4 UNIFIED: GIANT Zoomed Nong MorTech Stage (Left) + Stacked Reps & Hold Timer (Right) */}
       <section
-        aria-label="สรุปผลคะแนนการทำกายภาพ"
-        className="shrink-0 grid grid-cols-2 gap-2.5"
+        aria-label="หุ่นโค้ชสาธิตท่ากายภาพและสรุปผลคะแนนการทำกายภาพ"
+        className="shrink-0 h-[clamp(350px,46dvh,550px)] bg-white border-2 border-sky-100 rounded-2xl p-2 sm:p-2.5 shadow-xs flex flex-col overflow-hidden"
       >
-        {/* Card 1: Completed Reps */}
-        <div
-          className={`relative overflow-visible bg-white border-2 rounded-2xl px-4 py-2.5 shadow-xs flex flex-col justify-center gap-2 transition-all duration-300 ${
-            isRepCelebration
-              ? 'border-emerald-500 ring-2 ring-emerald-300 shadow-md scale-[1.01]'
-              : 'border-blue-200'
-          }`}
-        >
-          <GameCelebrationBurst
-            triggerKey={repBurstKey}
-            variant={rep_counter.valid_reps >= selectedExercise.target_reps ? 'victory' : 'rep'}
-          />
-          <FloatingScorePopup
-            triggerKey={repBurstKey}
-            label="+1 ครั้ง!"
-            sublabel="+10 XP"
-            tone={rep_counter.valid_reps >= 3 ? 'gold' : 'emerald'}
-          />
-          <AnimatePresence>
-            {isRepCelebration && (
-              <motion.div
-                key={`ripple-${rep_counter.valid_reps}`}
-                initial={{ scale: 0.85, opacity: 0.65 }}
-                animate={{ scale: 1.35, opacity: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.75, ease: 'easeOut' }}
-                className="pointer-events-none absolute inset-0 rounded-2xl border-4 border-emerald-500"
-              />
-            )}
-          </AnimatePresence>
-          <div className="w-full flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <p className="text-blue-900 font-black text-sm sm:text-base md:text-lg leading-tight truncate">
-                จำนวนครั้งสำเร็จ
-              </p>
-              <GameComboBadge count={rep_counter.valid_reps} labelTh="ต่อเนื่อง" compact />
-            </div>
-            <div
-              key={`rep-readout-${rep_counter.valid_reps}`}
-              className={`text-blue-700 font-black text-2xl sm:text-3xl md:text-4xl tabular-mono leading-none shrink-0 ${
-                rep_counter.valid_reps > 0 ? 'animate-rep-pop' : ''
-              }`}
-            >
-              {rep_counter.valid_reps} / {selectedExercise.target_reps} ครั้ง
-            </div>
-          </div>
-          <div className="w-full flex items-center gap-1.5">
-            {Array.from({ length: Math.min(10, Math.max(1, selectedExercise.target_reps)) }).map((_, idx) => (
-              <span
-                key={idx}
-                className={`h-2.5 sm:h-3 flex-1 rounded-full transition-all duration-300 ${
-                  idx < rep_counter.valid_reps
-                    ? `bg-gradient-to-r from-emerald-500 to-teal-400 shadow-xs ${
-                        idx === rep_counter.valid_reps - 1 && isRepCelebration ? 'animate-rep-pop' : ''
-                      }`
-                    : 'bg-sky-100'
-                }`}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Card 2: Target Hold Timer */}
-        <div
-          className={`bg-emerald-50/90 border-2 rounded-2xl px-4 py-2.5 shadow-xs flex flex-col justify-center gap-2 transition-all duration-300 ${
-            isWaitLowerArmUi || holdPct >= 100
-              ? 'border-emerald-500 ring-2 ring-emerald-300 shadow-md'
-              : 'border-emerald-400'
-          }`}
-        >
-          <div className="w-full flex items-center justify-between gap-2">
-            <p className="inline-flex items-center gap-1.5 text-emerald-950 font-black text-sm sm:text-base md:text-lg leading-tight truncate">
-              <Timer className="w-5 h-5 text-emerald-700 shrink-0" />
-              <span className="truncate">ค้างท่าเป้าหมาย</span>
-            </p>
-            <div className="text-emerald-700 font-black text-2xl sm:text-3xl md:text-4xl tabular-mono leading-none flex items-baseline gap-1.5 shrink-0">
-              <span
-                ref={holdTimerTextRef}
-                data-testid="kiosk-hold-timer-display"
-                className={isWaitLowerArmUi || holdPct >= 100 ? 'animate-rep-pop' : ''}
-              >
-                {isWaitLowerArmUi || holdPct >= 100
-                  ? `${holdTargetSec.toFixed(1)}s (ครบ!)`
-                  : `${liveHoldElapsed.toFixed(1)}s`}
-              </span>
-              <span className="text-sm sm:text-base md:text-lg font-extrabold text-emerald-700/80">
-                / {holdTargetSec.toFixed(1)}s
-              </span>
-            </div>
-          </div>
-          <div
-            className={`w-full h-2.5 sm:h-3 bg-emerald-200 rounded-full overflow-hidden transition-shadow duration-200 ${
-              isWaitLowerArmUi || holdPct >= 100 ? 'animate-status-halo' : ''
-            }`}
-          >
-            <div
-              ref={holdProgressBarRef}
-              className={`game-progress-stripes h-full rounded-full transition-[width,background-color] duration-150 ease-linear ${
-                isWaitLowerArmUi || holdPct >= 100
-                  ? 'bg-gradient-to-r from-emerald-500 to-amber-400'
-                  : 'bg-gradient-to-r from-teal-600 to-emerald-500'
-              }`}
-              style={{
-                width: `${holdPct}%`,
-                willChange: 'width',
-              }}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ZONE 4: GIANT Zoomed Nong MorTech Stage */}
-      <section
-        aria-label="หุ่นโค้ชสาธิตท่ากายภาพ"
-        className="shrink-0 h-[clamp(270px,38dvh,450px)] bg-white border-2 border-sky-100 rounded-2xl p-2 shadow-xs flex flex-col gap-1.5 overflow-hidden"
-      >
-        <div className="flex-1 min-h-0 grid grid-cols-12 gap-2.5 items-stretch overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-12 gap-2.5 sm:gap-3 items-stretch overflow-hidden">
+          {/* Left: Enlarged Otter Coach Stage */}
           <Zone4CoachStageAndSteps
             exercise={selectedExercise}
             targetSide={currentUiSide}
@@ -7118,7 +6949,126 @@ export function SmartRehabKioskUI({
             holdTargetSec={holdTargetSec}
             targetRomDeg={effectiveTargetRomDeg}
             onExpandPreview={() => setCoachModalOpen(true)}
+            className="col-span-7"
           />
+
+          {/* Right: Stacked Large Scoreboard Cards (Completed Reps + Target Hold Timer) */}
+          <div
+            aria-label="สรุปผลคะแนนการทำกายภาพ"
+            className="col-span-5 min-h-0 flex flex-col gap-2.5 sm:gap-3"
+          >
+            {/* Card 1: Completed Reps */}
+            <div
+              className={`relative flex-1 min-h-0 overflow-visible bg-gradient-to-br from-white via-[#F8FBFF] to-sky-50/70 border-2 rounded-2xl px-4 py-3 sm:px-5 sm:py-4 shadow-xs flex flex-col justify-between gap-2 transition-all duration-300 ${
+                isRepCelebration
+                  ? 'border-emerald-500 ring-2 ring-emerald-300 shadow-md scale-[1.01]'
+                  : 'border-blue-200'
+              }`}
+            >
+              <GameCelebrationBurst
+                triggerKey={repBurstKey}
+                variant={rep_counter.valid_reps >= selectedExercise.target_reps ? 'victory' : 'rep'}
+              />
+              <FloatingScorePopup
+                triggerKey={repBurstKey}
+                label="+1 ครั้ง!"
+                sublabel="+10 XP"
+                tone={rep_counter.valid_reps >= 3 ? 'gold' : 'emerald'}
+              />
+              <AnimatePresence>
+                {isRepCelebration && (
+                  <motion.div
+                    key={`ripple-${rep_counter.valid_reps}`}
+                    initial={{ scale: 0.85, opacity: 0.65 }}
+                    animate={{ scale: 1.35, opacity: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.75, ease: 'easeOut' }}
+                    className="pointer-events-none absolute inset-0 rounded-2xl border-4 border-emerald-500"
+                  />
+                )}
+              </AnimatePresence>
+
+              <div className="w-full flex items-center justify-between gap-2 min-w-0">
+                <p className="text-blue-900 font-black text-base sm:text-lg md:text-xl leading-tight truncate">
+                  จำนวนครั้งสำเร็จ
+                </p>
+                <GameComboBadge count={rep_counter.valid_reps} labelTh="ต่อเนื่อง" compact />
+              </div>
+
+              <div
+                key={`rep-readout-${rep_counter.valid_reps}`}
+                className={`text-blue-700 font-black text-4xl sm:text-5xl md:text-6xl tabular-mono leading-none tracking-tight ${
+                  rep_counter.valid_reps > 0 ? 'animate-rep-pop' : ''
+                }`}
+              >
+                {rep_counter.valid_reps} <span className="text-blue-400 font-extrabold">/</span> {selectedExercise.target_reps}{' '}
+                <span className="text-xl sm:text-2xl md:text-3xl font-black text-blue-800">ครั้ง</span>
+              </div>
+
+              <div className="w-full flex items-center gap-1.5">
+                {Array.from({ length: Math.min(10, Math.max(1, selectedExercise.target_reps)) }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-3 sm:h-3.5 flex-1 rounded-full transition-all duration-300 ${
+                      idx < rep_counter.valid_reps
+                        ? `bg-gradient-to-r from-emerald-500 to-teal-400 shadow-xs ${
+                            idx === rep_counter.valid_reps - 1 && isRepCelebration ? 'animate-rep-pop' : ''
+                          }`
+                        : 'bg-sky-100'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Card 2: Target Hold Timer */}
+            <div
+              className={`flex-1 min-h-0 bg-gradient-to-br from-emerald-50 via-[#F2FDF8] to-teal-50/70 border-2 rounded-2xl px-4 py-3 sm:px-5 sm:py-4 shadow-xs flex flex-col justify-between gap-2 transition-all duration-300 ${
+                isWaitLowerArmUi || holdPct >= 100
+                  ? 'border-emerald-500 ring-2 ring-emerald-300 shadow-md'
+                  : 'border-emerald-400'
+              }`}
+            >
+              <p className="inline-flex items-center gap-2 text-emerald-950 font-black text-base sm:text-lg md:text-xl leading-tight truncate">
+                <Timer className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-700 shrink-0" />
+                <span className="truncate">ค้างท่าเป้าหมาย</span>
+              </p>
+
+              <div className="text-emerald-700 font-black text-4xl sm:text-5xl md:text-6xl tabular-mono leading-none tracking-tight flex items-baseline gap-2 flex-wrap">
+                <span
+                  ref={holdTimerTextRef}
+                  data-testid="kiosk-hold-timer-display"
+                  className={isWaitLowerArmUi || holdPct >= 100 ? 'animate-rep-pop' : ''}
+                >
+                  {isWaitLowerArmUi || holdPct >= 100
+                    ? `${holdTargetSec.toFixed(1)}s (ครบ!)`
+                    : `${liveHoldElapsed.toFixed(1)}s`}
+                </span>
+                <span className="text-lg sm:text-xl md:text-2xl font-extrabold text-emerald-700/80">
+                  / {holdTargetSec.toFixed(1)}s
+                </span>
+              </div>
+
+              <div
+                className={`w-full h-3 sm:h-3.5 bg-emerald-200 rounded-full overflow-hidden transition-shadow duration-200 ${
+                  isWaitLowerArmUi || holdPct >= 100 ? 'animate-status-halo' : ''
+                }`}
+              >
+                <div
+                  ref={holdProgressBarRef}
+                  className={`game-progress-stripes h-full rounded-full transition-[width,background-color] duration-150 ease-linear ${
+                    isWaitLowerArmUi || holdPct >= 100
+                      ? 'bg-gradient-to-r from-emerald-500 to-amber-400'
+                      : 'bg-gradient-to-r from-teal-600 to-emerald-500'
+                  }`}
+                  style={{
+                    width: `${holdPct}%`,
+                    willChange: 'width',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -7132,6 +7082,17 @@ export function SmartRehabKioskUI({
         onClose={() => setCoachModalOpen(false)}
       />
 
+      <BluetoothCardiacControlModal
+        open={bleCardiacModalOpen}
+        state={bleCardiacState}
+        controller={bleCardiacController}
+        patientAgeYears={blePatientAgeYears}
+        customMaxSafeBpm={bleCustomMaxSafeBpm}
+        onChangeAge={setBlePatientAgeYears}
+        onChangeCustomMaxSafeBpm={setBleCustomMaxSafeBpm}
+        onClose={() => setBleCardiacModalOpen(false)}
+      />
+
       {!isEmergency &&
         !allExercisesCompleted &&
         effectiveOwnerIdentityStatus !== 'UNAUTHORIZED_PERSON' &&
@@ -7139,125 +7100,172 @@ export function SmartRehabKioskUI({
           <div
             role="status"
             aria-live="polite"
+            aria-label={activeExerciseBriefing.spokenText}
             data-testid="rehab-briefing-gate-overlay"
             data-briefing-phase={rehabBriefingPhase}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/72 p-4 sm:p-8 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/76 p-4 sm:p-8"
           >
-            <div className="w-[94vw] max-w-5xl max-h-[92dvh] overflow-y-auto rounded-[40px] border-[5px] border-sky-300 bg-white/98 px-6 py-8 sm:px-12 sm:py-12 md:px-16 md:py-14 text-center shadow-[0_32px_90px_rgba(7,30,68,0.52)] animate-popup-spring flex flex-col items-center justify-center">
+            <div
+              className="relative w-[94vw] max-w-3xl max-h-[92dvh] overflow-hidden rounded-[44px] border-[4px] border-sky-200/95 px-5 py-6 sm:px-8 sm:py-8 shadow-[0_32px_90px_rgba(7,30,68,0.52)] animate-popup-spring flex flex-col items-center justify-center"
+              style={{
+                background:
+                  'linear-gradient(160deg, #E8F5FF 0%, #F7FBFF 42%, #E6FAF5 78%, #DFF2FE 100%)',
+              }}
+            >
+              {/* Soft Pearl-Sky-Mint Ambient Halo */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[min(86vw,58vh,540px)] w-[min(86vw,58vh,540px)] rounded-full"
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(186, 230, 253, 0.45) 48%, rgba(167, 243, 208, 0.22) 70%, transparent 82%)',
+                }}
+              />
+
               {rehabBriefingPhase === 'SPEAKING_BRIEFING' ? (
                 <>
-                  <div className="inline-flex items-center gap-3 rounded-full border-2 border-sky-200 bg-sky-50 px-6 py-2.5 text-lg sm:text-2xl font-black text-[#0F4C81] shadow-xs">
-                    <Volume2 className="h-6 w-6 sm:h-7 sm:w-7 text-[#0284C7] shrink-0" />
-                    <span>
-                      {zone5VoiceLang === 'en'
-                        ? 'Exercise Briefing — Please listen before starting'
-                        : zone5VoiceLang === 'zh'
-                          ? '动作语音讲解 — 请听完后开始训练'
-                          : 'กำลังแนะนำท่ากายภาพ — กรุณาฟังให้จบก่อนเริ่มทำ'}
-                    </span>
-                  </div>
-
-                  <h2
-                    data-testid="rehab-briefing-exercise-name"
-                    className="mt-6 text-4xl sm:text-6xl md:text-7xl font-black text-[#0B2545] leading-tight tracking-tight"
+                  {/* Pure Text-Free Giant 3D Exercise Mascot Demonstration Stage + Live Acoustic Voice Arcs */}
+                  <div
+                    data-testid="rehab-briefing-mascot-stage"
+                    className="relative z-10 flex items-center justify-center w-[min(84vw,62vh,540px)] h-[min(84vw,62vh,540px)]"
                   >
-                    {activeExerciseBriefing.exerciseName}
-                  </h2>
+                    {/* Pulsing Luminous Ring */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-4 rounded-full border-2 border-[#38BDF8]/40"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-10 rounded-full border-2 border-[#34D399]/35"
+                    />
 
-                  <div className="mt-5 flex justify-center">
-                    <span
-                      data-testid="rehab-briefing-side-pill"
-                      className="inline-flex items-center rounded-full bg-gradient-to-r from-[#071E44] via-[#0F4C81] to-[#0284C7] px-8 sm:px-12 py-3 sm:py-4 text-2xl sm:text-4xl md:text-5xl font-black text-white shadow-xl"
+                    {/* Animated Pure-SVG Acoustic Speaking Arcs (Left & Right of Mascot Head) */}
+                    <div
+                      data-testid="rehab-briefing-voice-arcs"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-1 sm:inset-x-3 top-[14%] z-20 flex items-center justify-between"
                     >
-                      {zone5VoiceLang === 'en'
-                        ? `Side: ${activeExerciseBriefing.sideLabel}`
-                        : zone5VoiceLang === 'zh'
-                          ? `训练部位：${activeExerciseBriefing.sideLabel}`
-                          : `ทำด้วย: ${activeExerciseBriefing.sideLabel}`}
-                    </span>
+                      <motion.svg
+                        viewBox="0 0 36 68"
+                        className="h-16 w-9 sm:h-20 sm:w-11"
+                        animate={{ scale: [0.92, 1.15, 0.92], opacity: [0.45, 1, 0.45] }}
+                        transition={{ duration: 0.95, repeat: Infinity, ease: 'easeInOut' }}
+                      >
+                        <path
+                          d="M28 16 C18 24 18 44 28 52"
+                          stroke="#0EA5E9"
+                          strokeWidth="3.8"
+                          strokeLinecap="round"
+                          fill="none"
+                        />
+                        <path
+                          d="M18 8 C5 20 5 48 18 60"
+                          stroke="#14B8A6"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          fill="none"
+                          opacity="0.78"
+                        />
+                      </motion.svg>
+
+                      <motion.svg
+                        viewBox="0 0 36 68"
+                        className="h-16 w-9 sm:h-20 sm:w-11"
+                        animate={{ scale: [0.92, 1.15, 0.92], opacity: [0.45, 1, 0.45] }}
+                        transition={{ duration: 0.95, delay: 0.18, repeat: Infinity, ease: 'easeInOut' }}
+                      >
+                        <path
+                          d="M8 16 C18 24 18 44 8 52"
+                          stroke="#0EA5E9"
+                          strokeWidth="3.8"
+                          strokeLinecap="round"
+                          fill="none"
+                        />
+                        <path
+                          d="M18 8 C31 20 31 48 18 60"
+                          stroke="#14B8A6"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          fill="none"
+                          opacity="0.78"
+                        />
+                      </motion.svg>
+                    </div>
+
+                    {/* Top Floating Pure-Icon Voice Pulse Badge */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-2 right-2 z-20 flex h-12 w-12 items-center justify-center rounded-full border-2 border-sky-200 bg-white/95 text-[#0284C7] shadow-md"
+                    >
+                      <Volume2 className="h-6 w-6 animate-pulse" />
+                    </div>
+
+                    {/* Giant 60FPS GPU WebGL 3D Otter Mascot Demonstrating THIS Exact Exercise & Side */}
+                    <AnimatedRehabCoachModel
+                      exercise={selectedExercise}
+                      targetSide={currentUiSide}
+                      hideEmbeddedChrome
+                      className="relative z-10 w-full h-full"
+                    />
                   </div>
 
-                  <p
-                    data-testid="rehab-briefing-howto-text"
-                    className="mt-6 w-full rounded-3xl border-[3px] border-sky-200 bg-sky-50/90 px-6 py-5 sm:px-10 sm:py-7 text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#0B2545] leading-relaxed shadow-inner"
-                  >
-                    {activeExerciseBriefing.howTo}
-                  </p>
-
+                  {/* Minimal Icon-Only Skip Button (Supports both tap and raising 1 or 2 hands) */}
                   <div
                     data-testid="rehab-briefing-skip-two-hands-bar"
-                    className="mt-6 w-full max-w-2xl flex flex-col items-center gap-2.5"
+                    className="relative z-10 mt-4 flex items-center justify-center"
                   >
                     <button
                       type="button"
                       data-testid="rehab-briefing-skip-btn"
                       onClick={handleSkipBriefingSpeech}
-                      className="btn-azure-soft relative w-full overflow-hidden rounded-3xl px-6 py-4 cursor-pointer"
+                      aria-label={
+                        zone5VoiceLang === 'en'
+                          ? 'Skip demonstration'
+                          : zone5VoiceLang === 'zh'
+                            ? '跳过演示'
+                            : 'ข้ามการสาธิต'
+                      }
+                      className={`relative overflow-hidden inline-flex items-center justify-center gap-3 rounded-full border-2 px-7 py-3.5 shadow-md active:scale-95 transition cursor-pointer ${
+                        briefingSkipBlockedByOwner
+                          ? 'border-amber-400 bg-amber-50/95 text-amber-800 hover:bg-amber-100/90'
+                          : 'border-sky-300 bg-white/95 text-[#0F4C81] hover:bg-sky-50'
+                      }`}
                     >
                       <div
                         data-testid="rehab-briefing-skip-progress-fill"
-                        className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#0284C7]/45 via-[#38BDF8]/55 to-sky-300/60 transition-[width] duration-75"
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#0284C7]/35 via-[#38BDF8]/45 to-emerald-300/50 transition-[width] duration-75"
                         style={{ width: `${briefingSkipProgressPct}%` }}
                       />
-                      <div className="relative z-10 flex items-center justify-center gap-3 text-xl sm:text-2xl font-black text-[#0B2545]">
-                        <Hand className="h-7 w-7 text-[#0284C7] shrink-0" />
-                        <span>
-                          {briefingSkipProgressPct > 0
-                            ? zone5VoiceLang === 'en'
-                              ? `Skipping AI voice... ${briefingSkipProgressPct}%`
-                              : zone5VoiceLang === 'zh'
-                                ? `正在跳过 AI 语音讲解... ${briefingSkipProgressPct}%`
-                                : `กำลังข้ามเสียงพูด AI... ${briefingSkipProgressPct}%`
-                            : zone5VoiceLang === 'en'
-                              ? 'Raise 1 hand or both hands to skip AI voice'
-                              : zone5VoiceLang === 'zh'
-                                ? '举起单手或双手保持片刻，跳过 AI 语音讲解'
-                                : 'ยกมือ 1 ข้าง หรือ 2 ข้างค้างไว้ เพื่อข้ามเสียงพูด AI'}
-                        </span>
-                        <SkipForward className="h-6 w-6 text-[#0284C7] shrink-0" />
-                      </div>
+                      <Hand
+                        className={`relative z-10 h-6 w-6 shrink-0 ${
+                          briefingSkipBlockedByOwner ? 'text-amber-600' : 'text-[#0284C7]'
+                        }`}
+                      />
+                      <SkipForward
+                        className={`relative z-10 h-6 w-6 shrink-0 ${
+                          briefingSkipBlockedByOwner ? 'text-amber-600' : 'text-[#0284C7]'
+                        }`}
+                      />
                     </button>
-
-                    {briefingSkipBlockedByOwner ? (
-                      <p className="text-base sm:text-lg font-extrabold text-amber-700">
-                        {zone5VoiceLang === 'en'
-                          ? 'Only the verified patient alone in frame can skip voice briefing.'
-                          : zone5VoiceLang === 'zh'
-                            ? '仅限已验证的患者本人独自在画面内时可举手跳过语音。'
-                            : 'รอเจ้าของบัญชีอยู่ในกรอบกล้องคนเดียว จึงจะยกมือข้ามเสียงพูดได้ครับ'}
-                      </p>
-                    ) : (
-                      <p className="text-base sm:text-xl font-bold text-slate-600">
-                        {zone5VoiceLang === 'en'
-                          ? 'Or listen until the end — a 3-second countdown will begin automatically.'
-                          : zone5VoiceLang === 'zh'
-                            ? '或听完讲解，结束后将自动开始 3 秒倒计时。'
-                            : 'หรือฟังจนจบ ระบบจะนับถอยหลัง 3 วินาทีก่อนเริ่มนับท่าให้อัตโนมัติครับ'}
-                      </p>
-                    )}
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="inline-flex items-center gap-3 rounded-full border-2 border-sky-300 bg-sky-50 px-7 py-2.5 text-xl sm:text-3xl font-black text-[#0B2545] shadow-xs">
-                    <span>
-                      {zone5VoiceLang === 'en'
-                        ? 'Get Ready to Begin'
-                        : zone5VoiceLang === 'zh'
-                          ? '准备开始训练'
-                          : 'เตรียมตัวให้พร้อม'}
-                    </span>
-                  </div>
-
-                  <h2
-                    data-testid="rehab-briefing-exercise-name"
-                    className="mt-4 text-3xl sm:text-5xl md:text-6xl font-black text-[#0B2545] leading-tight"
+                  {/* Countdown Phase: Mascot Continues Demonstrating Cleanly Behind Giant 3 -> 2 -> 1 Ring */}
+                  <div
+                    data-testid="rehab-briefing-mascot-stage"
+                    className="relative z-10 flex items-center justify-center w-[min(84vw,62vh,540px)] h-[min(84vw,62vh,540px)]"
                   >
-                    {activeExerciseBriefing.exerciseName}
-                  </h2>
+                    <div className="absolute inset-0 opacity-45 pointer-events-none">
+                      <AnimatedRehabCoachModel
+                        exercise={selectedExercise}
+                        targetSide={currentUiSide}
+                        hideEmbeddedChrome
+                        className="w-full h-full"
+                      />
+                    </div>
 
-                  <div className="mt-6 flex justify-center">
-                    <div className="flex h-52 w-52 sm:h-64 sm:w-64 md:h-72 md:w-72 items-center justify-center rounded-full border-[10px] border-[#0284C7] bg-gradient-to-br from-sky-50 via-white to-blue-50 shadow-[0_24px_65px_rgba(2,132,199,0.36)]">
+                    <div className="relative z-20 flex h-52 w-52 sm:h-64 sm:w-64 md:h-72 md:w-72 items-center justify-center rounded-full border-[10px] border-[#0284C7] bg-white/95 shadow-[0_24px_65px_rgba(2,132,199,0.42)]">
                       <span
                         key={briefingCountdownSec}
                         data-testid="rehab-briefing-countdown-number"
@@ -7268,29 +7276,15 @@ export function SmartRehabKioskUI({
                     </div>
                   </div>
 
-                  <p className="mt-6 text-2xl sm:text-4xl md:text-5xl font-black text-[#0F4C81] leading-snug">
-                    {zone5VoiceLang === 'en'
-                      ? `Use ${activeExerciseBriefing.sideLabel} — Starting in ${Math.max(1, briefingCountdownSec)}s`
-                      : zone5VoiceLang === 'zh'
-                        ? `请使用${activeExerciseBriefing.sideLabel} — ${Math.max(1, briefingCountdownSec)} 秒后开始`
-                        : `ทำด้วย${activeExerciseBriefing.sideLabel} • เริ่มทำได้ในอีก ${Math.max(1, briefingCountdownSec)} วินาที`}
-                  </p>
-
                   {voiceMuted && (
                     <button
                       type="button"
                       data-testid="rehab-briefing-unmute-btn"
                       onClick={handleToggleVoiceMute}
-                      className="mt-6 inline-flex items-center gap-3 rounded-3xl bg-amber-400 hover:bg-amber-300 px-8 py-4 text-xl sm:text-2xl font-black text-slate-950 shadow-xl cursor-pointer transition"
+                      aria-label="เปิดเสียงสาธิตท่ากายภาพ"
+                      className="relative z-10 mt-4 inline-flex items-center justify-center rounded-full bg-amber-400 hover:bg-amber-300 p-4 text-slate-950 shadow-xl cursor-pointer transition"
                     >
                       <Volume2 className="h-7 w-7 shrink-0" />
-                      <span>
-                        {zone5VoiceLang === 'en'
-                          ? 'Voice Muted — Tap to Unmute & Hear Instructions'
-                          : zone5VoiceLang === 'zh'
-                            ? '已静音 — 点击开启语音讲解'
-                            : 'ปิดเสียงอยู่ — กดเพื่อเปิดเสียงแนะนำท่า'}
-                      </span>
                     </button>
                   )}
                 </>

@@ -49,6 +49,12 @@ export interface PatientRecord {
   nextAppointmentDate: string;
   registrationStatus: 'active' | 'archived';
   enrolledAt: string;
+  faceBiometricStatus?: 'PENDING' | 'VERIFIED';
+  biometricStatusDetail?: 'VERIFIED' | 'PENDING' | 'REENROLL_REQUIRED';
+  biometricEmbeddingDim?: number;
+  biometricEngine?: 'human-faceres-1024d' | 'arcface-onnx' | 'hybrid-512d';
+  faceFramesCount?: number;
+  masterEmbedding?: number[];
   biometricHistory?: PatientBiometricHistory;
 }
 

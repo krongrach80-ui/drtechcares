@@ -655,6 +655,9 @@ function buildPatientHistoryPayload(patient: PatientRecord): Record<string, unkn
     angleEmbeddings: patient.angleEmbeddings ?? null,
     exemplarEmbeddings: patient.exemplarEmbeddings ?? null,
     biometricEngine: patient.biometricEngine ?? null,
+    ...(patient.masterEmbedding?.length || patient.biometricEmbeddingDim
+      ? { biometricEmbeddingDim: patient.masterEmbedding?.length ?? patient.biometricEmbeddingDim }
+      : {}),
     geometricRatios: patient.geometricRatios ?? null,
     ...(patient.biometricUpdatedAt ? { biometricUpdatedAt: patient.biometricUpdatedAt } : {}),
   };
@@ -6512,6 +6515,8 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
             const bioByPatientId = new Map<
               string,
               {
+                hasRecord?: boolean;
+                embeddingDim?: number;
                 masterEmbedding?: number[];
                 angleEmbeddings?: AngleEmbeddings5D;
                 exemplarEmbeddings?: number[][];
@@ -6535,6 +6540,8 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
                   const metaDim = Number(br.embedding_dim ?? 0);
                   const metaFrames = typeof br.frames_captured === 'number' ? br.frames_captured : 0;
                   bioByPatientId.set(bpid, {
+                    hasRecord: true,
+                    ...(Number.isFinite(metaDim) && metaDim > 0 ? { embeddingDim: Math.round(metaDim) } : {}),
                     ...(mVec || aObj?.center ? { masterEmbedding: mVec ?? aObj?.center } : {}),
                     ...(aObj ? { angleEmbeddings: aObj } : {}),
                     ...(typeof br.biometric_engine === 'string' && br.biometric_engine
@@ -7445,6 +7452,12 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
       }
 
       patient.faceBiometricStatus = 'VERIFIED';
+      patient.biometricStatusDetail =
+        masterVec.length >= ACTIVE_BIOMETRIC_DIM &&
+        (!resolvedBiometricEngine || resolvedBiometricEngine === 'human-faceres-1024d')
+          ? 'VERIFIED'
+          : 'REENROLL_REQUIRED';
+      patient.biometricEmbeddingDim = masterVec.length;
       patient.faceFramesCount = framesCaptured;
       patient.masterEmbedding = masterVec;
       patient.angleEmbeddings = resolvedAngles;
@@ -8149,6 +8162,13 @@ export function createCloudRouter(config: CloudClientConfig = {}) {
         registrationStatus: 'active',
         enrolledAt: new Date().toISOString(),
         faceBiometricStatus: hasBio ? 'VERIFIED' : body.faceBiometricStatus ?? 'PENDING',
+        biometricStatusDetail: hasBio && masterVec
+          ? masterVec.length >= ACTIVE_BIOMETRIC_DIM &&
+            (!resolvedEngine || resolvedEngine === 'human-faceres-1024d')
+            ? 'VERIFIED'
+            : 'REENROLL_REQUIRED'
+          : 'PENDING',
+        ...(masterVec ? { biometricEmbeddingDim: masterVec.length } : {}),
         faceFramesCount: body.faceFramesCount ?? (hasBio ? 120 : 0),
         ...(body.faceImageUrl ? { faceImageUrl: body.faceImageUrl } : {}),
         ...(masterVec ? { masterEmbedding: masterVec } : {}),

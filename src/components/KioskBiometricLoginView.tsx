@@ -723,7 +723,7 @@ export function KioskSystemErrorPopup({
   const isRateLimited = reasonCode === 'RATE_LIMITED';
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0F4C81]/45 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-backdrop-fade"
+      className="fixed inset-0 z-50 bg-[#0F4C81]/58 flex items-center justify-center p-4 sm:p-6 animate-backdrop-fade"
       data-testid="kiosk-system-error-modal"
     >
       <div className="w-[94vw] max-w-3xl rounded-[32px] bg-white border-[3px] border-amber-400/75 shadow-2xl p-7 sm:p-10 md:p-12 text-center animate-popup-spring">
@@ -7698,9 +7698,6 @@ export function KioskBiometricLoginView({
                   <span className="azure-text-shimmer text-xl sm:text-2xl font-black tracking-tight whitespace-nowrap">
                     Dr.Tech.Care
                   </span>
-                  <span className="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#071E44] via-[#0284C7] to-[#10B981] text-white shadow-xs whitespace-nowrap shrink-0">
-                    AI Kiosk
-                  </span>
                 </div>
                 <p className="mt-0.5 text-xs sm:text-sm font-semibold text-[#0F4C81]/80 whitespace-nowrap truncate max-w-[280px] sm:max-w-[460px]">
                   {c.subtitle} • <span className="font-mono font-bold text-[#0284C7]">{kioskId}</span>
@@ -7733,7 +7730,7 @@ export function KioskBiometricLoginView({
       {/* Main Content Stage — Sculpted Frosted Glass Biometric Frame */}
       <main className="flex-1 w-full mx-auto py-2.5 px-2.5 sm:px-4 flex flex-col relative z-10 min-h-0">
         {toastMsg && (
-          <div className="mb-2.5 w-full rounded-2xl border border-sky-300 bg-white/92 backdrop-blur-xl px-5 py-3 text-base sm:text-lg font-extrabold text-[#071E44] shadow-lg shadow-sky-900/10 flex items-center justify-between animate-toast-in">
+          <div className="mb-2.5 w-full rounded-2xl border border-sky-300 bg-white/96 px-5 py-3 text-base sm:text-lg font-extrabold text-[#071E44] shadow-lg shadow-sky-900/10 flex items-center justify-between animate-toast-in">
             <div className="flex items-center gap-2.5">
               <span className="h-2.5 w-2.5 rounded-full bg-[#0EA5E9] shrink-0" />
               <span>{toastMsg}</span>
@@ -8412,100 +8409,6 @@ export function KioskBiometricLoginView({
             )}
           </div>
 
-          {/* Patient-Safe Biometric Telemetry Capsule with Live ECG Heartbeat Pulse */}
-          <div
-            data-testid="kiosk-biometric-debug-hud"
-            className="azure-navy-capsule azure-status-scan azure-keynote-reveal azure-keynote-delay-4 mt-2.5 rounded-2xl px-4 sm:px-5 py-2.5 text-sm sm:text-base font-sans text-sky-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 shrink-0"
-          >
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-sky-300/30 px-3 py-0.5">
-                <span className="relative inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center">
-                  {!(supabaseSyncError && !supabaseSyncedFromCloud) && (
-                    <span className="azure-beacon-ping absolute inset-0 rounded-full bg-emerald-300" />
-                  )}
-                  <span
-                    className={`relative inline-block h-2 w-2 rounded-full ${
-                      supabaseSyncError && !supabaseSyncedFromCloud ? 'bg-amber-400' : 'bg-emerald-300 shadow-[0_0_8px_#6ee7b7]'
-                    }`}
-                  />
-                </span>
-                <span
-                  data-testid="kiosk-supabase-sync-label"
-                  className={`font-extrabold tabular-nums ${
-                    supabaseSyncError && !supabaseSyncedFromCloud ? 'text-amber-300' : 'text-sky-100'
-                  }`}
-                >
-                  {liveDebugHud?.syncedFromSupabase || supabaseSyncedFromCloud
-                    ? formatKioskSupabaseSyncBadgeLabel(
-                        liveDebugHud?.validAccounts ?? dbAccountCount,
-                        liveDebugHud?.totalAccounts ?? totalAccountCount,
-                      )
-                    : `คลังใบหน้า: ${liveDebugHud?.validAccounts ?? dbAccountCount} บัญชี`}
-                </span>
-              </span>
-              <svg
-                viewBox="0 0 110 20"
-                fill="none"
-                aria-hidden="true"
-                className="hidden md:block w-20 h-4 shrink-0 opacity-90"
-              >
-                <path
-                  d="M0 10 H24 L30 10 L36 3 L43 17 L49 2 L56 15 L62 10 H80 L86 7 L92 13 L97 10 H110"
-                  stroke="rgba(125,211,252,0.28)"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M0 10 H24 L30 10 L36 3 L43 17 L49 2 L56 15 L62 10 H80 L86 7 L92 13 L97 10 H110"
-                  stroke="#34d399"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="azure-ecg-path"
-                />
-              </svg>
-              {(liveDebugHud?.legacyAccounts ?? legacyAccountCount) > 0 && (
-                <span className="text-amber-300 font-bold text-xs sm:text-sm">
-                  (บัญชีเก่ารออัปเดต {liveDebugHud?.legacyAccounts ?? legacyAccountCount})
-                </span>
-              )}
-            </div>
-            <div className="text-sky-100 font-bold tabular-nums truncate max-w-full">
-              {scanStage === 'system_error' ? (
-                <span className="text-amber-300 font-black">
-                  ระบบตรวจสอบขัดข้องชั่วคราว กรุณาลองใหม่หรือเรียกเจ้าหน้าที่
-                </span>
-              ) : liveDebugHud?.topName ? (
-                <>
-                  ยืนยันเจ้าของบัญชี:{' '}
-                  <span className="font-black text-sky-200">{liveDebugHud.topName}</span>{' '}
-                  ({unifiedScanProgress.clampedCount}/{unifiedScanProgress.required})
-                </>
-              ) : ambiguousCloseHint ? (
-                <span className="text-amber-200">
-                  พบใบหน้าใกล้เคียงหลายคน — กรุณามองตรงเข้าหากล้องและขยับเข้าใกล้ขึ้นเล็กน้อย
-                </span>
-              ) : (liveDebugHud?.validAccounts ?? dbAccountCount) === 0 ? (
-                <span className="text-amber-200">
-                  ยังไม่มีข้อมูลใบหน้าในคลัง (กรุณาลงทะเบียนคนไข้ใหม่ก่อนใช้งาน)
-                </span>
-              ) : unifiedScanProgress.clampedCount > 0 ? (
-                <span className="text-sky-200" data-testid="kiosk-bottom-scan-counter">
-                  {unifiedScanProgress.counterLabel}
-                </span>
-              ) : liveDebugHud?.hasEvaluatedMatch ? (
-                <span className="text-rose-300 font-black">
-                  ไม่พบบัญชีที่ตรงกับใบหน้านี้ (กรุณาลงทะเบียนคนไข้ใหม่ก่อนใช้งาน)
-                </span>
-              ) : (
-                <span className="text-sky-100/95" data-testid="kiosk-bottom-scan-counter">
-                  {unifiedScanProgress.counterLabel}
-                </span>
-              )}
-            </div>
-          </div>
-
           {/* Single Non-Duplicate Bottom Action Row (hidden when paused fallback already displays Resume + PIN) */}
           {!cameraPaused && (
             <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
@@ -8537,23 +8440,6 @@ export function KioskBiometricLoginView({
             </div>
           )}
 
-          {/* Card Footer */}
-          <div className="mt-2 pt-2 px-1 border-t border-sky-100/90 flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base text-[#0F4C81] shrink-0">
-            <div className="flex items-center gap-2 font-bold">
-              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-sky-100/90 text-[#0284C7]">
-                <ShieldCheck className="w-4 h-4" />
-              </span>
-              <span>{c.footerBio}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowAboutModal(true)}
-              className="btn-azure-white azure-btn-stagger-3 px-4 py-1.5 rounded-full text-sm sm:text-base font-extrabold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Info className="w-4 h-4 text-[#0284C7] icon-bounce-hover" />
-              <span>{c.aboutSystem}</span>
-            </button>
-          </div>
         </div>
       </main>
 

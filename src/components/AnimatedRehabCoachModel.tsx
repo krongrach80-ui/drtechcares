@@ -141,9 +141,9 @@ function runSharedCoachClock(nowMs: number) {
   if (coachEpochMs === 0) {
     coachEpochMs = nowMs;
   }
-  // 21FPS React HUD/SVG text & overlay cadence cuts main-thread React diffing by ~70%
-  // while the GPU WebGL 3D character stays 100% unthrottled at native 60-120FPS!
-  if (lastCoachEmitMs === 0 || nowMs - lastCoachEmitMs >= 46) {
+  // ~8Hz React HUD/SVG text & overlay cadence slashes main-thread React diffing by ~85%
+  // while the GPU WebGL 3D character animates silky-smooth at 60FPS!
+  if (lastCoachEmitMs === 0 || nowMs - lastCoachEmitMs >= 120) {
     lastCoachEmitMs = nowMs;
     const elapsedSec = ((nowMs - coachEpochMs) / 1000) % COACH_CYCLE_DURATION_SEC;
     coachClockListeners.forEach((listener) => listener(elapsedSec));
@@ -1175,12 +1175,19 @@ function AnimatedRehabCoachModelInner({
       resizeObs.observe(canvas);
     }
 
+    let lastWebglFrameMs = 0;
     const tick = (nowMs: number) => {
       if (!alive || !renderer) return;
       if (typeof document !== 'undefined' && document.hidden) {
         rafId = window.requestAnimationFrame(tick);
         return;
       }
+      // Smooth 60FPS cap prevents 120/144Hz monitors from double-burning GPU while webcam AI runs
+      if (lastWebglFrameMs > 0 && nowMs - lastWebglFrameMs < 15.5) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      lastWebglFrameMs = nowMs;
       const p = liveRenderParamsRef.current;
       const totalSec = p.isExplicitClock
         ? p.explicitElapsed
@@ -1486,6 +1493,7 @@ export interface Zone4CoachStageAndStepsProps {
   holdTargetSec: number;
   targetRomDeg: number;
   onExpandPreview: () => void;
+  className?: string;
 }
 
 export function Zone4CoachStageAndSteps({
@@ -1493,6 +1501,7 @@ export function Zone4CoachStageAndSteps({
   targetSide,
   holdTargetSec,
   onExpandPreview,
+  className,
 }: Zone4CoachStageAndStepsProps) {
   const elapsedSec = useSyncedCoachClock(true);
   const frame = computeCoachTimelineFrame(elapsedSec, holdTargetSec);
@@ -1504,9 +1513,11 @@ export function Zone4CoachStageAndSteps({
 
   return (
     <>
-      {/* Full-Width GIANT Zoomed Nong MorTech Mascot Coach Stage */}
-      <div className="col-span-12 min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1 flex flex-col items-center justify-between relative overflow-hidden card-hover-lift">
-        <div className="w-full flex items-center justify-between gap-2 shrink-0 z-10 px-1 pt-0.5">
+      {/* GIANT Zoomed Nong MorTech Mascot Coach Stage */}
+      <div
+        className={`${className ?? 'col-span-12'} min-h-0 h-full bg-gradient-to-b from-sky-50 via-white to-emerald-50/70 border-2 border-emerald-400 rounded-2xl p-1.5 flex flex-col items-center justify-between gap-1 relative overflow-hidden card-hover-lift`}
+      >
+        <div className="w-full flex items-center justify-between gap-2 shrink-0 z-10 px-1">
           <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs sm:text-sm font-black px-2.5 py-0.5 rounded-full truncate shadow-xs">
             <span className="inline-block w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
             <span className="truncate">น้องหมอเทคสาธิต • {cleanPhaseLabel}</span>

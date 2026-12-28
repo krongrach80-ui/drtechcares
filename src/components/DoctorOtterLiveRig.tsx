@@ -93,7 +93,7 @@ export const OTTER_CHOREOGRAPHY_ACT_DURATION_SEC = 2.4;
 export const OTTER_CHOREOGRAPHY_LOOP_SEC =
   OTTER_CHOREOGRAPHY_GESTURES.length * OTTER_CHOREOGRAPHY_ACT_DURATION_SEC;
 
-export type OtterRigChoreographyMode = 'welcome' | 'not-found-peekaboo';
+export type OtterRigChoreographyMode = 'welcome' | 'not-found-peekaboo' | 'intro-fly-land-greet';
 
 export const OTTER_NOT_FOUND_PHASES = [
   'peekaboo-creep',
@@ -831,6 +831,210 @@ export function sampleOtterKinematics(
 }
 
 /**
+ * Dedicated 4-act 60 FPS cinematic intro choreography:
+ * 1. `0.00s -> 0.88s`: Top-right aerial flight swoop (arms flared, wind-swept ears, rapid tail)
+ * 2. `0.88s -> 1.38s`: Hero landing knee-bend cushion & springy rebound
+ * 3. `1.38s -> 2.85s`: Warm Thai Sawasdee bow (deep respectful bow, arms tucked inward, smiling closed eyes)
+ * 4. `2.85s+`: Joyful upright welcome wave & lip-synced greeting
+ */
+export function sampleOtterIntroFlyLandGreetKinematics(
+  timeSec: number,
+  speaking: boolean,
+  energetic: boolean,
+): OtterKinematicsFrame {
+  const t = Math.max(0, timeSec);
+  const tau = Math.PI * 2;
+
+  // Act 4 (`t >= 2.85s`): Smoothly hand off into energetic welcome-wave & cheer loop
+  if (t >= 3.18) {
+    return sampleOtterKinematics(t - 2.85, speaking, true);
+  }
+
+  const flyWeight = 1.0 - smootherstep(0.76, 0.94, t);
+  const landPhase = clamp01((t - 0.86) / 0.52);
+  const landImpact = t >= 0.86 && t <= 1.38 ? Math.sin(landPhase * Math.PI) : 0;
+  const bowIn = smootherstep(1.32, 1.66, t);
+  const bowOut = 1.0 - smootherstep(2.44, 2.86, t);
+  const bowWeight = clamp01(bowIn * bowOut);
+  const welcomeBlend = smootherstep(2.74, 3.18, t);
+
+  const speechActive = speaking && t >= 1.32;
+  const lip = sampleOtterLipSync(Math.max(0, t - 1.32), speechActive);
+  const speechEnergy = speechActive ? lip.jawOpen : 0;
+
+  // Flight & landing & Sawasdee bow kinematic synthesis
+  const flyFlutter = Math.sin(t * tau * 4.6);
+  const tailFreq = flyWeight > 0.2 ? 1.95 : bowWeight > 0.3 ? 0.65 : 1.15;
+  const tailWavePhase = ((t * tailFreq) % 1.0 + 1.0) % 1.0;
+
+  const rootRotateDeg = -2.2 * flyWeight + 1.2 * landImpact + Math.sin(t * tau * 0.5) * 0.45 * bowWeight;
+  const rootY = -2.0 * flyWeight + 7.2 * landImpact + 3.4 * bowWeight;
+  const rootScaleX = 1.0 - 0.03 * flyWeight + 0.065 * landImpact + 0.015 * bowWeight;
+  const rootScaleY = 1.0 + 0.04 * flyWeight - 0.075 * landImpact - 0.015 * bowWeight;
+  const legsScaleX = 1.0 - 0.02 * flyWeight + 0.09 * landImpact + 0.03 * bowWeight;
+  const legsScaleY = 1.0 + 0.03 * flyWeight - 0.115 * landImpact - 0.04 * bowWeight;
+
+  const waistRotateDeg = -6.2 * flyWeight + 6.8 * landImpact + 8.6 * bowWeight;
+  const waistY = -2.5 * flyWeight + 6.4 * landImpact + 4.8 * bowWeight - speechEnergy * 0.8;
+  const bodyScaleX = 1.0 + 0.02 * landImpact + 0.01 * bowWeight;
+  const bodyScaleY = 1.0 + 0.035 * flyWeight - 0.025 * landImpact;
+
+  const tailRotateDeg =
+    Math.sin(t * tau * tailFreq) * (15.5 * flyWeight + 8.5 * bowWeight + 12.0 * (1 - flyWeight) * (1 - bowWeight));
+  const tailScaleX = 1 + Math.cos(t * tau * tailFreq) * 0.03;
+
+  // Arms: Superman soar (+15 deg) -> landing balance flare -> polite Sawasdee inward tuck (-20 deg)
+  const armRightRotateDeg =
+    (15.5 + flyFlutter * 4.2) * flyWeight +
+    (9.0 * landImpact) +
+    (-19.5 + Math.sin(t * tau * 0.55) * 1.6) * bowWeight;
+  const armRightX = -1.8 * flyWeight + 2.8 * bowWeight;
+  const armRightY = -4.2 * flyWeight + 1.5 * landImpact + 4.4 * bowWeight;
+  const pawRightRotateDeg =
+    (11.0 + flyFlutter * 7.5) * flyWeight + 8.0 * landImpact + 11.5 * bowWeight;
+
+  const armLeftRotateDeg = -6.5 * flyWeight - 3.5 * landImpact + 6.8 * bowWeight;
+  const armLeftX = -1.2 * bowWeight;
+  const armLeftY = -1.8 * flyWeight + 1.4 * landImpact + 2.4 * bowWeight;
+  const clipboardWristDeg = -5.0 * flyWeight + 5.2 * bowWeight;
+
+  // Head: alert excited flight glance -> cushion nod -> deep warm Sawasdee bow
+  const headRotateZ = -6.0 * flyWeight + 1.5 * landImpact + 0.8 * bowWeight;
+  const headRotateY = -9.5 * flyWeight + 0.0 * bowWeight;
+  const headRotateX = -3.8 * flyWeight + 6.5 * landImpact + 14.0 * bowWeight + speechEnergy * 1.4;
+  const headY = clampRange(0.75 + 1.15 * landImpact + 1.1 * bowWeight + speechEnergy * 0.5, 0.2, 2.35);
+
+  const muzzleParallaxX = clampRange(headRotateY * 0.28, -3.2, 3.2);
+  const muzzleParallaxY = clampRange(headRotateX * 0.14 + lip.noseTwitch * 0.3, -1.9, 1.9);
+  const eyesParallaxX = clampRange(headRotateY * 0.13, -1.5, 1.5);
+  const eyesParallaxY = clampRange(headRotateX * 0.07, -1.0, 1.0);
+  const earLeftParallaxX = clampRange(-headRotateY * 0.22, -2.5, 2.5);
+  const earRightParallaxX = clampRange(-headRotateY * 0.22, -2.5, 2.5);
+  const earLeftScale = clampRange(1.0 - headRotateY * 0.0042, 0.94, 1.06);
+  const earRightScale = clampRange(1.0 + headRotateY * 0.0042, 0.94, 1.06);
+
+  // Ears swept back in wind during flight, bounce on landing, soften gently during Sawasdee bow
+  const earLeftDeg = clampRange(-11.5 * flyWeight - 4.5 * landImpact - 9.2 * bowWeight + flyFlutter * 2.2 * flyWeight, -16, 18);
+  const earRightDeg = clampRange(-10.5 * flyWeight - 4.5 * landImpact - 9.2 * bowWeight - flyFlutter * 2.0 * flyWeight, -16, 18);
+
+  const eyeGazeX = clampRange(-1.75 * flyWeight, -2.55, 2.55);
+  const eyeGazeY = clampRange(1.05 * flyWeight + 1.1 * bowWeight, -1.65, 1.65);
+
+  // Happy closed curved eyes during Sawasdee bow (`1.44s -> 2.66s`)
+  let sawasdeeBlink = 0;
+  if (t >= 1.44 && t < 1.62) {
+    sawasdeeBlink = smootherstep(1.44, 1.62, t);
+  } else if (t >= 1.62 && t <= 2.48) {
+    sawasdeeBlink = 1.0;
+  } else if (t > 2.48 && t <= 2.68) {
+    sawasdeeBlink = smootherstep(2.68, 2.48, t);
+  }
+  const blinkOpacity = clamp01(sawasdeeBlink);
+  const cheekSmileLift = clamp01(0.32 * flyWeight + 0.72 * bowWeight + lip.cheekLift * 0.5);
+  const browLiftY = clampRange(-1.35 * flyWeight + 0.45 * bowWeight - speechEnergy * 0.35, -1.9, 1.0);
+
+  const actFrame: OtterKinematicsFrame = {
+    activeGesture: bowWeight > 0.35 ? 'thai-bow-greet' : 'welcome-wave',
+    rootRotateDeg,
+    rootY,
+    rootScaleX,
+    rootScaleY,
+    legsScaleX,
+    legsScaleY,
+    waistRotateDeg,
+    waistY,
+    bodyScaleX,
+    bodyScaleY,
+    tailRotateDeg,
+    tailScaleX,
+    tailWavePhase,
+    armRightRotateDeg,
+    armRightX,
+    armRightY,
+    pawRightRotateDeg,
+    armLeftRotateDeg,
+    armLeftX,
+    armLeftY,
+    clipboardWristDeg,
+    clipboardSheenProgress: 0,
+    headRotateZ,
+    headRotateY,
+    headRotateX,
+    headY,
+    muzzleParallaxX,
+    muzzleParallaxY,
+    eyesParallaxX,
+    eyesParallaxY,
+    earLeftParallaxX,
+    earRightParallaxX,
+    earLeftScale,
+    earRightScale,
+    earLeftDeg,
+    earRightDeg,
+    eyeGazeX,
+    eyeGazeY,
+    blinkOpacity,
+    winkRightOpacity: 0,
+    cheekSmileLift,
+    browLiftY,
+  };
+
+  if (welcomeBlend <= 0.001) {
+    return actFrame;
+  }
+
+  // Smooth C2 handoff from Sawasdee bow upright into energetic welcome-wave
+  const welcomeFrame = sampleOtterKinematics(Math.max(0, t - 2.85), speaking, energetic || true);
+  const mix = (a: number, b: number) => a + (b - a) * welcomeBlend;
+
+  return {
+    activeGesture: welcomeBlend > 0.5 ? welcomeFrame.activeGesture : 'thai-bow-greet',
+    rootRotateDeg: mix(actFrame.rootRotateDeg, welcomeFrame.rootRotateDeg),
+    rootY: mix(actFrame.rootY, welcomeFrame.rootY),
+    rootScaleX: mix(actFrame.rootScaleX, welcomeFrame.rootScaleX),
+    rootScaleY: mix(actFrame.rootScaleY, welcomeFrame.rootScaleY),
+    legsScaleX: mix(actFrame.legsScaleX, welcomeFrame.legsScaleX),
+    legsScaleY: mix(actFrame.legsScaleY, welcomeFrame.legsScaleY),
+    waistRotateDeg: mix(actFrame.waistRotateDeg, welcomeFrame.waistRotateDeg),
+    waistY: mix(actFrame.waistY, welcomeFrame.waistY),
+    bodyScaleX: mix(actFrame.bodyScaleX, welcomeFrame.bodyScaleX),
+    bodyScaleY: mix(actFrame.bodyScaleY, welcomeFrame.bodyScaleY),
+    tailRotateDeg: mix(actFrame.tailRotateDeg, welcomeFrame.tailRotateDeg),
+    tailScaleX: mix(actFrame.tailScaleX, welcomeFrame.tailScaleX),
+    tailWavePhase: welcomeFrame.tailWavePhase,
+    armRightRotateDeg: mix(actFrame.armRightRotateDeg, welcomeFrame.armRightRotateDeg),
+    armRightX: mix(actFrame.armRightX, welcomeFrame.armRightX),
+    armRightY: mix(actFrame.armRightY, welcomeFrame.armRightY),
+    pawRightRotateDeg: mix(actFrame.pawRightRotateDeg, welcomeFrame.pawRightRotateDeg),
+    armLeftRotateDeg: mix(actFrame.armLeftRotateDeg, welcomeFrame.armLeftRotateDeg),
+    armLeftX: mix(actFrame.armLeftX, welcomeFrame.armLeftX),
+    armLeftY: mix(actFrame.armLeftY, welcomeFrame.armLeftY),
+    clipboardWristDeg: mix(actFrame.clipboardWristDeg, welcomeFrame.clipboardWristDeg),
+    clipboardSheenProgress: welcomeFrame.clipboardSheenProgress,
+    headRotateZ: mix(actFrame.headRotateZ, welcomeFrame.headRotateZ),
+    headRotateY: mix(actFrame.headRotateY, welcomeFrame.headRotateY),
+    headRotateX: mix(actFrame.headRotateX, welcomeFrame.headRotateX),
+    headY: mix(actFrame.headY, welcomeFrame.headY),
+    muzzleParallaxX: mix(actFrame.muzzleParallaxX, welcomeFrame.muzzleParallaxX),
+    muzzleParallaxY: mix(actFrame.muzzleParallaxY, welcomeFrame.muzzleParallaxY),
+    eyesParallaxX: mix(actFrame.eyesParallaxX, welcomeFrame.eyesParallaxX),
+    eyesParallaxY: mix(actFrame.eyesParallaxY, welcomeFrame.eyesParallaxY),
+    earLeftParallaxX: mix(actFrame.earLeftParallaxX, welcomeFrame.earLeftParallaxX),
+    earRightParallaxX: mix(actFrame.earRightParallaxX, welcomeFrame.earRightParallaxX),
+    earLeftScale: mix(actFrame.earLeftScale, welcomeFrame.earLeftScale),
+    earRightScale: mix(actFrame.earRightScale, welcomeFrame.earRightScale),
+    earLeftDeg: mix(actFrame.earLeftDeg, welcomeFrame.earLeftDeg),
+    earRightDeg: mix(actFrame.earRightDeg, welcomeFrame.earRightDeg),
+    eyeGazeX: mix(actFrame.eyeGazeX, welcomeFrame.eyeGazeX),
+    eyeGazeY: mix(actFrame.eyeGazeY, welcomeFrame.eyeGazeY),
+    blinkOpacity: mix(actFrame.blinkOpacity, welcomeFrame.blinkOpacity),
+    winkRightOpacity: welcomeFrame.winkRightOpacity * welcomeBlend,
+    cheekSmileLift: mix(actFrame.cheekSmileLift, welcomeFrame.cheekSmileLift),
+    browLiftY: mix(actFrame.browLiftY, welcomeFrame.browLiftY),
+  };
+}
+
+/**
  * Pure 60 FPS kinematics solver for the Face Login "Account Not Found" stage:
  * Slowly creeps eyes-up behind the ledge like peek-a-boo, peers left/right,
  * pops up, checks the patient-record clipboard, then performs a clear polite
@@ -1540,27 +1744,46 @@ export const DoctorOtterLiveRig = memo(function DoctorOtterLiveRig({
         return;
       }
 
-      const dtSec = Math.max(1 / 240, Math.min(0.04, (nowMs - prevMs) / 1000));
-      prevMs = nowMs;
-      const t = (nowMs - startMs) / 1000;
       const currentMode = modeRef.current;
       const isSpeaking = speakingRef.current;
       const isEnergetic = energeticRef.current;
+      const isHighPriorityAnim =
+        isSpeaking ||
+        isEnergetic ||
+        currentMode === 'not-found-peekaboo' ||
+        currentMode === 'intro-fly-land-greet';
+      const minFrameMs = isHighPriorityAnim ? 15.5 : 31.5; // 60FPS active, 30FPS calm corner mascot
+      if (nowMs - prevMs < minFrameMs) {
+        rafId = window.requestAnimationFrame(stepFrame);
+        return;
+      }
+
+      const dtSec = Math.max(1 / 240, Math.min(0.05, (nowMs - prevMs) / 1000));
+      prevMs = nowMs;
+      const t = (nowMs - startMs) / 1000;
 
       const notFoundKin =
         currentMode === 'not-found-peekaboo'
           ? sampleOtterNotFoundKinematics(t, isSpeaking)
           : null;
       const rawKin: OtterKinematicsFrame =
-        notFoundKin ?? sampleOtterKinematics(t, isSpeaking, isEnergetic);
+        notFoundKin ??
+        (currentMode === 'intro-fly-land-greet'
+          ? sampleOtterIntroFlyLandGreetKinematics(t, isSpeaking, isEnergetic)
+          : sampleOtterKinematics(t, isSpeaking, isEnergetic));
       const effectiveSpeaking = notFoundKin
         ? (isSpeaking &&
             notFoundKin.notFoundPhase !== 'peekaboo-creep' &&
             notFoundKin.notFoundPhase !== 'peekaboo-peer' &&
             notFoundKin.notFoundPhase !== 'peekaboo-tuck') ||
           notFoundKin.notFoundPhase === 'shake-not-found'
-        : isSpeaking;
-      const rawLip = sampleOtterLipSync(t, effectiveSpeaking);
+        : currentMode === 'intro-fly-land-greet'
+          ? isSpeaking && t >= 1.32
+          : isSpeaking;
+      const rawLip = sampleOtterLipSync(
+        currentMode === 'intro-fly-land-greet' ? Math.max(0, t - 1.32) : t,
+        effectiveSpeaking,
+      );
 
       const upd = (key: keyof typeof springs, target: number, k: number, d: number) => {
         springs[key] = stepSpring1D(springs[key], target, k, d, dtSec);

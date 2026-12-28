@@ -150,6 +150,16 @@ export function unifyClinicPatientsDetailed(
 
     if (existingIdx !== undefined) {
       const prev = unified[existingIdx];
+      const detailRank = (d?: PatientRecord['biometricStatusDetail']): number =>
+        d === 'VERIFIED' ? 2 : d === 'REENROLL_REQUIRED' ? 1 : 0;
+      const mergedBioDetail =
+        detailRank(canonicalPatient.biometricStatusDetail) >= detailRank(prev.biometricStatusDetail)
+          ? canonicalPatient.biometricStatusDetail ?? prev.biometricStatusDetail
+          : prev.biometricStatusDetail;
+      const mergedBioDim = Math.max(
+        prev.biometricEmbeddingDim ?? 0,
+        canonicalPatient.biometricEmbeddingDim ?? 0,
+      );
       unified[existingIdx] = {
         ...prev,
         ...canonicalPatient,
@@ -157,6 +167,9 @@ export function unifyClinicPatientsDetailed(
           prev.faceBiometricStatus === 'VERIFIED' || canonicalPatient.faceBiometricStatus === 'VERIFIED'
             ? 'VERIFIED'
             : canonicalPatient.faceBiometricStatus,
+        ...(mergedBioDetail ? { biometricStatusDetail: mergedBioDetail } : {}),
+        ...(mergedBioDim > 0 ? { biometricEmbeddingDim: mergedBioDim } : {}),
+        biometricEngine: canonicalPatient.biometricEngine ?? prev.biometricEngine,
         faceFramesCount: Math.max(prev.faceFramesCount ?? 0, canonicalPatient.faceFramesCount ?? 0),
         masterEmbedding: canonicalPatient.masterEmbedding ?? prev.masterEmbedding,
         angleEmbeddings: canonicalPatient.angleEmbeddings ?? prev.angleEmbeddings,

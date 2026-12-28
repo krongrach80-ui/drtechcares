@@ -5,7 +5,7 @@ import { buildTtsProxyUrl, pickSpeechVoice, type VoiceCoachLanguage } from '../c
 export const STANDBY_HAND_WAKE_HOLD_MS = 3000;
 export const STANDBY_HAND_GRACE_MS = 340;
 export const STANDBY_INTRO_MIN_MS = 4300;
-export const STANDBY_INTRO_MAX_MS = 7400;
+export const STANDBY_INTRO_MAX_MS = 12000;
 export const STANDBY_INTRO_EXIT_MS = 420;
 
 export interface PoseLandmarkLike {

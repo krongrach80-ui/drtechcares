@@ -32,6 +32,8 @@ const VALID_CARE_GROUPS = new Set<ElderlyCareGroup>([
 const VALID_AFFECTED_SIDES = new Set<AffectedSide>(['LEFT', 'RIGHT', 'BOTH', 'NONE']);
 
 export interface RawPatientBiometricsSource {
+  hasRecord?: boolean;
+  embeddingDim?: number;
   masterEmbedding?: number[];
   angleEmbeddings?: AngleEmbeddings5D;
   exemplarEmbeddings?: number[][];
@@ -448,38 +450,102 @@ export function inspectPatientRecordHydration(
   const topFramesCount = positiveInt(r.face_frames_count ?? r.faceFramesCount);
   const histFramesCount = positiveInt(r.historyFaceFramesCount ?? history.faceFramesCount);
   const hasRealVectors = Boolean(mergedMaster && mergedMaster.length >= 128);
-  const embeddingDim = mergedMaster?.length ?? 0;
+
+  const hasBiometricsMetaRow = Boolean(
+    b120?.hasRecord ||
+      (typeof b120?.embeddingDim === 'number' && b120.embeddingDim >= 128) ||
+      (typeof b120?.framesCaptured === 'number' && b120.framesCaptured > 0) ||
+      Boolean(b120?.biometricEngine),
+  );
+  const isExplicitlyPendingRow =
+    topStatusUpper === 'PENDING' &&
+    histStatusUpper !== 'VERIFIED' &&
+    !hasBiometricsMetaRow &&
+    (topFramesCount ?? 0) === 0 &&
+    (histFramesCount ?? 0) === 0;
+
+  const metadataEmbeddingDim =
+    positiveInt(b120?.embeddingDim) ??
+    positiveInt(r.biometricEmbeddingDim ?? r.embedding_dim) ??
+    positiveInt(history.biometricEmbeddingDim ?? history.embeddingDim) ??
+    (!isExplicitlyPendingRow ? positiveInt(prev?.biometricEmbeddingDim) : undefined) ??
+    0;
+  const incomingDetail =
+    r.biometricStatusDetail === 'VERIFIED' ||
+    r.biometricStatusDetail === 'REENROLL_REQUIRED' ||
+    r.biometricStatusDetail === 'PENDING'
+      ? r.biometricStatusDetail
+      : !isExplicitlyPendingRow
+        ? prev?.biometricStatusDetail
+        : undefined;
 
   const mergedEngine =
     normalizeBiometricEngineTag(b120?.biometricEngine, mergedMaster) ??
     normalizeBiometricEngineTag(r.biometricEngine ?? r.biometric_engine, mergedMaster) ??
     normalizeBiometricEngineTag(bioDataObj.engine ?? faceBlobObj.engine, mergedMaster) ??
     normalizeBiometricEngineTag(history.biometricEngine, mergedMaster) ??
-    normalizeBiometricEngineTag(prev?.biometricEngine, mergedMaster);
+    (!isExplicitlyPendingRow ? normalizeBiometricEngineTag(prev?.biometricEngine, mergedMaster) : undefined);
+
+  const hasExplicitInvalidSmallDim = metadataEmbeddingDim > 0 && metadataEmbeddingDim < 128;
+  const hasLightweightVerifiedEvidence =
+    !requireRealVectors &&
+    !hasExplicitInvalidSmallDim &&
+    (topStatusUpper === 'VERIFIED' ||
+      histStatusUpper === 'VERIFIED' ||
+      hasBiometricsMetaRow ||
+      (topFramesCount ?? 0) > 0 ||
+      (histFramesCount ?? 0) > 0 ||
+      metadataEmbeddingDim >= 128 ||
+      incomingDetail === 'VERIFIED' ||
+      incomingDetail === 'REENROLL_REQUIRED');
+
+  const embeddingDim = hasRealVectors
+    ? mergedMaster!.length
+    : hasLightweightVerifiedEvidence
+      ? metadataEmbeddingDim > 0
+        ? metadataEmbeddingDim
+        : mergedEngine === 'human-faceres-1024d'
+          ? ACTIVE_BIOMETRIC_DIM
+          : 0
+      : 0;
 
   const isCompatibleCurrentDim =
     hasRealVectors &&
     embeddingDim >= ACTIVE_BIOMETRIC_DIM &&
     (!mergedEngine || mergedEngine === 'human-faceres-1024d');
 
-  const biometricStatusDetail: 'VERIFIED' | 'PENDING' | 'REENROLL_REQUIRED' = !hasRealVectors
-    ? 'PENDING'
-    : isCompatibleCurrentDim
-      ? 'VERIFIED'
-      : 'REENROLL_REQUIRED';
+  const isLegacyMetadata =
+    (metadataEmbeddingDim >= 128 && metadataEmbeddingDim < ACTIVE_BIOMETRIC_DIM) ||
+    mergedEngine === 'hybrid-512d' ||
+    mergedEngine === 'arcface-onnx' ||
+    (metadataEmbeddingDim === 0 && !mergedEngine && incomingDetail === 'REENROLL_REQUIRED');
 
-  const biometricPipelineVersion = !hasRealVectors
-    ? undefined
-    : embeddingDim >= ACTIVE_BIOMETRIC_DIM
-      ? hydratedGeomRatios?.ocularIrisPatch256?.length === 256
-        ? ACTIVE_BIOMETRIC_PIPELINE_VERSION
-        : 'v2-pre-iris-1024d'
-      : 'legacy-512d';
+  const biometricStatusDetail: 'VERIFIED' | 'PENDING' | 'REENROLL_REQUIRED' = hasRealVectors
+    ? isCompatibleCurrentDim
+      ? 'VERIFIED'
+      : 'REENROLL_REQUIRED'
+    : hasLightweightVerifiedEvidence
+      ? isLegacyMetadata
+        ? 'REENROLL_REQUIRED'
+        : 'VERIFIED'
+      : 'PENDING';
+
+  const biometricPipelineVersion =
+    !hasRealVectors && !hasLightweightVerifiedEvidence
+      ? undefined
+      : embeddingDim >= ACTIVE_BIOMETRIC_DIM
+        ? hydratedGeomRatios?.ocularIrisPatch256?.length === 256
+          ? ACTIVE_BIOMETRIC_PIPELINE_VERSION
+          : 'v2-pre-iris-1024d'
+        : embeddingDim >= 128
+          ? 'legacy-512d'
+          : undefined;
 
   const hasHistoryVerifiedEvidence =
     histStatusUpper === 'VERIFIED' ||
     ((histFramesCount ?? 0) > 0 && hasRealVectors) ||
-    hasRealVectors;
+    hasRealVectors ||
+    hasBiometricsMetaRow;
 
   let resolvedFaceStatus: 'PENDING' | 'VERIFIED';
   if (hasRealVectors) {
@@ -488,8 +554,13 @@ export function inspectPatientRecordHydration(
         ? 'VERIFIED'
         : 'PENDING'
       : 'VERIFIED';
-  } else if (!requireRealVectors && (topStatusUpper === 'VERIFIED' || histStatusUpper === 'VERIFIED')) {
-    resolvedFaceStatus = 'VERIFIED';
+  } else if (hasLightweightVerifiedEvidence) {
+    resolvedFaceStatus =
+      biometricStatusDetail === 'VERIFIED'
+        ? 'VERIFIED'
+        : strictCurrentDimOnly
+          ? 'PENDING'
+          : 'VERIFIED';
   } else {
     resolvedFaceStatus = 'PENDING';
   }

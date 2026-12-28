@@ -444,6 +444,8 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
   const win = targetDoc.defaultView ?? (typeof window !== 'undefined' ? window : null);
   const springStates = new Map<HTMLElement, MagneticSpringState>();
   let hoveredEl: HTMLElement | null = null;
+  let hoveredRect: { left: number; top: number; width: number; height: number } | null = null;
+  let hoveredRectTs = 0;
   let rafId: number | null = null;
   let lastFrameMs = 0;
 
@@ -539,12 +541,22 @@ export function installGlobalTactileMotion(doc?: Document): () => void {
 
     if (hoveredEl && hoveredEl !== interactive) {
       releaseHoveredEl(hoveredEl);
+      hoveredRect = null;
     }
+    const elementChanged = hoveredEl !== interactive;
     hoveredEl = interactive;
 
-    if (!interactive || typeof interactive.getBoundingClientRect !== 'function') return;
+    if (!interactive || typeof interactive.getBoundingClientRect !== 'function') {
+      hoveredRect = null;
+      return;
+    }
 
-    const rect = interactive.getBoundingClientRect();
+    const nowMs = Date.now();
+    if (elementChanged || !hoveredRect || nowMs - hoveredRectTs > 200) {
+      hoveredRect = interactive.getBoundingClientRect();
+      hoveredRectTs = nowMs;
+    }
+    const rect = hoveredRect;
     const offsets = computeMagneticOffsets(pointerEvt.clientX, pointerEvt.clientY, rect);
     const tilt = compute3DTiltAngles(pointerEvt.clientX, pointerEvt.clientY, rect);
     let state = springStates.get(interactive);

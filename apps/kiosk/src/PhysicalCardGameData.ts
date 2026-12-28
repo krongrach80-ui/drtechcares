@@ -1751,6 +1751,24 @@ const SEEDS: readonly CardSeed[] = [
   },
 ];
 
+export const HYBRID_PHOTO_CARD_CATEGORIES: ReadonlySet<CognitiveCategory> = new Set<CognitiveCategory>([
+  'food_fruit',
+  'objects',
+  'animals',
+  'counting',
+  'safety_routine',
+  'color_shape_time',
+  'position',
+]);
+
+export function resolveCognitiveCardImageUrl(seed: {
+  cardNumber: number;
+  category: CognitiveCategory;
+  artKey: CardArtKey;
+}): string {
+  return `/minigame-cards/${seed.artKey}.jpg`;
+}
+
 export const COGNITIVE_CARD_BANK_100: readonly CognitiveCardQuestion[] = SEEDS.map((seed, index) => {
   const cardNumber = index + 1;
   return {
@@ -1758,7 +1776,7 @@ export const COGNITIVE_CARD_BANK_100: readonly CognitiveCardQuestion[] = SEEDS.m
     category: seed.category,
     artKey: seed.artKey,
     icon: seed.icon,
-    imageUrl: buildCardIllustrationDataUri({
+    imageUrl: resolveCognitiveCardImageUrl({
       cardNumber,
       category: seed.category,
       artKey: seed.artKey,

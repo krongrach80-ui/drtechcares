@@ -12,7 +12,7 @@ export const COACH_RIG_TEX_H = 576;
 export const COACH_RIG_OFF_X = 44;
 export const COACH_RIG_OFF_Y = 36;
 export const COACH_FLUID_TARGET_FPS = 120;
-export const COACH_FLUID_RIG_VERSION = '20261216v28';
+export const COACH_FLUID_RIG_VERSION = '20261228v34';
 
 export type FluidCoachMotionKind =
   | 'shoulder_flexion'
@@ -48,12 +48,19 @@ export const COACH_3D_RIG_ASSETS = {
   bodySideClean: withRigVer('/mascot/coach3d/rig/body_side_clean.webp'),
   armFrontRestR: withRigVer('/mascot/coach3d/rig/arm_front_rest_r.webp'),
   armFrontAbdR: withRigVer('/mascot/coach3d/rig/arm_front_abd_r.webp'),
+  armFrontUp180R: withRigVer('/mascot/coach3d/rig/arm_front_up180_r.webp'),
+  armFrontElbowR: withRigVer('/mascot/coach3d/rig/arm_front_elbow_r.webp'),
+  armFrontHeadR: withRigVer('/mascot/coach3d/rig/arm_front_head_r.webp'),
+  armFrontCrossR: withRigVer('/mascot/coach3d/rig/arm_front_cross_r.webp'),
+  armFrontClaspedR: withRigVer('/mascot/coach3d/rig/arm_front_clasped_r.webp'),
+  armFrontClaspedL: withRigVer('/mascot/coach3d/rig/arm_front_clasped_l.webp'),
   armFrontSleeveR: withRigVer('/mascot/coach3d/rig/arm_front_sleeve_r.webp'),
   sleeveUpper3d: withRigVer('/mascot/coach3d/rig/sleeve_upper_3d.webp'),
   sleeveForearm3d: withRigVer('/mascot/coach3d/rig/sleeve_forearm_3d.webp'),
   pawFront3d: withRigVer('/mascot/coach3d/rig/paw_front_3d.webp'),
   pawBack3d: withRigVer('/mascot/coach3d/rig/paw_back_3d.webp'),
   armSideRest: withRigVer('/mascot/coach3d/rig/arm_side_rest.webp'),
+  armSideFlex90: withRigVer('/mascot/coach3d/rig/arm_side_flex90.webp'),
   armSideFlex180: withRigVer('/mascot/coach3d/rig/arm_side_flex180.webp'),
   bodyFrontNoLleg: withRigVer('/mascot/coach3d/rig/body_front_no_lleg.webp'),
   legFrontLeft: withRigVer('/mascot/coach3d/rig/leg_front_left.webp'),
@@ -212,10 +219,58 @@ export const SRC_ARM_FRONT_ABD_R: ArmBoneChain = {
   W: { x: 368, y: 118 },
 };
 
+export const SRC_ARM_FRONT_UP180_R: ArmBoneChain = {
+  S: { x: 280, y: 200 },
+  E: { x: 306, y: 134 },
+  W: { x: 327, y: 58 },
+};
+
+export const SRC_ARM_FRONT_CLASPED_R: ArmBoneChain = {
+  S: { x: 280, y: 198 },
+  E: { x: 326, y: 146 },
+  W: { x: 226, y: 42 },
+};
+
+export const SRC_ARM_FRONT_CLASPED_L: ArmBoneChain = {
+  S: { x: 152, y: 198 },
+  E: { x: 106, y: 146 },
+  W: { x: 206, y: 42 },
+};
+
+export const SRC_ARM_FRONT_ELBOW_R: ArmBoneChain = {
+  S: { x: 278, y: 198 },
+  E: { x: 325, y: 262 },
+  W: { x: 344, y: 196 },
+};
+
+export const SRC_ARM_FRONT_HEAD_R: ArmBoneChain = {
+  S: { x: 278, y: 198 },
+  E: { x: 344, y: 186 },
+  W: { x: 306, y: 92 },
+};
+
+export const SRC_ARM_FRONT_CROSS_R: ArmBoneChain = {
+  S: { x: 280, y: 200 },
+  E: { x: 242, y: 212 },
+  W: { x: 168, y: 204 },
+};
+
+export const SRC_ARM_FRONT_SLEEVE_R: ArmBoneChain = {
+  S: { x: 278, y: 198 },
+  E: { x: 318, y: 178 },
+  W: { x: 350, y: 144 },
+};
+
 export const SRC_ARM_SIDE_REST: ArmBoneChain = {
   S: { x: 152, y: 200 },
   E: { x: 128, y: 286 },
   W: { x: 124, y: 388 },
+};
+
+export const SRC_ARM_SIDE_FLEX90: ArmBoneChain = {
+  S: { x: 152, y: 200 },
+  E: { x: 190, y: 212 },
+  W: { x: 264, y: 204 },
 };
 
 export const SRC_ARM_SIDE_FLEX180: ArmBoneChain = {
@@ -471,7 +526,19 @@ export function deformFluidArmVertexInto(
   const p2x = dst.E.x + par2Eff * dux2 - perp2Eff * duy2;
   const p2y = dst.E.y + par2Eff * duy2 + perp2Eff * dux2;
 
-  const w2 = quintic01(0.76, 1.24, u1);
+  // For acutely bent source arms (dot(su1, su2) < 0.25 like elbow_right / hand_head / clasped),
+  // compute Bone 2 weight by segment proximity so upward-folded forearms never stay pinned to Bone 1!
+  const bendDot = sux1 * sux2 + suy1 * suy2;
+  let w2: number;
+  if (bendDot < 0.25) {
+    const tSeg1 = clamp01(par1 / sL1);
+    const d1 = Math.hypot(vx - (src.S.x + sv1x * tSeg1), vy - (src.S.y + sv1y * tSeg1));
+    const tSeg2 = clamp01(par2 / sL2);
+    const d2 = Math.hypot(vx - (src.E.x + sv2x * tSeg2), vy - (src.E.y + sv2y * tSeg2));
+    w2 = quintic01(-18, 18, d1 - d2);
+  } else {
+    w2 = quintic01(0.76, 1.24, u1);
+  }
   let ox: number;
   let oy: number;
   if (w2 <= 1e-4) {
@@ -692,7 +759,10 @@ export function deformFluidBodyVertexInto(
     if (wUpper > 0.001 && Math.abs(leanDeg) > 0.01) {
       [x, y] = rotate2D(x, y, hipX, hipY, leanDeg * DEG2RAD * wUpper);
     }
-    const wDrop = (1 - quintic01(460, 520, ry)) * squatDrop;
+    // Guard tail (rx < 155, ry > 430) so it lowers smoothly as a plump unit instead of flattening on the floor!
+    const tailBlend = 1 - quintic01(134, 162, rx);
+    const baseDrop = 1 - quintic01(460, 520, ry);
+    const wDrop = lerp(baseDrop, Math.min(0.45, baseDrop + 0.34), tailBlend * quintic01(425, 455, ry)) * squatDrop;
     y += 44 * wDrop;
     const wKneeFwd =
       quintic01(150, 198, rx) *
@@ -1009,9 +1079,7 @@ export function buildFluidPoseRenderPlan(
   if (kind === 'shoulder_flexion') {
     const clavLift = quintic01(0.48, 1.0, tLead) * 7.2 - anticipation * 1.6;
     if (isBoth || viewMode === 'front') {
-      // True 3D sagittal forward flexion via modular ball-joint sleeves:
-      // Stays cleanly along the shoulder column (NEVER T-Rex sideways!), foreshortens forward toward camera with +24% 3D paw zoom at t=0.5,
-      // and rises STRAIGHT VERTICALLY PARALLEL | | beside the ears at t=1.0 (180 deg) with zero eye overlap!
+      // Single-piece continuous Pixar 3D arm DQS skinning (zero LEGO capsules!)
       const S: Vec2 = {
         x: SRC_ARM_FRONT_REST_R.S.x + 2 - Math.max(0, clavLift) * 0.16,
         y: SRC_ARM_FRONT_REST_R.S.y - clavLift,
@@ -1030,22 +1098,21 @@ export function buildFluidPoseRenderPlan(
       );
       const dst: ArmBoneChain = { S, E, W };
       const fwd = Math.sin(tUpper * Math.PI);
-      const fwdGlow = 1.0 + 0.065 * fwd;
-      const mod: ModularArmSpec = {
-        upperHalfW: 22.5 + 2.2 * fwd,
-        forearmHalfW: 21.0 + 3.4 * fwd,
-        upperLightMul: 0.99 - 0.05 * fwd,
-        forearmLightMul: 1.01 + 0.055 * fwd,
-        paw: makeNaturalPaw(tWrist, {
-          scale: 0.36 + 0.095 * fwd,
-          lightMul: 1.01 + 0.06 * fwd,
-          inFrontOfCuff: fwd > 0.34,
-        }),
-      };
+      const fwdGlow = 1.0 + 0.055 * fwd;
+      const makeUp180Arm = (mirrorForLeft: boolean): FluidArmRenderCmd => ({
+        texA: 'armFrontRestR',
+        srcA: SRC_ARM_FRONT_REST_R,
+        texB: 'armFrontUp180R',
+        srcB: SRC_ARM_FRONT_UP180_R,
+        dst,
+        morphT: quintic01(0.32, 0.72, tForearm),
+        mirrorRigX: mirrorForLeft ? FRONT_CX : undefined,
+        lightMul: fwdGlow,
+      });
       return {
         bodyTex: frontBodyForSide(),
         mirrorStageX: false,
-        arms: makeFrontSideArms(dst, quintic01(0.42, 0.78, tForearm), fwdGlow, mod),
+        arms: isBoth ? [makeUp180Arm(true), makeUp180Arm(false)] : [makeUp180Arm(isLeft)],
         bodyMode: 'idle',
         bodyParam: 0,
         headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.4 * tLead : 2.4 * tLead),
@@ -1061,7 +1128,8 @@ export function buildFluidPoseRenderPlan(
         }),
       };
     }
-    // 3/4 side profile (otter faces RIGHT +X): arm sweeps FORWARD at chest height (below chin!) -> outer-left clear of eyes -> straight 180 overhead!
+    // 3/4 side profile (otter faces RIGHT +X): single-piece real Pixar arm smoothly morphing:
+    // arm_side_rest (0 deg) -> arm_side_flex90 (90 deg REAL forward reach!) -> arm_side_flex180 (180 deg REAL overhead!)
     const sideS: Vec2 = {
       x: SRC_ARM_SIDE_REST.S.x,
       y: SRC_ARM_SIDE_REST.S.y - Math.max(0, clavLift),
@@ -1084,31 +1152,31 @@ export function buildFluidPoseRenderPlan(
     const W = sideSeg(tForearm).W;
     const dst: ArmBoneChain = { S: sideS, E, W };
     const fwd = Math.sin(tUpper * Math.PI);
-    const fwdGlow = 1.0 + 0.055 * fwd;
+    const fwdGlow = 1.0 + 0.03 * fwd;
+    const inFirstHalf = tForearm <= 0.5;
     return {
       bodyTex: 'bodySideClean',
       mirrorStageX: isLeft,
       arms: [
-        {
-          texA: 'armSideRest',
-          srcA: SRC_ARM_SIDE_REST,
-          texB: 'armSideFlex180',
-          srcB: SRC_ARM_SIDE_FLEX180,
-          dst,
-          morphT: quintic01(0.44, 0.80, tForearm),
-          lightMul: fwdGlow,
-          modular: {
-            upperHalfW: 22.0 + 2.0 * fwd,
-            forearmHalfW: 20.5 + 3.0 * fwd,
-            upperLightMul: 0.98,
-            forearmLightMul: 1.01 + 0.045 * fwd,
-            paw: makeNaturalPaw(tWrist, {
-              scale: 0.36 + 0.075 * fwd,
-              lightMul: 1.02 + 0.05 * fwd,
-              inFrontOfCuff: tUpper > 0.25 && tUpper < 0.68,
-            }),
-          },
-        },
+        inFirstHalf
+          ? {
+              texA: 'armSideRest',
+              srcA: SRC_ARM_SIDE_REST,
+              texB: 'armSideFlex90',
+              srcB: SRC_ARM_SIDE_FLEX90,
+              dst,
+              morphT: quintic01(0.18, 0.48, tForearm),
+              lightMul: fwdGlow,
+            }
+          : {
+              texA: 'armSideFlex90',
+              srcA: SRC_ARM_SIDE_FLEX90,
+              texB: 'armSideFlex180',
+              srcB: SRC_ARM_SIDE_FLEX180,
+              dst,
+              morphT: quintic01(0.52, 0.88, tForearm),
+              lightMul: fwdGlow,
+            },
       ],
       bodyMode: 'idle',
       bodyParam: 0,
@@ -1125,7 +1193,7 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 2. SHOULDER ABDUCTION (#2 กางแขนด้านข้าง: full-volume zero-pinch lateral swan-wing arc 0 -> wide 90 deg T-pose -> 160 deg overhead!)
+  // 2. SHOULDER ABDUCTION (#2 กางแขนด้านข้าง: real single-piece Pixar swan-wing arc 0 -> wide 90 deg -> 160 deg overhead!)
   if (kind === 'shoulder_abduction') {
     const clavLift = quintic01(0.45, 1.0, tLead) * 7.8 - anticipation * 1.5;
     const a1 = lerp(76.0, -64.0, tUpper);
@@ -1137,17 +1205,10 @@ export function buildFluidPoseRenderPlan(
       y: SRC_ARM_FRONT_REST_R.S.y - clavLift,
     };
     const dst = fk2Bone(S, a1, L1, a2, L2);
-    const mod: ModularArmSpec = {
-      upperHalfW: 22.5,
-      forearmHalfW: 21.0,
-      upperLightMul: 0.99,
-      forearmLightMul: 1.01 + 0.025 * tUpper,
-      paw: makeNaturalPaw(tWrist, { scale: 0.365 }),
-    };
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, quintic01(0.32, 0.72, tForearm), 1.0 + 0.03 * tUpper, mod),
+      arms: makeFrontSideArms(dst, quintic01(0.28, 0.68, tForearm), 1.0 + 0.02 * tUpper),
       bodyMode: 'idle',
       bodyParam: 0,
       headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -3.4 * tLead : 3.4 * tLead),
@@ -1165,34 +1226,38 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 3. ELBOW FLEXION (#6 งอ-เหยียดข้อศอก: solid upper arm pinned at ribs, forearm curls forward in 3D perspective & straight up to shoulder!)
+  // 3. ELBOW FLEXION (#6 งอ-เหยียดข้อศอก: real single-piece Pixar arm smoothly bending into authentic elbow_right.webp!)
   if (kind === 'elbow_flexion') {
-    const S: Vec2 = { x: SRC_ARM_FRONT_REST_R.S.x + 2, y: SRC_ARM_FRONT_REST_R.S.y };
-    const E: Vec2 = { x: S.x + 8 + anticipation * 1.5, y: S.y + 74 };
+    const S: Vec2 = { x: SRC_ARM_FRONT_REST_R.S.x, y: SRC_ARM_FRONT_REST_R.S.y };
+    const E = quadBezierPt(
+      SRC_ARM_FRONT_REST_R.E,
+      { x: 316, y: 274 },
+      SRC_ARM_FRONT_ELBOW_R.E,
+      tUpper,
+    );
     const W = quadBezierPt(
-      { x: 298, y: 348 },
-      { x: 294, y: 298 },
-      { x: 284, y: 198 },
+      SRC_ARM_FRONT_REST_R.W,
+      { x: 348, y: 294 },
+      SRC_ARM_FRONT_ELBOW_R.W,
       tForearm,
     );
     const dst: ArmBoneChain = { S, E, W };
     const fwd = Math.sin(tForearm * Math.PI);
-    const curlGlow = 1.0 + 0.055 * fwd;
-    const mod: ModularArmSpec = {
-      upperHalfW: 22.5,
-      forearmHalfW: 21.0 + 3.4 * fwd,
-      upperLightMul: 0.94,
-      forearmLightMul: 1.03 + 0.04 * fwd,
-      paw: makeNaturalPaw(tWrist, {
-        scale: 0.36 + 0.09 * fwd,
-        lightMul: 1.03 + 0.05 * fwd,
-        inFrontOfCuff: tForearm > 0.24,
-      }),
-    };
+    const curlGlow = 1.0 + 0.025 * fwd;
+    const makeElbowArm = (mirrorForLeft: boolean): FluidArmRenderCmd => ({
+      texA: 'armFrontRestR',
+      srcA: SRC_ARM_FRONT_REST_R,
+      texB: 'armFrontElbowR',
+      srcB: SRC_ARM_FRONT_ELBOW_R,
+      dst,
+      morphT: quintic01(0.24, 0.74, tForearm),
+      mirrorRigX: mirrorForLeft ? FRONT_CX : undefined,
+      lightMul: curlGlow,
+    });
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, quintic01(0.38, 0.76, tForearm), curlGlow, mod),
+      arms: isBoth ? [makeElbowArm(true), makeElbowArm(false)] : [makeElbowArm(isLeft)],
       bodyMode: 'idle',
       bodyParam: 0,
       headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.6 * tLead : 2.6 * tLead),
@@ -1206,36 +1271,33 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 4. SHOULDER EXTERNAL ROTATION (#4 หมุนข้อไหล่เข้า-ออก: solid vertical upper arm glued at waist, forearm sweeps HORIZONTALLY in 3D!)
+  // 4. SHOULDER EXTERNAL ROTATION (#4 หมุนข้อไหล่เข้า-ออก: real single-piece Pixar arm sweeping belly -> wide outward!)
   if (kind === 'shoulder_rotation') {
-    const S: Vec2 = { x: SRC_ARM_FRONT_REST_R.S.x + 2, y: SRC_ARM_FRONT_REST_R.S.y };
-    const E: Vec2 = { x: S.x + 8, y: S.y + 74 };
+    const S: Vec2 = { x: SRC_ARM_FRONT_REST_R.S.x, y: SRC_ARM_FRONT_REST_R.S.y };
+    const E: Vec2 = { x: 312, y: 266 };
     const W = quadBezierPt(
-      { x: 218, y: 276 },
-      { x: 290, y: 316 },
-      { x: 368, y: 266 },
+      { x: 222, y: 268 },
+      { x: 304, y: 318 },
+      { x: 368, y: 244 },
       tForearm,
     );
     const dst: ArmBoneChain = { S, E, W };
     const fwd = Math.sin(tForearm * Math.PI);
-    const rotGlow = 0.97 + 0.095 * fwd;
-    const mod: ModularArmSpec = {
-      upperHalfW: 22.5,
-      forearmHalfW: 21.0 + 3.2 * fwd,
-      upperLightMul: 0.94,
-      forearmLightMul: 1.02 + 0.05 * fwd,
-      paw: makeNaturalPaw(0.45 + 0.55 * tWrist, {
-        tex: 'pawFront3d',
-        rollScaleX: lerp(0.84, 1.0, tWrist),
-        scale: 0.36 + 0.09 * fwd,
-        lightMul: 1.02 + 0.05 * fwd,
-        inFrontOfCuff: fwd > 0.30,
-      }),
-    };
+    const rotGlow = 0.99 + 0.03 * fwd;
+    const makeRotArm = (mirrorForLeft: boolean): FluidArmRenderCmd => ({
+      texA: 'armFrontCrossR',
+      srcA: SRC_ARM_FRONT_CROSS_R,
+      texB: 'armFrontElbowR',
+      srcB: SRC_ARM_FRONT_ELBOW_R,
+      dst,
+      morphT: quintic01(0.28, 0.72, tForearm),
+      mirrorRigX: mirrorForLeft ? FRONT_CX : undefined,
+      lightMul: rotGlow,
+    });
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, quintic01(0.36, 0.78, tForearm), rotGlow, mod),
+      arms: isBoth ? [makeRotArm(true), makeRotArm(false)] : [makeRotArm(isLeft)],
       bodyMode: 'idle',
       bodyParam: 0,
       headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? -2.8 * tLead : 2.8 * tLead),
@@ -1249,31 +1311,40 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 5. HAND TO HEAD (#7 ยกมือแตะศีรษะ: crisp modular elbow-out sweep resting paw gently right onto the top crown of head!)
+  // 5. HAND TO HEAD (#7 ยกมือแตะศีรษะ: real single-piece Pixar arm smoothly reaching into authentic hand_head_right.webp!)
   if (kind === 'hand_to_head') {
-    const clavLift = quintic01(0.42, 1.0, tLead) * 6.8;
-    const tSh = Math.pow(tUpper, 0.85);
-    const tEl = Math.pow(tForearm, 1.08);
-    const a1 = lerp(76.0, -44.0, tSh);
-    const a2 = lerp(78.0, -148.0, tEl);
-    const L1 = lerp(76.0, 70.0, tUpper);
-    const L2 = lerp(78.0, 78.0, tForearm);
+    const clavLift = quintic01(0.45, 1.0, tLead) * 4.2;
     const S: Vec2 = {
-      x: SRC_ARM_FRONT_REST_R.S.x + 2 - clavLift * 0.16,
+      x: SRC_ARM_FRONT_REST_R.S.x - clavLift * 0.14,
       y: SRC_ARM_FRONT_REST_R.S.y - clavLift,
     };
-    const dst = fk2Bone(S, a1, L1, a2, L2);
-    const mod: ModularArmSpec = {
-      upperHalfW: 22.5,
-      forearmHalfW: 21.0,
-      upperLightMul: 0.97,
-      forearmLightMul: 1.03,
-      paw: makeNaturalPaw(tWrist, { scale: 0.36 }),
-    };
+    const E = quadBezierPt(
+      SRC_ARM_FRONT_REST_R.E,
+      { x: 348, y: 242 },
+      { x: SRC_ARM_FRONT_HEAD_R.E.x, y: SRC_ARM_FRONT_HEAD_R.E.y - clavLift * 0.4 },
+      tUpper,
+    );
+    const W = quadBezierPt(
+      SRC_ARM_FRONT_REST_R.W,
+      { x: 382, y: 226 },
+      { x: SRC_ARM_FRONT_HEAD_R.W.x, y: SRC_ARM_FRONT_HEAD_R.W.y },
+      tForearm,
+    );
+    const dst: ArmBoneChain = { S, E, W };
+    const makeHeadArm = (mirrorForLeft: boolean): FluidArmRenderCmd => ({
+      texA: 'armFrontRestR',
+      srcA: SRC_ARM_FRONT_REST_R,
+      texB: 'armFrontHeadR',
+      srcB: SRC_ARM_FRONT_HEAD_R,
+      dst,
+      morphT: quintic01(0.32, 0.78, tForearm),
+      mirrorRigX: mirrorForLeft ? FRONT_CX : undefined,
+      lightMul: 1.0 + 0.015 * tUpper,
+    });
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, quintic01(0.32, 0.74, tForearm), 1.0 + 0.04 * tUpper, mod),
+      arms: isBoth ? [makeHeadArm(true), makeHeadArm(false)] : [makeHeadArm(isLeft)],
       bodyMode: 'idle',
       bodyParam: 0,
       headGlanceDeg: idleNod * 0.35,
@@ -1289,50 +1360,55 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 6. CLASPED ARM RAISE (#11 ประสานมือชูขึ้นเหนือศีรษะ: BOTH solid modular arms stay clasped at centerline x=216 from waist -> chest -> overhead!)
+  // 6. CLASPED ARM RAISE (#11 ประสานมือชูขึ้นเหนือศีรษะ: BOTH real Pixar interlocked clasped arms from clasped_raise.webp!)
   if (kind === 'clasped_arm_raise') {
-    const clavLift = quintic01(0.44, 1.0, tLead) * 7.6;
+    const clavLift = quintic01(0.44, 1.0, tLead) * 6.0;
     const S: Vec2 = {
-      x: SRC_ARM_FRONT_REST_R.S.x + 2 - clavLift * 0.16,
-      y: SRC_ARM_FRONT_REST_R.S.y - clavLift,
+      x: SRC_ARM_FRONT_CLASPED_R.S.x - clavLift * 0.14,
+      y: SRC_ARM_FRONT_CLASPED_R.S.y - clavLift,
     };
     const E = quadBezierPt(
       { x: 302, y: 266 },
-      { x: 318, y: 196 },
-      { x: 304, y: 118 - clavLift * 0.5 },
+      { x: 334, y: 204 },
+      { x: SRC_ARM_FRONT_CLASPED_R.E.x, y: SRC_ARM_FRONT_CLASPED_R.E.y - clavLift * 0.4 },
       tUpper,
     );
     const W = quadBezierPt(
       { x: 226, y: 294 },
       { x: 226, y: 174 },
-      { x: 226, y: 38 },
+      { x: SRC_ARM_FRONT_CLASPED_R.W.x, y: SRC_ARM_FRONT_CLASPED_R.W.y },
       tForearm,
     );
-    const dst: ArmBoneChain = { S, E, W };
-    const fwd = Math.sin(tUpper * Math.PI);
-    const claspGlow = 1.0 + 0.055 * fwd;
-    const mod: ModularArmSpec = {
-      upperHalfW: 22.5,
-      forearmHalfW: 21.0 + 2.0 * fwd,
-      upperLightMul: 0.96,
-      forearmLightMul: 1.03 + 0.03 * fwd,
-      paw: {
-        tex: 'pawFront3d',
-        scale: 0.35 + 0.045 * fwd,
-        rollScaleX: lerp(0.84, 1.0, tWrist),
-        wristBendDeg: 0,
-        fingerMode: 'relaxed_to_open',
-        fingerProgress: tWrist,
-        lightMul: 1.03,
-        inFrontOfCuff: false,
-      },
+    const dstR: ArmBoneChain = { S, E, W };
+    const dstL: ArmBoneChain = {
+      S: { x: 2 * FRONT_CX - S.x, y: S.y },
+      E: { x: 2 * FRONT_CX - E.x, y: E.y },
+      W: { x: 2 * FRONT_CX - W.x, y: W.y },
     };
+    const fwd = Math.sin(tUpper * Math.PI);
+    const claspGlow = 1.0 + 0.025 * fwd;
     return {
       bodyTex: 'bodyFrontClean',
       mirrorStageX: false,
       arms: [
-        frontArmHelper(dst, quintic01(0.36, 0.78, tForearm), true, claspGlow, mod),
-        frontArmHelper(dst, quintic01(0.36, 0.78, tForearm), false, claspGlow, mod),
+        {
+          texA: 'armFrontClaspedR',
+          srcA: SRC_ARM_FRONT_CLASPED_R,
+          texB: 'armFrontClaspedR',
+          srcB: SRC_ARM_FRONT_CLASPED_R,
+          dst: dstR,
+          morphT: 0,
+          lightMul: claspGlow,
+        },
+        {
+          texA: 'armFrontClaspedL',
+          srcA: SRC_ARM_FRONT_CLASPED_L,
+          texB: 'armFrontClaspedL',
+          srcB: SRC_ARM_FRONT_CLASPED_L,
+          dst: dstL,
+          morphT: 0,
+          lightMul: claspGlow,
+        },
       ],
       bodyMode: 'idle',
       bodyParam: 0,
@@ -1348,35 +1424,38 @@ export function buildFluidPoseRenderPlan(
     };
   }
 
-  // 7A. CROSS BODY REACH (#3 เอื้อมมือแตะไหล่ฝั่งตรงข้าม: clean solid modular sweep across chest right onto opposite shoulder!)
+  // 7A. CROSS BODY REACH (#3 เอื้อมมือแตะไหล่ฝั่งตรงข้าม: real single-piece Pixar arm sweeping straight across chest to opposite shoulder!)
   if (kind === 'cross_body_reach') {
-    const S: Vec2 = { x: SRC_ARM_FRONT_REST_R.S.x + 2, y: SRC_ARM_FRONT_REST_R.S.y };
+    const S: Vec2 = { x: SRC_ARM_FRONT_CROSS_R.S.x, y: SRC_ARM_FRONT_CROSS_R.S.y };
     const E = quadBezierPt(
-      { x: 296, y: 272 },
-      { x: 274, y: 266 },
-      { x: isBoth ? 252 : 244, y: 252 },
+      SRC_ARM_FRONT_REST_R.E,
+      { x: 272, y: 256 },
+      { x: SRC_ARM_FRONT_CROSS_R.E.x, y: SRC_ARM_FRONT_CROSS_R.E.y },
       tUpper,
     );
     const W = quadBezierPt(
-      { x: 308, y: 344 },
-      { x: 224, y: 290 },
-      { x: isBoth ? 168 : 158, y: isBoth ? 206 : 198 },
+      SRC_ARM_FRONT_REST_R.W,
+      { x: 224, y: 298 },
+      { x: isBoth ? 172 : SRC_ARM_FRONT_CROSS_R.W.x, y: isBoth ? 206 : SRC_ARM_FRONT_CROSS_R.W.y },
       tForearm,
     );
     const dst: ArmBoneChain = { S, E, W };
     const fwd = Math.sin(tForearm * Math.PI);
-    const crossGlow = 1.0 + 0.06 * fwd;
-    const mod: ModularArmSpec = {
-      upperHalfW: 22.5,
-      forearmHalfW: 21.0 + 1.8 * fwd,
-      upperLightMul: 0.96,
-      forearmLightMul: 1.04 + 0.03 * fwd,
-      paw: makeNaturalPaw(tWrist, { scale: 0.36 + 0.04 * fwd }),
-    };
+    const crossGlow = 1.0 + 0.025 * fwd;
+    const makeCrossArm = (mirrorForLeft: boolean): FluidArmRenderCmd => ({
+      texA: 'armFrontRestR',
+      srcA: SRC_ARM_FRONT_REST_R,
+      texB: 'armFrontCrossR',
+      srcB: SRC_ARM_FRONT_CROSS_R,
+      dst,
+      morphT: quintic01(0.28, 0.72, tForearm),
+      mirrorRigX: mirrorForLeft ? FRONT_CX : undefined,
+      lightMul: crossGlow,
+    });
     return {
       bodyTex: frontBodyForSide(),
       mirrorStageX: false,
-      arms: makeFrontSideArms(dst, quintic01(0.36, 0.80, tForearm) * 0.72, crossGlow, mod),
+      arms: isBoth ? [makeCrossArm(true), makeCrossArm(false)] : [makeCrossArm(isLeft)],
       bodyMode: 'idle',
       bodyParam: 0,
       headGlanceDeg: idleNod + (isBoth ? 0 : isLeft ? 3.2 * tLead : -3.2 * tLead),
@@ -1408,29 +1487,13 @@ export function buildFluidPoseRenderPlan(
       mirrorStageX: isLeft,
       arms: [
         {
-          texA: 'armSideRest',
-          srcA: SRC_ARM_SIDE_REST,
-          texB: 'armSideRest',
-          srcB: SRC_ARM_SIDE_REST,
+          texA: 'armSideFlex90',
+          srcA: SRC_ARM_SIDE_FLEX90,
+          texB: 'armSideFlex90',
+          srcB: SRC_ARM_SIDE_FLEX90,
           dst,
           morphT: 0,
-          lightMul: 1.0 + 0.06 * tUpper,
-          modular: {
-            upperHalfW: 22.0,
-            forearmHalfW: 20.5 + 2.0 * tUpper,
-            upperLightMul: 0.97,
-            forearmLightMul: 1.03 + 0.03 * tUpper,
-            paw: {
-              tex: 'pawFront3d',
-              scale: 0.37 + 0.05 * tUpper,
-              rollScaleX: 0.88,
-              wristBendDeg: -10 * tUpper,
-              fingerMode: 'relaxed_to_open',
-              fingerProgress: tWrist,
-              lightMul: 1.03,
-              inFrontOfCuff: false,
-            },
-          },
+          lightMul: 1.0 + 0.03 * tUpper,
         },
       ],
       bodyMode: 'idle',
@@ -1448,6 +1511,7 @@ export function buildFluidPoseRenderPlan(
   }
 
   // 7C. FULL-BODY 3D WRIST / FOREARM / HAND EXERCISES (#8 forearm_turn, #9 wrist_finger, #10 thumb_pinch)
+  // Uses the real single-piece Pixar sleeve (`armFrontSleeveR`) with authentic woven folds & stitched cuff opening!
   if (kind === 'forearm_turn' || kind === 'wrist_finger' || kind === 'thumb_pinch') {
     const makeSleeveAndPaw = (
       dstR: ArmBoneChain,
@@ -1456,27 +1520,21 @@ export function buildFluidPoseRenderPlan(
       const dx = dstR.W.x - dstR.E.x;
       const dy = dstR.W.y - dstR.E.y;
       const fLen = Math.max(1, Math.hypot(dx, dy));
-      // Tuck furry wrist root cleanly 5px inside modular stitched cuff opening at dstR.W!
+      // Tuck furry wrist root cleanly 8px inside real Pixar stitched cuff opening at dstR.W!
       const wristPt: Vec2 = {
-        x: dstR.W.x - (dx / fLen) * 5,
-        y: dstR.W.y - (dy / fLen) * 5,
+        x: dstR.W.x - (dx / fLen) * 8,
+        y: dstR.W.y - (dy / fLen) * 8,
       };
       const forearmRad = Math.atan2(dy, dx);
       const makeArm = (mirrorForLeft: boolean): FluidArmRenderCmd => ({
         texA: 'armFrontSleeveR',
-        srcA: SRC_ARM_FRONT_ABD_R,
+        srcA: SRC_ARM_FRONT_SLEEVE_R,
         texB: 'armFrontSleeveR',
-        srcB: SRC_ARM_FRONT_ABD_R,
+        srcB: SRC_ARM_FRONT_SLEEVE_R,
         dst: dstR,
         morphT: 0,
         mirrorRigX: mirrorForLeft ? FRONT_CX : undefined,
-        lightMul: 1.02,
-        modular: {
-          upperHalfW: 22.5,
-          forearmHalfW: 21.0,
-          upperLightMul: 0.96,
-          forearmLightMul: 1.02,
-        },
+        lightMul: 1.0,
       });
       const makePaw = (mirrorForLeft: boolean): FluidPawRenderCmd => ({
         ...pawSpec,
@@ -1805,18 +1863,11 @@ export function buildFluidPoseRenderPlan(
       {
         texA: 'armSideRest',
         srcA: SRC_ARM_SIDE_REST,
-        texB: 'armSideRest',
-        srcB: SRC_ARM_SIDE_REST,
+        texB: 'armSideFlex90',
+        srcB: SRC_ARM_SIDE_FLEX90,
         dst,
-        morphT: 0,
-        lightMul: 1.0 + 0.055 * tUpper,
-        modular: {
-          upperHalfW: 21.5,
-          forearmHalfW: 20.0,
-          upperLightMul: 0.97,
-          forearmLightMul: 1.03,
-          paw: makeNaturalPaw(tWrist, { scale: 0.36 }),
-        },
+        morphT: quintic01(0.25, 0.72, tForearm),
+        lightMul: 1.0 + 0.03 * tUpper,
       },
     ],
     bodyMode: 'trunk_reach',
@@ -1876,6 +1927,9 @@ uniform float uOpacity;
 uniform vec2 uSoftFadeTopY;
 uniform float uLightMul;
 uniform float uIsBody;
+uniform float uSleeveMode;
+uniform vec2 uSegPerp;
+uniform float uShadowPass;
 uniform vec4 uEyeL;
 uniform vec4 uEyeR;
 uniform float uBlink;
@@ -1955,12 +2009,37 @@ void main() {
   float m = uOpacity * topMask;
   if (tex.a * m < 0.004) discard;
 
+  // Body-masked soft studio contact shadow cast by raised arms onto the lab coat & scrubs
+  if (uShadowPass > 0.5) {
+    float nxS = clamp((vUv.x - 0.5) / 0.24, -1.0, 1.0);
+    float core = clamp(1.0 - 0.62 * nxS * nxS, 0.0, 1.0);
+    float edgeSoft = smoothstep(0.06, 0.92, tex.a);
+    float sa = clamp(edgeSoft * core * m, 0.0, 0.42);
+    gl_FragColor = vec4(0.0, 0.0, 0.0, sa);
+    return;
+  }
+
   if (uIsBody > 0.5 && vUv.y > 0.11 && vUv.y < 0.23) {
     tex = applyLivingEye(tex, vUv, uEyeL, uBlink, uSmile, uGazeUv);
     tex = applyLivingEye(tex, vUv, uEyeR, uBlink, uSmile, uGazeUv);
   }
 
-  if (abs(uLightMul - 1.0) > 0.002) {
+  // World-space 3D studio key-light cylinder shading for modular lab-coat sleeves so top always
+  // catches crisp bright cotton studio light and underside gently shades cool slate-gray like the coat!
+  if (uSleeveMode > 0.5) {
+    float nx = clamp((vUv.x - 0.5) / 0.232, -1.0, 1.0);
+    float nz = sqrt(max(0.10, 1.0 - nx * nx));
+    vec3 N = normalize(vec3(uSegPerp.x * nx, uSegPerp.y * nx, nz));
+    vec3 L = normalize(vec3(-0.12, -0.76, 0.64));
+    float ndotl = dot(N, L);
+    // Gentle matte white-cotton studio shading (never muddy gray, never flat neon white!)
+    float dirMul = clamp(1.0 + (ndotl - 0.64) * 0.145, 0.87, 1.06);
+    float coolAmt = clamp((0.98 - dirMul) * 2.6, 0.0, 1.0);
+    vec3 coatTone = mix(vec3(1.0, 1.0, 1.0), vec3(0.972, 0.982, 1.018), coolAmt);
+    tex.rgb = tex.rgb * (dirMul * uLightMul) * coatTone;
+    // Matte white lab-coat highlight ceiling matching body_front_no_rarm & body_side_clean p95 (~241/255)
+    tex.rgb = min(vec3(tex.a * 0.952), tex.rgb);
+  } else if (abs(uLightMul - 1.0) > 0.002) {
     tex.rgb = min(vec3(tex.a), tex.rgb * uLightMul);
   }
 
@@ -2147,15 +2226,43 @@ export function createRehabCoach3DWebGLRenderer(
     S: SRC_ARM_FRONT_ABD_R.S,
     W: SRC_ARM_FRONT_ABD_R.W,
   });
+  const armFrontUp180Mesh = createSubGridMesh(gl, 18, 26, 254, 16, 354, 244, {
+    S: SRC_ARM_FRONT_UP180_R.S,
+    W: SRC_ARM_FRONT_UP180_R.W,
+  });
+  const armFrontElbowMesh = createSubGridMesh(gl, 18, 22, 276, 146, 374, 286, {
+    S: SRC_ARM_FRONT_ELBOW_R.S,
+    W: SRC_ARM_FRONT_ELBOW_R.W,
+  });
+  const armFrontHeadMesh = createSubGridMesh(gl, 18, 26, 266, 46, 366, 260, {
+    S: SRC_ARM_FRONT_HEAD_R.S,
+    W: SRC_ARM_FRONT_HEAD_R.W,
+  });
+  const armFrontCrossMesh = createSubGridMesh(gl, 22, 16, 120, 172, 300, 248, {
+    S: SRC_ARM_FRONT_CROSS_R.S,
+    W: SRC_ARM_FRONT_CROSS_R.W,
+  });
+  const armFrontClaspedRMesh = createSubGridMesh(gl, 20, 26, 210, 18, 356, 262, {
+    S: SRC_ARM_FRONT_CLASPED_R.S,
+    W: SRC_ARM_FRONT_CLASPED_R.W,
+  });
+  const armFrontClaspedLMesh = createSubGridMesh(gl, 20, 26, 76, 18, 222, 262, {
+    S: SRC_ARM_FRONT_CLASPED_L.S,
+    W: SRC_ARM_FRONT_CLASPED_L.W,
+  });
   const armFrontSleeveMesh = createSubGridMesh(gl, 18, 20, 268, 118, 376, 244, {
-    S: SRC_ARM_FRONT_ABD_R.S,
-    W: SRC_ARM_FRONT_ABD_R.W,
+    S: SRC_ARM_FRONT_SLEEVE_R.S,
+    W: SRC_ARM_FRONT_SLEEVE_R.W,
   });
   const pawMesh = createSubGridMesh(gl, 16, 16, 0, 0, 256, 256, undefined, 256, 256);
   const modularSleeveMesh = createSubGridMesh(gl, 8, 12, 24, 8, 104, 212, undefined, 128, 256);
   const armSideRestMesh = createSubGridMesh(gl, 18, 28, 96, 172, 176, 442, {
     S: SRC_ARM_SIDE_REST.S,
     W: SRC_ARM_SIDE_REST.W,
+  });
+  const armSideFlex90Mesh = createSubGridMesh(gl, 22, 16, 132, 172, 312, 248, {
+    S: SRC_ARM_SIDE_FLEX90.S,
+    W: SRC_ARM_SIDE_FLEX90.W,
   });
   const armSideFlex180Mesh = createSubGridMesh(gl, 18, 26, 78, 16, 178, 244, {
     S: SRC_ARM_SIDE_FLEX180.S,
@@ -2167,10 +2274,17 @@ export function createRehabCoach3DWebGLRenderer(
     !legMesh ||
     !armFrontRestMesh ||
     !armFrontAbdMesh ||
+    !armFrontUp180Mesh ||
+    !armFrontElbowMesh ||
+    !armFrontHeadMesh ||
+    !armFrontCrossMesh ||
+    !armFrontClaspedRMesh ||
+    !armFrontClaspedLMesh ||
     !armFrontSleeveMesh ||
     !pawMesh ||
     !modularSleeveMesh ||
     !armSideRestMesh ||
+    !armSideFlex90Mesh ||
     !armSideFlex180Mesh
   ) {
     gl.deleteProgram(prog);
@@ -2180,8 +2294,15 @@ export function createRehabCoach3DWebGLRenderer(
   const armMeshByKey: Partial<Record<CoachRigTexKey, GridMesh>> = {
     armFrontRestR: armFrontRestMesh,
     armFrontAbdR: armFrontAbdMesh,
+    armFrontUp180R: armFrontUp180Mesh,
+    armFrontElbowR: armFrontElbowMesh,
+    armFrontHeadR: armFrontHeadMesh,
+    armFrontCrossR: armFrontCrossMesh,
+    armFrontClaspedR: armFrontClaspedRMesh,
+    armFrontClaspedL: armFrontClaspedLMesh,
     armFrontSleeveR: armFrontSleeveMesh,
     armSideRest: armSideRestMesh,
+    armSideFlex90: armSideFlex90Mesh,
     armSideFlex180: armSideFlex180Mesh,
   };
 
@@ -2234,7 +2355,7 @@ export function createRehabCoach3DWebGLRenderer(
   const resize = () => {
     if (!gl || disposed) return;
     needsResize = false;
-    const dpr = Math.min(2.0, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+    const dpr = Math.min(1.5, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
     const rect =
       canvas.clientWidth > 0 && canvas.clientHeight > 0 ? null : canvas.getBoundingClientRect();
     const cssW = Math.max(80, Math.round(canvas.clientWidth || rect?.width || 240));
@@ -2267,6 +2388,9 @@ export function createRehabCoach3DWebGLRenderer(
   const uSoftFadeTopY = gl.getUniformLocation(prog, 'uSoftFadeTopY');
   const uLightMul = gl.getUniformLocation(prog, 'uLightMul');
   const uIsBody = gl.getUniformLocation(prog, 'uIsBody');
+  const uSleeveMode = gl.getUniformLocation(prog, 'uSleeveMode');
+  const uSegPerp = gl.getUniformLocation(prog, 'uSegPerp');
+  const uShadowPass = gl.getUniformLocation(prog, 'uShadowPass');
   const uEyeL = gl.getUniformLocation(prog, 'uEyeL');
   const uEyeR = gl.getUniformLocation(prog, 'uEyeR');
   const uBlink = gl.getUniformLocation(prog, 'uBlink');
@@ -2285,6 +2409,9 @@ export function createRehabCoach3DWebGLRenderer(
     softFadeTopY: [number, number] = [0, 0],
     lightMul = 1,
     isBody = false,
+    sleeveMode = 0,
+    segPerp: [number, number] = [1, 0],
+    shadowPass = false,
   ) => {
     if (!gl || opacity <= 0.004) return;
     writeStagePositions(mesh.baseRig, mesh.positions, mirrorStageX);
@@ -2302,6 +2429,9 @@ export function createRehabCoach3DWebGLRenderer(
     gl.uniform2f(uSoftFadeTopY, softFadeTopY[0], softFadeTopY[1]);
     gl.uniform1f(uLightMul, lightMul);
     gl.uniform1f(uIsBody, isBody ? 1 : 0);
+    gl.uniform1f(uSleeveMode, sleeveMode);
+    gl.uniform2f(uSegPerp, segPerp[0], segPerp[1]);
+    gl.uniform1f(uShadowPass, shadowPass ? 1 : 0);
 
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
@@ -2400,7 +2530,31 @@ export function createRehabCoach3DWebGLRenderer(
       );
     }
 
-    // 1. Draw continuous skinned Pixar 3D body base (Zero-GC direct writer!)
+    // 1. Draw intact 3D moving leg BEHIND the white lab-coat hem so trousers emerge seamlessly from underneath the coat!
+    if (plan.leg && legTex) {
+      const activeLeg = plan.leg;
+      drawMeshWithWriter(
+        legMesh,
+        legTex,
+        (baseRig, positions, mirror) => {
+          const n = baseRig.length;
+          for (let i = 0; i < n; i += 2) {
+            deformFluidLegVertexInto(baseRig[i], baseRig[i + 1], activeLeg, scratchPt, 0);
+            let sx = scratchPt[0] + COACH_RIG_OFF_X;
+            if (mirror) sx = COACH_FLUID_STAGE_W - sx;
+            positions[i] = sx;
+            positions[i + 1] = scratchPt[1] + COACH_RIG_OFF_Y;
+          }
+        },
+        plan.mirrorStageX,
+        1,
+        [0, 0],
+        1,
+        false,
+      );
+    }
+
+    // 2. Draw continuous skinned Pixar 3D body base ON TOP of leg hip so lab coat naturally occludes trouser top!
     drawMeshWithWriter(
       bodyMesh,
       bodyTex,
@@ -2420,30 +2574,6 @@ export function createRehabCoach3DWebGLRenderer(
       1,
       supportsLivingEyes,
     );
-
-    // 2. Draw intact 3D moving leg (tucked softly into white lab-coat hem, Zero-GC!)
-    if (plan.leg && legTex) {
-      const activeLeg = plan.leg;
-      drawMeshWithWriter(
-        legMesh,
-        legTex,
-        (baseRig, positions, mirror) => {
-          const n = baseRig.length;
-          for (let i = 0; i < n; i += 2) {
-            deformFluidLegVertexInto(baseRig[i], baseRig[i + 1], activeLeg, scratchPt, 0);
-            let sx = scratchPt[0] + COACH_RIG_OFF_X;
-            if (mirror) sx = COACH_FLUID_STAGE_W - sx;
-            positions[i] = sx;
-            positions[i + 1] = scratchPt[1] + COACH_RIG_OFF_Y;
-          }
-        },
-        plan.mirrorStageX,
-        1,
-        activeLeg.softFadeTopStageY,
-        1,
-        false,
-      );
-    }
 
     // 3. Draw 3rd-bone articulated 3D paw(s) for explicit fine-hand exercises (#8/#9/#10) BEFORE forearm cuff wraps over wrist!
     const drawPawCmd = (paw: FluidPawRenderCmd) => {
@@ -2470,6 +2600,76 @@ export function createRehabCoach3DWebGLRenderer(
       );
     };
 
+    const computeStageSegPerp = (
+      A: Vec2,
+      B: Vec2,
+      halfW: number,
+      mirrorRigX: number | undefined,
+      mirrorStageX: boolean,
+    ): [number, number] => {
+      deformModularSegmentVertexInto(64, 48, A, B, halfW, mirrorRigX, scratchPt, 0);
+      let ax = scratchPt[0] + COACH_RIG_OFF_X;
+      if (mirrorStageX) ax = COACH_FLUID_STAGE_W - ax;
+      const ay = scratchPt[1] + COACH_RIG_OFF_Y;
+
+      deformModularSegmentVertexInto(99, 48, A, B, halfW, mirrorRigX, scratchPt, 0);
+      let px = scratchPt[0] + COACH_RIG_OFF_X;
+      if (mirrorStageX) px = COACH_FLUID_STAGE_W - px;
+      const py = scratchPt[1] + COACH_RIG_OFF_Y;
+
+      const dpx = px - ax;
+      const dpy = py - ay;
+      const plen = Math.max(1e-4, Math.hypot(dpx, dpy));
+      return [dpx / plen, dpy / plen];
+    };
+
+    const drawModularSegmentShadow = (
+      texKey: 'sleeveUpper3d' | 'sleeveForearm3d',
+      A: Vec2,
+      B: Vec2,
+      halfW: number,
+      mirrorRigX: number | undefined,
+      shadowOpacity: number,
+    ) => {
+      if (!gl || shadowOpacity <= 0.005) return;
+      const segTex = textures[texKey];
+      if (!segTex) return;
+      // Blend ONLY onto existing opaque otter pixels (dstA=1): zero shadow bleed onto sky background!
+      gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      drawMeshWithWriter(
+        modularSleeveMesh,
+        segTex,
+        (baseRig, positions, mirror) => {
+          const n = baseRig.length;
+          for (let i = 0; i < n; i += 2) {
+            deformModularSegmentVertexInto(
+              baseRig[i],
+              baseRig[i + 1],
+              A,
+              B,
+              halfW + 3.2,
+              mirrorRigX,
+              scratchPt,
+              0,
+            );
+            let sx = scratchPt[0] + COACH_RIG_OFF_X;
+            if (mirror) sx = COACH_FLUID_STAGE_W - sx;
+            positions[i] = sx + 2.5;
+            positions[i + 1] = scratchPt[1] + COACH_RIG_OFF_Y + 7.5;
+          }
+        },
+        plan.mirrorStageX,
+        shadowOpacity,
+        [0, 0],
+        1,
+        false,
+        0,
+        [1, 0],
+        true,
+      );
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    };
+
     const drawModularSegment = (
       texKey: 'sleeveUpper3d' | 'sleeveForearm3d',
       A: Vec2,
@@ -2480,6 +2680,7 @@ export function createRehabCoach3DWebGLRenderer(
     ) => {
       const segTex = textures[texKey];
       if (!segTex) return;
+      const segPerp = computeStageSegPerp(A, B, halfW, mirrorRigX, plan.mirrorStageX);
       drawMeshWithWriter(
         modularSleeveMesh,
         segTex,
@@ -2507,6 +2708,9 @@ export function createRehabCoach3DWebGLRenderer(
         [0, 0],
         lightMul,
         false,
+        texKey === 'sleeveUpper3d' ? 1 : 2,
+        segPerp,
+        false,
       );
     };
 
@@ -2516,20 +2720,33 @@ export function createRehabCoach3DWebGLRenderer(
       }
     }
 
-    // 4. Draw articulated Pixar 3D arm(s): Modular 3-part ball-joint rig (zero shoulder pinch / zero elbow crumple / real 3D Z-order!)
+    // 4. Draw articulated Pixar 3D arm(s): Modular 3-part ball-joint rig with world-space coat shading & coat-masked cast shadows!
+    // Match exact base brightness of body_front (crisp white ~228) vs body_side (softer studio ~216)
+    const viewCoatMatch = plan.isSideView ? 0.975 : 1.02;
     for (const arm of plan.arms) {
       if (arm.modular) {
         const mod = arm.modular;
-        // 4A. Upper arm rounded-cap sleeve behind elbow
-        drawModularSegment('sleeveUpper3d', arm.dst.S, arm.dst.E, mod.upperHalfW, arm.mirrorRigX, mod.upperLightMul);
+        // 4A. Cast BOTH arm shadows strictly onto the body/lab-coat FIRST (so forearm never stamps a dark oval onto its own upper arm!)
+        drawModularSegmentShadow('sleeveUpper3d', arm.dst.S, arm.dst.E, mod.upperHalfW, arm.mirrorRigX, 0.11);
+        drawModularSegmentShadow('sleeveForearm3d', arm.dst.E, arm.dst.W, mod.forearmHalfW, arm.mirrorRigX, 0.16);
 
-        // Build optional built-in 3D paw anchored inside the stitched white cuff opening at arm.dst.W
+        // 4B. Draw upper arm cotton sleeve melting smoothly out of coat shoulder
+        drawModularSegment(
+          'sleeveUpper3d',
+          arm.dst.S,
+          arm.dst.E,
+          mod.upperHalfW,
+          arm.mirrorRigX,
+          mod.upperLightMul * viewCoatMatch,
+        );
+
+        // Build optional built-in 3D paw anchored inside the stitched cotton cuff opening at arm.dst.W
         let builtInPaw: FluidPawRenderCmd | null = null;
         if (mod.paw) {
           const dx = arm.dst.W.x - arm.dst.E.x;
           const dy = arm.dst.W.y - arm.dst.E.y;
           const fLen = Math.max(1, Math.hypot(dx, dy));
-          const inset = mod.paw.inFrontOfCuff ? 2.0 : 5.0;
+          const inset = mod.paw.inFrontOfCuff ? 3.5 : 7.5;
           builtInPaw = {
             tex: mod.paw.tex,
             wristPt: {
@@ -2547,22 +2764,30 @@ export function createRehabCoach3DWebGLRenderer(
           };
         }
 
+        // 4C. Draw paw tucked INSIDE tailored stitched cuff, then forearm sleeve seamlessly melting over upper arm!
         if (builtInPaw && !mod.paw?.inFrontOfCuff) {
           drawPawCmd(builtInPaw);
         }
-        // 4B. Forearm sleeve with stitched cuff drawn cleanly IN FRONT of upper arm!
-        drawModularSegment('sleeveForearm3d', arm.dst.E, arm.dst.W, mod.forearmHalfW, arm.mirrorRigX, mod.forearmLightMul);
+        drawModularSegment(
+          'sleeveForearm3d',
+          arm.dst.E,
+          arm.dst.W,
+          mod.forearmHalfW,
+          arm.mirrorRigX,
+          mod.forearmLightMul * viewCoatMatch,
+        );
         if (builtInPaw && mod.paw?.inFrontOfCuff) {
           drawPawCmd(builtInPaw);
         }
         continue;
       }
 
-      const bt = arm.texA === arm.texB ? 0 : quintic01(0.28, 0.72, arm.morphT);
+      const bt = arm.texA === arm.texB ? 0 : quintic01(0.24, 0.76, arm.morphT);
       const texA = textures[arm.texA];
       const meshA = armMeshByKey[arm.texA];
-      const opA = bt >= 0.996 ? 0 : Math.min(1, (1 - bt) * 1.95);
-      const opB = bt <= 0.004 ? 0 : bt >= 0.996 ? 1 : Math.min(1, bt + bt * (1 - bt) * 0.48);
+      // Clean non-dipping, zero-ghosting single-piece crossfade: texA stays solid until texB reaches full coverage
+      const opA = bt >= 0.996 ? 0 : 1 - quintic01(0.42, 0.98, bt);
+      const opB = bt <= 0.004 ? 0 : bt;
       const lightMul = arm.lightMul ?? 1;
       if (texA && meshA && opA > 0.004) {
         drawMeshWithWriter(
@@ -2643,10 +2868,17 @@ export function createRehabCoach3DWebGLRenderer(
       legMesh,
       armFrontRestMesh,
       armFrontAbdMesh,
+      armFrontUp180Mesh,
+      armFrontElbowMesh,
+      armFrontHeadMesh,
+      armFrontCrossMesh,
+      armFrontClaspedRMesh,
+      armFrontClaspedLMesh,
       armFrontSleeveMesh,
       pawMesh,
       modularSleeveMesh,
       armSideRestMesh,
+      armSideFlex90Mesh,
       armSideFlex180Mesh,
     ]) {
       gl.deleteBuffer(mesh.posBuffer);

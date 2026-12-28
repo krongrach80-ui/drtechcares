@@ -43,18 +43,54 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
         expect(EMOJI_RE.test(th.spokenText)).toBe(false);
 
         const en = buildRehabExerciseBriefing(rx, side, 'en');
-        expect(en.spokenText).toContain('Exercise:');
+        expect(en.spokenText).toContain('Follow Nong MorTech.');
+        expect(en.spokenText).toContain(en.exerciseName);
         expect(en.spokenText).toContain(en.sideLabel);
         expect(en.spokenText).toContain(en.howTo);
         expect(EMOJI_RE.test(en.spokenText)).toBe(false);
 
         const zh = buildRehabExerciseBriefing(rx, side, 'zh');
-        expect(zh.spokenText).toContain('动作：');
+        expect(zh.spokenText).toContain('请跟着小水獭医生一起做');
+        expect(zh.spokenText).toContain(zh.exerciseName);
         expect(zh.spokenText).toContain(zh.sideLabel);
         expect(zh.spokenText).toContain(zh.howTo);
         expect(EMOJI_RE.test(zh.spokenText)).toBe(false);
       }
     }
+
+    // Verify lower-body & trunk pose-specific narration as well
+    const kneeLift = buildRehabExerciseBriefing(
+      {
+        exercise_id: 'ex-knee-r',
+        base_code: 'MOPH_KNEE_LIFT',
+        name_th: 'ยกเข่าสูง',
+        name_en: 'Knee Lift',
+        target_joint: 'right_knee',
+        prescribed_side: 'RIGHT',
+        hold_sec: 2,
+      },
+      'RIGHT',
+      'th',
+    );
+    expect(kneeLift.spokenText).toContain('ทำตามน้องหมอเทคนะครับ');
+    expect(kneeLift.spokenText).toContain('ขาขวา');
+    expect(kneeLift.spokenText).toContain('ค้างไว้ 2 วินาที');
+
+    const trunkReach = buildRehabExerciseBriefing(
+      {
+        exercise_id: 'ex-trunk',
+        base_code: 'MOPH_TRUNK_REACH',
+        name_th: 'เอื้อมตัวไปด้านหน้า',
+        name_en: 'Trunk Reach',
+        target_joint: 'spine',
+        prescribed_side: 'BOTH',
+        hold_sec: 1.5,
+      },
+      'BOTH',
+      'th',
+    );
+    expect(trunkReach.spokenText).toContain('ลำตัว');
+    expect(trunkReach.spokenText).toContain('ค้างไว้ 1.5 วินาที');
 
     expect(
       cleanSpokenExerciseName('[ผู้สูงอายุ] ยกแขนไปด้านหน้า (ฝึกเอื้อมหยิบของ/สวมเสื้อ) — ข้างขวา', 'th'),
@@ -94,15 +130,18 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
 
     expect(html).toContain('data-testid="rehab-briefing-gate-overlay"');
     expect(html).toContain('fixed inset-0 z-50');
-    expect(html).toContain('max-w-5xl');
-    expect(html).toContain('data-testid="rehab-briefing-exercise-name"');
-    expect(html).toContain('data-testid="rehab-briefing-side-pill"');
-    expect(html).toContain('data-testid="rehab-briefing-howto-text"');
+    expect(html).toContain('data-testid="rehab-briefing-mascot-stage"');
+    expect(html).toContain('data-testid="animated-rehab-coach-model"');
+    expect(html).toContain('data-testid="rehab-briefing-voice-arcs"');
     expect(html).toContain('data-testid="rehab-briefing-skip-two-hands-bar"');
     expect(html).toContain('data-testid="rehab-briefing-skip-btn"');
     expect(html).toContain('data-testid="rehab-briefing-skip-progress-fill"');
-    expect(html).toContain('ยกมือ 1 ข้าง หรือ 2 ข้างค้างไว้ เพื่อข้ามเสียงพูด AI');
-    expect(html).toContain('ยกแขนไปด้านหน้า');
+    // Text walls removed from the briefing popup — pure 3D mascot demonstration + voice
+    expect(html).not.toContain('data-testid="rehab-briefing-exercise-name"');
+    expect(html).not.toContain('data-testid="rehab-briefing-side-pill"');
+    expect(html).not.toContain('data-testid="rehab-briefing-howto-text"');
+    expect(html).not.toContain('กำลังแนะนำท่ากายภาพ');
+    expect(html).not.toContain('หรือฟังจนจบ');
     expect(EMOJI_RE.test(html)).toBe(false);
 
     const root = process.cwd();
@@ -119,10 +158,11 @@ describe('Physical Therapy Sequential Voice Briefing & 3-Second Cooldown Gate', 
     expect(rehabSrc).not.toContain('<VoiceCoachBanner');
     expect(rehabSrc).not.toContain('new SpeechSynthesisUtterance(');
     expect(rehabSrc).toContain('playRehabBriefingSpeech(');
+    expect(rehabSrc).toContain('resetSharedCoachClockEpoch()');
     expect(rehabSrc).toContain('REHAB_POST_SPEECH_COOLDOWN_SEC');
     expect(rehabSrc).toContain('prepGateLockedNow');
     expect(rehabSrc).toContain('rehab-briefing-unmute-btn');
-    expect(rehabSrc).toContain('ปิดเสียงอยู่ — กดเพื่อเปิดเสียงแนะนำท่า');
+    expect(rehabSrc).toContain('hideEmbeddedChrome');
     expect(html).not.toContain('ตารางตรวจสอบเช็คลิสต์');
     expect(html).not.toContain('kiosk-voice-mute-toggle');
 

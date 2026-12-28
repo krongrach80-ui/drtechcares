@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   COGNITIVE_CARD_BANK_99,
   COGNITIVE_CARD_BANK_100,
+  HYBRID_PHOTO_CARD_CATEGORIES,
   sampleTenCognitiveCards,
 } from '../PhysicalCardGameData';
 import {
@@ -24,26 +25,29 @@ import {
 } from '../PhysicalCardGame';
 import { getCardArtworkInnerSvg, getCardArtworkScale } from '../PhysicalCardGameIllustrations';
 
-describe('PhysicalCardGame Cognitive Card Bank (100 Question-Matched SVG Cards)', () => {
-  it('contains 100 unique cards with distinct art keys and valid SVG illustrations', () => {
+describe('PhysicalCardGame Cognitive Card Bank (100 Real Photo Cards)', () => {
+  it('contains 100 unique cards with 100 verified local real photos', () => {
     expect(COGNITIVE_CARD_BANK_100).toHaveLength(100);
     expect(COGNITIVE_CARD_BANK_99).toBe(COGNITIVE_CARD_BANK_100);
 
     const ids = new Set<string>();
     const artKeys = new Set<string>();
     const imageUris = new Set<string>();
+    const publicRoot = path.resolve(__dirname, '../../../../public');
+    let photoCount = 0;
 
-    for (const [index, card] of COGNITIVE_CARD_BANK_100.entries()) {
-      const expectedBadge = `#${String(index + 1).padStart(3, '0')}`;
+    for (const card of COGNITIVE_CARD_BANK_100) {
       ids.add(card.id);
       artKeys.add(card.artKey);
       imageUris.add(card.imageUrl);
 
-      expect(card.imageUrl.startsWith('data:image/svg+xml;utf8,')).toBe(true);
-      const decodedSvg = decodeURIComponent(card.imageUrl.replace('data:image/svg+xml;utf8,', ''));
-      expect(decodedSvg).toContain('<svg');
-      expect(decodedSvg).toContain('</svg>');
-      expect(decodedSvg).toContain(expectedBadge);
+      expect(HYBRID_PHOTO_CARD_CATEGORIES.has(card.category)).toBe(true);
+      photoCount += 1;
+      expect(card.imageUrl).toBe(`/minigame-cards/${card.artKey}.jpg`);
+      expect(resolveCognitiveCardVisualKind(card)).toBe('image_url');
+      const assetPath = path.join(publicRoot, 'minigame-cards', `${card.artKey}.jpg`);
+      expect(fs.existsSync(assetPath), `Missing real photo asset: ${assetPath}`).toBe(true);
+      expect(fs.statSync(assetPath).size).toBeGreaterThan(2048);
 
       expect(card.subject.th.length).toBeGreaterThan(0);
       expect(card.subject.en.length).toBeGreaterThan(0);
@@ -53,6 +57,7 @@ describe('PhysicalCardGame Cognitive Card Bank (100 Question-Matched SVG Cards)'
       expect(card.question.cn.length).toBeGreaterThan(0);
     }
 
+    expect(photoCount).toBe(100);
     expect(ids.size).toBe(100);
     expect(artKeys.size).toBe(100);
     expect(imageUris.size).toBe(100);

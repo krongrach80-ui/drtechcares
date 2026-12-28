@@ -56,6 +56,7 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     expect(html).toContain('data-testid="standby-hand-fill-left"');
     expect(html).toContain('data-testid="standby-hand-fill-right"');
     expect(html).toContain(STANDBY_HAND_LEFT_ASSET_SRC);
+    expect(html).toContain('standby-holo-heart');
     expect(html).toContain('-scale-x-100');
     expect(html).toContain('mask-image');
     expect(
@@ -131,21 +132,45 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
       }),
     );
     expect(introHtml).toContain('data-testid="kiosk-brand-intro-overlay"');
-    expect(introHtml).toContain('data-testid="kiosk-intro-3d-mascot"');
-    expect(introHtml).toContain('w-[min(88vw,46vh,720px)]');
-    expect(introHtml).toContain('data-testid="doctor-otter-live-rig"');
-    expect(introHtml).toContain('data-testid="otter-rig-tail"');
-    expect(introHtml).toContain('data-testid="otter-rig-arm-right"');
-    expect(introHtml).toContain('data-testid="otter-rig-arm-left"');
-    expect(introHtml).toContain('data-testid="otter-rig-body"');
-    expect(introHtml).toContain('data-testid="otter-rig-head"');
-    expect(introHtml).toContain('data-testid="otter-rig-blink-layer"');
-    expect(introHtml).toContain('data-testid="kiosk-intro-mascot-mouth-layer"');
-    expect(introHtml).toContain('data-testid="kiosk-intro-ambient-particles"');
-    expect(introHtml).toContain('data-testid="kiosk-intro-voice-arcs"');
-    expect(introHtml).not.toContain('/mascot/otter-3d-wai.png');
-    expect(introHtml).not.toContain('/mascot/otter-3d-cheer.png');
-    expect(introHtml).not.toContain('/mascot/otter-3d-heart.png');
+    expect(introHtml).toContain('data-testid="kiosk-intro-video"');
+    expect(introHtml).toContain('/assets/otter-welcome-intro.mp4');
+    // Video-first mode must NEVER mount the fallback Live2D rig simultaneously (prevents overlapping animations)
+    expect(introHtml).not.toContain('data-testid="doctor-otter-live-rig"');
+    expect(introHtml).not.toContain('data-testid="kiosk-intro-3d-mascot"');
+    expect(introHtml).not.toContain('data-testid="kiosk-intro-logo"');
+    expect(introHtml).not.toContain('data-testid="kiosk-intro-wordmark"');
+    expect(introHtml).not.toContain('AI REHABILITATION KIOSK');
+    expect(introHtml).toContain(STANDBY_WELCOME_COPY.th.headline);
+    expect(introHtml).not.toContain('นะคะ');
+    expect(introHtml).not.toContain('ค่ะ');
+    expect(EMOJI_RE.test(introHtml)).toBe(false);
+
+    // Fallback Live2D rig mounts cleanly ONLY when video fails / forceFallback is true
+    const fallbackIntroHtml = renderToStaticMarkup(
+      React.createElement(KioskBrandIntroOverlay, {
+        lang: 'th',
+        isExiting: false,
+        canSkip: true,
+        forceFallback: true,
+        onSkip: vi.fn(),
+      }),
+    );
+    expect(fallbackIntroHtml).not.toContain('data-testid="kiosk-intro-video"');
+    expect(fallbackIntroHtml).toContain('data-testid="kiosk-intro-3d-mascot"');
+    expect(fallbackIntroHtml).toContain('w-[min(90vw,64vh,760px)]');
+    expect(fallbackIntroHtml).toContain('data-testid="doctor-otter-live-rig"');
+    expect(fallbackIntroHtml).toContain('data-testid="otter-rig-tail"');
+    expect(fallbackIntroHtml).toContain('data-testid="otter-rig-arm-right"');
+    expect(fallbackIntroHtml).toContain('data-testid="otter-rig-arm-left"');
+    expect(fallbackIntroHtml).toContain('data-testid="otter-rig-body"');
+    expect(fallbackIntroHtml).toContain('data-testid="otter-rig-head"');
+    expect(fallbackIntroHtml).toContain('data-testid="otter-rig-blink-layer"');
+    expect(fallbackIntroHtml).toContain('data-testid="kiosk-intro-mascot-mouth-layer"');
+    expect(fallbackIntroHtml).toContain('data-testid="kiosk-intro-ambient-particles"');
+    expect(fallbackIntroHtml).toContain('data-testid="kiosk-intro-voice-arcs"');
+    expect(fallbackIntroHtml).not.toContain('/mascot/otter-3d-wai.png');
+    expect(fallbackIntroHtml).not.toContain('/mascot/otter-3d-cheer.png');
+    expect(fallbackIntroHtml).not.toContain('/mascot/otter-3d-heart.png');
     for (const fname of [
       'rig/otter-rig-tail.png',
       'rig/otter-rig-body.png',
@@ -157,17 +182,7 @@ describe('Dr.Tech.Care AI Kiosk Standby Screen & Auto-Idle Return', () => {
     ]) {
       expect(fs.existsSync(path.join(process.cwd(), 'public', 'mascot', fname))).toBe(true);
     }
-    expect(introHtml).toContain('data-testid="kiosk-intro-logo"');
-    expect(introHtml).toContain('data-testid="kiosk-intro-wordmark"');
-    expect(introHtml).toContain('หมอเทค');
-    expect(introHtml).not.toContain('>Dr.Tech.Care</h1>');
-    expect(introHtml).toContain(STANDBY_WELCOME_COPY.th.headline);
-    expect(introHtml).toContain(STANDBY_WELCOME_COPY.th.subline);
-    expect(introHtml).toContain('ยินดีต้อนรับ หมอเทค');
-    expect(introHtml).toContain('กรุณานั่งตัวตรง มองมาที่กล้องเพื่อเริ่มสแกนใบหน้าครับ');
-    expect(introHtml).not.toContain('นะคะ');
-    expect(introHtml).not.toContain('ค่ะ');
-    expect(EMOJI_RE.test(introHtml)).toBe(false);
+    expect(EMOJI_RE.test(fallbackIntroHtml)).toBe(false);
 
     const clockHtml = renderToStaticMarkup(
       React.createElement(SevenSegmentClock, { timeText: '20:54' }),

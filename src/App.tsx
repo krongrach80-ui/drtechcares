@@ -54,6 +54,7 @@ import { getTouchlessGestureCopy } from './lib/touchlessHandActionController';
 import type { OwnerBiometricTemplate } from './lib/ownerBiometricLock';
 import { DrTechCareMascot } from './components/DrTechCareMascot';
 import { DrTechCareLogo } from './components/DrTechCareLogo';
+import { MinigameTransitionIntro } from './components/MinigameTransitionIntro';
 import {
   GameCelebrationBurst,
   GameStarRating,
@@ -595,6 +596,7 @@ export function App() {
   const [allowRestDayPractice, setAllowRestDayPractice] = useState(false);
   const [bypassDailyLimit, setBypassDailyLimit] = useState(false);
   const [trainingStage, setTrainingStage] = useState<'overview' | 'rehab_exercises' | 'minigame'>('overview');
+  const [showMinigamePrepIntro, setShowMinigamePrepIntro] = useState(false);
   const [completedTodaySession, setCompletedTodaySession] = useState(false);
   const [completedTodayExerciseIds, setCompletedTodayExerciseIds] = useState<string[]>([]);
   const completedTodayExerciseIdsRef = useRef<string[]>([]);
@@ -640,6 +642,7 @@ export function App() {
     setAllowRestDayPractice(false);
     setBypassDailyLimit(false);
     setTrainingStage('overview');
+    setShowMinigamePrepIntro(false);
     setCompletedTodaySession(false);
     completedTodayExerciseIdsRef.current = [];
     setCompletedTodayExerciseIds([]);
@@ -653,6 +656,9 @@ export function App() {
   useEffect(() => {
     if (trainingStage === 'overview') {
       setOverviewStartHandSide(pickRandomOverviewStartHand());
+    }
+    if (trainingStage !== 'minigame') {
+      setShowMinigamePrepIntro(false);
     }
     if (trainingStage !== 'rehab_exercises' && frozenRehabExercisesRef.current !== null) {
       frozenRehabExercisesRef.current = null;
@@ -1785,6 +1791,7 @@ export function App() {
               onSkipToMinigame={() => {
                 frozenRehabExercisesRef.current = null;
                 setFrozenRehabExercises(null);
+                setShowMinigamePrepIntro(true);
                 setTrainingStage('minigame');
               }}
               onExerciseCompleted={handleExerciseCompleted}
@@ -1792,6 +1799,7 @@ export function App() {
                 markDailyRehabDone();
                 frozenRehabExercisesRef.current = null;
                 setFrozenRehabExercises(null);
+                setShowMinigamePrepIntro(true);
                 setTrainingStage('minigame');
               }}
               onEmergencyStop={({ reason }) => {
@@ -1864,19 +1872,28 @@ export function App() {
                 {overviewScheduleState.prescribedMinigameQuestionCount} ข้อ
               </span>
             </div>
-            <PhysicalCardGame
-              patientName={`${authenticatedPatient.patient.fullName} (${authenticatedPatient.patient.hn})`}
-              patientId={authenticatedPatient.patient.id}
-              previousMinigameSessions={liveKioskSessions}
-              questionCount={overviewScheduleState.prescribedMinigameQuestionCount}
-              allowReplay={false}
-              onSessionFinished={saveTrainingSession}
-              onComplete={() => {
-                markDailyRehabDone();
-                setShowPatientSummaryModal(true);
-                setTrainingStage('overview');
-              }}
-            />
+            {showMinigamePrepIntro ? (
+              <MinigameTransitionIntro
+                lang={lang}
+                patientName={`${authenticatedPatient.patient.fullName} (${authenticatedPatient.patient.hn})`}
+                questionCount={overviewScheduleState.prescribedMinigameQuestionCount}
+                onReadyToStart={() => setShowMinigamePrepIntro(false)}
+              />
+            ) : (
+              <PhysicalCardGame
+                patientName={`${authenticatedPatient.patient.fullName} (${authenticatedPatient.patient.hn})`}
+                patientId={authenticatedPatient.patient.id}
+                previousMinigameSessions={liveKioskSessions}
+                questionCount={overviewScheduleState.prescribedMinigameQuestionCount}
+                allowReplay={false}
+                onSessionFinished={saveTrainingSession}
+                onComplete={() => {
+                  markDailyRehabDone();
+                  setShowPatientSummaryModal(true);
+                  setTrainingStage('overview');
+                }}
+              />
+            )}
           </div>
         </div>,
       );
