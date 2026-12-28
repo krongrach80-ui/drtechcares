@@ -7695,13 +7695,10 @@ export function KioskBiometricLoginView({
               </div>
               <div className="leading-tight min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="azure-text-shimmer text-xl sm:text-2xl font-black tracking-tight whitespace-nowrap">
-                    Dr.Tech.Care
+                  <span className="azure-text-shimmer text-2xl sm:text-3xl font-black tracking-tight whitespace-nowrap">
+                    หมอเทค
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs sm:text-sm font-semibold text-[#0F4C81]/80 whitespace-nowrap truncate max-w-[280px] sm:max-w-[460px]">
-                  {c.subtitle} • <span className="font-mono font-bold text-[#0284C7]">{kioskId}</span>
-                </p>
               </div>
             </div>
 
@@ -8227,36 +8224,6 @@ export function KioskBiometricLoginView({
                 <div aria-hidden="true" className="pointer-events-none absolute top-5 right-5 w-9 h-9 border-t-[2.5px] border-r-[2.5px] border-emerald-400/75 rounded-tr-xl" />
                 <div aria-hidden="true" className="pointer-events-none absolute bottom-5 left-5 w-9 h-9 border-b-[2.5px] border-l-[2.5px] border-emerald-400/75 rounded-bl-xl" />
                 <div aria-hidden="true" className="pointer-events-none absolute bottom-5 right-5 w-9 h-9 border-b-[2.5px] border-r-[2.5px] border-sky-400/75 rounded-br-xl" />
-
-                {/* Floating Holographic Telemetry Spec Chips (Desktop Wide Flanks) */}
-                <div
-                  aria-hidden="true"
-                  className="azure-chip-float-a pointer-events-none hidden xl:flex items-center gap-2 absolute top-14 left-10 z-10 rounded-2xl bg-white/88 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#071E44]"
-                >
-                  <span className="h-2 w-2 rounded-full bg-[#0EA5E9] shadow-[0_0_8px_#38bdf8]" />
-                  <span>478-pt TrueDepth 3D</span>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="azure-chip-float-b pointer-events-none hidden xl:flex items-center gap-2 absolute bottom-16 left-12 z-10 rounded-2xl bg-white/88 backdrop-blur-xl border border-emerald-200/90 px-3.5 py-2 shadow-lg shadow-emerald-900/10 text-xs font-extrabold text-[#0F4C81]"
-                >
-                  <ShieldCheck className="w-4 h-4 text-[#10B981]" />
-                  <span>3D Anti-Spoof Liveness</span>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="azure-chip-float-b pointer-events-none hidden xl:flex items-center gap-2 absolute top-14 right-10 z-10 rounded-2xl bg-white/88 backdrop-blur-xl border border-emerald-200/90 px-3.5 py-2 shadow-lg shadow-emerald-900/10 text-xs font-extrabold text-[#071E44]"
-                >
-                  <Sparkles className="w-4 h-4 text-[#10B981]" />
-                  <span>1024-D Neural Biometrics</span>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="azure-chip-float-a pointer-events-none hidden xl:flex items-center gap-2 absolute bottom-16 right-12 z-10 rounded-2xl bg-white/88 backdrop-blur-xl border border-sky-200/90 px-3.5 py-2 shadow-lg shadow-sky-900/10 text-xs font-extrabold text-[#0F4C81]"
-                >
-                  <Activity className="w-4 h-4 text-[#10B981]" />
-                  <span>60FPS Real-Time ROM AI</span>
-                </div>
 
                 {/* Plasma-Bordered 3D Tilting Frosted Porcelain Hero Card */}
                 <div className="azure-holo-shell azure-tilt-3d azure-keynote-reveal azure-keynote-delay-2 relative z-10 w-full max-w-3xl rounded-[34px] shadow-[0_30px_76px_-22px_rgba(7,30,68,0.24)]">
